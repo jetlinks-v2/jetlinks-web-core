@@ -4,6 +4,7 @@ import { Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined, EditOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons-vue'
 import { DashBoardCanvas } from '../DashBoardCanvas'
+import CloudEmpty from '../CloudEmpty/index.vue'
 import type { DashboardCatalog, DashboardValue } from '../DashBoardCanvas/types'
 import ObjectContentGroup, { type ObjectContentEntry } from './ObjectContentGroup.vue'
 import ObjectCapabilityPicker from './ObjectCapabilityPicker.vue'
@@ -137,7 +138,7 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
           </template>
         </DashBoardCanvas>
       </div>
-      <p v-else class="object-overview__empty" role="status">{{ t('empty') }}</p>
+      <CloudEmpty v-else :description="t('empty')" role="status" />
     </template>
     <slot />
     <a-modal v-model:open="pickerOpen" :title="t('add')" :footer="null" :width="640" destroy-on-close>
@@ -149,7 +150,6 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
 .object-overview { display: grid; gap: 12px; min-width: 0; }.object-overview__toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .object-overview__views { min-width: 120px; max-width: 220px; }.object-overview__name { width: 150px; }.object-overview__editing { display: flex; gap: 8px; }
 .object-overview__canvas { min-width: 0; }.object-overview__canvas--editing { min-height: 360px; }
-.object-overview__empty { margin: 0; padding: 12px 0; color: var(--ant-color-text-secondary); }
 .object-overview__selection-tools { position: absolute; bottom: 4px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 4px; }
 .object-overview :deep(.dashboard-setting-dock) { display: none; }
 @media (max-width: 600px) { .object-overview__toolbar { align-items: flex-start; } }

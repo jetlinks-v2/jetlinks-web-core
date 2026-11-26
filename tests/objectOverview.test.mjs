@@ -18,6 +18,7 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('.svg')) return id
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
     if (id === './ObjectInputValue.vue') return { __esModule: true, default: () => null }
@@ -27,6 +28,29 @@ function load(filename, overrides = {}, cache = new Map()) {
   cache.set(filename, module.exports); return module.exports
 }
 const Content = load(resolve(root, 'ObjectContentGroup.vue')).default
+test('field tooltips only show descriptions that add information', t => {
+  const fields = [
+    { id: 'name', name: 'Product name' },
+    { id: 'state', name: 'Product state', description: '   ' },
+    { id: 'type', name: 'Device type', description: 'Device type' },
+    { id: 'image', name: 'Image', description: 'product' },
+    { id: 'label', name: 'Label', description: ' label ' },
+    { id: 'direction', name: 'Direction', description: '  The direction the camera faces.  ' },
+  ]
+  const entries = fields.map(({ id, name, description }) => {
+    const ref = { type: 'product', providerId: 'product', kind: 'property', id }
+    return {
+      selection: { member: ref, binding: { version: 1, source: { capabilityId: id, version: 1 } } },
+      member: { ref, name, description, sourceName: 'Product catalog', metadata: { id, valueType: { type: 'string' } } },
+      state: { status: 'ready', value: 'Example' },
+    }
+  })
+  const h = render(t, () => () => vue.h(Content, { entries, runtime: () => undefined }))
+  assert.deepEqual(
+    h.all().filter(item => item.type === 'ATooltip').map(item => item.props.title),
+    ['The direction the camera faces.'],
+  )
+})
 test('reference display overrides a plain value presentation and forwards target identity without writing', async t => {
   const opened = [], preview = vue.ref(false)
   const member = { ref: { type: 'workOrder', providerId: 'identity', kind: 'property', id: 'project' }, name: 'Project', sourceName: 'Work orders', metadata: { id: 'project', valueType: { type: 'string' } } }
@@ -54,7 +78,14 @@ function render(t, setup) {
   })
   const target = node('root')
   const app = renderer.createApp({ setup })
-  const shell = name => vue.defineComponent({ inheritAttrs: true, setup: (_props, { slots }) => () => vue.h(name, Object.values(slots).flatMap(slot => slot?.())) })
+  const shell = name => vue.defineComponent({
+    inheritAttrs: true,
+    setup: (_props, { attrs, slots }) => () =>
+      vue.h(name, [
+        ...(name === 'AEmpty' && typeof attrs.description === 'string' ? [attrs.description] : []),
+        ...Object.values(slots).flatMap(slot => slot?.())
+      ])
+  })
   for (const name of ['AButton', 'ATooltip', 'APopover', 'AIcon', 'AAlert', 'AEmpty', 'ATag', 'ASpace', 'ASpin', 'AForm', 'ASelect', 'ASelectOption', 'ASkeleton', 'AInput', 'ADropdown', 'AMenu', 'AMenuItem']) app.component(name, shell(name))
   app.component('AModal', vue.defineComponent({ props: ['open'], emits: ['cancel'], setup: (props, { slots, emit }) => () => props.open ? vue.h('dialog', { onClose: () => emit('cancel') }, slots.default?.()) : null }))
   app.mount(target); t.after(() => app.unmount())

@@ -79,11 +79,15 @@ export interface DashboardConfigEntry {
 }
 
 export interface DashboardComponentDefinition {
+  /** Optional standard editor for root dataBinding/dataSourceProps. */
+  dataEditor?: Component
   component: Component
   configs: readonly DashboardConfigEntry[]
   defaultConfig: DashboardWidgetDefaults
   groupId: string
   thumbnail?: string
+  /** Keep the renderer available for saved layouts without offering the type in the palette. */
+  addable?: boolean
   /** Grid size for components whose defaults only describe a big-screen pixel size. */
   defaultGridItem?: Partial<DashboardGridItem>
 }
@@ -99,7 +103,13 @@ export interface DashboardLayoutItem extends DashboardGridItem {
   static?: boolean
 }
 
-export interface DashboardStoredLayoutItem { i: string; x: number; y: number; w: number; h: number }
+export interface DashboardStoredLayoutItem {
+  i: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 export interface DashboardGridSettings {
   columns: number

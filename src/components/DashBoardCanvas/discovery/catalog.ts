@@ -39,6 +39,7 @@ function definitions(value: unknown, source: DashboardSource, groupId: string) {
       configs: configs as DashboardConfigEntry[],
       defaultConfig: defaults as DashboardWidgetDefaults,
       groupId,
+      thumbnail: typeof descriptor.thumbnail === 'string' ? descriptor.thumbnail : undefined,
       defaultGridItem: {
         w: 6, h: 8,
         ...(isRecord(defaults.componentProps.gridItem) ? defaults.componentProps.gridItem : {}),

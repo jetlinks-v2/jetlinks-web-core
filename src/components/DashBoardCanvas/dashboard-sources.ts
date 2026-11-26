@@ -9,6 +9,8 @@ const manifests = import.meta.glob([
 const entries = import.meta.glob([
   '../../../../modules/*/visDashboard/*/*/index.ts',
   '../../../../modules/*/packages/component/*/*/index.ts',
+  '!../../../../modules/*/packages/component/*/shared/index.ts',
+  '!../../../../modules/*/visDashboard/*/shared/index.ts',
 ])
 
 /** 按需导入的共享来源；只装配一次以复用加载器缓存，范围与画布状态由各调用方维护。 */

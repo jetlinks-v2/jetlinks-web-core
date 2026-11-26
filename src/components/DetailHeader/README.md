@@ -27,4 +27,4 @@
 #### Rules
 
 - 监听 back 时由调用方接管返回；未监听时组件调用 router.back()。
-- actions、description 等插槽用于承载页面级操作和摘要。
+- icon 插槽把图标放在标题和描述旁，actions、description 等插槽用于承载页面级操作和摘要。

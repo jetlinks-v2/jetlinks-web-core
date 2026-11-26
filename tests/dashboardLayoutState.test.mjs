@@ -37,6 +37,26 @@ test('expanded content respects new minimum size while collapse restores the sav
   assert.equal(state.value.value.components[0].componentProps.gridItem.h, 20)
 })
 
+test('a saved render-only widget stays in the layout and cannot be added by click or drop', t => {
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const changes = []
+  const state = scope.run(() => useDashboardState({
+    value: initial,
+    catalog: () => ({
+      groups: [],
+      components: { resources: { addable: false, defaultConfig: { type: 'resources', componentProps: {} } } },
+    }),
+    editable: () => true,
+    layoutEditable: () => true,
+    onChange: value => changes.push(value),
+  }))
+  state.addWidget('resources')
+  state.addWidget('resources', { x: 0, y: 0 }, [{ i: 'resources', x: 0, y: 5, w: 12, h: 17 }])
+  assert.deepEqual(state.value.value, initial())
+  assert.deepEqual(changes, [])
+})
+
 test('canvas keeps the default renderer and custom slot alive when only layout changes', async () => {
   for (const custom of [false, true]) {
     const counts = { mounts: 0, disposals: 0 }
