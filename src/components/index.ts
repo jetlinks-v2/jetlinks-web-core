@@ -1,7 +1,9 @@
 import type { App, Component, Plugin } from 'vue'
 export { FormDesigner, FormRenderer } from './Form'
 export type * from './Form/types'
+export { default as SelectionSummary } from './SelectionSummary'
 import TitleComponent from './TitleComponent/index.vue'
+import DocumentHelp from './DocumentHelp'
 import ImageUpload from "./Upload/Image/ImageUpload.vue";
 import CardBox, {
     CardStatistic,
@@ -28,6 +30,7 @@ import { TimeSelect } from './Dashboard/components'
 import FullCalendar from './FullCalendar/index.vue'
 import Image from './Image/index.vue'
 import EditDialog from './EditDialog/index.vue'
+import CorePagination from './CorePagination'
 import CrudTable from './CrudTable/index.vue'
 import MetadataValueItem from './MetadataValueItem/index.vue'
 import VirtualScroll from './VirtualScroll/index.vue'
@@ -97,6 +100,7 @@ export default {
     install(app: App) {
 
         app.component('TitleComponent', TitleComponent)
+            .component('DocumentHelp', DocumentHelp)
             .component('ImageUpload', ImageUpload)
             .component('CardBox', CardBox)
             .component('CardSuggestion', CardSuggestion)
@@ -121,6 +125,7 @@ export default {
           .component('Image', Image)
           .component('EditDialog', EditDialog)
           .component('CrudTable', CrudTable)
+          .component('CorePagination', CorePagination)
           .component('MetadataValueItem', MetadataValueItem)
           .component('VirtualScroll', VirtualScroll)
           .component('TabsCard', TabsCard)
@@ -196,6 +201,8 @@ export default {
 }
 
 export {
+    CorePagination,
+    DocumentHelp,
     FileUpload,
     AssetOwnershipCondition,
     CardBox,

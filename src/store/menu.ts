@@ -4,16 +4,17 @@ import router from '@jetlinks-web-core/router'
 import { setParamsValue } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
-  isApplicationRuntime,
   getApplicationRuntimeEntry,
   isFromCloud,
   isProjectRuntime,
   normalizeProjectRuntimePath,
 } from '@jetlinks-web-core/utils'
-import { getOwnMenuThree } from '@jetlinks-web-core/api/system/menu'
+import { getOwnMenuThree, readOwnMenuTree } from '@jetlinks-web-core/api/system/menu'
 import { getGlobModules } from '@jetlinks-web-core/router/globModules'
 import { getExtraRouters } from '@jetlinks-web-core/router/extraMenu'
 import i18n from '@jetlinks-web-core/locales'
+import { getMenuSourceTexts } from '@jetlinks-web-core/utils/menuLocale'
+import { builtInLanguage, DEFAULT_LANGUAGE } from '@jetlinks-web-core/locales/translation/languages'
 import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import {
   resolveMenuApplicationScope,
@@ -30,7 +31,8 @@ import {
   prepareMicroApplicationMenus,
 } from './menuHelpers'
 import { useApplication } from './application'
-import {isSaaS, OWNER_KEY} from '@/utils/consts'
+import { OWNER_KEY } from '@/utils/consts'
+import { forbiddenLocation } from '@jetlinks-web-core/router/forbidden'
 
 type OptionsType = {
   params?: Record<string, any>
@@ -165,7 +167,6 @@ export const useMenuStore = defineStore('menu', () => {
     const rawMenus = ref<ProjectMenuItem[]>([])
     const projectId = ref()
 
-
   const runtime = createMenuStoreRuntime({
     getAsyncRoutes: getGlobModules,
     resolveExtraMenus: () => getExtraRouters(),
@@ -211,11 +212,9 @@ export const useMenuStore = defineStore('menu', () => {
       const routerRoutes = router.getRoutes()
 
       if (!router.hasRoute('saas-tenant-root')) {
-        const defaultRedirect = import.meta.env.VITE_DEFAULT_REDIRECT_PATH || '/account'
         context.menuRoutes.push({
           path: '/',
-          redirect: getFirstMenuPath(context.menuRoutes)
-            || (isApplicationRuntime() || isSaaS ? '/403' : defaultRedirect),
+          redirect: getFirstMenuPath(context.menuRoutes) || (to => forbiddenLocation(to.query, true)),
         })
       }
 
@@ -230,6 +229,9 @@ export const useMenuStore = defineStore('menu', () => {
       context.menus = mergedMenus as RouteRecordRaw[]
     },
   })
+
+  const firstMenuPath = computed(() => getFirstMenuPath(runtime.menu.value))
+  const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !firstMenuPath.value)
 
   let menuRequestId = 0
 
@@ -258,44 +260,39 @@ export const useMenuStore = defineStore('menu', () => {
     try {
       const resp = await requestMenus(hasTerms ?? true, resolvedApplicationScope || false)
 
-      const menuResult = Array.isArray(resp.result) ? resp.result : []
-
       // An older response must never replace the routes and permissions of the latest application.
       if (requestId !== menuRequestId) return { applied: false }
 
-      if (resp.success) {
-        // Module filters run before route generation so filtered menus never enter routes or permissions.
-        const filteredMenuResult = await applyModuleMenuFilters(menuResult, {
-          applicationScope: resolvedApplicationScope,
-          conditions: queryOptions.conditions,
-        })
-        if (requestId !== menuRequestId) return { applied: false }
+      const menuResult = readOwnMenuTree(resp)
+      // Module filters run before route generation so filtered menus never enter routes or permissions.
+      const filteredMenuResult = await applyModuleMenuFilters(menuResult, {
+        applicationScope: resolvedApplicationScope,
+        conditions: queryOptions.conditions,
+      })
+      if (requestId !== menuRequestId) return { applied: false }
 
-        const targetedMenus = reconcileAuthorizedMenuLayout(filteredMenuResult, getModulesMenu())
-        targetedMenus.issues.forEach((issue) => {
-          console.warn(
-            `[Menu Route Target] Keep "${issue.sourceCode}" in place: ${issue.type} "${issue.target}".`,
-          )
-        })
-
-        prepareMicroApplicationMenus(targetedMenus.menus, app)
-
-        const context = await runtime.createRoutes(
-          targetedMenus.menus,
-          () => requestId === menuRequestId,
+      const targetedMenus = reconcileAuthorizedMenuLayout(filteredMenuResult, getModulesMenu())
+      targetedMenus.issues.forEach((issue) => {
+        console.warn(
+          `[Menu Route Target] Keep "${issue.sourceCode}" in place: ${issue.type} "${issue.target}".`,
         )
-        if (!context) return { applied: false }
+      })
 
-        runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
-        runtime.hasResponeMenu.value = !!targetedMenus.menus.length
-        runtime.loading.value = false
-        return {
-          applied: true,
-          firstMenuPath: getFirstMenuPath(context.menuRoutes),
-        }
+      prepareMicroApplicationMenus(targetedMenus.menus, app)
+
+      const context = await runtime.createRoutes(
+        targetedMenus.menus,
+        () => requestId === menuRequestId,
+      )
+      if (!context) return { applied: false }
+
+      runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
+      runtime.hasResponeMenu.value = !!targetedMenus.menus.length
+      runtime.loading.value = false
+      return {
+        applied: true,
+        firstMenuPath: firstMenuPath.value,
       }
-
-      throw new Error(resp.message || 'Failed to load menus')
     } catch (error) {
       if (requestId === menuRequestId) runtime.loading.value = false
       throw error
@@ -316,6 +313,11 @@ export const useMenuStore = defineStore('menu', () => {
     runtime.init()
   }
 
+  const menuSourceTexts = computed(() => getMenuSourceTexts(
+    runtime.siderMenus.value, builtInLanguage(i18n.global.locale.value) ?? DEFAULT_LANGUAGE,
+  ))
+  const isMenuSourceText = (text: string) => menuSourceTexts.value.has(text)
+
   /** 保留路由的异步结果，调用方可处理页面加载失败或导航取消。 */
   const jumpPage = (
     name: string,
@@ -334,9 +336,12 @@ export const useMenuStore = defineStore('menu', () => {
   return {
     menu: runtime.menu,
     siderMenus: runtime.siderMenus,
+    isMenuSourceText,
     menusMap: runtime.menusMap,
     loading: runtime.loading,
     initialized: runtime.initialized,
+    firstMenuPath,
+    hasNoAccessibleMenu,
     menuResultCache: runtime.menuResultCache,
     hasResponeMenu: runtime.hasResponeMenu,
     hasRouteMenu: runtime.hasRouteMenu,

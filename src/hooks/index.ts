@@ -20,3 +20,4 @@ export { useValueUnit } from './useValueUnit'
 export type { DiagnosticQueryOptions } from './useDiagnosticQuery'
 
 export { usePlatformSettings } from './usePlatformSettings'
+export { documentRequest, openDocument, useDocumentHelp } from './useDocumentHelp'
