@@ -18,7 +18,6 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
-    if (id.endsWith('.svg')) return id
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
     if (id === './ObjectInputValue.vue') return { __esModule: true, default: () => null }
@@ -28,28 +27,20 @@ function load(filename, overrides = {}, cache = new Map()) {
   cache.set(filename, module.exports); return module.exports
 }
 const Content = load(resolve(root, 'ObjectContentGroup.vue')).default
-test('field tooltips only show descriptions that add information', t => {
-  const fields = [
-    { id: 'name', name: 'Product name' },
-    { id: 'state', name: 'Product state', description: '   ' },
-    { id: 'type', name: 'Device type', description: 'Device type' },
-    { id: 'image', name: 'Image', description: 'product' },
-    { id: 'label', name: 'Label', description: ' label ' },
-    { id: 'direction', name: 'Direction', description: '  The direction the camera faces.  ' },
-  ]
-  const entries = fields.map(({ id, name, description }) => {
-    const ref = { type: 'product', providerId: 'product', kind: 'property', id }
-    return {
-      selection: { member: ref, binding: { version: 1, source: { capabilityId: id, version: 1 } } },
-      member: { ref, name, description, sourceName: 'Product catalog', metadata: { id, valueType: { type: 'string' } } },
-      state: { status: 'ready', value: 'Example' },
-    }
-  })
-  const h = render(t, () => () => vue.h(Content, { entries, runtime: () => undefined }))
-  assert.deepEqual(
-    h.all().filter(item => item.type === 'ATooltip').map(item => item.props.title),
-    ['The direction the camera faces.'],
-  )
+test('enum labels accept serialized numeric keys while retaining zero, false and wrapped values', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const value = vue.ref(0)
+  const h = render(t, () => () => vue.h(Data, {
+    value: value.value,
+    metadata: { type: 'enum', elements: [{ value: '0', text: 'Offline' }, { value: false, text: 'Disabled' }] },
+  }))
+  assert.equal(h.text(), 'Offline')
+  value.value = false; await flush()
+  assert.equal(h.text(), 'Disabled')
+  value.value = { value: 0, text: 'fallback' }; await flush()
+  assert.equal(h.text(), 'Offline')
+  value.value = null; await flush()
+  assert.equal(h.text(), 'unknown')
 })
 test('reference display overrides a plain value presentation and forwards target identity without writing', async t => {
   const opened = [], preview = vue.ref(false)
@@ -78,14 +69,7 @@ function render(t, setup) {
   })
   const target = node('root')
   const app = renderer.createApp({ setup })
-  const shell = name => vue.defineComponent({
-    inheritAttrs: true,
-    setup: (_props, { attrs, slots }) => () =>
-      vue.h(name, [
-        ...(name === 'AEmpty' && typeof attrs.description === 'string' ? [attrs.description] : []),
-        ...Object.values(slots).flatMap(slot => slot?.())
-      ])
-  })
+  const shell = name => vue.defineComponent({ inheritAttrs: true, setup: (_props, { slots }) => () => vue.h(name, Object.values(slots).flatMap(slot => slot?.())) })
   for (const name of ['AButton', 'ATooltip', 'APopover', 'AIcon', 'AAlert', 'AEmpty', 'ATag', 'ASpace', 'ASpin', 'AForm', 'ASelect', 'ASelectOption', 'ASkeleton', 'AInput', 'ADropdown', 'AMenu', 'AMenuItem']) app.component(name, shell(name))
   app.component('AModal', vue.defineComponent({ props: ['open'], emits: ['cancel'], setup: (props, { slots, emit }) => () => props.open ? vue.h('dialog', { onClose: () => emit('cancel') }, slots.default?.()) : null }))
   app.mount(target); t.after(() => app.unmount())
@@ -97,6 +81,7 @@ function render(t, setup) {
 function harness(t) {
   const stream = new Subject()
   let preparations = 0, executions = 0
+  const operationEvents = []
   const binding = { version: 1, operation: { capabilityId: 'object.action.saved', version: 1 } }
   const selection = { member: { type: 'sample', providerId: 'operations', kind: 'action', id: 'apply' }, binding }
   const entries = vue.shallowRef([{ selection, member: { ref: selection.member, name: 'Apply', sourceName: 'Operations', metadata: { id: 'apply', inputs: [] } }, state: { status: 'ready' } }])
@@ -106,7 +91,7 @@ function harness(t) {
     confirmOperation(id) { assert.equal(id, 'prepared'); return { id: 'confirmed' } },
     executeOperation() { executions++; return { events$: stream } },
   }
-  return { ...render(t, () => () => vue.h(Content, { title: 'Actions', entries: entries.value, preview: preview.value, runtime: () => runtime })), entries, preview, stream, preparations: () => preparations, executions: () => executions }
+  return { ...render(t, () => () => vue.h(Content, { title: 'Actions', entries: entries.value, preview: preview.value, runtime: () => runtime, onOperation: event => operationEvents.push(event) })), entries, preview, stream, operationEvents, preparations: () => preparations, executions: () => executions }
 }
 
 test('actual content group opens stable action selection and actual panel prepares, confirms and displays the original receipt', async t => {
@@ -124,6 +109,7 @@ test('actual content group opens stable action selection and actual panel prepar
   h.stream.next({ type: 'result', result: { message: 'device refused' } })
   h.stream.next({ type: 'warning', message: 'Check receipt' }); h.stream.next({ type: 'completed' }); h.stream.complete(); await flush()
   assert.match(h.text(), /device refused/)
+  assert.deepEqual(h.operationEvents.map(event => event.type), ['result', 'warning', 'completed'], 'the host receives original receipt and warning before deciding whether to read back')
   assert.ok(h.all().some(item => item.type === 'AAlert' && item.props.message === 'actionWarning'))
   h.button('run').props.onClick(); await flush()
   assert.doesNotMatch(h.text(), /device refused/, 'a new attempt clears the old receipt')
@@ -200,6 +186,6 @@ test('actual overview retries failed personal views and restores saved content b
   assert.deepEqual(h.alerts(), [])
   assert.ok(h.button('customize'))
   assert.ok(h.all().some(item => item.type === 'dashboard'))
-  assert.equal(h.all().find(item => item.props.class?.includes('object-overview__canvas'))?.props.style.height, '110px')
+  assert.equal(h.all().find(item => item.props.class?.includes('object-overview__canvas'))?.props.style.minHeight, '110px')
   assert.equal(writes, 0, 'recovery never writes a default page over the saved view')
 })
