@@ -84,7 +84,7 @@ security: RouteSecurityLevel.AUTHORIZED
 
 ### 删除路由
 
-如果不需要某个路由，可以将 `component` 设置为 `undefined`：
+如果不需要某个路由，使用不含 `component` 和 `redirect` 的声明：
 
 ```typescript
 {
@@ -96,6 +96,8 @@ security: RouteSecurityLevel.AUTHORIZED
   name: 'RegisterRoute'
 }
 ```
+
+只有 `redirect` 的配置仍是有效路由覆盖，例如运营端根入口重定向到工作台；不会因没有组件而被当作删除。重定向路由同样遵循 `handleHideInMenuFn` 的装配条件。
 
 ### 调试信息
 

@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import 'vue-router'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -15,6 +16,7 @@ await mkdir(cacheRoot, { recursive: true })
 const outputRoot = await mkdtemp(path.join(cacheRoot, 'application-runtime-'))
 let bundleIndex = 0
 const source = name => path.join(root, 'src', name).replaceAll('\\', '/')
+const saasEntry = path.resolve(root, '../modules/saas-manager-ui/index.ts')
 const memoryStorage = () => {
   const values = new Map()
   return {
@@ -93,6 +95,7 @@ const fixtures = {
     export const setToken = token => localStorage.setItem('X-Access-Token', token)
     export const removeToken = () => {}
     export const encrypt = value => value
+    export const getModuleRoutesMap = () => ({})
     export const onlyMessage = (...args) => globalThis.__applicationRuntimeTest.messages.push(args)
     export const LocalStore = {
       get: key => localStorage.getItem(key),
@@ -140,6 +143,7 @@ const fixtures = {
     export { useAuthStore } from '${source('store/auth.ts')}'
     export { useBusinessApplicationStore } from '${source('store/businessApplication.ts')}'
     export { useMenuStore } from '${source('store/menu.ts')}'
+    export { handleSiderBreadcrumb } from '${source('store/menu.ts')}'
   `,
   '@jetlinks-web-core/router/globModules': `export const collectCoreRouteOverrides = () => []; export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })`,
   '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
@@ -166,11 +170,11 @@ const createState = () => ({
   },
 })
 
-const bundle = async (environment, runtimeScope = 'project', subApp = false) => {
+const bundle = async (environment, runtimeScope = 'project', subApp = false, options = {}) => {
   globalThis.localStorage = memoryStorage()
   localStorage.setItem('X-Access-Token', 'test-token')
   globalThis.window = {
-    location: new URL(applicationUrl), sessionStorage: memoryStorage(),
+    location: new URL(options.url || applicationUrl), sessionStorage: memoryStorage(),
     __MICRO_APP_ENVIRONMENT__: subApp,
     microApp: { getGlobalData: () => ({ api: {} }) },
   }
@@ -178,6 +182,21 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
   globalThis.location = window.location
   globalThis.document = { title: '' }
   globalThis.__applicationRuntimeTest = createState()
+  const boundaries = { ...fixtures }
+  if (options.saas) {
+    const moduleDiscovery = `
+      import saas from '${saasEntry}'
+      export const modules = () => ({ saas: { name: 'saas-manager-ui', default: saas } })
+    `
+    boundaries['@jetlinks-web-core/utils'] = fixtures['@jetlinks-web-core/utils']
+      .replace('export const modules = () => ({})', moduleDiscovery)
+    boundaries['@jetlinks-web-core/utils/modules'] = moduleDiscovery
+    boundaries['@jetlinks-web-core/router/globModules'] = `
+      import saas from '${saasEntry}'
+      export const collectCoreRouteOverrides = () => saas.getCoreRouteOverrides()
+      export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })
+    `
+  }
   const built = await build({
     stdin: {
       contents: `
@@ -196,6 +215,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
         export { initAxios } from '${source('package.ts')}'
         export { prepareApplicationAccess } from '${source('utils/application-access.ts')}'
         export { default as router } from '${source('router/index.ts')}'
+        export { resolveCoreRoutes } from '${source('router/coreRoutes.ts')}'
       `,
       resolveDir: root,
     },
@@ -211,6 +231,11 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
     plugins: [{
       name: 'external-boundaries',
       setup(builder) {
+        // 生产 SaaS 路由和菜单保持真实，仅隔离样式、页面组件及 Vite 文件扫描。
+        builder.onLoad({ filter: /[/\\]saas-manager-ui[/\\]index\.ts$/ }, async args => ({
+          contents: (await readFile(args.path, 'utf8')).replace(/import\.meta\.glob\([^\n]+\)/, '{}'),
+          loader: 'ts', resolveDir: path.dirname(args.path),
+        }))
         // Vite 的菜单资源发现属于模块扫描边界；保留生产语言解析及菜单生成逻辑。
         builder.onLoad({ filter: /[/\\]menuLocale\.ts$/ }, async args => ({
           contents: (await readFile(args.path, 'utf8')).replace(/import\.meta\.glob\([^\n]+\)/, '{}'),
@@ -220,16 +245,19 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
           const importer = args.importer.replaceAll('\\', '/')
           if (args.path === 'vue-router-real') return { path: 'vue-router', external: true }
           if (args.path.endsWith('.vue')) return { path: args.path, namespace: 'fixture' }
+          if (importer === saasEntry && (args.path === './register' || args.path.endsWith('.less'))) {
+            return { path: 'saas-ui-boundary', namespace: 'fixture' }
+          }
           let key = args.path
           if (key.startsWith('@/')) key = `@jetlinks-web-core/${key.slice(2)}`
           if (args.path === './application' && importer.includes('/store/')) key = '@jetlinks-web-core/store/application'
           if (args.path === './globModules' && importer.endsWith('/router/index.ts')) key = '@jetlinks-web-core/router/globModules'
           if (args.path === './basic' && importer.endsWith('/router/coreRoutes.ts')) key = 'basic-routes'
-          if (fixtures[key]) return { path: key, namespace: 'fixture' }
+          if (boundaries[key]) return { path: key, namespace: 'fixture' }
           if (key === '@jetlinks-web-core/router') return { path: source('router/index.ts') }
           if (key.startsWith('@jetlinks-web-core/')) return { path: source(`${key.slice('@jetlinks-web-core/'.length)}.ts`) }
         })
-        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: fixtures[args.path] || 'export default {}', resolveDir: root }))
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: boundaries[args.path] || 'export default {}', resolveDir: root }))
       },
     }],
   })
@@ -267,6 +295,110 @@ const withNavigationDeadline = async promise => {
 }
 
 try {
+  // 空服务端菜单仍应保留运营端默认导航，且不能向运行端传播默认入口。
+  const cloudRoot = 'http://localhost:9200/#/'
+  const cloudScenarios = [
+    { name: 'new account root', target: '/' },
+    { name: 'login', login: true, target: '/' },
+    { name: 'workbench direct', target: '/console/index' },
+    { name: 'application center', target: '/application', expected: '/application/module' },
+    { name: 'application home refresh', target: '/application/module', expected: '/application/module' },
+    { name: 'module category', target: '/application/module/agent', expected: '/application/module/agent' },
+    { name: 'module detail', target: '/application/module/detail/agent-a', expected: '/application/module/detail/agent-a' },
+    { name: 'ability detail', target: '/application/ability/scene-pack/scene-a', expected: '/application/ability/scene-pack/scene-a' },
+    { name: 'old no-menu URL', target: '/403?reason=no-menu', query: {} },
+    { name: 'old no-menu URL with business menus', target: '/403?reason=no-menu', menus: [menu], query: {} },
+    { name: 'old no-menu URL preserves remaining query', target: '/403?reason=no-menu&tab=gateways', query: { tab: 'gateways' } },
+    { name: 'old no-menu URL with menu request failure', target: '/403?reason=no-menu', menuResponse: { success: false, result: [] }, expected: '/403', initialized: false, query: {} },
+    { name: 'generic forbidden', target: '/403', expected: '/403', initialized: false },
+    { name: 'sub-account denied', target: '/console/index', subAccount: true, expected: '/403', initialized: false },
+    { name: 'signed out', target: '/console/index', signedOut: true, expected: '/login', initialized: false },
+    { name: 'business navigation', target: '/overview', menus: [menu], expected: '/overview' },
+    { name: 'duplicate workbench menu', target: '/', menus: [{ code: 'saas-console', url: '/console', name: '工作台' }] },
+  ]
+  // 共享 core 在纯运行端工作区也可独立运行；SaaS 装配回归仅在宿主模块存在时执行。
+  for (const scenario of existsSync(saasEntry) ? cloudScenarios : []) {
+    const api = await bundle('cloud', 'auto', false, { saas: true, url: cloudRoot })
+    reset(api, cloudRoot)
+    const state = globalThis.__applicationRuntimeTest
+    state.user.isAdmin = false
+    state.user.isSubAccount = Boolean(scenario.subAccount)
+    state.menus = scenario.menus || []
+    state.menuResponse = scenario.menuResponse
+    if (scenario.signedOut) localStorage.removeItem('X-Access-Token')
+    if (scenario.login) await api.useLoginSuccess().handleLoginSuccess('new-token')
+    await withNavigationDeadline(api.router.push(scenario.target))
+    const route = api.router.currentRoute.value
+    assert.equal(route.path, scenario.expected || '/console/index', scenario.name)
+    if (scenario.query) assert.deepEqual(route.query, scenario.query, scenario.name)
+    const store = api.useMenuStore()
+    if (scenario.initialized !== false) {
+      assert.equal(store.initialized, true, scenario.name)
+      assert.equal(store.defaultEntryPath, '/console/index', scenario.name)
+      assert.equal(store.hasNoAccessibleMenu, false, scenario.name)
+      assert.equal(api.runtime.isCloudTenantRuntime(), true, scenario.name)
+      assert.equal(store.siderMenus.filter(item => item.name === 'saas-console').length, 1, scenario.name)
+      assert.equal(store.siderMenus.filter(item => item.name === 'ApplicationCenter').length, 1, scenario.name)
+      assert.equal(api.router.resolve('/console/index').meta.security, 'authenticated', scenario.name)
+      assert.equal(api.router.resolve('/application/module/detail/agent-a').meta.security, 'authenticated', scenario.name)
+      assert.notEqual(api.router.resolve('/console/Detail/project-a').meta.security, 'authenticated', scenario.name)
+      assert.ok(state.requests.some(request => request.url === '/menu/user-own/tree'), scenario.name)
+      if (!scenario.menus?.length) {
+        assert.deepEqual(store.siderMenus.map(item => item.name), ['saas-console', 'ApplicationCenter'], scenario.name)
+        assert.equal(store.firstMenuPath, undefined, scenario.name)
+        assert.deepEqual(api.useAuthStore().permissions, {}, scenario.name)
+      }
+      store.init()
+      api.startup.resetRouteStartupState()
+      await withNavigationDeadline(api.router.replace(scenario.target))
+      assert.equal(api.router.currentRoute.value.path, scenario.expected || '/console/index', `${scenario.name}: reload`)
+    }
+    scenarios++
+  }
+
+  {
+    const api = await bundle('cloud', 'auto', false, { url: cloudRoot })
+    reset(api, cloudRoot)
+    globalThis.__applicationRuntimeTest.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.useMenuStore().defaultEntryPath, undefined, 'a cloud build without the SaaS route has no default entry')
+    assert.equal(api.router.currentRoute.value.path, '/403')
+    assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
+    const resolved = api.resolveCoreRoutes([
+      { path: '/redirect-only', name: 'redirect-only', redirect: '/account/center' },
+      { name: 'Account' },
+    ])
+    assert.equal(resolved.routes.find(route => route.name === 'redirect-only')?.redirect, '/account/center')
+    assert.equal(resolved.routes.some(route => route.name === 'Account'), false, 'name-only route removals retain their meaning')
+    scenarios++
+  }
+
+  const isolatedRuntimeEntries = [
+    ['cloud', 'auto', false, 'http://localhost:9200/project/#/'],
+    ['cloud', 'auto', false, applicationUrl],
+    ['saas', 'project', false, 'http://localhost:9200/project/#/'],
+    ['saas', 'auto', false, 'http://localhost:9200/#/'],
+    ['', 'project', false, 'http://localhost:9200/#/'],
+    ['cloud', 'tenant', true, cloudRoot],
+  ]
+  for (const [environment, runtimeScope, subApp, url] of existsSync(saasEntry) ? isolatedRuntimeEntries : []) {
+    const api = await bundle(environment, runtimeScope, subApp, { saas: true, url })
+    reset(api, url)
+    const state = globalThis.__applicationRuntimeTest
+    state.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    const label = `${environment}/${runtimeScope}/${subApp}/${url}`
+    assert.equal(api.runtime.isCloudTenantRuntime(), false, label)
+    assert.equal(api.router.hasRoute('saas-console'), false, label)
+    assert.equal(api.router.hasRoute('ApplicationCenter'), false, label)
+    assert.equal(api.router.hasRoute('saas-tenant-root'), false, label)
+    assert.equal(api.useMenuStore().defaultEntryPath, undefined, label)
+    assert.equal(api.useMenuStore().hasNoAccessibleMenu, true, label)
+    assert.equal(api.router.currentRoute.value.path, '/403', label)
+    assert.equal(api.router.currentRoute.value.query.reason, 'no-menu', label)
+    scenarios++
+  }
+
   for (const [environment, runtimeScope] of [['', 'project'], ['saas', 'project'], ['saas', 'auto']]) {
     const api = await bundle(environment, runtimeScope)
     const { scope, runtime, context, startup } = api

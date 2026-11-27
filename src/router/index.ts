@@ -269,9 +269,10 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
       await bootstrapSession(false)
       await ensureMenuRoutes(router, false)
     }
-    if (menu.firstMenuPath) {
+    const entryPath = menu.defaultEntryPath || menu.firstMenuPath
+    if (entryPath) {
       const { reason, ...query } = to.query
-      next({ path: menu.firstMenuPath, query, replace: true })
+      next({ path: entryPath, query, replace: true })
     } else if (menu.hasNoAccessibleMenu) {
       next()
     } else {
