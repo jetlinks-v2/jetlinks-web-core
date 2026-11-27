@@ -2605,12 +2605,13 @@
   "PlatformSettings.initFailed": "“{step}” did not complete. Later steps stopped. Review and retry.",
   "PlatformSettings.initialize": "Confirm and initialize",
   "PlatformSettings.initialization": "Finalize initialization",
-  "PlatformSettings.basic": "Basic settings",
   "components.DocumentHelp.help": "Feature help",
   "components.DocumentHelp.close": "Close feature help",
   "components.DocumentHelp.document": "Documentation",
   "components.DocumentHelp.loading": "Loading documentation",
   "components.DocumentHelp.failed": "Unable to load documentation",
   "components.DocumentHelp.unconfigured": "Help content is not configured",
-  "components.DocumentHelp.retry": "Retry"
+  "components.DocumentHelp.retry": "Retry",
+  "PlatformSettings.basic": "Basic settings",
+  "PersonalCenter.notificationChannelNotConfigured": "This channel is not configured for this type. Contact an administrator."
 }

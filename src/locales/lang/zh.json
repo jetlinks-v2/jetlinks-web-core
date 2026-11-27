@@ -2578,6 +2578,7 @@
   "PlatformSettings.saving": "保存中…",
   "PlatformSettings.cancel": "取消",
   "PlatformSettings.modify": "编辑",
+  "PlatformSettings.clear": "清除配置",
   "PlatformSettings.map": "高德地图",
   "PlatformSettings.mapHint": "Web 端 Key 与安全密钥需成对配置；Web 服务 Key 用于服务端地理服务。",
   "PlatformSettings.jsKey": "Web 端 Key",
@@ -2589,6 +2590,7 @@
   "PlatformSettings.editMapPair": "修改高德地图配置",
   "PlatformSettings.showSecret": "显示安全密钥",
   "PlatformSettings.hideSecret": "隐藏安全密钥",
+  "PlatformSettings.clearMapConfirm": "确认清除全部高德地图配置？",
   "PlatformSettings.address": "接口基础地址",
   "PlatformSettings.addressHint": "用于平台接口调用的 HTTP(S) 基础地址。",
   "PlatformSettings.nameRequired": "请输入平台名称",
@@ -2605,12 +2607,13 @@
   "PlatformSettings.initFailed": "「{step}」未完成，后续步骤已停止。请检查后重试。",
   "PlatformSettings.initialize": "确认并初始化",
   "PlatformSettings.initialization": "完成初始化",
-  "PlatformSettings.basic": "基础配置",
   "components.DocumentHelp.help": "功能说明",
   "components.DocumentHelp.close": "关闭功能说明",
   "components.DocumentHelp.document": "帮助文档",
   "components.DocumentHelp.loading": "正在加载文档",
   "components.DocumentHelp.failed": "文档加载失败",
   "components.DocumentHelp.unconfigured": "暂未配置帮助说明",
-  "components.DocumentHelp.retry": "重试"
+  "components.DocumentHelp.retry": "重试",
+  "PlatformSettings.basic": "基础配置",
+  "PersonalCenter.notificationChannelNotConfigured": "该类型尚未配置此渠道，请联系管理员"
 }
