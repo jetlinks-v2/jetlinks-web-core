@@ -52,3 +52,9 @@ pnpm -F jetlinks-web-core build -- --module-name saas-manager-ui
 ```
 
 浏览器测试使用真实组件、`AIcon`、`ConfigProvider` 和当前 iconfont 脚本，覆盖 12 个场景（含父测试共 13 项），400 个当前图标均有可渲染图形；覆盖异步加载、预加载、去重、增删、ID 变化、大小写搜索、自定义前缀、“全部”分类保存、剪贴板、Ant Design 图标、多语言、卡片与弹窗共享监听及最后一个消费者卸载后的释放，浏览器无运行错误。与 `IconValue` 配套验证的类型、样式、构建及已登录服务页面结果见 [IconValue 验证说明](../IconValue/README.md#验证)。
+
+## 紧凑展示与异步保存
+
+`size="small"` 提供 32px 的紧凑入口，默认仍为原有 70px 表单控件。`disabled` 禁止打开和提交，`label` 为入口提供可访问名称。
+
+可选 `save(value): boolean | Promise<boolean>` 在接受图标前持久化。提交期间锁定选择和关闭；返回 `false` 或抛错时保留选择并显示错误，允许重试。仅成功后发出 `update:type`、`change` 并关闭；未传 `save` 时保持原有本地赋值行为。

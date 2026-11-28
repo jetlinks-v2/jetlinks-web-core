@@ -105,6 +105,50 @@ const mountFilter = (initialProps = {}) => {
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
 
+test('overflow floats by default while explicit multiline mode remains available', () => {
+  const component = loadComponent('ConditionFilter.vue')
+  assert.equal(component.props.compact.default, true)
+  const h = mountFilter({ compact: false })
+  try { assert.equal(h.state.compactExpanded, false); assert.equal(h.state.compactSummary, false) }
+  finally { h.stop() }
+})
+
+test('default summary preserves groups, OR, zero and resolved option labels without changing query terms', async () => {
+  const terms = [
+    { column: 'name', termType: 'like', value: '123' },
+    { type: 'or', terms: [
+      { column: 'id', termType: 'eq', value: 0 },
+      { column: 'org', termType: 'eq', value: 'private-id' },
+    ] },
+    { column: 'name', termType: 'eq' },
+  ]
+  const h = mountFilter({ modelValue: terms, fields: [
+    { title: '名称', dataIndex: 'name', search: { type: 'string' } },
+    { title: 'ID', dataIndex: 'id', search: { type: 'number' } },
+    { title: '组织', dataIndex: 'org', search: { type: 'select', options: async () => [{ value: 'private-id', label: '生产组织' }] } },
+  ] })
+  try {
+    await vue.nextTick()
+    assert.match(h.state.summary, /^名称 .*123.*orCompact \(ID = 0 .*andCompact 组织 = 生产组织\)$/)
+    assert.doesNotMatch(h.state.summary, /private-id/)
+    assert.deepEqual(h.api.getFilter().terms, [
+      { column: 'name', termType: 'like', value: '%123%' },
+      { type: 'or', terms: [{ column: 'id', termType: 'eq', value: 0 }, { column: 'org', termType: 'eq', value: 'private-id', type: 'and' }] },
+    ])
+  } finally { h.stop() }
+})
+
+test('finishing overflow editing does not repeat a settled query', async () => {
+  const h = mountFilter({ fields: [{ title: 'URL', dataIndex: 'url', search: { type: 'string' } }], modelValue: [url('/ready')] })
+  try {
+    await vue.nextTick()
+    const before = h.changes.length
+    h.state.finishCompactEditor(); await vue.nextTick(); await vue.nextTick()
+    assert.equal(h.changes.length, before)
+    assert.deepEqual(h.api.getFilter().terms, [{ column: 'url', termType: 'eq', value: '/ready' }])
+  } finally { h.stop() }
+})
+
 for (const prop of ['fields', 'columns']) {
   test(`${prop}: only an unrenamed primary key omits null operators by default`, async () => {
     const field = (dataIndex, search = {}) => ({ title: dataIndex, dataIndex, search: { type: 'string', ...search } })

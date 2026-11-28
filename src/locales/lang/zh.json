@@ -2404,6 +2404,9 @@
   "Editable.save": "保存",
   "Editable.cancel": "取消",
   "Editable.saveFailed": "保存失败，请重试",
+  "Editable.unsaved": "已修改，尚未保存",
+  "Editable.saving": "正在保存",
+  "Editable.saved": "已保存",
   "DetailMetaItem.copyTooltip": "点击复制：{id}",
   "app.resourceLoadError.title": "请刷新页面",
   "app.resourceLoadError.content": "页面资源加载失败，可能是系统已更新。请刷新页面后继续操作。\n注意：刷新会清除尚未保存的内容！",
@@ -2615,5 +2618,16 @@
   "components.DocumentHelp.unconfigured": "暂未配置帮助说明",
   "components.DocumentHelp.retry": "重试",
   "PlatformSettings.basic": "基础配置",
-  "PersonalCenter.notificationChannelNotConfigured": "该类型尚未配置此渠道，请联系管理员"
+  "PersonalCenter.notificationChannelNotConfigured": "该类型尚未配置此渠道，请联系管理员",
+  "components.ConditionFilter.summary.edit": "编辑筛选条件",
+  "components.ConditionFilter.summary.done": "完成",
+  "components.ConditionFilter.summary.count": "… 等 {count} 项条件",
+  "components.ConditionFilter.summary.like": "含",
+  "components.ConditionFilter.summary.nlike": "不含",
+  "NavigationTree.search": "搜索",
+  "NavigationTree.searchLabel": "搜索目录",
+  "NavigationTree.noMatches": "暂无匹配结果",
+  "NavigationTree.empty": "暂无数据",
+  "components.DetailHeader.moreInfo": "更多信息",
+  "components.DetailHeader.editInfo": "编辑基本信息"
 }
