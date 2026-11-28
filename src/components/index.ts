@@ -232,6 +232,7 @@ export { AutoTree }
 export { NavigationTree }
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'
+export { VirtualScroll }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
 export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
