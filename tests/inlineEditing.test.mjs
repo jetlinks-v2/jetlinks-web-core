@@ -7,7 +7,7 @@ import { createComponentRenderer, textContent, walk } from './helpers/componentR
 const flush = async () => { await nextTick(); await nextTick() }
 const boundaries = {
   'vue-i18n': { useI18n: () => ({ locale: ref('zh'), t: key => key }) },
-  '@vueuse/core': { useElementVisibility: () => ref(false), useMediaQuery: () => ref(false) },
+  '@vueuse/core': { useElementVisibility: () => ref(true), useMediaQuery: () => ref(false) },
 }
 const SaveFeedback = createDashboardLoader(boundaries)('components/Editable/SaveFeedback.vue').default
 const InputEditable = createDashboardLoader({ ...boundaries, './SaveFeedback.vue': { default: SaveFeedback, __esModule: true } })('components/Editable/InputEditable.vue').default
@@ -145,6 +145,45 @@ test('automatic save feedback distinguishes pending, failed and acknowledged wri
   assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saved'))
   t.mock.timers.tick(200); await flush()
   assert.equal(view.find(node => node.props['aria-label'] === 'Editable.saved'), undefined)
+})
+
+test('inline translated names persist the whole changed field before emitting accepted updates',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const writes=[]
+  const view=mount(I18nEditable,{field:'name',label:'名称',i18nMessages:{name:{zh:'原名称',de:'Name'},description:{ja:'説明'}},saveFeedback:true,save:async change=>{writes.push(change);return true}})
+  t.after(()=>view.app.unmount())
+  await view.start();await view.update('已保存名称')
+  const pending=view.input().props.onPressEnter({isComposing:false});await flush()
+  assert.deepEqual(view.values,[])
+  assert.deepEqual(writes[0],{value:'已保存名称',i18nMessages:{name:{zh:'已保存名称',de:'Name'},description:{ja:'説明'}}})
+  t.mock.timers.tick(500);await pending;await flush()
+  assert.deepEqual(view.values,['已保存名称'])
+})
+
+test('a shared edit request activates the inline text without committing or changing translations',async t=>{
+  const view=mount(I18nEditable,{field:'name',label:'名称',editRequest:0});t.after(()=>view.app.unmount())
+  assert.equal(view.input(),undefined)
+  view.props.editRequest=1;await flush();await flush()
+  assert.ok(view.input());assert.deepEqual(view.values,[])
+  assert.ok(view.find(node=>String(node.props.class).includes('input-editable--action-inside')))
+})
+
+test('inline translation panel retains rejected drafts and emits only after a successful retry',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  let accept=false
+  const writes=[]
+  const view=mount(I18nEditable,{field:'name',label:'名称',i18nMessages:{name:{zh:'原名称',en:'Original'}},saveFeedback:true,save:async change=>{writes.push(change);return accept}})
+  t.after(()=>view.app.unmount())
+  await view.open();await view.update('翻译草稿')
+  const apply=()=>view.find(node=>node.type==='button'&&node.children.some(child=>child.text==='I18n.apply')).props.onClick()
+  const rejected=apply();await flush()
+  assert.equal(view.input().props.disabled,true);assert.deepEqual(view.values,[])
+  t.mock.timers.tick(500);await rejected;await flush()
+  assert.equal(view.input().props.value,'翻译草稿');assert.ok(view.find(node=>node.props.role==='alert'))
+  accept=true
+  const retried=apply();t.mock.timers.tick(500);await retried;await flush()
+  assert.deepEqual(view.values,['翻译草稿']);assert.equal(writes.length,2)
+  assert.equal(writes[1].i18nMessages.name.en,'Original')
 })
 
 test('saved feedback resets on a new edit and is not claimed for unchanged or local-only submissions', async t => {

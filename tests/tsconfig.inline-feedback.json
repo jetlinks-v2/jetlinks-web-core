@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.inline-edit-surface.json",
   "include": [
+    "../src/components/I18n/**/*.vue",
+    "../src/components/I18n/**/*.ts",
     "../src/components/Editable/InputEditable.vue",
     "../src/components/Editable/SaveFeedback.vue",
     "../src/components/Editable/useSaveFeedback.ts",

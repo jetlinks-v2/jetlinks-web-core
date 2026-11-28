@@ -198,7 +198,7 @@ const handleBack = () => {
   margin-bottom: 1rem;
 }
 .cloud-detail-header__layout,.cloud-detail-header__visual,.cloud-detail-header__identity-line { display:contents; }
-.cloud-detail-header__type { display:inline-flex; flex:none; align-items:center; justify-content:center; width:20px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:var(--jet-theme-text-secondary); font-size:16px; cursor:help; }
+.cloud-detail-header__type { display:inline-flex; flex:none; align-items:center; justify-content:center; width:20px; height:24px; padding:0; border:0; border-radius:var(--r-2); background:transparent; color:var(--jet-theme-text-secondary); font-size:16px; cursor:help; }
 .cloud-detail-header__type:focus-visible { outline:2px solid var(--jet-theme-primary); outline-offset:2px; }
 
 .cloud-detail-header__main {

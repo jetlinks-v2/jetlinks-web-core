@@ -1,9 +1,9 @@
 <template>
-  <component :is="mobile ? Drawer : Modal" :open="visible" :title="title"
+  <component :is="mobile ? Drawer : Modal" :class="mobile ? 'jl-drawer--plain' : 'jl-modal--plain'" :open="visible" :title="title"
     v-bind="mobile ? { placement: 'bottom', height: 'auto', bodyStyle: { maxHeight: '65dvh', overflow: 'auto' } } : { width: textarea ? 600 : 440, centered: true }"
     :mask-closable="false" destroy-on-close @cancel="editor?.cancel()" @close="editor?.cancel()" @after-open-change="$event && editor?.focus()">
     <I18nTextEditor ref="editor" v-bind="props" :actions="mobile" :role="mobile ? 'dialog' : undefined" :aria-label="mobile ? title : undefined" :aria-modal="mobile || undefined" @update:visible="emit('update:visible', $event)" @confirm="emit('confirm', $event)" />
-    <template #footer><div v-if="!mobile" class="i18n-text-dialog__actions"><Button type="text" @click="editor?.cancel()">{{ t('I18n.cancel') }}</Button><Button type="primary" @click="editor?.confirm()">{{ t('I18n.apply') }}</Button></div></template>
+    <template #footer><div v-if="!mobile" class="i18n-text-dialog__actions"><Button type="text" :disabled="editor?.saving" @click="editor?.cancel()">{{ t('I18n.cancel') }}</Button><Button type="primary" :loading="editor?.saving" @click="editor?.confirm()">{{ t('I18n.apply') }}</Button></div></template>
   </component>
 </template>
 <script setup lang="ts">

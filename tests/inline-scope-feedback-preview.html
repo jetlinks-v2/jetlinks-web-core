@@ -4,15 +4,20 @@ import { createApp, h, reactive, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import Antd from 'ant-design-vue'
 import * as icons from '@ant-design/icons-vue'
-import InputEditable from '../src/components/Editable/InputEditable.vue'
+import I18nTextEditable from '../src/components/I18n/I18nTextEditable.vue'
 import Scope from '../../modules/device-manager-ui/components/IotDeviceScopeCell.vue'
 import coreZh from '../src/locales/lang/zh.json'
 import deviceZh from '../../modules/device-manager-ui/locales/lang/zh.json'
+import coreEn from '../src/locales/lang/en.json'
+import coreJa from '../src/locales/lang/ja.json'
+import deviceEn from '../../modules/device-manager-ui/locales/lang/en.json'
+import deviceJa from '../../modules/device-manager-ui/locales/lang/ja.json'
 import 'ant-design-vue/dist/reset.css'
 import '../src/style/components.less'
-const i18n = createI18n({ legacy:false, flatJson:true, locale:'zh', messages:{ zh:{...coreZh,...deviceZh} } })
+const i18n = createI18n({ legacy:false, flatJson:true, locale:'zh', messages:{ zh:{...coreZh,...deviceZh},en:{...coreEn,...deviceEn},ja:{...coreJa,...deviceJa} } })
 const App = { setup() {
   const name=ref('测试设备'), area=ref(['a']), groups=ref(['a']), outcome=ref('success'), finish=ref(), requests=ref(0)
+  const translations=ref({name:{zh:'测试设备',en:'Test device',ja:'テストデバイス'}}),description=ref('用于观察原位编辑。'),descriptionTranslations=ref({}),editRequest=ref(0)
   const options=[{title:'生产一区',value:'a'},{title:'生产二区',value:'b'}]
   async function save(apply) {
     requests.value++
@@ -27,9 +32,12 @@ const App = { setup() {
   return()=>h('main',[
     h('h1','原位保存反馈'),h('p','本地模拟回执，不调用设备接口。'),
     h('label',['模拟结果 ',h('select',{'aria-label':'模拟结果',value:outcome.value,onChange:e=>outcome.value=e.target.value},[h('option',{value:'success'},'成功'),h('option',{value:'failure'},'失败')])]),
+    h('label',[' Language ',h('select',{'aria-label':'Language',value:i18n.global.locale.value,onChange:e=>i18n.global.locale.value=e.target.value},['zh','en','ja'].map(value=>h('option',{value},value)))]),
+    h('button',{onClick:()=>editRequest.value++},'原位编辑'),
     h('section',[
-      h('div',{class:'field'},[h('span','名称'),h(InputEditable,{value:name.value,label:'编辑测试名称',saveFeedback:true,trigger:'text',save:value=>save(()=>name.value=value)})]),
+      h('div',{class:'field'},[h('span','名称'),h(I18nTextEditable,{value:name.value,field:'name',i18nMessages:translations.value,label:i18n.global.t('UnifiedDeviceList.name'),editRequest:editRequest.value,saveFeedback:true,save:change=>save(()=>{name.value=change.value;translations.value=change.i18nMessages})})]),
       field('area','空间',area),field('group','分组',groups),h('span',{class:'neighbor'},'相邻资料保持原位')]),
+    h('section',[h(I18nTextEditable,{value:description.value,field:'description',i18nMessages:descriptionTranslations.value,label:i18n.global.t('IotDeviceList.basicFields.label.description'),textarea:true,editRequest:editRequest.value,saveFeedback:true,save:change=>save(()=>{description.value=change.value;descriptionTranslations.value=change.i18nMessages})})]),
     h('button',{disabled:!finish.value,onClick:()=>finish.value?.()},'返回模拟结果'),
     h('output',{role:'status'},`模拟请求 ${requests.value} 次${finish.value?' · 等待返回':''}`)])
 } }
