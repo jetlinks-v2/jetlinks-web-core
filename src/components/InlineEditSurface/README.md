@@ -8,6 +8,8 @@
 
 编辑内容可通过`--inline-edit-anchor-width`取得阅读入口的实际宽度；选择器可用它保持输入槽位宽度，仅让候选下拉独立扩展，避免覆盖相邻资料。
 
+阅读占位使用独立的`inline-edit-surface__anchor`样式命名，不复用`Editable`输入框的`inline-edit-surface`类；承载浮层不会给只读入口增加底线或输入背景。
+
 占位和定位准备使用opacity与inert隔离交互，避免基础输入控件的visibility过渡阻断首次聚焦；入口被折叠或移出视口时隐藏编辑表面，保留宿主草稿。
 
 首个消费者为设备和边缘节点的标签集合及单项编辑。原始回显、值类型和持久化均由device-manager-ui负责。
