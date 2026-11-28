@@ -4,6 +4,10 @@
 
 支持从 core 根入口具名导入 `VirtualScroll`。宿主可按 `rangeChange` 通知仅为当前渲染记录补齐运行态，不遍历私有 DOM。
 
+```ts
+import { VirtualScroll } from '@jetlinks-web-core/components'
+```
+
 #### Props
 
 | 参数 | 说明 | 类型 | 默认值 |
