@@ -1,6 +1,6 @@
 <template>
   <span ref="root" class="i18n-text-editable" :class="{ 'i18n-text-editable--multiline': textarea }">
-    <InputEditable ref="inputEditor" :value="display" :label="label" trigger="text" action-placement="inside" :disabled="disabled || translationSaving" :size="size" :text-style="textStyle" :placeholder="placeholder || label" :max-length="i18nMaxLength" :textarea="textarea" :save="save ? saveValue : undefined" :save-feedback="saveFeedback" @update:value="changeValue">
+    <InputEditable ref="inputEditor" :value="display" :label="label" trigger="text" action-placement="inside" :disabled="disabled || translationSaving" :size="size" :text-style="textStyle" :placeholder="placeholder || label" :max-length="i18nMaxLength" :textarea="textarea" :fit-min-size="fitMinSize" :save="save ? saveValue : undefined" :save-feedback="saveFeedback" @update:value="changeValue">
       <template v-if="!disabled" #action="scope">
         <a-popover :open="visible && !mobile" trigger="click" placement="bottomLeft" :title="label" @open-change="(open: boolean) => openTranslations(open, scope)">
           <a-button ref="translationTrigger" class="i18n-text-editable__action" :class="{ 'has-feedback': !!translationFeedback || !!scope.feedback, 'is-dirty': scope.feedback === 'unsaved' }" type="text" size="small" :disabled="translationSaving || scope.submitting" :aria-label="scope.feedback === 'unsaved' ? `${t('I18n.configure')} · ${t('Editable.unsaved')}` : t('I18n.configure')" :title="t('I18n.configure')" :aria-expanded="visible" aria-haspopup="dialog" @mousedown.prevent><SaveFeedback v-if="translationFeedback || scope.feedback === 'saving' || scope.feedback === 'saved'" :state="translationFeedback || (scope.feedback === 'saving' ? 'saving' : 'saved')" /><AIcon v-else type="GlobalOutlined" /></a-button>
@@ -30,7 +30,7 @@ import { i18nText, translatedI18nText, updateI18nText } from './text'
 import type { I18nMessages, I18nTextMessages } from './types'
 const props = withDefaults(defineProps<{
   value?: string; field: string; label: string; placeholder?: string; i18nMessages?: Record<string, Record<string, string>>; disabled?: boolean; i18nMaxLength?: number
-  size?: 'small' | 'middle' | 'large'; textStyle?: CSSProperties; textarea?: boolean
+  size?: 'small' | 'middle' | 'large'; textStyle?: CSSProperties; textarea?: boolean; fitMinSize?: number
   save?: (change: { value: string; i18nMessages: I18nMessages }) => boolean | Promise<boolean>
   saveFeedback?: boolean
   editRequest?: number

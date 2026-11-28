@@ -3,7 +3,8 @@
     <span class="input-editable__value" :class="{ 'is-editing': isEdit }" :aria-hidden="isEdit || undefined">
       <button v-if="textarea" ref="triggerRef" type="button" class="input-editable__text inline-edit-trigger" :disabled="disabled || isEdit || submitting" :aria-label="label" @click="startEdit"><span class="input-editable__paragraph">{{ _value || placeholder || $t('comm.table.empty') }}</span></button>
         <button v-else ref="triggerRef" type="button" class="input-editable__text inline-edit-trigger" :disabled="disabled || isEdit || submitting" :aria-label="label" @click="startEdit">
-          {{ _value || placeholder || $t('comm.table.empty') }}
+          <AutoFitText v-if="fitMinSize !== undefined" :text="readingValue" :min-size="fitMinSize" max-size="inherit" :tooltip="false" />
+          <template v-else>{{ readingValue }}</template>
         </button>
     </span>
     <span v-if="isEdit" class="input-editable__control inline-edit-surface" :aria-disabled="disabled || submitting || undefined" :aria-invalid="currentError ? true : undefined">
@@ -29,6 +30,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SaveFeedback from './SaveFeedback.vue'
+import AutoFitText from '../AutoFitText/index.vue'
 import { useSaveFeedback } from './useSaveFeedback'
 const props = withDefaults(defineProps<{
   value?: string
@@ -45,6 +47,8 @@ const props = withDefaults(defineProps<{
   save?: (value: string) => boolean | Promise<boolean>
   saveFeedback?: boolean
   actionPlacement?: 'outside' | 'inside'
+  /** 仅缩放单行阅读文字，输入继续使用宿主字号。 */
+  fitMinSize?: number
 }>(), { value: '', disabled: false, textarea: false, textStyle: () => ({}), size: 'middle', trigger: 'icon', error: '', saveFeedback: false, actionPlacement: 'outside' })
 const emit = defineEmits<{ (event: 'update:value' | 'change', value: string): void }>()
 defineSlots<{ action?: (scope: { value: string; editing: boolean; feedback: string; submitting: boolean; cancel: () => void }) => unknown }>()
@@ -55,6 +59,7 @@ const submitting = ref(false)
 const failure = ref('')
 const currentError = computed(() => props.error || failure.value)
 const { t } = useI18n()
+const readingValue = computed(() => (isEdit.value ? props.value : _value.value) || props.placeholder || t('comm.table.empty'))
 const { feedback, resetFeedback: clearSavedFeedback, markSaved, minimumFeedback } = useSaveFeedback({ enabled: () => props.saveFeedback, saving: () => submitting.value, dirty: () => isDirty.value })
 const rootRef = ref<HTMLElement>()
 const inputRef = ref<{ focus(options?: FocusOptions): void }>()

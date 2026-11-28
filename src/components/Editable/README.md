@@ -51,11 +51,13 @@
 
 `InputEditable.edit()`允许宿主激活并聚焦当前原位控件，权限和提交保护仍由组件执行。`actionPlacement="inside"`让action插槽与保存反馈共用容器尾部位置，移除外置图标列及额外间距；插槽同时获得feedback/submitting。I18nTextEditable使用该布局，国际化图标、未保存点与保存反馈共用位置，不在名称后额外预留一列。其`editRequest`递增时激活当前字段，适合就近面板打开后直接输入，字段保存或取消后恢复阅读。
 
+`InputEditable`与`I18nTextEditable`的可选`fitMinSize`指定单行阅读文字的最小字号，复用`AutoFitText maxSize="inherit"`在剩余宽度中适配；默认不开启，不应用于多行文字。图标、尾部操作、行高与编辑输入保持宿主字号，已接受文本继续提供自然宽度占位。达到下限后仍省略，宿主保留完整值提示。
+
 ```vue
 <InputEditable v-model:value="name" :save="saveName" save-feedback />
 ```
 
-`Editable` 编辑期间由已接受的阅读内容继续占位；未确认草稿在原槽位内编辑，不横向撑开邻居，确认后的新值才参与阅读布局。`InputEditable` 的单行文字输入随草稿增减宽度，在 flex 容器内也按内容收缩；多行模式仍使用容器宽度。两者保留原字体、字重、行高和基线，通过 `--inline-edit-max-width` 设置视觉宽度上限，默认不超过容器，不限制可提交的文字长度。阅读态 hover 显示浅底与细下划线，编辑态保留下划线，焦点和错误分别使用平台主题色。`InputEditable` 的 `action` 插槽接收 `value/editing/cancel`，焦点在输入与动作间移动时不提交，离开整个字段后才提交。
+`Editable` 与 `InputEditable` 的单行编辑均由已接受的阅读内容继续占位；未确认草稿在原槽位内编辑，不横向撑开邻居，确认后的新值才参与阅读布局。多行模式仍使用容器宽度并按草稿调整高度。两者保留原字体、字重、行高和基线，通过 `--inline-edit-max-width` 设置视觉宽度上限，默认不超过容器，不限制可提交的文字长度。阅读态 hover 显示浅底与细下划线，编辑态保留下划线，焦点和错误分别使用平台主题色。`InputEditable` 的 `action` 插槽接收 `value/editing/cancel`，焦点在输入与动作间移动时不提交，离开整个字段后才提交。
 
 `I18nTextEditable` 复用上述输入与样式，短译名在就近面板编辑，手机使用底部面板；共享 `I18nTextDialog` 同样适配手机。一次编辑期间保持打开时的容器类型，尺寸切换不重建编辑器或丢失草稿，关闭后再次打开才采用新尺寸对应的容器。语言选项和顶部语言菜单共用 `src/locales/languages.ts`；从文字输入进入多语言面板时接续未提交草稿，确认后统一发出值与翻译变更，取消或关闭不提交。缺失翻译仅以回退文案提示，不复制为已填写译文；保存保留未展示语言及其他字段的数据。`I18nTextField` 继续使用独立弹窗，适合表单和长文本。
 

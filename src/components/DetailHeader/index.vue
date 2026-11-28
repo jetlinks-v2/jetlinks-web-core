@@ -10,7 +10,6 @@
     </div>
     </div>
     <div class='cloud-detail-header__main'>
-      <div class="cloud-detail-header__identity-line">
       <div class='cloud-detail-header__title-row'>
         <a-button
           v-if='showBack'
@@ -35,7 +34,6 @@
             <div v-if='slots.titleExtra' class='cloud-detail-header__title-extra'>
               <slot name='titleExtra' />
             </div>
-            <div v-if="identified && slots.status" class="cloud-detail-header__status" @click.capture="factsOpen = false"><slot name="status" /></div>
           </div>
           <div v-if="slots.description && variant !== 'summary'" class='cloud-detail-header__description'>
             <slot name='description' />
@@ -43,6 +41,8 @@
         </div>
       </div>
 
+      <div class="cloud-detail-header__identity-line">
+      <div v-if="identified && slots.status" class="cloud-detail-header__status" @click.capture="factsOpen = false"><slot name="status" /></div>
       <div v-if="identified && slots.observation" class="cloud-detail-header__observation" @click.capture="factsOpen = false"><slot name="observation" /></div>
       <div v-if="identified && slots.context" class="cloud-detail-header__context" @click.capture="factsOpen = false"><slot name="context" /></div>
       </div>

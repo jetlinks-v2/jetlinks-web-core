@@ -422,6 +422,21 @@ test('the inline measurement retains its saved text while the editor owns an unc
   }
 })
 
+test('single-line input measures accepted text while editing and updates that measurement after saving', async t => {
+  const view = mount(InputEditable, { value: 'A', trigger: 'text', save: async () => true }); t.after(() => view.app.unmount())
+  const trigger = () => view.find(node => String(node.props.class || '').split(' ').includes('input-editable__text'))
+  await view.start()
+  for (const draft of ['Name'.repeat(16), 'B', 'A']) {
+    await view.update(draft)
+    assert.equal(textContent(trigger()), 'A')
+    assert.equal(view.input().props.value, draft)
+  }
+  await view.update('Accepted name')
+  await view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(textContent(trigger()), 'Accepted name')
+  assert.deepEqual(view.values, ['Accepted name'])
+})
+
 test('multi-select and tags keep all choices as one draft until explicit confirmation or cancellation', async t => {
   for (const mode of ['multiple', 'tags']) {
     const view = mount(Editable, { value: ['one'], type: 'select', componentProps: { mode, options: [{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }] } }); t.after(() => view.app.unmount())
