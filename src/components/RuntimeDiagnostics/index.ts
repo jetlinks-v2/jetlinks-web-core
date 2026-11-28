@@ -36,3 +36,5 @@ export { bufferHistoryPoints, bufferThroughputPoints, createBufferHistoryProject
 export type { BufferHistoryPoint, BufferThroughputPoint } from './buffer/history'
 export { bufferCounterTotal } from './buffer/counters'
 export type * from './types'
+
+export { formatDeviceSessionDuration, formatDeviceSessionTimestamp, deviceSessionElapsed } from './deviceSessionPresentation'
