@@ -111,6 +111,40 @@ test('shared values distinguish false, zero, empty text and missing data without
   assert.equal(h.all().some(node => node.type === 'details'), false)
 })
 
+test('compact scalar titles retain full precision and never expose password values', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const value = vue.ref(81.96394935431783), metadata = vue.ref({ type: 'double', unit: '%' }), compact = vue.ref(true)
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata: metadata.value, compact: compact.value }))
+  assert.equal(h.text(), '81.96%')
+  assert.equal(h.all().find(node => node.props.title)?.props.title, '81.96394935431783')
+  assert.equal(h.all().filter(node => node.type === 'small').length, 1)
+  compact.value = false; await flush()
+  assert.equal(h.all().some(node => node.props.title !== undefined), false)
+  compact.value = true; metadata.value = { type: 'password' }; value.value = { secret: 'must-stay-hidden' }; await flush()
+  assert.equal(h.text(), '••••••')
+  assert.equal(h.all().some(node => node.props.title !== undefined), false)
+})
+
+test('compact numbers keep tiny nonzero values and enum text follows declared languages', async t => {
+  const locale = vue.ref('en-US')
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { 'vue-i18n': { useI18n: () => ({ t: key => key, locale }) } }).default
+  const value = vue.ref(0.000000123456789), metadata = vue.ref({ type: 'double' })
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata: metadata.value, compact: true }))
+  assert.equal(h.text(), '0.00000012')
+  value.value = '0.123456789'; await flush(); assert.equal(h.text(), '0.12')
+  assert.equal(h.all().find(node => node.props.title)?.props.title, '0.123456789')
+  value.value = '1e-400'; await flush(); assert.equal(h.text(), '1e-400', 'decimal transport must not underflow to zero')
+  value.value = 1.234567; await flush(); assert.equal(h.text(), '1.23')
+  metadata.value = { type: 'double', scale: 3 }; await flush(); assert.equal(h.text(), '1.235')
+  metadata.value = { type: 'double' }; value.value = 12; await flush(); assert.equal(h.text(), '12')
+  metadata.value = { type: 'unknown' }; value.value = 12.34567; await flush(); assert.equal(h.text(), '12.35')
+  metadata.value = { type: 'string' }; value.value = '0012.34567'; await flush(); assert.equal(h.text(), '0012.34567')
+  metadata.value = { type: 'long' }; value.value = '9007199254740993'; await flush(); assert.equal(h.text(), '9007199254740993')
+  metadata.value = { type: 'enum', elements: [{ value: 2, text: '连接正常', textI18n: { en: 'Connected', ja: '接続済み' } }] }; value.value = 2; await flush()
+  assert.equal(h.text(), 'Connected')
+  locale.value = 'ja'; await flush(); assert.equal(h.text(), '接続済み')
+})
+
 test('structured values disclose large collections progressively instead of silently truncating them', async t => {
   const Data = load(resolve(root, 'ObjectDataView.vue')).default
   const h = render(t, () => () => vue.h(Data, { value: Array.from({ length: 45 }, (_, index) => `item-${index}`) }))

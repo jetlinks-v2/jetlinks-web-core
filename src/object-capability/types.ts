@@ -23,7 +23,7 @@ export interface PropertyEditMapping { providerId: string; command: string; inpu
 export interface ObjectValueType {
   type: string
   unit?: string
-  elements?: Array<{ value: unknown; text: string }>
+  elements?: Array<{ value: unknown; text: string; textI18n?: Record<string, string> }>
   trueText?: string
   falseText?: string
   properties?: ObjectPropertyMetadata[]
@@ -88,6 +88,8 @@ export interface ObjectMemberPresentation {
   label?: () => string
   /** Receives { member, value }: one target's raw output, including arrays; the host owns read state. */
   component?: Component
+  /** Whether the semantic renderer shows an empty state, for compact host layout. */
+  isEmpty?: (value: unknown) => boolean
   editor?: Component
 }
 export interface ObjectMemberSelection {
