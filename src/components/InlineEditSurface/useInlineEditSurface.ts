@@ -39,6 +39,13 @@ export function useInlineEditSurface(options: {
     if (!options.open() || !root || !content || !layer) return
     const view = root.ownerDocument.defaultView
     if (!view) return
+    if (options.options?.()?.placement === 'expand') {
+      // Expanded content stays in the document flow, including while its anchor scrolls out of view.
+      if (Object.keys(style.value).length) style.value = {}
+      floating.value = false
+      ready.value = true
+      return
+    }
     const anchor = root.getBoundingClientRect()
     if (!anchor.width || !anchor.height || anchor.bottom <= 0 || anchor.top >= view.innerHeight) { ready.value = false; return }
     const text = view.getComputedStyle(root.querySelector<HTMLElement>(focusable) || root)

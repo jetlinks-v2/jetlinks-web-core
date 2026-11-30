@@ -1,9 +1,9 @@
 <template>
-  <span ref="root" v-bind="$attrs" class="inline-edit-surface__anchor" :class="{ 'inline-edit-surface--static': !$slots.display, 'inline-edit-surface--adjacent': options?.placement === 'adjacent' }">
+  <span ref="root" v-bind="$attrs" class="inline-edit-surface__anchor" :class="{ 'inline-edit-surface--static': !$slots.display, 'inline-edit-surface--adjacent': options?.placement === 'adjacent' || options?.placement === 'expand' }">
     <span v-if="$slots.display" class="inline-edit-surface__display" :class="{ 'is-hidden': hideDisplay() }" :inert="hideDisplay() || undefined" :aria-hidden="hideDisplay() || undefined"><slot name="display" :content-id="contentId" /></span>
   </span>
-    <Teleport :to="teleportTarget" :disabled="!$slots.display">
-      <div :id="contentId" ref="layer" v-show="active() || !$slots.display" class="inline-edit-surface__layer" :class="{ 'is-active':active(), 'is-ready':ready, 'is-floating':active() && floating, 'is-adjacent':options?.placement === 'adjacent' }" :style="active() ? style : undefined" :inert="active() && !ready || undefined" :aria-hidden="active() && !ready || undefined" role="group" :aria-label="label" tabindex="-1">
+    <Teleport :to="teleportTarget" :disabled="!$slots.display || options?.placement === 'expand'">
+      <div :id="contentId" ref="layer" v-show="active() || !$slots.display" class="inline-edit-surface__layer" :class="{ 'is-active':active(), 'is-ready':ready, 'is-floating':active() && floating, 'is-adjacent':options?.placement === 'adjacent', 'is-expanded':options?.placement === 'expand' }" :style="active() ? style : undefined" :inert="active() && !ready || undefined" :aria-hidden="active() && !ready || undefined" role="group" :aria-label="label" tabindex="-1">
         <div ref="content" class="inline-edit-surface__content"><slot :ready="!active() || ready" /></div>
       </div>
     </Teleport>
@@ -20,7 +20,7 @@ const root = ref<HTMLElement>(), layer = ref<HTMLElement>(), content = ref<HTMLE
 const teleportTarget=ref<string|Element>('body')
 useEventListener(computed(()=>root.value?.ownerDocument),'fullscreenchange',()=>{teleportTarget.value=root.value?.ownerDocument.fullscreenElement||'body'})
 const active = () => props.open && !!slots.display
-const hideDisplay = () => active() && props.options?.placement !== 'adjacent'
+const hideDisplay = () => active() && !['adjacent', 'expand'].includes(props.options?.placement || '')
 const { floating, ready, style } = useInlineEditSurface({ open:active, hasDisplay:() => !!slots.display, options:() => props.options, root, layer, content })
 defineExpose({ element:layer })
 </script>
@@ -36,5 +36,7 @@ defineExpose({ element:layer })
 .inline-edit-surface__layer.is-active > .inline-edit-surface__content { width:max-content; max-width:calc(100vw - 52px); }
 .inline-edit-surface__layer.is-adjacent { padding:0; }
 .inline-edit-surface__layer.is-adjacent > .inline-edit-surface__content { width:100%; max-width:100%; }
+.inline-edit-surface__layer.is-expanded.is-active { position:relative; z-index:auto; width:100%; max-height:none; overflow:visible; background:inherit; }
+.inline-edit-surface__layer.is-expanded > .inline-edit-surface__content { width:100%; max-width:100%; }
 </style>
 <style src="../Editable/inline-edit.css" />

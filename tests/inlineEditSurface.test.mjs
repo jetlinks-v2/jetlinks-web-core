@@ -34,14 +34,14 @@ test('floating content stays within the viewport at the right and bottom edges',
 })
 
 test('changing surface presentation and closing it do not remount or reset the editor',async t=>{
-  const floating=vue.ref(false),ready=vue.ref(true),open=vue.ref(true)
+  const floating=vue.ref(false),ready=vue.ref(true),open=vue.ref(true),placement=vue.ref('inline')
   const Teleport=vue.defineComponent({setup:(_,{slots})=>()=>vue.h('portal',slots.default?.())})
   const loadSurface=createComponentLoader({vue:{...vue,Teleport},'./useInlineEditSurface':{useInlineEditSurface:()=>({floating,ready,style:vue.ref({left:'100px',top:'100px'})})}})
   const Surface=loadSurface('components/InlineEditSurface/index.vue').default
   let mounts=0
   const seenReady=[]
   const Editor=vue.defineComponent({setup(){mounts++;const draft=vue.ref('unsaved');return()=>vue.h('input',{value:draft.value})}})
-  const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Surface,{open:open.value,label:'Tag'},{display:()=>vue.h('button','Read tag'),default:({ready})=>{seenReady.push(ready);return vue.h(Editor)}})})
+  const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Surface,{open:open.value,label:'Tag',options:{placement:placement.value}},{display:()=>vue.h('button','Read tag'),default:({ready})=>{seenReady.push(ready);return vue.h(Editor)}})})
   app.mount(view.root);t.after(()=>app.unmount())
   const anchors=walk(view.root,n=>n.props?.class?.includes?.('inline-edit-surface__anchor'))
   assert.equal(anchors.length,1,'the layout anchor must not match Editable input decoration')
@@ -54,6 +54,10 @@ test('changing surface presentation and closing it do not remount or reset the e
   assert.equal(seenReady.at(-1),true)
   floating.value=true;await flush()
   assert.equal(input(),original)
+  placement.value='expand';await flush()
+  assert.equal(input(),original)
+  assert.equal(walk(view.root,n=>n.type==='portal')[0].props.disabled,true,'expanded content stays next to its anchor in the document flow')
+  assert.equal(walk(view.root,n=>n.props?.class?.includes?.('inline-edit-surface__display'))[0].props['aria-hidden'],undefined)
   open.value=false;await flush();open.value=true;await flush()
   assert.equal(input(),original)
   assert.equal(input().props.value,'unsaved')
@@ -90,6 +94,9 @@ test('placement updates settle without refocusing, closing restores the trigger 
   assert.equal(state.style.value.width,'400px');assert.ok(state.style.value.maxHeight)
   anchorBounds=rect(100,100,100,26);surfaceOptions.value={};callbacks.forEach(fn=>fn());await settle()
   assert.equal(state.style.value.width,undefined);assert.equal(state.style.value.maxHeight,undefined)
+  surfaceOptions.value={placement:'expand'};anchorBounds=rect(100,-100,700,64);callbacks.forEach(fn=>fn());await settle()
+  assert.equal(state.ready.value,true,'scrolling the reader out of view must not hide expanded content')
+  assert.equal(state.floating.value,false);assert.deepEqual(state.style.value,{})
   open.value=false;document.activeElement=document.body;await settle();assert.equal(document.activeElement,trigger,'unmounted form still restores the reader')
   open.value=true;await settle();assert.equal(focuses,2)
   callbacks.forEach(fn=>fn());assert.ok(frames.size)

@@ -1,5 +1,5 @@
 export interface InlineEditSurfaceOptions {
-  /** Adjacent panels keep the reader interactive and open below/above its anchor. */
-  placement?: 'inline' | 'adjacent'
+  /** Adjacent floats beside the reader; expand pushes following content down in normal flow. */
+  placement?: 'inline' | 'adjacent' | 'expand'
   autofocus?: boolean
 }
