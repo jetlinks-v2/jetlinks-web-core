@@ -1140,10 +1140,12 @@ test('单点登录保留接口返回的全部绑定状态，仅允许支持的�
   assert.equal(hook.canBindSso(item('wechat')), true)
   assert.equal(hook.canBindSso(item('dingtalk')), true)
   assert.equal(hook.canBindSso(item('oauth')), true)
-  let redirects = 0
-  ctx.window.open = () => { redirects += 1 }
+  const redirects = []
+  ctx.window.open = url => { redirects.push(url) }
   hook.bind(item('legacy-unbound'))
-  assert.equal(redirects, 0)
+  assert.deepEqual(redirects, [])
+  hook.bind(item('oauth'))
+  assert.deepEqual(redirects, ['/api/application/sso/oauth/login?autoCreateUser=false&browserHandoff=true'])
   assert.equal(ctx.calls.filter(call => call.method === 'binding.start').length, 0)
   hook.bind(item('dingtalk'))
   assert.equal(ctx.calls.filter(call => call.method === 'binding.start').length, 1)
