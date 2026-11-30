@@ -342,6 +342,11 @@ router.beforeEach((to, from, next) => {
   }
 
   const token = getToken()
+  // 仅公开授权中间页可延迟会话初始化。
+  if (isPublicRoute(to) && to.meta.deferSessionBootstrap) {
+    next()
+    return
+  }
   if (token && isForbiddenRoute(to)) {
     if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next)
     next()
