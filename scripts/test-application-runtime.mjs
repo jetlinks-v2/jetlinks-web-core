@@ -122,7 +122,11 @@ const fixtures = {
     export const isAiClientToolSilentRequest = () => false
     export const getPackageConfig = () => ({})
   `,
-  '@jetlinks-web-core/utils/menuLocale': `export const getMenuLocaleText = (item, field) => item[field]`,
+  '@jetlinks-web-core/utils/menuLocale': `
+    export const getMenuLocaleText = (item, field) => item[field]
+    export const retainMenuSourceLabels = (meta) => meta ?? {}
+    export const getMenuSourceTexts = () => new Set()
+  `,
   '@jetlinks-web-core/utils/modules': `export const modules = () => ({}); export const getModulesMenu = () => [];`,
   '@jetlinks-web-core/utils/module-registry': `export const moduleRegistry = { getPackageConfig: () => ({}) }`,
   '@jetlinks-web-core/store/verify': `export const useVerifyStore = () => ({})`,
@@ -172,6 +176,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
   localStorage.setItem('X-Access-Token', 'test-token')
   globalThis.window = {
     location: new URL(applicationUrl), sessionStorage: memoryStorage(),
+    addEventListener() {}, removeEventListener() {},
     __MICRO_APP_ENVIRONMENT__: subApp,
     microApp: { getGlobalData: () => ({ api: {} }) },
   }
