@@ -67,7 +67,7 @@ export const passthrough = name => vue.defineComponent({ name, inheritAttrs: tru
 export const flush = async () => { await vue.nextTick(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
 
 export function createComponentRenderer() {
-  const ownerDocument = { activeElement: null, body: null }
+  const ownerDocument = { activeElement: null, body: null, listeners:new Map(), addEventListener(type,listener){this.listeners.set(type,listener)},removeEventListener(type,listener){if(this.listeners.get(type)===listener)this.listeners.delete(type)} }
   class TestButton { focus(options) { this.focused = options } get isConnected() { return !!this.parent } get disabled() { return !!this.props.disabled } }
   globalThis.HTMLButtonElement = TestButton
   const node = (type, text = '') => Object.assign(type === 'button' ? new TestButton() : {}, {

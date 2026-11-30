@@ -1,10 +1,18 @@
 import { nextTick, onBeforeUnmount, onUpdated, ref, watch, type CSSProperties, type Ref } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
+import type { InlineEditSurfaceOptions } from './types'
 
 interface Bounds { left: number; top: number; right: number; bottom: number; width: number; height: number }
 
-export function inlineEditSurfacePlacement(anchor: Bounds, content: Pick<Bounds, 'width' | 'height'>, boundary: Bounds, viewport: { width: number; height: number }) {
+export function inlineEditSurfacePlacement(anchor: Bounds, content: Pick<Bounds, 'width' | 'height'>, boundary: Bounds, viewport: { width: number; height: number }, placement: InlineEditSurfaceOptions['placement'] = 'inline') {
   const margin = 16
+  if (placement === 'adjacent') {
+    const width = Math.max(0,Math.min(anchor.width,boundary.width,viewport.width-margin*2))
+    const below = viewport.height-anchor.bottom-margin, above = anchor.top-margin
+    const down = below >= Math.min(240,content.height) || below >= above
+    const maxHeight = Math.max(0,Math.min(640,down?below:above))
+    return { floating:true, width, maxHeight, left:Math.max(margin,Math.min(anchor.left,viewport.width-width-margin)), top:down?anchor.bottom:Math.max(margin,anchor.top-Math.min(content.height,maxHeight)) }
+  }
   const inlineTop = anchor.top + (anchor.height - content.height) / 2
   const floating = content.width > Math.max(anchor.width, Math.min(boundary.right, viewport.width - margin) - anchor.left)
     || content.height > Math.max(anchor.height, 32) || inlineTop < margin || inlineTop + content.height > viewport.height - margin
@@ -17,6 +25,7 @@ export function inlineEditSurfacePlacement(anchor: Bounds, content: Pick<Bounds,
 export function useInlineEditSurface(options: {
   open: () => boolean
   hasDisplay: () => boolean
+  options?: () => InlineEditSurfaceOptions | undefined
   root: Ref<HTMLElement | undefined>
   layer: Ref<HTMLElement | undefined>
   content: Ref<HTMLElement | undefined>
@@ -35,7 +44,9 @@ export function useInlineEditSurface(options: {
     const text = view.getComputedStyle(root.querySelector<HTMLElement>(focusable) || root)
     let zIndex = 1000
     for (let parent = root.parentElement; parent; parent = parent.parentElement) zIndex = Math.max(zIndex, (parseInt(view.getComputedStyle(parent).zIndex) || 0) + 1)
-    const reading: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
+    const placement = options.options?.()?.placement
+    const boundary = (root.offsetParent || root.parentElement)?.getBoundingClientRect() || anchor
+    const reading: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, width:placement==='adjacent'?`${Math.max(0,Math.min(anchor.width,boundary.width,view.innerWidth-32))}px`:undefined, ...(placement==='adjacent'?{}:{maxHeight:undefined}), zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
     if (Object.entries(reading).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) {
       style.value = { ...style.value, ...reading }
       // Measure after the inherited font and anchor width reach the editor DOM.
@@ -44,9 +55,8 @@ export function useInlineEditSurface(options: {
     }
     const box = content.getBoundingClientRect()
     if (!box.width || !box.height) { ready.value = false; return }
-    const boundary = (root.offsetParent || root.parentElement)?.getBoundingClientRect() || anchor
-    const position = inlineEditSurfacePlacement(anchor, box, boundary, { width: view.innerWidth, height: view.innerHeight })
-    const next: CSSProperties = { ...reading, left:`${position.left}px`, top:`${position.top}px` }
+    const position = inlineEditSurfacePlacement(anchor, box, boundary, { width: view.innerWidth, height: view.innerHeight },placement)
+    const next: CSSProperties = { ...reading, left:`${position.left}px`, top:`${position.top}px`, ...(placement==='adjacent'?{maxHeight:`${position.maxHeight}px`}:{}) }
     if (Object.entries(next).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) style.value = next
     floating.value = position.floating
     ready.value = true
@@ -72,7 +82,7 @@ export function useInlineEditSurface(options: {
     const layer = options.layer.value, active = layer?.ownerDocument.activeElement as HTMLElement | null
     const restore = active && layer?.contains(active) ? active : undefined
     ready.value = false
-    focusPending = open
+    focusPending = open && options.options?.()?.autofocus !== false
     await nextTick()
     if (disposed || version !== generation) return
     if (open) measure()

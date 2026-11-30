@@ -7,6 +7,16 @@ const load=createComponentLoader()
 const {inlineEditSurfacePlacement:place}=load('components/InlineEditSurface/useInlineEditSurface.ts')
 const rect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height})
 
+test('adjacent panels fit the container width and move above near the viewport bottom',()=>{
+  const boundary=rect(0,0,600,600),viewport={width:800,height:600}
+  const below=place(rect(20,100,700,64),{width:600,height:320},boundary,viewport,'adjacent')
+  assert.equal(below.width,600);assert.equal(below.top,164);assert.equal(below.maxHeight,420)
+  const above=place(rect(20,500,700,64),{width:600,height:320},boundary,viewport,'adjacent')
+  assert.equal(above.top,180);assert.equal(above.maxHeight,484)
+  const narrow=place(rect(0,100,390,64),{width:390,height:900},rect(0,0,390,700),{width:390,height:560},'adjacent')
+  assert.equal(narrow.width,358);assert.ok(narrow.left+narrow.width<=374);assert.ok(narrow.maxHeight<=380)
+})
+
 test('single-line content expands in remaining space and becomes floating beyond its width or height budget',()=>{
   const anchor=rect(100,100,100,26),viewport={width:800,height:600}
   assert.deepEqual(place(anchor,{width:240,height:26},rect(0,0,600,400),viewport),{floating:false,left:100,top:100})
@@ -57,8 +67,9 @@ test('placement updates settle without refocusing, closing restores the trigger 
   const input={focus(){focuses++;document.activeElement=input}}
   const trigger={focus(){document.activeElement=trigger}}
   const boundary={getBoundingClientRect:()=>bounds,parentElement:null}
-  let bounds=rect(0,0,600,400)
-  const root=vue.shallowRef({ownerDocument:document,isConnected:true,parentElement:boundary,offsetParent:boundary,getBoundingClientRect:()=>rect(100,100,100,26),querySelector:()=>trigger})
+  let bounds=rect(0,0,600,400),anchorBounds=rect(100,100,100,26)
+  const surfaceOptions=vue.ref({})
+  const root=vue.shallowRef({ownerDocument:document,isConnected:true,parentElement:boundary,offsetParent:boundary,getBoundingClientRect:()=>anchorBounds,querySelector:()=>trigger})
   const layer=vue.shallowRef({ownerDocument:document,contains:el=>el===input,querySelector:()=>input})
   const measuredFonts=[]
   const content=vue.shallowRef({getBoundingClientRect:()=>{measuredFonts.push(walk(view.root,n=>n.type==='div')[0]?.props.style?.fontSize);return rect(0,0,240,26)}})
@@ -66,7 +77,7 @@ test('placement updates settle without refocusing, closing restores the trigger 
   const loadHook=createComponentLoader({'@vueuse/core':{useResizeObserver:(_target,fn)=>callbacks.push(fn),useEventListener(){}}})
   const {useInlineEditSurface}=loadHook('components/InlineEditSurface/useInlineEditSurface.ts')
   let state
-  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){state=useInlineEditSurface({open:()=>open.value,hasDisplay:()=>true,root,layer,content});return()=>vue.h('div',{style:state.style.value},String(state.floating.value)+String(state.ready.value))}})
+  const view=createComponentRenderer(),app=view.renderer.createApp({setup(){state=useInlineEditSurface({open:()=>open.value,hasDisplay:()=>true,options:()=>surfaceOptions.value,root,layer,content});return()=>vue.h('div',{style:state.style.value},String(state.floating.value)+String(state.ready.value))}})
   app.mount(view.root);t.after(()=>app.unmount())
   async function settle(){for(let i=0;i<10;i++){await flush();if(!frames.size)return;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn())}assert.fail('layout updates did not settle')}
   await settle()
@@ -75,6 +86,10 @@ test('placement updates settle without refocusing, closing restores the trigger 
   assert.ok(measuredFonts.every(font=>font==='16px'),'measurement uses the real reader font after it reaches the editor DOM')
   bounds=rect(0,0,200,400);callbacks.forEach(fn=>fn());await settle()
   assert.equal(state.floating.value,true);assert.equal(focuses,1)
+  anchorBounds=rect(100,100,700,64);bounds=rect(0,0,400,400);surfaceOptions.value={placement:'adjacent'};callbacks.forEach(fn=>fn());await settle()
+  assert.equal(state.style.value.width,'400px');assert.ok(state.style.value.maxHeight)
+  anchorBounds=rect(100,100,100,26);surfaceOptions.value={};callbacks.forEach(fn=>fn());await settle()
+  assert.equal(state.style.value.width,undefined);assert.equal(state.style.value.maxHeight,undefined)
   open.value=false;document.activeElement=document.body;await settle();assert.equal(document.activeElement,trigger,'unmounted form still restores the reader')
   open.value=true;await settle();assert.equal(focuses,2)
   callbacks.forEach(fn=>fn());assert.ok(frames.size)
