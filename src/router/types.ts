@@ -57,6 +57,8 @@ declare module 'vue-router' {
     title?: string
     /** Whether hidden in menu */
     hideInMenu?: boolean
+    /** An application menu root can keep its descendants in the left sidebar. */
+    applicationSidebar?: boolean
     /** Whether the menu item should be disabled by the menu renderer */
     disabled?: boolean
     /** Whether the menu item should use Ant Design danger style */

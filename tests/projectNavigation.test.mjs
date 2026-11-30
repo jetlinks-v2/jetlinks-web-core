@@ -221,6 +221,41 @@ test('top navigation remains uncontrolled', t => {
 test('application primary menus have no expandable sidebar groups', t => {
   const { controller: c } = harness(t, { variant: 'application' })
   assert.deepEqual(c.state.openKeys, [])
+  assert.deepEqual(c.applicationSidebarMenus.value.map(menu => [menu.path, menu.children]), [
+    ['/a', undefined], ['/b', undefined],
+  ])
+  assert.equal(c.applicationSidebarActive.value, false)
+})
+
+test('opted-in application menu keeps authorized descendants and selects the deep link', async t => {
+  const menus = menuTree()
+  menus[0].meta = { applicationSidebar: true }
+  menus[0].children[0].children.shift()
+  const { controller: c, route, pushes } = harness(t, { variant: 'application', menus })
+  c.layoutModeOverride.value = 'side'
+  await vue.nextTick()
+
+  assert.deepEqual(c.applicationSidebarMenus.value[0], menus[0])
+  assert.equal(c.applicationSidebarMenus.value[1].children, undefined)
+  assert.equal(c.applicationSidebarActive.value, true)
+  assert.deepEqual(c.applicationSidebarSelectedKeys.value, ['/a/list/second'])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  c.handleOpenKeysChange(['/a'])
+  route.query = { page: '2' }
+  await vue.nextTick()
+  assert.deepEqual(c.state.openKeys, ['/a'])
+
+  c.handlePrimaryMenuClick({ key: '/a/groups/first' })
+  assert.deepEqual(pushes, ['/a/groups/first'])
+  route.path = '/a/groups/first'
+  await vue.nextTick()
+  assert.deepEqual(c.applicationSidebarSelectedKeys.value, ['/a/groups/first'])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/groups'])
+
+  route.path = '/b/users/list'
+  await vue.nextTick()
+  assert.equal(c.applicationSidebarActive.value, false)
+  assert.deepEqual(c.state.openKeys, [])
 })
 
 test('disabled and coming-soon children are skipped', t => {
