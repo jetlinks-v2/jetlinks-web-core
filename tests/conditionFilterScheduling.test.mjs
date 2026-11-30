@@ -105,6 +105,78 @@ const mountFilter = (initialProps = {}) => {
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
 
+test('remote candidates keep one query field, ignore stale responses and commit only complete values', async () => {
+  const requests=[]
+  const h=mountFilter({fields:[{title:'Measurement',dataIndex:'measurement',search:{type:'component',
+    loadSuggestions:(keyword,context)=>new Promise(resolve=>requests.push({keyword,context,resolve})),
+  }}]})
+  const settle=async()=>{await new Promise(resolve=>setImmediate(resolve));await vue.nextTick()}
+  try {
+    h.state.fieldPanelOpen=true
+    h.state.fieldKeyword='温度'
+    await vue.nextTick();h.drain()
+    assert.equal(requests.length,1)
+    h.state.fieldKeyword='压力'
+    await vue.nextTick();h.drain()
+    assert.equal(requests[0].context.signal.aborted,true)
+    requests[0].resolve([{key:'stale',title:'Old temperature',draftValue:{source:'old'}}])
+    requests[1].resolve([
+      {key:'A',title:'压力',description:'Product A',draftValue:{source:'A'}},
+      {key:'B',title:'压力',description:'Product B',draftValue:{source:'B'}},
+    ])
+    await settle()
+    assert.deepEqual(h.state.fieldOptions.map(option=>option.description),['Product A','Product B'])
+    assert.equal(h.state.fieldSuggestionsLoading,false)
+    assert.equal(h.changes.length,0)
+    h.state.fieldPanelActiveIndex=1
+    h.state.selectActiveFieldOption()
+    await vue.nextTick()
+    const term=h.state.termsModel[0]
+    assert.equal(term.column,'measurement')
+    assert.equal(h.state.valueEditorSeedMap[term.key].source,'B')
+    assert.deepEqual(h.api.getTerms(),[])
+    assert.equal(h.changes.length,0)
+    h.state.onApplyPanelValue(term.key,{column:'measurement',termType:'eq',value:{source:'B',operator:'gt',value:40}},{close:true,source:'commit'})
+    await vue.nextTick();h.drain();await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].value.source,'B')
+    assert.equal(h.api.getTerms()[0].value.value,40)
+    assert.equal(h.state.valueEditorSeedMap[term.key],undefined)
+
+    h.state.startFieldEdit(term.key)
+    h.state.fieldKeyword='压力'
+    await vue.nextTick();h.drain()
+    requests.at(-1).resolve([{key:'A',title:'压力',draftValue:{source:'A'}}])
+    await settle()
+    h.state.selectActiveFieldOption()
+    await vue.nextTick()
+    assert.equal(h.state.valueEditorSeedMap[term.key].source,'A')
+    assert.equal(h.api.getTerms()[0].value.source,'B','replacing a source stays a draft until confirmation')
+    h.state.onValuePanelOpenChange(term.key,false)
+    await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].value.source,'B','cancelling keeps the previous condition')
+    assert.equal(h.state.valueEditorSeedMap[term.key],undefined)
+  } finally {h.stop()}
+})
+
+test('remote candidates wait for composition and expose failures without losing local suggestions', async () => {
+  let calls=0
+  const h=mountFilter({fields:[{title:'Name',dataIndex:'name',search:{type:'string'}},
+    {title:'Measurement',dataIndex:'measurement',search:{type:'component',loadSuggestions:async()=>{calls++;throw new Error('unavailable')}}}]})
+  try {
+    h.state.fieldPanelOpen=true;h.state.fieldComposing=true;h.state.fieldKeyword='温度'
+    await vue.nextTick();h.drain();assert.equal(calls,0)
+    h.state.onTailKeydown({key:'Enter',isComposing:true,preventDefault:()=>{}})
+    h.state.onFieldKeydown({key:'Enter',isComposing:true,preventDefault:()=>{}})
+    assert.equal(h.state.termsModel.length,0,'composition Enter must not accept a local fallback')
+    h.state.fieldComposing=false
+    await vue.nextTick();h.drain()
+    await new Promise(resolve=>setImmediate(resolve));await vue.nextTick()
+    assert.equal(calls,1)
+    assert.equal(h.state.fieldSuggestionsError,true)
+    assert.deepEqual(h.state.fieldOptions.map(option=>option.dataIndex),['name'])
+  } finally {h.stop()}
+})
+
 test('typed field candidates rank exact, prefix and contained matches before literal fallbacks, with stable ties', async () => {
   const h = mountFilter({ fields: [
     {title:'关联设备',dataIndex:'related',search:{type:'string'}},

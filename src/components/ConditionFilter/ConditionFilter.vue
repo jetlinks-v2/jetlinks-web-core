@@ -21,6 +21,7 @@ import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDispl
 import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
 import { buildConditionSummary } from './summary'
 import { useConditionOverflow } from './useConditionOverflow'
+import { useConditionFieldSuggestions } from './useConditionFieldSuggestions'
 import { ConditionMatchRank, getConditionMatchRank } from './matching'
 import type {
   ConditionFilterChangePayload,
@@ -119,6 +120,7 @@ const overflowMoreRef = ref<HTMLElement>()
 const editorMode = ref<EditorMode>('tail')
 const editingTermKey = ref<string>()
 const fieldKeyword = ref('')
+const fieldComposing = ref(false)
 const valueKeyword = ref('')
 const fieldPanelActiveIndex = ref(-1)
 const fieldPanelOpen = ref(false)
@@ -132,6 +134,7 @@ const optionsMap = reactive<Record<string, any[]>>({})
 const loadingMap = reactive<Record<string, boolean>>({})
 const selectedOptionsLoadingMap = reactive<Record<string, boolean>>({})
 const valueDraftMap = reactive<Record<string, ConditionFilterTerm | undefined>>({})
+const valueEditorSeedMap = reactive<Record<string, any>>({})
 const valuePanelKeywordMap = reactive<Record<string, string | undefined>>({})
 const watchDisposers = new Map<string, () => void>()
 const pendingEmptyRemovalKeys = new Set<string>()
@@ -471,16 +474,22 @@ const getFieldQuickSuggestion = (
     : undefined
 }
 
+const { entries: suggestionEntries, loading: fieldSuggestionsLoading, error: fieldSuggestionsError } = useConditionFieldSuggestions(
+  orderedSearchColumns, fieldKeyword, fieldPanelOpen, fieldComposing,
+  computed(() => cloneTerms(termsModel.value, { stripKey: true })),
+)
+
 const fieldOptions = computed(() => {
   const keyword = normalizeQuickKeyword(fieldKeyword.value)
+  const localFields = orderedSearchColumns.value.filter(field => !field.search?.loadSuggestions)
 
   if (!keyword) {
-    return orderedSearchColumns.value
+    return localFields
   }
 
   const normalizedKeyword = keyword.toLowerCase()
 
-  return orderedSearchColumns.value
+  const local = localFields
     .map((item) => {
       const fieldRank = getConditionMatchRank(keyword, getNormalizedFieldTokens(item))
       const fieldMatched = getFieldSearchText(item).includes(normalizedKeyword)
@@ -505,7 +514,16 @@ const fieldOptions = computed(() => {
       }
     })
     .filter((item): item is NonNullable<typeof item> => item !== undefined)
-    .sort((left, right) => {
+  const remote = suggestionEntries.value.map(({ field, suggestion }) => {
+    const rank = getConditionMatchRank(keyword, [suggestion.title, suggestion.description || ''])
+    return {
+      ...field, title: suggestion.title, description: suggestion.description,
+      optionKey: JSON.stringify([field.dataIndex, suggestion.key]),
+      quickSuggestion: { ...suggestion, score: suggestion.score || 0 },
+      fieldRank: rank, matchRank: rank, matchScore: suggestion.score || 0,
+    }
+  })
+  return [...local, ...remote].sort((left, right) => {
       const matchSort = left.matchRank - right.matchRank || left.fieldRank - right.fieldRank
       if (matchSort !== 0) return matchSort
       if (left.matchRank !== ConditionMatchRank.None) return 0
@@ -1454,6 +1472,7 @@ const isInlineEditorFocused = () => {
 const setTailMode = (options?: { focus?: boolean; open?: boolean; keyword?: string }) => {
   if (valuePanelTermKey.value) {
     delete valueDraftMap[valuePanelTermKey.value]
+    delete valueEditorSeedMap[valuePanelTermKey.value]
   }
 
   editorMode.value = 'tail'
@@ -1599,13 +1618,13 @@ const activatePopupValueTerm = (termKey: string) => {
   })
 }
 
-const applyFieldSelection = (termKey: string, columnKey: string) => {
+const applyFieldSelection = (termKey: string, columnKey: string, selectedSuggestion?: FieldQuickSuggestion) => {
   const term = getTerm(termKey)
   const column = columnsMap[columnKey]
   const selectedFieldOption = fieldOptions.value.find(item => item.dataIndex === columnKey) as
     | (ConditionFilterField & { quickSuggestion?: FieldQuickSuggestion })
     | undefined
-  const quickSuggestion = selectedFieldOption?.quickSuggestion
+  const quickSuggestion = selectedSuggestion || selectedFieldOption?.quickSuggestion
 
   if (!term || !column?.search) {
     return
@@ -1622,7 +1641,9 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
     getRecommendedTermType(column) ||
     'eq'
 
-  const nextValue = quickSuggestion?.value !== undefined
+  const nextValue = quickSuggestion?.draftValue !== undefined
+    ? term.column === columnKey ? term.value : undefined
+    : quickSuggestion?.value !== undefined
     ? cloneValue(quickSuggestion.value)
     : canReuseFieldValueOnSwitch(term, column, nextTermType)
       ? convertValue(column, term.termType, nextTermType, term.value)
@@ -1647,6 +1668,12 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
   fieldPanelOpen.value = false
   setValuePanelKeyword(termKey, quickSuggestion?.panelKeyword)
 
+  if (quickSuggestion?.draftValue !== undefined) {
+    valueEditorSeedMap[termKey] = cloneValue(quickSuggestion.draftValue)
+    activatePopupValueTerm(termKey)
+    return
+  }
+
   if (isNullaryTermType(nextTermType)) {
     setTailMode({ focus: true })
     return
@@ -1666,7 +1693,9 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
   activatePopupValueTerm(termKey)
 }
 
-const onSelectField = (columnKey: string) => {
+const onSelectField = (optionKey: string) => {
+  const option = fieldOptions.value.find(item => (item.optionKey || item.dataIndex) === optionKey)
+  const columnKey = option?.dataIndex || optionKey
   let termKey = editingTermKey.value
 
   if (editorMode.value !== 'field' || !termKey) {
@@ -1683,7 +1712,7 @@ const onSelectField = (columnKey: string) => {
     return
   }
 
-  applyFieldSelection(termKey, columnKey)
+  applyFieldSelection(termKey, columnKey, option?.quickSuggestion)
 }
 
 const onChangeLogic = (index: number, type: string) => {
@@ -1807,6 +1836,7 @@ const onRemoveTerm = (termKey: string, options?: { focusTail?: boolean }) => {
   markSearchSource()
   termsModel.value.splice(index, 1)
   delete valueDraftMap[termKey]
+  delete valueEditorSeedMap[termKey]
   delete valuePanelKeywordMap[termKey]
   pendingEmptyRemovalKeys.delete(termKey)
 
@@ -1884,6 +1914,7 @@ const triggerSearch = () => {
 const onApplyPanelValue = (termKey: string, value: ConditionFilterTerm, options?: ConditionFilterSubmitOptions) => {
   const currentTerm = getTerm(termKey)
   delete valueDraftMap[termKey]
+  delete valueEditorSeedMap[termKey]
   delete valuePanelKeywordMap[termKey]
 
   if (!isNullaryTermType(value.termType) && !hasTermValue(value)) {
@@ -1936,6 +1967,7 @@ const onClear = () => {
   Object.keys(valueDraftMap).forEach((key) => {
     delete valueDraftMap[key]
   })
+  Object.keys(valueEditorSeedMap).forEach(key => delete valueEditorSeedMap[key])
   Object.keys(valuePanelKeywordMap).forEach((key) => {
     delete valuePanelKeywordMap[key]
   })
@@ -1997,12 +2029,12 @@ const selectActiveFieldOption = () => {
   const option = activeFieldOption.value || fieldOptions.value[0]
 
   if (option) {
-    onSelectField(option.dataIndex)
+    onSelectField(option.optionKey || option.dataIndex)
   }
 }
 
 const onFieldOptionHover = (columnKey: string) => {
-  const index = fieldOptions.value.findIndex(item => item.dataIndex === columnKey)
+  const index = fieldOptions.value.findIndex(item => (item.optionKey || item.dataIndex) === columnKey)
 
   if (index >= 0) {
     fieldPanelActiveIndex.value = index
@@ -2144,6 +2176,7 @@ const onTailInput = (event: Event) => {
 }
 
 const onTailKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || fieldComposing.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!fieldOptions.value.length) {
       return
@@ -2202,6 +2235,7 @@ const onFieldBlur = () => {
 }
 
 const onFieldKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || fieldComposing.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!fieldOptions.value.length) {
       return
@@ -2361,6 +2395,11 @@ const onValuePanelOpenChange = (termKey: string, visible: boolean) => {
 
   const draft = valueDraftMap[termKey]
   const currentTerm = getTerm(termKey)
+  if (valueEditorSeedMap[termKey] !== undefined && currentTerm && !hasTermValue(currentTerm)) {
+    onRemoveTerm(termKey)
+    return
+  }
+  delete valueEditorSeedMap[termKey]
 
   if (pendingEmptyRemovalKeys.has(termKey) && currentTerm && !hasTermValue(currentTerm)) {
     pendingEmptyRemovalKeys.delete(termKey)
@@ -2393,6 +2432,13 @@ const onClearTermValue = (termKey: string) => {
 }
 
 defineExpose<ConditionFilterExpose>(exposeApi)
+
+const onFieldCompositionEnd = (event: CompositionEvent) => {
+  fieldComposing.value = false
+  onFieldInput(event)
+}
+
+watch(suggestionEntries, resetFieldPanelActiveIndex)
 
 // 字段映射与默认条件需要初始化；查询输出不能回填编辑态，由调用方在路由同步时区分。
 watch(
@@ -2540,13 +2586,17 @@ onUnmounted(() => {
                   @click="fieldPanelOpen = true"
                   @focus="fieldPanelOpen = true"
                   @input="onFieldInput"
+                  @compositionstart="fieldComposing = true"
+                  @compositionend="onFieldCompositionEnd"
                   @keydown="onFieldKeydown"
                 />
               </div>
               <template #overlay>
                 <FieldSelectPanel
                   :fields="fieldOptions"
-                  :active-key="activeFieldOption?.dataIndex"
+                  :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
+                  :loading="fieldSuggestionsLoading"
+                  :error="fieldSuggestionsError"
                   :keyword="fieldKeyword"
                   :showSearch="false"
                   @hover="onFieldOptionHover"
@@ -2676,6 +2726,7 @@ onUnmounted(() => {
                     :key="`${getTermKey(term)}:${valuePanelOpenVersion}`"
                     :column="term.column"
                     :term="term"
+                    :seed-value="valueEditorSeedMap[getTermKey(term)]"
                     :keyword="getValuePanelKeyword(getTermKey(term))"
                     @draft-change="(value) => setValueDraft(getTermKey(term), value)"
                     @apply="(value, options) => onApplyPanelValue(getTermKey(term), value, options)"
@@ -2741,13 +2792,17 @@ onUnmounted(() => {
               @click="onTailActivate"
               @focus="onTailFocus"
               @input="onTailInput"
+              @compositionstart="fieldComposing = true"
+              @compositionend="onFieldCompositionEnd"
               @keydown="onTailKeydown"
             />
           </div>
           <template #overlay>
             <FieldSelectPanel
               :fields="fieldOptions"
-              :active-key="activeFieldOption?.dataIndex"
+              :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
+              :loading="fieldSuggestionsLoading"
+              :error="fieldSuggestionsError"
               :keyword="fieldKeyword"
               :showSearch="false"
               @hover="onFieldOptionHover"

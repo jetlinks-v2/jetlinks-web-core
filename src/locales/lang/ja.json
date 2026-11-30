@@ -1112,6 +1112,8 @@
   "components.ConditionFilter.fieldSelect.title": "絞り込みフィールド",
   "components.ConditionFilter.fieldSelect.searchPlaceholder": "フィールドを検索",
   "components.ConditionFilter.fieldSelect.empty": "選択可能なフィールドがありません",
+  "components.ConditionFilter.fieldSelect.loading": "候補を検索中…",
+  "components.ConditionFilter.fieldSelect.loadFailed": "一部の候補を読み込めませんでした。もう一度入力してください。",
   "components.ConditionFilter.optionPanel.keywordPlaceholder": "絞り込み項目",
   "components.ConditionFilter.optionPanel.empty": "選択可能な項目がありません",
   "components.ConditionFilter.optionPanel.hint": "入力するとさらに表示されます",

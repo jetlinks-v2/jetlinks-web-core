@@ -62,6 +62,14 @@ export interface ConditionFieldQuickSuggestion {
   value?: any
   description?: string
   panelKeyword?: string
+  /** 值编辑器的初始草稿；确认前不进入查询和路由。 */
+  draftValue?: any
+}
+
+export type ConditionFieldSuggestion = Omit<ConditionFieldQuickSuggestion, 'score'> & {
+  key: string
+  title: string
+  score?: number
 }
 
 export type ConditionFilterRouteVersion = 'v1' | 'v2' | 'v3'
@@ -141,6 +149,12 @@ export interface ConditionFieldSearchConfig {
       options: ConditionTermOption[]
     },
   ) => ConditionFieldQuickSuggestion | undefined
+  /** 关键词候选来源；选项共用当前字段定义，不动态注册查询字段。 */
+  loadSuggestions?: (keyword: string, context: {
+    field: ConditionFieldSchema
+    terms: ConditionTerm[]
+    signal: AbortSignal
+  }) => Promise<ConditionFieldSuggestion[]>
   handleValue?: (value: any, term: ConditionTerm) => any
   handleTerms?: (term: ConditionTerm) => ConditionTerm | undefined
   handleParamsItem?: (record: Record<string, any>, params: ConditionTerm[]) => ConditionTerm

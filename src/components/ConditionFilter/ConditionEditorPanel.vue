@@ -20,6 +20,7 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  seedValue: { default: undefined },
 })
 
 const emit = defineEmits<{
@@ -81,7 +82,7 @@ const initDraft = () => {
     return
   }
 
-  draftValue.value = cloneValue(props.term?.value ?? search.defaultValue)
+  draftValue.value = cloneValue(props.seedValue ?? props.term?.value ?? search.defaultValue)
 
   if (draftValue.value === undefined && isConditionFieldArrayTermType(search, termType.value)) {
     draftValue.value = ['btw', 'nbtw'].includes(termType.value || '') ? [undefined, undefined] : []
@@ -150,7 +151,7 @@ const onConfirmKeydown = (event: KeyboardEvent) => {
 }
 
 watch(
-  () => [props.column, props.term?.termType, props.term?.value],
+  () => [props.column, props.term?.termType, props.term?.value, props.seedValue],
   () => {
     initDraft()
   },

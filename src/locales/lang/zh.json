@@ -1856,6 +1856,8 @@
   "components.ConditionFilter.fieldSelect.title": "筛选字段",
   "components.ConditionFilter.fieldSelect.searchPlaceholder": "搜索字段",
   "components.ConditionFilter.fieldSelect.empty": "暂无可选字段",
+  "components.ConditionFilter.fieldSelect.loading": "正在检索候选…",
+  "components.ConditionFilter.fieldSelect.loadFailed": "部分候选加载失败，请重新输入。",
   "components.ConditionFilter.optionPanel.keywordPlaceholder": "筛选条目",
   "components.ConditionFilter.optionPanel.empty": "暂无可选项",
   "components.ConditionFilter.optionPanel.hint": "键入以查看更多",

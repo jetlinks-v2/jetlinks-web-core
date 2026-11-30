@@ -41,6 +41,14 @@
 
 自定义编辑器通过 `formatValuePreview` 完整描述条件且仅允许一种操作时，Token 和摘要省略重复的操作符；空值操作和已有的其他操作仍完整显示，查询语义不变。
 
+### 异步字段候选
+
+`search.loadSuggestions(keyword, { field, terms, signal })` 可为一个查询字段返回多条候选，每条提供稳定的 `key`、`title` 和可选 `description`。例如属性名相同但来源不同的候选仍共用原 `dataIndex`，选择身份由字段和候选 key 共同确定。配置该回调的字段在输入关键词后展示候选，不再显示普通字段入口。
+
+组件在输入法组合结束后按 260ms 控频，关闭、改词、条件范围变化或卸载时取消请求，并忽略过期响应。调用方负责有界检索和权限范围，透传 `signal`；组件最多展示排序后的 12 项，不预取整个远程目录。加载与失败在候选列表内显示，其他本地候选仍可使用。
+
+候选可提供 `value` 直接生成完整条件，或提供 `draftValue` 作为复杂值编辑器的初始草稿。草稿在编辑器提交前不进入查询或路由；切换同字段的来源时保留已生效条件，取消编辑后恢复。编辑器确认仍沿用 `update:value` 和 `submit`，展示名称不改变查询字段。
+
 文本关键词从一个非空字符开始生成快捷筛选候选，单字符数字、中文和英文均可使用。匹配文本字段名称时仍优先选择字段；空白输入仅显示字段列表，不生成带值条件。条件操作符及提交结构保持原有语义。
 
 实现入口为 `runtime-ui/jetlinks-web-core/src/components/ConditionFilter/ConditionFilter.vue#getFieldQuickSuggestion`，Owning module 为运行时前端 `jetlinks-web-core`；关系配置页使用该公共能力，其他运行时页面的文本快捷候选同步支持单字符。运营端 `ui/` 不在本次修改范围。

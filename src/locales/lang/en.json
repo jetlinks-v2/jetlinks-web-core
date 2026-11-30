@@ -1856,6 +1856,8 @@
   "components.ConditionFilter.fieldSelect.title": "Filter fields",
   "components.ConditionFilter.fieldSelect.searchPlaceholder": "Search fields",
   "components.ConditionFilter.fieldSelect.empty": "No fields available",
+  "components.ConditionFilter.fieldSelect.loading": "Searching suggestions…",
+  "components.ConditionFilter.fieldSelect.loadFailed": "Some suggestions could not be loaded. Enter your search again.",
   "components.ConditionFilter.optionPanel.keywordPlaceholder": "Filter items",
   "components.ConditionFilter.optionPanel.empty": "No options available",
   "components.ConditionFilter.optionPanel.hint": "Type to load more",
