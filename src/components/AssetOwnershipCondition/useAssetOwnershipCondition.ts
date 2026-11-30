@@ -1,7 +1,7 @@
 import { computed, markRaw, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { getAssetAccessContext } from '../../api/asset-access'
 import { buildAssetOwnershipTerm, formatAssetOwnershipTerm, parseAssetOwnershipTerm } from './condition'
-import { onAssetDimensionFiltersChange, resolveAssetDimensionFilter } from './registry'
+import { onAssetDimensionFiltersChange, resolveAssetDimensionFilter, resolveAssetDimensionName } from './registry'
 import type {
   AssetAccessContext, AssetDimensionFilter, AssetDimensionOperator, AssetDimensionOption, AssetDimensionSelector,
   AssetOwnershipOptions, AssetOwnershipSelection, AssetOwnershipTerm,
@@ -60,22 +60,24 @@ export const useAssetOwnershipCondition = (
     if (context.value?.assetType !== props.options.assetType) return []
     const key = 'components.AssetOwnershipCondition.'
     const builtIn = new Map([
-      ['all', { icon: 'GlobalOutlined', description: translate(key + 'allDescription') }],
-      ['creator', { icon: 'UserOutlined', description: translate(key + 'creatorDescription') }],
-      ['unbound', { icon: 'DisconnectOutlined', description: translate(key + 'unboundDescription') }],
+      ['all', { label: translate(key + 'all'), icon: 'GlobalOutlined', description: translate(key + 'allDescription') }],
+      ['creator', { label: translate(key + 'creator'), icon: 'UserOutlined', description: translate(key + 'creatorDescription') }],
+      ['unbound', { label: translate(key + 'unboundRange'), icon: 'DisconnectOutlined', description: translate(key + 'unboundDescription') }],
     ])
     // 仅固定通用选项的首尾位置；维度沿用 Context 的策略优先级，不在前端维护维度排序。
     const position = (id: string) => id === 'all' ? -1 : id === 'unbound' ? 1 : 0
     return context.value.ranges.filter(range => range.id !== 'all' || props.options.allowClear !== false)
       .map(range => {
         const dimension = range.dimensionType ? resolveAssetDimensionFilter(range.dimensionType) : undefined
-        return {
-          value: range.id, label: range.id === 'creator' ? translate(key + 'creator') : range.name,
-          ...(builtIn.get(range.id) || {
+        const name = range.dimensionType ? resolveAssetDimensionName(range.dimensionType, props.options.assetType, range.name) : range.name
+        const presentation = builtIn.get(range.id) || {
+            label: name,
             icon: dimension?.icon || 'PartitionOutlined',
             description: dimension?.getDescription?.(props.options.assetType)
-              || translate(key + 'dimensionDescription', { dimension: range.name }),
-          }),
+              || translate(key + 'dimensionDescription', { dimension: name }),
+          }
+        return {
+          value: range.id, ...presentation,
           disabled: range.id === 'creator' ? !props.options.userId && !(canSelectTargets(range.id) && props.options.createCreatorSelector)
             : range.id === 'all' || range.id === 'unbound' ? false : !supportedOperators(dimension, range.id).length,
         }

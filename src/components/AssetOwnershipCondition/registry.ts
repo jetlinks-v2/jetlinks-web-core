@@ -9,4 +9,7 @@ export const resolveAssetDimensionFilter = (dimensionType: string): AssetDimensi
   return matches.length === 1 ? matches[0] : undefined
 }
 
+export const resolveAssetDimensionName = (dimensionType: string, assetType: string, fallback?: string) =>
+  resolveAssetDimensionFilter(dimensionType)?.getName?.(assetType) || fallback || dimensionType
+
 export const onAssetDimensionFiltersChange = (listener: () => void) => moduleRegistry.onChange(listener)

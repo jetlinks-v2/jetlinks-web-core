@@ -67,12 +67,12 @@ const adapter = (extra = {}) => ({
   ...extra,
 })
 const register = (name, resources) => moduleRegistry.register(name, { assetDimensionFilters: resources })
-const fixture = (extra = {}, value) => {
+const fixture = (extra = {}, value, localize = translate) => {
   const scope = vue.effectScope()
   const changes = [], displays = []
   const props = vue.reactive({ options: { ...base, ...extra }, value })
   const api = scope.run(() => useAssetOwnershipCondition(props,
-    next => { changes.push(next); props.value = next }, display => displays.push(display), translate))
+    next => { changes.push(next); props.value = next }, display => displays.push(display), localize))
   return { props, changes, displays, api, stop: () => scope.stop() }
 }
 const deferred = () => {
@@ -132,7 +132,7 @@ test('simple closures round-trip with multiple targets, negation and OR without 
       const original = [name, toAssetOwnershipFilterTerm(actual)]
       assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(original, fields), fields), fields).terms, [name, actual])
       assert.equal(condition.formatAssetOwnershipTerm(actual, base, context(), labels, translate),
-        `${operator === 'notTargets' ? '不' : ''}属于org：华东、华南${closure ? '及下级' : ''}`)
+        `${operator === 'notTargets' ? '未' : ''}分配给org：华东、华南${closure ? '（含下级）' : ''}`)
     }
   }
 })
@@ -182,7 +182,7 @@ test('switching from a permitted directory to declared ID input ignores late dir
     await request
     await h.api.resumeEditing()
     assert.equal(h.api.targetMode.value, 'input')
-    assert.equal(h.api.preview.value, '属于campus：one')
+    assert.equal(h.api.preview.value, '分配给campus：one')
     assert.equal(h.changes.length, 0)
   } finally { h.stop(); moduleRegistry.unregister('input-fallback') }
 })
@@ -433,10 +433,38 @@ test('previews state the matching rule and target names as a sentence', () => {
   c.ranges.find(range => range.dimensionType === 'tenant').name = '租户'
   const labels = new Map([['org', [{ value: 'one', label: '研发部' }, { value: 'two', label: '运维部' }]]])
   const format = (dimension, operator) => condition.formatAssetOwnershipTerm(term(dimension, operator, ['one', 'two']), base, c, labels, translate)
-  assert.equal(format('org', 'targets'), '属于组织：研发部、运维部')
-  assert.equal(format('org', 'notTargets'), '不属于组织：研发部、运维部')
-  assert.equal(format('tenant', 'bound'), '已绑定租户')
-  assert.equal(format('tenant', 'unbound'), '未绑定任何租户')
+  assert.equal(format('org', 'targets'), '分配给组织：研发部、运维部')
+  assert.equal(format('org', 'notTargets'), '未分配给组织：研发部、运维部')
+  assert.equal(format('tenant', 'bound'), '已分配给租户')
+  assert.equal(format('tenant', 'unbound'), '尚未分配给任何租户')
+})
+
+test('module-owned names follow the current language in ranges and cold previews without requesting context', async () => {
+  const locale = vue.ref('zh')
+  const dictionaries = Object.fromEntries(['zh', 'en', 'ja'].map(language => [language,
+    JSON.parse(readFileSync(resolve(root, `src/locales/lang/${language}.json`), 'utf8'))]))
+  const names = {zh:'组织',en:'Organization',ja:'組織'}
+  const t = (key, values = {}) => (dictionaries[locale.value][key] || key).replace(/\{(\w+)\}/g, (_, name) => values[name] || '')
+  register('translated-dimension', {org:adapter({getName:()=>names[locale.value]})})
+  const original = {...term('org'),value:{...term('org').value,closure:true}}
+  const h = fixture({context:context()}, original, t)
+  networkCalls = 0
+  try {
+    for (const [language, expected] of [
+      ['zh','分配给组织：one（含下级）'],
+      ['en','Assigned to Organization: one (including descendants)'],
+      ['ja','割り当て先：組織 / one（配下を含む）'],
+    ]) {
+      locale.value = language
+      await vue.nextTick()
+      assert.equal(h.api.ranges.value.find(range => range.value === 'dimension:org').label, names[language])
+      assert.equal(h.api.preview.value, expected)
+      assert.equal(condition.formatAssetOwnershipTerm(original,base,undefined,new Map(),t),expected)
+      assert.equal(h.api.ranges.value.find(range => range.value === 'creator').label, dictionaries[language]['components.AssetOwnershipCondition.creator'])
+    }
+    assert.equal(networkCalls,0)
+    assert.deepEqual(h.props.value,original)
+  } finally {h.stop();moduleRegistry.unregister('translated-dimension')}
 })
 
 test('mount preparation and cold reflection have zero requests; context is deduplicated and loaded on interaction', async () => {
