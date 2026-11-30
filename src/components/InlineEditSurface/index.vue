@@ -4,7 +4,7 @@
   </span>
     <Teleport to="body" :disabled="!$slots.display">
       <div :id="contentId" ref="layer" v-show="active() || !$slots.display" class="inline-edit-surface__layer" :class="{ 'is-active':active(), 'is-ready':ready, 'is-floating':active() && floating }" :style="active() ? style : undefined" :inert="active() && !ready || undefined" :aria-hidden="active() && !ready || undefined" role="group" :aria-label="label" tabindex="-1">
-        <div ref="content" class="inline-edit-surface__content"><slot /></div>
+        <div ref="content" class="inline-edit-surface__content"><slot :ready="!active() || ready" /></div>
       </div>
     </Teleport>
 </template>
@@ -28,3 +28,4 @@ const { floating, ready, style } = useInlineEditSurface({ open:active, hasDispla
 .inline-edit-surface__layer.is-floating { padding:8px; border:1px solid var(--line); border-radius:var(--r-2); box-shadow:var(--shadow-2,0 4px 16px rgb(0 0 0 / 12%)); }
 .inline-edit-surface__layer.is-active > .inline-edit-surface__content { width:max-content; max-width:calc(100vw - 52px); }
 </style>
+<style src="../Editable/inline-edit.css" />

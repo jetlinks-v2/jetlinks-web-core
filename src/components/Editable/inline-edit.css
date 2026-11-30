@@ -1,10 +1,20 @@
 .inline-edit-trigger {
-  border-radius: 0;
-  box-shadow: inset 0 -1px transparent;
+  border-radius: var(--r-1, 3px);
 }
-.inline-edit-trigger:hover:not(:disabled):not([aria-disabled="true"]) {
+.inline-edit-trigger:is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) {
   background: var(--bg-sunken, var(--jet-theme-bg-elevated));
-  box-shadow: inset 0 -1px var(--line-strong, var(--jet-theme-border));
+}
+.inline-edit-trigger__icon {
+  color: var(--jet-theme-text-secondary);
+  font-size: var(--fs-12, 12px);
+  opacity: 0;
+  pointer-events: none;
+}
+.inline-edit-trigger:is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) .inline-edit-trigger__icon {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .inline-edit-trigger:not(:disabled):not([aria-disabled="true"]) .inline-edit-trigger__icon { opacity: 1; }
 }
 .inline-edit-surface {
   border-radius: 0;
