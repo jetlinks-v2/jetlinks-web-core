@@ -2629,5 +2629,9 @@
   "NavigationTree.empty": "No data",
   "components.DetailHeader.moreInfo": "More information",
   "components.DetailHeader.editInfo": "Edit basic information",
-  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "Choose a matching value"
+  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "Choose a matching value",
+  "applicationEntry.loading": "Opening application…",
+  "applicationEntry.failed": "Unable to open application",
+  "applicationEntry.invalidTarget": "The application address is invalid. Open the authorization link again.",
+  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator."
 }

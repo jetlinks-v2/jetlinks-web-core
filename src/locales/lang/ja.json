@@ -2569,5 +2569,9 @@
   "NavigationTree.empty": "データがありません",
   "components.DetailHeader.moreInfo": "詳細情報",
   "components.DetailHeader.editInfo": "基本情報を編集",
-  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "一致する値を選択"
+  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "一致する値を選択",
+  "applicationEntry.loading": "アプリを開いています…",
+  "applicationEntry.failed": "アプリを開けません",
+  "applicationEntry.invalidTarget": "アプリのアクセス先が無効です。認証リンクを開き直してください。",
+  "applicationEntry.unavailable": "アプリの接続情報を取得できません。管理者にお問い合わせください。"
 }
