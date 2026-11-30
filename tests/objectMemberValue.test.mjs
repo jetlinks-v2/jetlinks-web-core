@@ -20,9 +20,9 @@ function harness(t, query) {
   stubs['@jetlinks-web-core/components/ObjectOverview'] = { ObjectDataView: stubs['./ObjectDataView.vue'].default }
   stubs['./ObjectMemberValue.vue'] = { __esModule: true, default: load('components/ObjectOverview/ObjectMemberValue.vue').default }
   const Presenter = defineComponent({ props: ['value', 'member'], setup: props => () => { received.push(props.value); return h('span', 'business') } })
-  const mount = (name, props) => {
+  const mount = (name, props, slots) => {
     const view = createComponentRenderer(), Component = load(`components/ObjectOverview/${name}.vue`).default
-    const app = view.renderer.createApp({ setup: () => () => h(Component, props()) })
+    const app = view.renderer.createApp({ setup: () => () => h(Component, props(), slots) })
     for (const name of ['a-button', 'a-tooltip', 'a-form', 'a-form-item', 'a-alert', 'a-spin', 'a-empty']) app.component(name, passthrough(name))
     app.mount(view.root); t.after(() => app.unmount())
     return view
@@ -72,6 +72,22 @@ test('missing values remain generic and never reach a business renderer', t => {
   harnessed.mount('ObjectMemberValue', () => ({ member, value: null, presentation: { component: harnessed.Presenter } }))
   assert.equal(harnessed.received.length, 0)
   assert.equal(harnessed.fallbacks.at(-1).value, null)
+})
+
+test('member actions reach a custom renderer and remain reachable when it fails', async t => {
+  const harnessed = harness(t), broken = ref(false)
+  const Presenter = defineComponent({ setup: (_, { slots }) => () => {
+    if (broken.value) throw Error('broken renderer')
+    return h('section', slots.actions?.())
+  } })
+  const view = harnessed.mount('ObjectMemberValue', () => ({ value: { total: 0 }, presentation: { component: Presenter } }), {
+    actions: () => h('button', { type: 'button' }, 'Followed data'),
+  })
+  const actions = () => walk(view.root, node => node.type === 'button' && node.text === 'Followed data')
+  assert.equal(actions().length, 1)
+  broken.value = true; await flush()
+  assert.equal(actions().length, 1)
+  assert.deepEqual(harnessed.fallbacks.at(-1).value, { total: 0 })
 })
 
 test('property arrays stay whole while a query stream sends each emitted output to the renderer', t => {

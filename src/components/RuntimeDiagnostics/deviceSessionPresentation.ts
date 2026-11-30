@@ -41,7 +41,7 @@ export function formatDeviceSessionDuration(value: unknown, now: number, locale 
   let remaining = deviceSessionElapsed(value, now)
   if (remaining === undefined) return undefined
   const parts: string[] = []
-  const zhUnits = { day: '天', hour: '小时', minute: '分', second: '秒' }
+  const zhUnits = { day: '天', hour: '小时', minute: '分钟', second: '秒' }
   const format = (amount: number, unit: keyof typeof zhUnits) => locale.startsWith('zh')
     ? `${new Intl.NumberFormat(locale).format(amount)}${zhUnits[unit]}`
     : new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'narrow' }).format(amount)

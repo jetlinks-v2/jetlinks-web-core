@@ -35,7 +35,7 @@ test('真实共享客户端复用连接，重连只恢复有效订阅，单项�
         setTimeout(callback) { const id = ++sequence; timers.set(id, callback); return id }, clearTimeout(id) { timers.delete(id) } },
     }, { filename: path })
     client = module.exports.wsClient
-    const { subscribeSocketTopic, dispatchSocketSubscriptionError } = createComponentLoader({ '@jetlinks-web/core': { wsClient: client } })('utils/websocket-subscriptions.ts')
+    const { subscribeSocketTopic, createSocketTopic, dispatchSocketSubscriptionError } = createComponentLoader({ '@jetlinks-web/core': { wsClient: client } })('utils/websocket-subscriptions.ts')
     client.setOptions({ onError: dispatchSocketSubscriptionError }); client.initWebSocket('ws://example.test/messaging'); client.connect()
     const received = [], failures = []
     const a = subscribeSocketTopic('a', '/metric/configs/results', { configId: 'a' }).subscribe(value => received.push(['a', value]))
@@ -56,5 +56,20 @@ test('真实共享客户端复用连接，重连只恢复有效订阅，单项�
     assert.equal(sockets.length, 2)
     sockets[1].receive({ type: 'result', requestId: 'c', payload: 42 }); assert.deepEqual(received.at(-1), ['c', 42])
     c.unsubscribe()
+    const window = createSocketTopic('window', '/device-attention/observe', { revision: 1, deviceIds: ['a'] })
+    const watching = window.stream.subscribe(() => {})
+    sockets[1].receive({ type: 'result', requestId: 'window', payload: { kind: 'schema' } })
+    window.update({ revision: 2, deviceIds: ['b'] })
+    assert.deepEqual(sockets[1].sent.slice(-2).map(message => message.type), ['unsub', 'sub'])
+    assert.equal(sockets[1].sent.at(-1).parameter.revision, 2)
+    assert.equal(sockets.length, 2, 'window replacement must reuse the existing connection')
+    assert.equal(sockets[1].sent.some(message => message.type === 'update'), false, 'old WebSocket hosts need no new wire protocol')
+    sockets[1].drop()
+    for (let revision = 3; revision < 53; revision++) window.update({ revision, deviceIds: [`device-${revision}`] })
+    const reconnect = [...timers.values()][0]; timers.clear(); reconnect(); sockets[2].open()
+    const restored = sockets[2].sent.filter(message => message.id === 'window')
+    assert.equal(restored.length, 1, 'disconnected window updates must not queue repeated source rebuilds')
+    assert.equal(restored[0].type, 'sub'); assert.equal(restored[0].parameter.revision, 52)
+    watching.unsubscribe()
   } finally { client?.disconnect(); globalThis.WebSocket = original }
 })

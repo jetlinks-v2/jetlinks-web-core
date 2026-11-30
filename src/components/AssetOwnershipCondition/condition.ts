@@ -1,3 +1,4 @@
+import { resolveAssetDimensionName } from './registry'
 import type {
   AssetAccessContext, AssetDimensionOption, AssetOwnershipOptions,
   AssetOwnershipSelection, AssetOwnershipTerm,
@@ -90,7 +91,7 @@ export const formatAssetOwnershipTerm = (
   if (!selection) return translate('components.AssetOwnershipCondition.invalid')
   const name = context?.ranges.find(range => range.id === selection.rangeId)?.name
   if (selection.rangeId === 'all' || selection.rangeId === 'unbound') {
-    return name || translate(`components.AssetOwnershipCondition.${selection.rangeId === 'unbound' ? 'unboundRange' : selection.rangeId}`)
+    return translate(`components.AssetOwnershipCondition.${selection.rangeId === 'unbound' ? 'unboundRange' : selection.rangeId}`)
   }
   const dimension = selection.rangeId === 'creator' ? 'creator' : selection.rangeId.slice(10)
   const findLabel = (items: AssetDimensionOption[], id: string, parents: string[] = []): string | undefined => {
@@ -109,7 +110,7 @@ export const formatAssetOwnershipTerm = (
     return translate('components.AssetOwnershipCondition.preview.creator', { targets: values })
   }
   return translate(`components.AssetOwnershipCondition.preview.${selection.operator}`, {
-    dimension: name || dimension, targets: selection.closure
+    dimension: resolveAssetDimensionName(dimension, options.assetType, name), targets: selection.closure
       ? translate('components.AssetOwnershipCondition.withDescendants', { targets: values }) : values,
   })
 }
