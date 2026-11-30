@@ -33,6 +33,14 @@
 
 当前用户菜单的实现与验证边界见下文“顶部用户菜单”。
 
+## 项目应用续接
+
+`/application-entry?applicationId=<id>` 在项目站点内完成应用进入：沿已有项目 Token 启动，只要求登录，不要求项目管理菜单；实际应用访问仍由成员列表、自助绑定及后端 `_redirect` 校验。此入口不接收目标 URL 或 Provider 参数，避免公网控制台直接请求内网 API。`api/application.ts#getBusinessApplicationEntry` 消费后端授权结果中的 `provider/name/customDomain/location`：内建应用复用 `prepareApplicationAccess`，第三方仅跳转服务器生成的 HTTP(S) 地址，不携带项目 Token。
+
+该入口需与返回上述可信元数据的认证服务配套，缺少 Provider 明确报错，不猜测目标类型。`tests/applicationEntry.test.mjs` 覆盖成员、本人绑定、拒绝、非法目标、协议及离页取消；跨站实际跳转由控制台端联调验证。
+
+定向验证：应用续接 14 项通过，Vue SFC 编译、三语言资源和 `git diff --check` 通过；全量类型检查有 512 条现有诊断，本次文件无诊断。原应用加载 36 项有 3 项失败，替换为原始 `api/application.ts` 的基线同样失败。模块构建被既有缺失依赖 `@huggingface/transformers` 阻塞，需补齐后重跑 `pnpm build -- --module-name authentication-manager-ui`；不以定向用例代替完整构建和实际浏览器跳转。
+
 历史交付入口：退出菜单提交 `aebcab1`，构建内存配置提交 `1def30c`；PR https://github.com/jetlinks-v2/jetlinks-web-core/pull/164。
 
 ## 页面资源加载失败
