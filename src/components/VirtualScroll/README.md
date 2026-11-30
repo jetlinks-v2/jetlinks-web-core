@@ -21,6 +21,8 @@ import { VirtualScroll } from '@jetlinks-web-core/components'
 
 `renderItem` 接收该条记录的字段；可选 `expandedItem` 接收相同字段，放置原位展开内容。`itemHeight` 始终只表示摘要高度，展开内容由 ResizeObserver 测量。切换或关闭展开项时保留首个可见摘要的滚动锚点；隐藏状态的零尺寸不覆盖已测高度。业务宿主控制 `expandedKey`，组件不请求数据、不决定详情语义。
 
+可选 `footer` 位于所有数据行和末尾留白之后，与内容一起滚动，适合追加加载反馈、失败重试或手动加载后备入口；不占用固定底栏，不计入数据行或虚拟区间。
+
 #### 事件
 
 | 事件 | 说明 | 回调参数 |

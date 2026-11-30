@@ -36,6 +36,9 @@
         </div>
       </div>
     </div>
+    <div v-if="$slots.footer" class="list-footer" :style="{ top: totalHeight + Math.max(0, endPadding) + 'px' }">
+      <slot name="footer"></slot>
+    </div>
   </div>
 </template>
 
@@ -220,6 +223,10 @@ onBeforeUnmount(() => {
 }
 .list-item {
   box-sizing: border-box;
+  width: 100%;
+}
+.list-footer {
+  position: absolute;
   width: 100%;
 }
 </style>
