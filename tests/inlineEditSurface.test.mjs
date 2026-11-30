@@ -29,13 +29,19 @@ test('changing surface presentation and closing it do not remount or reset the e
   const loadSurface=createComponentLoader({vue:{...vue,Teleport},'./useInlineEditSurface':{useInlineEditSurface:()=>({floating,ready,style:vue.ref({left:'100px',top:'100px'})})}})
   const Surface=loadSurface('components/InlineEditSurface/index.vue').default
   let mounts=0
+  const seenReady=[]
   const Editor=vue.defineComponent({setup(){mounts++;const draft=vue.ref('unsaved');return()=>vue.h('input',{value:draft.value})}})
-  const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Surface,{open:open.value,label:'Tag'},{display:()=>vue.h('button','Read tag'),default:()=>vue.h(Editor)})})
+  const view=createComponentRenderer(),app=view.renderer.createApp({render:()=>vue.h(Surface,{open:open.value,label:'Tag'},{display:()=>vue.h('button','Read tag'),default:({ready})=>{seenReady.push(ready);return vue.h(Editor)}})})
   app.mount(view.root);t.after(()=>app.unmount())
   const anchors=walk(view.root,n=>n.props?.class?.includes?.('inline-edit-surface__anchor'))
   assert.equal(anchors.length,1,'the layout anchor must not match Editable input decoration')
   assert.equal(String(anchors[0].props.class).split(/\s+/).includes('inline-edit-surface'),false)
   const input=()=>walk(view.root,n=>n.type==='input')[0],original=input()
+  ready.value=false;await flush()
+  assert.equal(input(),original)
+  assert.equal(seenReady.at(-1),false)
+  ready.value=true;await flush()
+  assert.equal(seenReady.at(-1),true)
   floating.value=true;await flush()
   assert.equal(input(),original)
   open.value=false;await flush();open.value=true;await flush()
@@ -47,14 +53,15 @@ test('changing surface presentation and closing it do not remount or reset the e
 test('placement updates settle without refocusing, closing restores the trigger and unmount cancels queued work',async t=>{
   const frames=new Map(),callbacks=[]
   let frameId=0,focuses=0
-  const document={body:{},activeElement:null,defaultView:{innerWidth:800,innerHeight:600,getComputedStyle:()=>({zIndex:'auto',fontFamily:'Arial',fontSize:'12px',fontWeight:'400',lineHeight:'24px',color:'black',direction:'ltr'}),requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id)}}
+  const document={body:{},activeElement:null,defaultView:{innerWidth:800,innerHeight:600,getComputedStyle:element=>({zIndex:'auto',fontFamily:'Arial',fontSize:element===trigger?'16px':'12px',fontWeight:'400',lineHeight:'24px',color:'black',direction:'ltr'}),requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id)}}
   const input={focus(){focuses++;document.activeElement=input}}
   const trigger={focus(){document.activeElement=trigger}}
   const boundary={getBoundingClientRect:()=>bounds,parentElement:null}
   let bounds=rect(0,0,600,400)
   const root=vue.shallowRef({ownerDocument:document,isConnected:true,parentElement:boundary,offsetParent:boundary,getBoundingClientRect:()=>rect(100,100,100,26),querySelector:()=>trigger})
   const layer=vue.shallowRef({ownerDocument:document,contains:el=>el===input,querySelector:()=>input})
-  const content=vue.shallowRef({getBoundingClientRect:()=>rect(0,0,240,26)})
+  const measuredFonts=[]
+  const content=vue.shallowRef({getBoundingClientRect:()=>{measuredFonts.push(walk(view.root,n=>n.type==='div')[0]?.props.style?.fontSize);return rect(0,0,240,26)}})
   const open=vue.ref(true)
   const loadHook=createComponentLoader({'@vueuse/core':{useResizeObserver:(_target,fn)=>callbacks.push(fn),useEventListener(){}}})
   const {useInlineEditSurface}=loadHook('components/InlineEditSurface/useInlineEditSurface.ts')
@@ -64,6 +71,8 @@ test('placement updates settle without refocusing, closing restores the trigger 
   async function settle(){for(let i=0;i<10;i++){await flush();if(!frames.size)return;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn())}assert.fail('layout updates did not settle')}
   await settle()
   assert.equal(state.ready.value,true);assert.equal(state.floating.value,false);assert.equal(focuses,1)
+  assert.ok(measuredFonts.length)
+  assert.ok(measuredFonts.every(font=>font==='16px'),'measurement uses the real reader font after it reaches the editor DOM')
   bounds=rect(0,0,200,400);callbacks.forEach(fn=>fn());await settle()
   assert.equal(state.floating.value,true);assert.equal(focuses,1)
   open.value=false;document.activeElement=document.body;await settle();assert.equal(document.activeElement,trigger,'unmounted form still restores the reader')

@@ -30,14 +30,23 @@ export function useInlineEditSurface(options: {
     if (!options.open() || !root || !content || !layer) return
     const view = root.ownerDocument.defaultView
     if (!view) return
-    const anchor = root.getBoundingClientRect(), box = content.getBoundingClientRect()
-    if (!anchor.width || !anchor.height || !box.width || !box.height || anchor.bottom <= 0 || anchor.top >= view.innerHeight) { ready.value = false; return }
-    const boundary = (root.offsetParent || root.parentElement)?.getBoundingClientRect() || anchor
-    const position = inlineEditSurfacePlacement(anchor, box, boundary, { width: view.innerWidth, height: view.innerHeight })
-    const text = view.getComputedStyle(root)
+    const anchor = root.getBoundingClientRect()
+    if (!anchor.width || !anchor.height || anchor.bottom <= 0 || anchor.top >= view.innerHeight) { ready.value = false; return }
+    const text = view.getComputedStyle(root.querySelector<HTMLElement>(focusable) || root)
     let zIndex = 1000
     for (let parent = root.parentElement; parent; parent = parent.parentElement) zIndex = Math.max(zIndex, (parseInt(view.getComputedStyle(parent).zIndex) || 0) + 1)
-    const next: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, left:`${position.left}px`, top:`${position.top}px`, zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
+    const reading: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
+    if (Object.entries(reading).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) {
+      style.value = { ...style.value, ...reading }
+      // Measure after the inherited font and anchor width reach the editor DOM.
+      void nextTick().then(() => { if (!disposed && options.open() && root === options.root.value) measure() })
+      return
+    }
+    const box = content.getBoundingClientRect()
+    if (!box.width || !box.height) { ready.value = false; return }
+    const boundary = (root.offsetParent || root.parentElement)?.getBoundingClientRect() || anchor
+    const position = inlineEditSurfacePlacement(anchor, box, boundary, { width: view.innerWidth, height: view.innerHeight })
+    const next: CSSProperties = { ...reading, left:`${position.left}px`, top:`${position.top}px` }
     if (Object.entries(next).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) style.value = next
     floating.value = position.floating
     ready.value = true
