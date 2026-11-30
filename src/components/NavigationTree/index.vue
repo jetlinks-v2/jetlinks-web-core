@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onBeforeUnmount, reactive, ref, useAttrs, useSlots } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, reactive, ref, useAttrs, useSlots, watch } from 'vue'
 import { Dropdown, Empty, Input, Tree } from 'ant-design-vue'
 import type { TreeProps } from 'ant-design-vue'
 import { SearchOutlined } from '@ant-design/icons-vue'
@@ -47,14 +47,16 @@ const emit = defineEmits<{
   (event: 'update:searchValue', value: string): void
   (event: 'update:expandedKeys', keys: NavigationTreeKey[]): void
   (event: 'expand', keys: NavigationTreeKey[], info: NavigationTreeExpandInfo): void
+  (event: 'visible-keys-change', keys: NavigationTreeKey[]): void
 }>()
 const { t } = useI18n()
 const attrs = useAttrs(), slots = useSlots()
 const treeRef = ref<InstanceType<typeof Tree>>()
 const dragging = ref(false)
 const openMenus = reactive(new Set<symbol>())
-const { model, filtered, expandedKeys, setExpandedKeys, searchValue, searching, onSearchKeydown } =
+const { model, filtered, expandedKeys, visibleKeys, setExpandedKeys, searchValue, searching, onSearchKeydown } =
   useNavigationTree(props, keys => emit('update:expandedKeys', keys), value => emit('update:searchValue', value))
+watch(() => JSON.stringify(visibleKeys.value), () => emit('visible-keys-change', visibleKeys.value), { immediate: true, flush: 'post' })
 
 // 原生 Dropdown 负责定位和关闭，缺少菜单时不增加 DOM 或接管右键。
 const ContextMenu = defineComponent({

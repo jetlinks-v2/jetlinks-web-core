@@ -19,6 +19,17 @@ export function useNavigationTree(
   const searching = computed(() => Boolean(searchValue.value.trim()))
   const filtered = computed(() => model.value.filter(props.treeData ?? [], searchValue.value, props.searchNodeKey, props.getSearchText))
   const expandedKeys = computed(() => searching.value ? model.value.branchKeys(filtered.value.nodes) : userExpanded.value)
+  const visibleKeys = computed(() => {
+    const expanded = new Set(expandedKeys.value)
+    const keys: NavigationTreeKey[] = []
+    const visit = (nodes: typeof filtered.value.nodes) => nodes.forEach(node => {
+      const key = model.value.key(node)
+      keys.push(key)
+      if (expanded.has(key)) visit(model.value.children(node))
+    })
+    visit(filtered.value.nodes)
+    return keys
+  })
   let initialized = false
   let lastSelection = ''
   let lastRoot = props.searchNodeKey
@@ -63,5 +74,5 @@ export function useNavigationTree(
     searchValue.value = ''
   }
   watch(() => props.searchNodeKey, () => { searchValue.value = '' })
-  return { model, filtered, expandedKeys, setExpandedKeys, searchValue, searching, onSearchKeydown }
+  return { model, filtered, expandedKeys, visibleKeys, setExpandedKeys, searchValue, searching, onSearchKeydown }
 }

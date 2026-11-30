@@ -32,6 +32,7 @@
 | `searchValue` / `update:searchValue` | 可选受控关键词，也可完全使用内部状态 |
 | `searchLabel`、`searchPlaceholder` | 可访问名称和短占位文案；默认使用 core 多语言资源 |
 | `getSearchText(node)` | 自定义匹配文字，默认匹配 `fieldNames.title` 指定的字符串或数字 |
+| `visible-keys-change` | 返回当前搜索结果和展开层级内的节点键，供宿主按需补齐计数等数据；不随计数或标题更新重复发出，也不表示逐像素滚动可见范围 |
 | `nodeDraggable(node)` | 可选；阻止指定节点开始拖动，仍允许其作为落点。拖动总开关仍使用原生 `draggable` |
 
 选中节点发生变化或其路径异步加载后，自动揭示祖先。计数、标题及语言刷新不覆盖用户展开偏好。搜索保留匹配祖先；自身匹配的节点保留子树，无匹配时仍保留搜索根。搜索期间临时展开，不发出 `expand` 或 `update:expandedKeys`，清空后恢复原状态。搜索和清空不会触发选择；有关键词时 Escape 清空关键词，否则交给外层处理。搜索期间禁用拖动与落下保存，避免基于过滤后的残缺目录修改顺序。切换 `searchNodeKey` 会清空搜索并重新初始化展开；宿主也可通过 `key` 分隔目录生命周期。

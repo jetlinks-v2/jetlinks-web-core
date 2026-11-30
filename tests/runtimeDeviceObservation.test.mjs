@@ -142,7 +142,9 @@ test('observation controls and charts compile as API-free SVG presentation', () 
 })
 test('byte formatting preserves fractional rates and explicit locale', () => {
   assert.equal(model.formatDeviceObservationValue(0.25, 'receive', 'en', ''), '0.25 B/s')
-  assert.equal(model.formatDeviceObservationValue(1280, 'send', 'de', ''), '1,3 KB/s')
+  assert.equal(model.formatDeviceObservationValue(1280, 'send', 'de', ''), '1,25 KB/s')
+  assert.equal(model.formatDeviceObservationValue(35.839, 'receive', 'en', ''), '35.84 B/s')
+  assert.equal(model.formatDeviceObservationValue(3.9876, 'messages', 'en', 'messages/s'), '3.99 messages/s')
   assert.equal(model.formatDeviceObservationValue(1280, 'messages', 'en', 'messages/s'), '1,280 messages/s')
 })
 test('real ECharts instances link timestamps across widths and detach safely on replacement, inactivity and disposal', t => {

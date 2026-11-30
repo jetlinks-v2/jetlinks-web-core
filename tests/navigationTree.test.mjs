@@ -9,6 +9,17 @@ const load = createModuleLoader()
 const { navigationTreeModel } = load('components/NavigationTree/model.ts')
 const { useNavigationTree } = load('components/NavigationTree/useNavigationTree.ts')
 const data = () => [{ key: 0, title: 'All', children: [{ key: 'park', title: 'Park', children: [{ key: 'shop', title: 'Shop', children: [{ key: 'line', title: 'Welding' }] }] }] }]
+
+test('visible identities follow expansion and search without including folded descendants', async t => {
+  const view = tree(); t.after(view.stop)
+  assert.deepEqual(view.state.visibleKeys.value, [0, 'park', 'shop'])
+  view.state.setExpandedKeys([0]); await nextTick()
+  assert.deepEqual(view.state.visibleKeys.value, [0, 'park'])
+  view.props.searchValue = 'Welding'; await nextTick()
+  assert.deepEqual(view.state.visibleKeys.value, [0, 'park', 'shop', 'line'])
+  view.props.treeData[0].count = 42; await nextTick()
+  assert.deepEqual(view.state.visibleKeys.value, [0, 'park', 'shop', 'line'])
+})
 function tree(overrides = {}) {
   const props = reactive({ treeData: data(), searchNodeKey: 0, ...overrides })
   const scope = effectScope(), updates = [], searches = []
