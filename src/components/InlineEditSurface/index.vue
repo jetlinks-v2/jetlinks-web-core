@@ -1,5 +1,5 @@
 <template>
-  <span ref="root" v-bind="$attrs" class="inline-edit-surface" :class="{ 'inline-edit-surface--static': !$slots.display }">
+  <span ref="root" v-bind="$attrs" class="inline-edit-surface__anchor" :class="{ 'inline-edit-surface--static': !$slots.display }">
     <span v-if="$slots.display" class="inline-edit-surface__display" :class="{ 'is-hidden': active() }" :inert="active() || undefined" :aria-hidden="active() || undefined"><slot name="display" :content-id="contentId" /></span>
   </span>
     <Teleport to="body" :disabled="!$slots.display">
@@ -19,7 +19,7 @@ const active = () => props.open && !!slots.display
 const { floating, ready, style } = useInlineEditSurface({ open:active, hasDisplay:() => !!slots.display, root, layer, content })
 </script>
 <style scoped>
-.inline-edit-surface,.inline-edit-surface__display { display:inline-flex; align-items:center; min-width:0; max-width:100%; }
+.inline-edit-surface__anchor,.inline-edit-surface__display { display:inline-flex; align-items:center; min-width:0; max-width:100%; }
 .inline-edit-surface__display.is-hidden { opacity:0; pointer-events:none; }
 .inline-edit-surface--static { display:none; }
 .inline-edit-surface__layer:not(.is-active),.inline-edit-surface__layer:not(.is-active) > .inline-edit-surface__content { display:contents; }
