@@ -139,6 +139,7 @@ export default defineConfig(async ({ mode, command }) => {
       // },
       allowedHosts: [
         '.local-host.cn', // 允许的自定义域名
+        'assure-highly-pine-dictionaries.trycloudflare.com',
       ],
       proxy: {
         [env.VITE_APP_BASE_API]: {
