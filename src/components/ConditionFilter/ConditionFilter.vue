@@ -21,6 +21,7 @@ import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDispl
 import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
 import { buildConditionSummary } from './summary'
 import { useConditionOverflow } from './useConditionOverflow'
+import { ConditionMatchRank, getConditionMatchRank } from './matching'
 import type {
   ConditionFilterChangePayload,
   ConditionFilterCommonField,
@@ -222,6 +223,7 @@ const getNormalizedFieldTokens = (column: ConditionFilterField) => {
   return [
     String(column.title || '').trim().toLowerCase(),
     String(column.dataIndex || '').trim().toLowerCase(),
+    String(column.description || '').trim().toLowerCase(),
     ...matchTokens.map(item => String(item || '').trim().toLowerCase()),
   ].filter(Boolean)
 }
@@ -230,18 +232,7 @@ const getFieldSearchText = (column: ConditionFilterField) => {
   return getNormalizedFieldTokens(column).join(' ')
 }
 
-const isExactFieldMatch = (column: ConditionFilterField, rawKeyword: string) => {
-  const keyword = normalizeQuickKeyword(rawKeyword).toLowerCase()
-
-  if (!keyword) {
-    return false
-  }
-
-  return getNormalizedFieldTokens(column).some(item => item === keyword)
-}
-
 const identifierFieldPattern = /(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/
-const textFieldPattern = /(name|title|desc|remark|content|detail|model|category|location|assignee|creator|project)/
 
 const resolveQuickDateRangeValue = (rawKeyword: string) => {
   const keyword = normalizeQuickKeyword(rawKeyword)
@@ -388,8 +379,16 @@ const getFieldQuickSuggestion = (
         score: 680,
         termType: recommendedTermType,
         value: matchedValue,
-        description: buildQuickSuggestionDescription(column, recommendedTermType, keyword),
+        description: buildQuickSuggestionDescription(column, recommendedTermType,
+          getOptionLabel(column, Array.isArray(matchedValue) ? matchedValue[0] : matchedValue)),
       }
+    }
+
+    const optionMatched = getOptionList(column).some((item: Record<string, unknown>) =>
+      getConditionMatchRank(keyword, [item.label, item.value]) !== ConditionMatchRank.None)
+    if (!keywordMatchedByField && optionMatched) {
+      return { score: 0, termType: recommendedTermType, panelKeyword: keyword,
+        description: $t('components.ConditionFilter.fieldSelect.chooseMatchingValue') }
     }
 
     if (keywordMatchedByField) {
@@ -456,11 +455,7 @@ const getFieldQuickSuggestion = (
       : recommendedTermType
 
     return {
-      score: identifierFieldPattern.test(fieldText)
-        ? 560
-        : textFieldPattern.test(fieldText)
-          ? 520
-          : 460,
+      score: 460,
       termType,
       value: keyword,
       description: buildQuickSuggestionDescription(column, termType, keyword),
@@ -487,12 +482,12 @@ const fieldOptions = computed(() => {
 
   return orderedSearchColumns.value
     .map((item) => {
-      const exactFieldMatched = isExactFieldMatch(item, keyword)
+      const fieldRank = getConditionMatchRank(keyword, getNormalizedFieldTokens(item))
       const fieldMatched = getFieldSearchText(item).includes(normalizedKeyword)
       const rawQuickSuggestion = getFieldQuickSuggestion(item, keyword)
       const preferFieldOnly = fieldMatched
-        && typeof rawQuickSuggestion?.value === 'string'
-        && normalizeQuickKeyword(rawQuickSuggestion.value) === keyword
+        && (rawQuickSuggestion?.value === undefined || typeof rawQuickSuggestion.value === 'string'
+          && normalizeQuickKeyword(rawQuickSuggestion.value) === keyword)
       const quickSuggestion = preferFieldOnly ? undefined : rawQuickSuggestion
 
       if (!fieldMatched && !quickSuggestion) {
@@ -503,18 +498,24 @@ const fieldOptions = computed(() => {
         ...item,
         description: quickSuggestion?.description || item.description,
         quickSuggestion,
-        matchScore: (exactFieldMatched ? 3000 : fieldMatched ? 1000 : 0) + (quickSuggestion?.score || 0),
+        fieldRank,
+        matchRank: Math.min(fieldRank, getConditionMatchRank(keyword,
+          getOptionList(item).flatMap((option: Record<string, unknown>) => [option.label, option.value]))),
+        matchScore: quickSuggestion?.score || 0,
       }
     })
-    .filter(Boolean)
-    .sort((left: any, right: any) => {
+    .filter((item): item is NonNullable<typeof item> => item !== undefined)
+    .sort((left, right) => {
+      const matchSort = left.matchRank - right.matchRank || left.fieldRank - right.fieldRank
+      if (matchSort !== 0) return matchSort
+      if (left.matchRank !== ConditionMatchRank.None) return 0
       const scoreSort = Number(right?.matchScore || 0) - Number(left?.matchScore || 0)
 
       if (scoreSort !== 0) {
         return scoreSort
       }
 
-      return Number(left?.sortIndex || 0) - Number(right?.sortIndex || 0)
+      return 0
     })
     .slice(0, 12) as ConditionFilterField[]
 })
@@ -864,6 +865,14 @@ const getResolvedTermTypeOption = (termType?: string, column?: ConditionFilterFi
 const getTermTypeReadableText = (termType?: string, column?: ConditionFilterField) => {
   const option = getResolvedTermTypeOption(termType, column)
   return option?.readableLabel || option?.label || getReadableTermTypeLabel(termType)
+}
+
+// 自定义编辑器已完整描述条件且只有一种操作时，省略重复的操作符。
+const showTermOperator = (term: ConditionFilterTerm) => {
+  const column = getTermColumn(term)
+  const options = getTermTypeOptions(column)
+  return !(column?.search?.type === 'component' && column.search.formatValuePreview
+    && !isNullaryTermType(term.termType) && options.length === 1 && options[0].value === term.termType)
 }
 
 const getTermTypeShortText = (termType?: string, column?: ConditionFilterField) => {
@@ -1235,8 +1244,8 @@ const summarize = (terms: ConditionFilterTerm[]) => buildConditionSummary(terms,
   logic: type => logicCompactLabelMap.value[type === 'or' ? 'or' : 'and'],
   clause: term => {
     const symbols: Record<string, string> = { eq: '=', not: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
-    const operator = symbols[term.termType || ''] || (['like', 'nlike'].includes(term.termType || '')
-      ? $t(`components.ConditionFilter.summary.${term.termType}`) : getTermTypeReadableText(term.termType, getTermColumn(term)))
+    const operator = showTermOperator(term) ? symbols[term.termType || ''] || (['like', 'nlike'].includes(term.termType || '')
+      ? $t(`components.ConditionFilter.summary.${term.termType}`) : getTermTypeReadableText(term.termType, getTermColumn(term))) : ''
     const value = getValueLabel(term)
     return [getFieldLabel(term.column), operator, value].filter(Boolean).join(' ')
   },
@@ -2560,6 +2569,7 @@ onUnmounted(() => {
             </button>
 
             <a-dropdown
+              v-if="showTermOperator(term)"
               :open="operatorPanelTermKey === getTermKey(term)"
               trigger="click"
               placement="bottomLeft"

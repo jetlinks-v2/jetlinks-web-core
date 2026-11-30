@@ -47,6 +47,8 @@ const options = {
 
 模块在现有注册资源中声明 `assetDimensionFilters`，以 `dimensionType` 为键。core 不依赖租户、组织或自定义业务模块。
 
+维度可通过 `getName(assetType)` 提供当前语言的业务名称。范围菜单、说明和冷回显共用该名称，不请求目录，也不把维度 ID 当作用户名称；未声明时保留 Context 提供的名称。内置范围与匹配语句使用前端当前语言，避免沿用已缓存 Context 的旧语言。组织、租户和应用名称由认证模块提供。
+
 ```ts
 import i18n from '@jetlinks-web-core/locales'
 
@@ -54,6 +56,7 @@ const resources = {
   assetDimensionFilters: {
     campus: {
       icon: 'EnvironmentOutlined',
+      getName: () => i18n.global.t('campus.name'),
       getDescription: () => i18n.global.t('campus.ownershipDescription'),
       getOperators: (assetType: string) => ['targets', 'notTargets', 'bound', 'unbound'] as const,
       createSelector: () => ({

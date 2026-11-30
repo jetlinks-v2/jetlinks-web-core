@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField } from './types'
 import { resolveConditionFields } from './schema'
+import { ConditionMatchRank, getConditionMatchRank } from './matching'
 
 const props = defineProps({
   fields: {
@@ -50,9 +51,10 @@ const filteredColumns = computed(() => {
     return resolvedFields.value
   }
 
-  return resolvedFields.value.filter((item) => {
-    return `${item.title}${item.dataIndex}`.toLowerCase().includes(searchText)
-  })
+  const rank = (item: ConditionFilterField) => getConditionMatchRank(searchText,
+    [item.title, item.description, item.dataIndex, ...(item.search?.matchTokens || [])])
+  return resolvedFields.value.filter(item => rank(item) !== ConditionMatchRank.None)
+    .sort((left, right) => rank(left) - rank(right))
 })
 
 const syncActiveIntoView = () => {
@@ -104,7 +106,6 @@ watch(filteredColumns, syncActiveIntoView)
             {{ column.description }}
           </span>
         </span>
-        <span class="condition-field-panel__key">{{ column.dataIndex }}</span>
       </button>
       <div v-if="!filteredColumns.length" class="condition-field-panel__empty">
         {{ $t('components.ConditionFilter.fieldSelect.empty') }}
@@ -163,9 +164,6 @@ watch(filteredColumns, syncActiveIntoView)
   color: var(--color-jet-primary);
   font-weight: 600;
 }
-.condition-field-panel__item--active .condition-field-panel__key {
-  color: var(--color-jet-text-secondary);
-}
 .condition-field-panel__label {
   color: var(--color-jet-text);
   font-size: var(--fs-12);
@@ -184,11 +182,6 @@ watch(filteredColumns, syncActiveIntoView)
   line-height: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.condition-field-panel__key {
-  color: var(--color-jet-text-disabled);
-  font-size: var(--fs-12);
-  line-height: 1rem;
 }
 .condition-field-panel__empty {
   padding: 1.25rem 0;
