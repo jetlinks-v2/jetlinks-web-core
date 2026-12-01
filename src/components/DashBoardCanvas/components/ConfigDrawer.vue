@@ -3,6 +3,9 @@
     <a-alert v-if="failed" type="error" :message="t('dashboardCanvas.configFailed')" />
     <a-tabs v-else v-model:active-key="activeTab">
       <a-tab-pane key="appearance" :tab="t('dashboardCanvas.appearance')">
+        <label v-if="allowCaption" class="dashboard-caption-field">{{ t('dashboardCanvas.caption') }}
+          <a-input v-model:value="draft.caption" allow-clear :maxlength="100" />
+        </label>
         <template v-for="entry in entries" :key="entry.name">
           <component v-if="entry.direct" :is="entry.component" :active-component="draft"
             @change="(value: unknown, key: string) => change(entry, value, key)" />
@@ -13,7 +16,7 @@
             </a-collapse-panel>
           </a-collapse>
         </template>
-        <span v-if="!entries.length">{{ t('dashboardCanvas.noConfiguration') }}</span>
+        <span v-if="!allowCaption && !entries.length">{{ t('dashboardCanvas.noConfiguration') }}</span>
       </a-tab-pane>
       <a-tab-pane v-if="dataEntries.length" key="data" :tab="t('dashboardCanvas.data')">
         <component v-for="entry in dataEntries" :key="entry.name" :is="entry.inspector!.dataComponent"
@@ -33,14 +36,14 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, shallowRef, ref } from 'vue'
 import { cloneDeep } from 'lodash-es'
-import { Alert as AAlert, Button as AButton, Collapse as ACollapse, CollapsePanel as ACollapsePanel,
+import { Alert as AAlert, Button as AButton, Input as AInput, Collapse as ACollapse, CollapsePanel as ACollapsePanel,
   Tabs as ATabs, TabPane as ATabPane } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { getVisibleConfigEntries, getConfigData, updateConfigData, updateConfigField } from '../utils/config'
 import type { DashboardComponentDefinition, DashboardConfigEntry, DashboardWidget } from '../types'
 import '../styles/config.less'
 
-const props = defineProps<{ widget: DashboardWidget; definition: DashboardComponentDefinition }>()
+const props = defineProps<{ allowCaption?: boolean; widget: DashboardWidget; definition: DashboardComponentDefinition }>()
 defineEmits<{ close: []; apply: [initial: DashboardWidget, draft: DashboardWidget] }>()
 const { t } = useI18n()
 // The host mounts one drawer per selection. Draft edits never mutate live runtime configuration.
@@ -66,6 +69,7 @@ onErrorCaptured(error => {
 
 <style scoped lang="less">
 .dashboard-config-panel { display: flex; flex-direction: column; min-height: 0; gap: var(--space-3); }
+.dashboard-caption-field { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
 .config-actions { display: flex; justify-content: flex-end; gap: var(--space-2); position: sticky;
   bottom: 0; padding: var(--space-3) 0; background: var(--bg); }
 </style>

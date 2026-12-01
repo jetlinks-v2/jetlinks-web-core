@@ -748,6 +748,7 @@
   "dashboardCanvas.componentFailed": "Could not load {name}. Please retry.",
   "dashboardCanvas.componentMissing": "{name} is unavailable. Check that the component is enabled.",
   "dashboardCanvas.retry": "Retry",
+  "dashboardCanvas.caption": "Custom card title",
   "dashboardCanvas.configure": "Configure component",
   "dashboardCanvas.drag": "Drag to reposition",
   "dashboardCanvas.remove": "Remove component",

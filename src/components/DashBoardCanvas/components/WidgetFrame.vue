@@ -3,6 +3,7 @@
     <div v-if="draggable" class="drag-handle" :title="t('dashboardCanvas.drag')">
       <HolderOutlined class="drag-handle-icon" aria-hidden="true" />
     </div>
+    <div v-if="caption" class="widget-caption">{{ caption }}</div>
     <div class="no-drag"><slot /></div>
     <div v-if="editable" class="topRight">
       <a-dropdown v-model:open="dropdownVisible">
@@ -27,7 +28,7 @@ import { ref } from 'vue'
 import { Button as AButton, Dropdown as ADropdown, Menu as AMenu, MenuItem as AMenuItem, Modal } from 'ant-design-vue'
 import { BarsOutlined, DeleteOutlined, EditOutlined, HolderOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
-defineProps<{ editable: boolean; draggable: boolean; configurable: boolean }>()
+defineProps<{ caption?: string; editable: boolean; draggable: boolean; configurable: boolean }>()
 const emit = defineEmits<{ configure: []; remove: [] }>()
 const { t } = useI18n()
 const dropdownVisible = ref(false)
@@ -40,6 +41,9 @@ function remove() {
 <style scoped lang="less">
 // Selection.vue's drag strip and hover menu; the business component retains ownership of its appearance.
 .draggable-item { position: absolute; width: 100%; height: 100%; user-select: none; border-radius: var(--r-3, 8px); }
+.draggable-item:has(> .widget-caption) { display: flex; flex-direction: column; }
+.widget-caption { flex: none; padding: 2px 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.widget-caption + .no-drag { flex: 1; min-height: 0; }
 .no-drag { width: 100%; height: 100%; }
 .drag-handle {
   position: absolute;
