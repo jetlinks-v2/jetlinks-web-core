@@ -11,35 +11,30 @@
 网格使用容器尺寸观察同步宽度，侧栏、滚动条变化无需触发窗口 resize；相同宽度不重复提交，尺寸变化不重建业务组件或改写个人坐标。KeepAlive 缓存画布重新激活时，在绘制前恢复当前容器宽度，避免从隐藏期间的零宽度过渡。
 首次布局完成前关闭卡片位移动画，收到网格 `layout-ready` 后提交最终几何样式并恢复动画，避免从默认宽度滑动到实际位置；正常拖动与缩放仍保留动画。
 
-## 页面编辑权限接入计划（待确认）
+## 个人仪表盘编辑权限
 
-目标：`/overview`、`/resources/dashboard`、`/alarms/dashboard`、`/infrastructure/dashboard` 和设备详情概览，仅允许拥有当前页面「编辑」按钮权限的用户拖拽、缩放卡片。任务涉及 core 与三个业务模块，按 L 级先确认计划，再实施。
+每个使用画布的菜单独立配置「仪表盘编辑」，按钮 ID 为 `dashboardEdit`。角色在一个菜单获权只影响该菜单。普通业务编辑（`update`）与仪表盘布局编辑分别授权。
 
-方案：在画布目录的 `composables` 中抽离 `useDashboardPermission`，复用运行时 auth store，按父组件传入的 `pageCode` 精确判断 `${pageCode}:update`。`DashBoardCanvas` 增加可选 `pageCode`，将权限结果与调用方的 `editable` / `layoutEditable` 开关取交集，统一用于交互入口及状态写入。未接入 `pageCode` 的其他调用方继续遵循原有显式开关；明确传入空 code 时拒绝编辑。相比各页面重复调用权限判断，组件内统一接线可避免拖拽入口与写入门禁遗漏；不从画布内部猜测路由归属。
-
-影响范围与 owning module：
-
-| 页面 | 页面 code | owning module / 实现入口 |
+| 页面 | 菜单 code | 实现入口（相对 runtime-ui） |
 | --- | --- | --- |
 | 概览（SaaS / 私有化） | `project/Overview` | `modules/authentication-manager-ui/views/project/Overview/` |
 | 资源仪表盘 | `resources/Dashboard` | `modules/authentication-manager-ui/views/resources/Dashboard/` |
 | 告警仪表盘 | `rule-engine/DashBoard` | `modules/rule-engine-manager-ui/views/DashBoard/` |
 | 基础设施仪表盘 | `link/DashBoard` | `modules/device-manager-ui/views/link/DashBoard/` |
-| 设备详情概览 | 父页面按现有 `getIotDeviceListMenuCode` 解析入口 code | `modules/device-manager-ui/views/device/list/components/IotDeviceDefaultDetailContent.vue`、`device-detail/IotDeviceOverviewTab.vue` |
-| 公共权限与交互 | 接收页面 code | `jetlinks-web-core/src/components/DashBoardCanvas/` |
+| 节点诊断概览 | `link/RuntimeMonitor` | `modules/device-manager-ui/views/link/diagnostics/NodeOverview.vue` |
+| 设备详情概览 | `getIotDeviceListMenuCode(route)` 返回的当前设备菜单 | `modules/device-manager-ui/views/device/list/components/device-detail/IotDeviceOverviewTab.vue` |
 
-实施步骤：
+运行时业务页使用同目录的 `PersonalDashboardCanvas.vue`，传入当前菜单 code、页面模板与布局 key。组件以 `auth.hasPermission(菜单 code + ':dashboardEdit')` 控制添加、删除、配置、拖拽、缩放及写入。账号或权限尚未加载时只读。撤权和切换菜单会关闭编辑中的画布。组件内的数据查询、设备操作仍使用各自原有权限。
 
-1. 在前三个 owning module 的 `baseMenu.json` 中，为四个概览/仪表盘菜单补充 `id=update`、名称为「编辑」的按钮及现有语种文案。设备详情复用设备入口已有的编辑按钮。先核验各部署与入口的真实菜单定义，避免只给菜单容器加权限。
-2. 新增公共 hook 并接入画布，使拖拽条、网格移动/缩放及布局提交使用同一个响应式权限结果；授权尚未加载或被撤销时禁止编辑，权限授予后可恢复交互。
-3. 父页面显式传入 code，覆盖两种部署的概览与三个仪表盘；设备详情额外叠加现有 `deviceUpdatePermission`，保留设备提供方的附加编辑限制。旧设备菜单的可见性兼容不能替代本次布局编辑按钮授权。
-4. 集中验证后，在本说明及相关页面原始文档回填落点与验证结果；同步仓库 `docs/plans/README.md` 的跨模块入口索引。
+组件库按当前用户可见、可编辑的模板列出卡片，支持新增同类卡片以及重新添加已移除的模板。模板保留具体指标与业务上下文。具有配置面板的卡片使用原有配置；其他卡片可设置独立标题。画布支持背景和间距配置。删空后仍可从空态添加卡片。
 
-明确不做：不修改运营端 `ui/`、后端接口或资源动作；不增加页面上的编辑模式切换按钮，不开放组件增删/配置，不调整节点诊断等其他画布调用方，不自动修改真实角色授权。个人布局保留原有 key、格式与账号/项目隔离。
+个人配置由 `utils/personalDashboard.ts` 保存到本浏览器，按账号、项目、菜单及各页面原有布局范围隔离。旧坐标作为恢复基础，新记录仅保存相对模板的改动；刷新时重新应用当前可用性、锁定状态与网格约束。同一浏览器中其他标签页的更新通过 storage 事件同步。
 
-风险与接入约束：菜单初始化 `jetlinks-web-core/src/views/init-home/Menu/index.vue` 会清除 `permissions` 为空的按钮，需为新按钮关联适当的现有查询资源并验证其初始化结果；个人布局仅存本地，不因此授予后端 `save` 权限。存量部署需同步菜单定义、配置新按钮授权并刷新会话后验收。两个目标模块的 `baseMenu.json` 已有其他未提交修改，实施时仅补充本次目标条目。
+三个业务模块的 `baseMenu.json` 定义按钮和多语言名称。按钮的服务端资源动作列表为空。菜单初始化保留该按钮，已有部署在菜单配置中执行「同步系统菜单权限」，再按菜单为角色勾选「仪表盘编辑」。设备子菜单 `iot-user/device/list` 可以由部署提供，初始化和已有菜单同步都会按该 code 补齐定义；运行时只读取已授权按钮。
 
-验证：新增覆盖精确 code 匹配、无权限、迟加载/撤销授权、设备入口差异的定向回归；验证无权限时无拖拽/缩放入口且不提交布局，有权限时布局可调整和保存。复跑现有画布布局/缩放回归，执行相关类型检查与运行时构建，并记录实际 lint 脚本可用性；以可控权限挂载真实画布检查交互，真实受限角色的菜单同步与授权另行记录。当前只完成代码及菜单链路调查，尚未实施或运行验证。
+**验证。** 画布、业务页面、节点诊断和菜单初始化／同步共 213 项回归通过。Chrome 挂载真实画布，以可控角色验证授权前后入口、拖拽、缩放、增删、配置、刷新回显、删除确认期间撤权、删空后恢复、旧坐标回显、画布背景、跨标签更新及账号／菜单隔离。生产构建（含独立播放器）通过。以上验证未连接部署环境同步菜单或修改角色。
+
+复验构建可在 `runtime-ui` 执行 `pnpm -F jetlinks-web-core build --outDir /tmp/runtime-dashboard-check`。核心回归为 `node --test jetlinks-web-core/tests/dashboard*.test.mjs`。相关包未提供独立 lint 脚本。各包运行 `pnpm exec vue-tsc --noEmit -p <包>/tsconfig.json` 未全绿，core、认证、设备、规则分别报告 511、538、1733、945 条诊断；例如认证模块原有的 `crypto-js` 类型声明缺失。新增个人画布和配置存储文件无类型诊断。部署后仍需用实际授权和只读角色验收菜单同步、页面业务数据与编辑入口。
 
 ## 自动发现
 

@@ -443,6 +443,42 @@ try {
       scenarios++
     }
 
+    // 应用授权结果只注册获准的配置叶子，并保留根菜单的侧栏声明。
+    reset(api)
+    {
+      const state = globalThis.__applicationRuntimeTest
+      const sections = ['points', 'routes', 'items', 'personnel']
+      const configuration = sections.map(section => ({
+        id: `config-${section}`, code: `patrol/config/${section}`, name: section,
+        owner: 'app', url: `/patrol/config/${section}`,
+      }))
+      state.asyncRoutes = Object.fromEntries(configuration.map(item => [item.code, async () => ({ default: { name: 'PatrolConfig' } })]))
+      const group = { id: 'config', code: 'patrol/config', name: '基础配置', owner: 'app', url: '/patrol/config' }
+      const patrol = {
+        id: 'patrol-application', code: 'patrol-application', name: '巡检', owner: 'app', url: '/patrol',
+        options: { meta: { applicationSidebar: true } },
+      }
+      const menuStore = api.useMenuStore()
+      for (const allowed of [configuration, [configuration[1]]]) {
+        state.menus = [{ ...patrol, children: [{ ...group, children: allowed }] }]
+        await menuStore.queryMenus(applicationId)
+        const root = menuStore.siderMenus.find(item => item.path === patrol.url)
+        assert.equal(root.meta.applicationSidebar, true)
+        assert.deepEqual(root.children[0].children.map(item => item.path).sort(), allowed.map(item => item.url).sort())
+        for (const item of configuration) {
+          assert.equal(menuStore.hasMenu(item.code), allowed.includes(item))
+          if (allowed.includes(item)) {
+            const leaf = api.router.resolve(item.url).matched.at(-1)
+            assert.equal(leaf.name, item.code)
+            assert.equal((await leaf.components.default()).default.name, 'PatrolConfig')
+          } else {
+            assert.equal(api.router.hasRoute(item.code), false)
+          }
+        }
+        scenarios++
+      }
+    }
+
     // 裸应用入口必须先核验授权身份，不能在首个请求中把应用 ID 当作租户域名。
     for (const domain of [undefined, applicationId, 'project']) {
       reset(api, `http://localhost:9200/${applicationId}/#/`)
