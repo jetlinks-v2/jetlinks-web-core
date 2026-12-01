@@ -11,30 +11,11 @@
 网格使用容器尺寸观察同步宽度，侧栏、滚动条变化无需触发窗口 resize；相同宽度不重复提交，尺寸变化不重建业务组件或改写个人坐标。KeepAlive 缓存画布重新激活时，在绘制前恢复当前容器宽度，避免从隐藏期间的零宽度过渡。
 首次布局完成前关闭卡片位移动画，收到网格 `layout-ready` 后提交最终几何样式并恢复动画，避免从默认宽度滑动到实际位置；正常拖动与缩放仍保留动画。
 
-## 个人仪表盘编辑权限
+## 概览与仪表盘的布局操作
 
-每个使用画布的菜单独立配置「仪表盘编辑」，按钮 ID 为 `dashboardEdit`。角色在一个菜单获权只影响该菜单。普通业务编辑（`update`）与仪表盘布局编辑分别授权。
+项目概览（SaaS 和私有化）、资源仪表盘、告警仪表盘、基础设施仪表盘、节点诊断概览和设备详情概览均使用本目录的 `DashBoardCanvas`。用户进入页面后可以拖拽和缩放可移动卡片，刷新时按页面原有的 `storageKey` 恢复坐标。页面设置 `editable=false` 和 `layoutEditable=true`，只开放位置与尺寸调整。
 
-| 页面 | 菜单 code | 实现入口（相对 runtime-ui） |
-| --- | --- | --- |
-| 概览（SaaS / 私有化） | `project/Overview` | `modules/authentication-manager-ui/views/project/Overview/` |
-| 资源仪表盘 | `resources/Dashboard` | `modules/authentication-manager-ui/views/resources/Dashboard/` |
-| 告警仪表盘 | `rule-engine/DashBoard` | `modules/rule-engine-manager-ui/views/DashBoard/` |
-| 基础设施仪表盘 | `link/DashBoard` | `modules/device-manager-ui/views/link/DashBoard/` |
-| 节点诊断概览 | `link/RuntimeMonitor` | `modules/device-manager-ui/views/link/diagnostics/NodeOverview.vue` |
-| 设备详情概览 | `getIotDeviceListMenuCode(route)` 返回的当前设备菜单 | `modules/device-manager-ui/views/device/list/components/device-detail/IotDeviceOverviewTab.vue` |
-
-运行时业务页使用同目录的 `PersonalDashboardCanvas.vue`，传入当前菜单 code、页面模板与布局 key。组件以 `auth.hasPermission(菜单 code + ':dashboardEdit')` 控制添加、删除、配置、拖拽、缩放及写入。账号或权限尚未加载时只读。撤权和切换菜单会关闭编辑中的画布。组件内的数据查询、设备操作仍使用各自原有权限。
-
-组件库按当前用户可见、可编辑的模板列出卡片，支持新增同类卡片以及重新添加已移除的模板。模板保留具体指标与业务上下文。具有配置面板的卡片使用原有配置；其他卡片可设置独立标题。画布支持背景和间距配置。删空后仍可从空态添加卡片。
-
-个人配置由 `utils/personalDashboard.ts` 保存到本浏览器，按账号、项目、菜单及各页面原有布局范围隔离。旧坐标作为恢复基础，新记录仅保存相对模板的改动；刷新时重新应用当前可用性、锁定状态与网格约束。同一浏览器中其他标签页的更新通过 storage 事件同步。
-
-三个业务模块的 `baseMenu.json` 定义按钮和多语言名称。按钮的服务端资源动作列表为空。菜单初始化保留该按钮，已有部署在菜单配置中执行「同步系统菜单权限」，再按菜单为角色勾选「仪表盘编辑」。设备子菜单 `iot-user/device/list` 可以由部署提供，初始化和已有菜单同步都会按该 code 补齐定义；运行时只读取已授权按钮。
-
-**验证。** 画布、业务页面、节点诊断和菜单初始化／同步共 213 项回归通过。Chrome 挂载真实画布，以可控角色验证授权前后入口、拖拽、缩放、增删、配置、刷新回显、删除确认期间撤权、删空后恢复、旧坐标回显、画布背景、跨标签更新及账号／菜单隔离。生产构建（含独立播放器）通过。以上验证未连接部署环境同步菜单或修改角色。
-
-复验构建可在 `runtime-ui` 执行 `pnpm -F jetlinks-web-core build --outDir /tmp/runtime-dashboard-check`。核心回归为 `node --test jetlinks-web-core/tests/dashboard*.test.mjs`。相关包未提供独立 lint 脚本。各包运行 `pnpm exec vue-tsc --noEmit -p <包>/tsconfig.json` 未全绿，core、认证、设备、规则分别报告 511、538、1733、945 条诊断；例如认证模块原有的 `crypto-js` 类型声明缺失。新增个人画布和配置存储文件无类型诊断。部署后仍需用实际授权和只读角色验收菜单同步、页面业务数据与编辑入口。
+回退验证覆盖 206 项画布、页面、布局及菜单测试。Chrome 中验证了拖拽、缩放、刷新恢复坐标和编辑入口的可见性，含播放器的生产构建通过。相关包未提供独立 lint 脚本。全量 `vue-tsc` 的诊断文件、错误码、消息及数量与回退前一致。
 
 ## 自动发现
 

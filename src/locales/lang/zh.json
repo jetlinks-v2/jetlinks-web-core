@@ -748,7 +748,6 @@
   "dashboardCanvas.componentFailed": "{name} 加载失败，请重试",
   "dashboardCanvas.componentMissing": "{name} 暂不可用，请检查组件是否已启用",
   "dashboardCanvas.retry": "重试",
-  "dashboardCanvas.caption": "自定义卡片标题",
   "dashboardCanvas.configure": "配置组件",
   "dashboardCanvas.drag": "拖动调整位置",
   "dashboardCanvas.remove": "删除组件",

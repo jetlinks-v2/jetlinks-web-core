@@ -43,7 +43,7 @@ import {saveAgentList} from "@jetlinks-web-core/api/comm";
 import {getAgentPagePointDeclarations} from '@jetlinks-web-core/utils/agent-page-points';
 import { Menu } from '@jetlinks-web-core/assets/init-home'
 import { useI18n } from 'vue-i18n';
-import { collectExpandedKeys, initDashboardButtons, isSupportedMenuButton, type MenuFilter, type MenuItem } from './utils'
+import { collectExpandedKeys, type MenuFilter, type MenuItem } from './utils'
 
 const props = defineProps<{
   filterMenu?: MenuFilter
@@ -145,8 +145,13 @@ const filterMenuByPermission = (
         return permissions.includes(pItem);
       });
     }
-    const buttons = initDashboardButtons(item)
-    if (buttons.length) item.buttons = buttons.filter(button => isSupportedMenuButton(button, permissions))
+    if (item.buttons?.length) {
+      item.buttons = item.buttons.filter((bItem) => {
+        return bItem.permissions?.some((permission) => {
+          return permissions.includes(permission.permission)
+        })
+      })
+    }
     if (item.children && item.children.length) {
       item.children = filterMenuByPermission(permissions, item.children, hasProtocol);
     }

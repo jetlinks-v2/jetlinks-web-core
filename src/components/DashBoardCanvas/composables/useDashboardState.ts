@@ -10,7 +10,6 @@ import type {
 
 interface DashboardStateOptions {
   value: () => DashboardValue
-  templates?: () => readonly DashboardWidget[] | undefined
   catalog: () => DashboardCatalog
   editable: () => boolean
   onChange: (value: DashboardValue) => void
@@ -55,27 +54,23 @@ export function useDashboardState(options: DashboardStateOptions) {
   }
 
   function addWidget(type: string, position?: { x: number; y: number }, settledLayout?: DashboardLayoutItem[]) {
-    const templates = options.templates?.()
-    const template = templates?.find(widget => widget.id === type && !widget.isLocked && widget.visible !== false)
-    if (templates && !template) return
-    const widgetType = template?.type ?? type
-    const definition = options.catalog().components[widgetType]
+    const definition = options.catalog().components[type]
     if (!options.editable() || !definition) return
-    const defaults = cloneDeep(template ?? definition.defaultConfig)
+    const defaults = cloneDeep(definition.defaultConfig)
     const components = settledLayout
       ? applyGridLayout(value.value.components, settledLayout, gridSettings.value.columns)
       : value.value.components
     const layout = toGridLayout(components, gridSettings.value.columns)
     const bottom = Math.max(0, ...layout.map(item => item.y + item.h))
-    const id = template && !components.some(widget => widget.id === template.id) ? template.id : `${type}_${createDashboardId()}`
+    const id = `${type}_${createDashboardId()}`
     const gridItem = normalizeGridItem({
       ...defaults.componentProps.gridItem,
-      ...(template ? undefined : definition.defaultGridItem),
+      ...definition.defaultGridItem,
       x: position?.x ?? 0,
       y: position?.y ?? bottom,
     }, gridSettings.value.columns)
     const widget: DashboardWidget = {
-      ...defaults, id, type: widgetType, ...(template ? { sourceId: template.id } : {}),
+      ...defaults, id, type,
       componentProps: { ...defaults.componentProps, gridItem },
     }
     commit({ ...value.value, components: [...components, widget] })
@@ -83,12 +78,11 @@ export function useDashboardState(options: DashboardStateOptions) {
   }
 
   function removeWidget(id: string) {
-    if (!options.editable() || value.value.components.find(widget => widget.id === id)?.isLocked) return
+    if (value.value.components.find(widget => widget.id === id)?.isLocked) return
     commit({ ...value.value, components: value.value.components.filter(widget => widget.id !== id) })
   }
 
   function updateWidget(initial: DashboardWidget, draft: DashboardWidget) {
-    if (!options.editable()) return
     commit({
       ...value.value,
       components: value.value.components.map(widget => widget.id === initial.id && !widget.isLocked
@@ -111,7 +105,6 @@ export function useDashboardState(options: DashboardStateOptions) {
   }
 
   function updateCanvas(canvas: DashboardCanvasConfig) {
-    if (!options.editable()) return
     commit({ ...value.value, canvas: cloneDeep(canvas) })
   }
 

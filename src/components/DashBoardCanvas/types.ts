@@ -43,10 +43,6 @@ export interface DashboardWidgetProps {
 
 /** BusinessAlarm's info object is preserved, including data, theme and root tooltip. */
 export interface DashboardWidget {
-  /** Personal instances retain their authorized page template. */
-  sourceId?: string
-  caption?: string
-  paletteLabelKey?: string
   id: string
   type: string
   name?: string

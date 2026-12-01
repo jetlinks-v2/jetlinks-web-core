@@ -26,7 +26,6 @@
   "dashboardCanvas.componentFailed": "{name} の読み込みに失敗しました。もう一度お試しください",
   "dashboardCanvas.componentMissing": "{name} は現在利用できません。コンポーネントが有効になっているか確認してください",
   "dashboardCanvas.retry": "再試行",
-  "dashboardCanvas.caption": "カードのカスタムタイトル",
   "dashboardCanvas.configure": "コンポーネントの設定",
   "dashboardCanvas.drag": "ドラッグして位置を調整します",
   "dashboardCanvas.remove": "コンポーネントの削除",

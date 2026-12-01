@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard-card-layout" :class="{ 'dashboard-card-layout--empty': !visibleCount }">
+  <div class="dashboard-card-layout">
     <div class="dashboard-card-content" :style="surfaceStyle">
       <GridCanvas :widgets="state.value.value.components" :settings="state.gridSettings.value"
         :editable="editable" :layout-editable="layoutEditable" :dragging="dragging"
@@ -8,8 +8,7 @@
         <template #default="{ id }">
           <WidgetFrame v-if="widgetsById[id]" :editable="editable && !widgetsById[id].isLocked"
             :draggable="layoutEditable && !widgetsById[id].isLocked"
-            :caption="widgetsById[id].caption"
-            :configurable="!!templates || Boolean(catalog.components[widgetsById[id].type]?.configs.length)"
+            :configurable="Boolean(catalog.components[widgetsById[id].type]?.configs.length)"
             @configure="openWidgetConfig(id)" @remove="state.removeWidget(id)">
             <slot name="widget" :widget="widgetsById[id]" :definition="catalog.components[widgetsById[id].type]" :preview-mode="previewMode">
               <WidgetRenderer :widget="widgetsById[id]" :definition="catalog.components[widgetsById[id].type]" :preview-mode="previewMode" />
@@ -49,10 +48,10 @@
     </div>
 
     <UnifiedDrawer :open="drawerVisible && editable" :title="drawerTitle" :dragging="isDrawerDragging" @close="closeDrawer">
-      <ComponentPalette v-if="drawerVisible && drawerMode === 'components'" :catalog="palette"
+      <ComponentPalette v-if="drawerVisible && drawerMode === 'components'" :catalog="catalog"
         @add="state.addWidget" @drag-start="startDrag" @drag-end="endDrag" />
       <ConfigDrawer v-else-if="drawerVisible && drawerMode === 'component-config' && selected && selectedDefinition"
-        :key="selected.id" :allow-caption="!!templates && !selectedDefinition.configs.length" :widget="selected" :definition="selectedDefinition"
+        :key="selected.id" :widget="selected" :definition="selectedDefinition"
         @close="closeDrawer" @apply="applyWidget" />
       <CanvasConfig v-else-if="drawerVisible && drawerMode === 'canvas-config'" :canvas="state.value.value.canvas"
         @close="closeDrawer" @apply="applyCanvas" />
@@ -79,7 +78,6 @@ import type { DashboardCanvasConfig, DashboardCatalog, DashboardLayoutItem, Dash
 /** LoadingBoard's canvas and drawer orchestration, with injected definitions and instance-local state. */
 const props = withDefaults(defineProps<{
   modelValue: DashboardValue
-  templates?: readonly DashboardWidget[]
   catalog: DashboardCatalog
   editable?: boolean
   layoutEditable?: boolean
@@ -93,7 +91,7 @@ const props = withDefaults(defineProps<{
 }>(), { editable: false, layoutEditable: false, previewMode: false })
 const emit = defineEmits<{ 'update:modelValue': [value: DashboardValue] }>()
 const { t } = useI18n()
-const state = useDashboardState({ value: () => props.modelValue, catalog: () => props.catalog, templates: () => props.templates,
+const state = useDashboardState({ value: () => props.modelValue, catalog: () => props.catalog,
   editable: () => props.editable, layoutEditable: () => props.layoutEditable,
   storageKey: () => props.storageKey, legacyStorageKeys: () => props.legacyStorageKeys, onChange: value => emit('update:modelValue', value) })
 type DrawerMode = 'components' | 'component-config' | 'canvas-config'
@@ -110,21 +108,9 @@ const selectedDefinition = computed(() => selected.value ? props.catalog.compone
 const drawerTitle = computed(() => t(drawerMode.value === 'components' ? 'dashboardCanvas.components'
   : drawerMode.value === 'canvas-config' ? 'dashboardCanvas.canvasSettings' : 'dashboardCanvas.configure'))
 const surfaceStyle = computed(() => getCanvasStyle(state.value.value.canvas, props.resolveImage))
-// 页面模板保留同一渲染组件的不同指标实例，并随业务可见性收敛可选项。
-const palette = computed<DashboardCatalog>(() => {
-  if (!props.templates) return props.catalog
-  const components: Record<string, DashboardCatalog['components'][string]> = {}
-  for (const widget of props.templates) {
-    const definition = props.catalog.components[widget.type]
-    if (widget.visible === false || widget.isLocked || !definition) continue
-    components[widget.id] = { ...definition, defaultGridItem: widget.componentProps.gridItem,
-      defaultConfig: { ...widget, name: widget.paletteLabelKey ? t(widget.paletteLabelKey) : widget.name || definition.defaultConfig.name || widget.id } }
-  }
-  return { groups: props.catalog.groups, components }
-})
 const dragging = computed(() => {
   const type = draggingType.value
-  const definition = type ? palette.value.components[type] : undefined
+  const definition = type ? props.catalog.components[type] : undefined
   return type && definition ? { type, gridItem: {
     ...definition.defaultConfig.componentProps.gridItem, ...definition.defaultGridItem,
   } } : undefined
