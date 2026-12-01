@@ -134,6 +134,22 @@ test('remote fields use their own schema and standard terms without a wrapper va
   } finally { h.stop() }
 })
 
+test('field restoration leaves provider-specific request budgets to the resolver', async () => {
+  const terms = Array.from({ length: 130 }, (_, index) => ({ column: `external.${index}`, termType: 'eq', value: index }))
+  let resolved = []
+  const h = mountFilter({ fields: [], modelValue: terms, resolveFields: async columns => {
+    resolved = columns
+    return columns.map(column => ({ dataIndex: column, title: column, search: { type: 'number' } }))
+  } })
+  try {
+    await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    assert.equal(resolved.length, 130)
+    assert.equal(h.state.fieldSchemasError, false)
+    assert.equal(h.state.columnsMap['external.129'].dataIndex, 'external.129')
+    assert.equal(h.api.getTerms().length, 130)
+  } finally { h.stop() }
+})
+
 test('saved unknown fields survive schema loading, failures and a changed authorization context', async () => {
   const requests = []
   const column = 'semantic.saved'

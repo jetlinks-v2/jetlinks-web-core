@@ -286,3 +286,5 @@ const fields = [
 - `setFilter({ terms })`
 - `setWhere(where)`
 - `clear()`
+
+动态字段解析的批次与数量预算由业务 resolver 或服务端决定；公共组件不套用某个目录接口的字段数量上限，解析错误仍阻止提交未解析条件。

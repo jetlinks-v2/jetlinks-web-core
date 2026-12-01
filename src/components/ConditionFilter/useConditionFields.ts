@@ -38,7 +38,7 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
     error.value = false
     loading.value = false
     if (!missing.length) return
-    if (!resolver.value || missing.length > 128) { error.value = true; return }
+    if (!resolver.value) { error.value = true; return }
     const request = version
     const signal = (controller = new AbortController()).signal
     loading.value = true
