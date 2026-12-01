@@ -24,7 +24,7 @@ export function useEditorDismiss(options: {
   useEventListener(document, 'keydown', event => {
     if (event.key !== 'Escape' || !options.active.value || event.defaultPrevented || event.isComposing) return
     // Atomic field editors own their first Escape; a second Escape can close the surrounding item.
-    if(event.composedPath().some(node=>node instanceof Element && node.matches('.input-editable__control,.editable-field__control')))return
+    if(event.composedPath().some(node=>node instanceof Element && node.matches('.input-editable__control:not([data-edit-mode="form"]),.editable-field__control:not([data-edit-mode="form"])')))return
     const panel = options.panel.value
     // Inspect before a selector closes itself, so the first Escape only closes its menu.
     const expanded = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]'))

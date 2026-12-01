@@ -26,6 +26,16 @@ test('single-line content expands in remaining space and becomes floating beyond
   assert.equal(place(anchor,{width:240,height:80},rect(0,0,600,400),viewport).floating,true)
 })
 
+test('whole-card configuration keeps the source origin and width while bounding a long editor',()=>{
+  const anchor=rect(100,120,340,110), boundary=rect(0,0,800,600), viewport={width:800,height:600}
+  const result=place(anchor,{width:600,height:900},boundary,viewport,'cover')
+  assert.deepEqual(result,{floating:true,left:100,top:120,width:340,maxHeight:464})
+  const nearBottom=place(rect(100,480,340,100),{width:340,height:900},boundary,viewport,'cover')
+  assert.equal(nearBottom.top,480);assert.equal(nearBottom.maxHeight,104)
+  const narrow=place(rect(0,100,480,100),{width:480,height:900},boundary,{width:390,height:600},'cover')
+  assert.equal(narrow.left,16);assert.equal(narrow.width,358)
+})
+
 test('floating content stays within the viewport at the right and bottom edges',()=>{
   const result=place(rect(780,570,24,24),{width:200,height:140},rect(760,0,44,600),{width:820,height:600})
   assert.equal(result.floating,true)
@@ -54,6 +64,9 @@ test('changing surface presentation and closing it do not remount or reset the e
   assert.equal(seenReady.at(-1),true)
   floating.value=true;await flush()
   assert.equal(input(),original)
+  placement.value='cover';await flush()
+  assert.equal(input(),original)
+  assert.equal(walk(view.root,n=>n.props?.class?.includes?.('inline-edit-surface__display'))[0].props['aria-hidden'],true)
   placement.value='expand';await flush()
   assert.equal(input(),original)
   assert.equal(walk(view.root,n=>n.type==='portal')[0].props.disabled,true,'expanded content stays next to its anchor in the document flow')

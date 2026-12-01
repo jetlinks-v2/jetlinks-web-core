@@ -100,6 +100,86 @@ test('InputEditable keeps a draft while focus moves into its action and commits 
 
 const keyEvent = (key, extra = {}) => ({ key, preventDefault() {}, stopPropagation() {}, ...extra })
 
+test('continuous inputs expose the shared surface without focusing, sync drafts immediately and leave Escape to their host', async t => {
+  for (const component of [InputEditable, Editable]) {
+    const view = mount(component, { mode: 'form', type: 'string' }); t.after(() => view.app.unmount())
+    assert.ok(view.input())
+    assert.deepEqual(view.focusCalls, [])
+    await view.update('连续草稿')
+    assert.deepEqual(view.values, ['连续草稿'])
+    assert.deepEqual(view.changes, ['连续草稿'])
+    let intercepted = false
+    const event = keyEvent('Escape', { preventDefault() { intercepted = true }, stopPropagation() { intercepted = true } })
+    const handler = view.input().props.onKeydown || view.find(node => node.props.onKeydown)?.props.onKeydown
+    handler?.(event); await flush()
+    assert.equal(intercepted, false)
+    assert.equal(view.input().props.value, '连续草稿')
+    view.props.value = '外部草稿'; await flush()
+    assert.equal(view.input().props.value, '外部草稿')
+  }
+})
+
+test('continuous choices stay closed until requested and keep their input after choosing a zero value', async t => {
+  const view = mount(Editable, { mode: 'form', type: 'select', componentProps: { defaultOpen: true, options: [{label:'零',value:0}] } }); t.after(() => view.app.unmount())
+  assert.equal(view.input().props.open, false)
+  view.input().props.onChange(0); await flush()
+  assert.deepEqual(view.values, [0])
+  assert.ok(view.input())
+  assert.equal(view.input().props.value, 0)
+})
+
+test('custom single choices search labels and identifiers, preserve unknown and zero values, and commit one scalar without extra actions', async t => {
+  const view = mount(Editable, { mode:'form', type:'select', allowCustom:true, value:'legacy/unit', componentProps:{options:[{label:'百分比',value:'percent'},{label:'零',value:0}],allowClear:true} }); t.after(()=>view.app.unmount())
+  assert.equal(view.input().props.value,'legacy/unit')
+  assert.ok(view.input().props.options.some(option=>option.value==='legacy/unit'))
+  assert.equal(view.input().props['filter-option']('PERCENT',{label:'百分比',value:'percent'}),true)
+  assert.equal(view.input().props['filter-option']('零',{label:'零',value:0}),true)
+  view.input().props.onSearch('百分比'); await flush()
+  assert.equal(view.input().props.options.some(option=>option.value==='百分比'),false,'an exact display label must not offer a duplicate unit ID')
+  view.input().props.onSearch('kWh/台'); await flush()
+  assert.equal(view.input().props.options.find(option=>option.value==='kWh/台').title,'kWh/台')
+  assert.deepEqual(view.values,[],'typing a search is not a value change')
+  view.input().props.onChange('kWh/台'); await flush()
+  assert.deepEqual(view.values,['kWh/台'])
+  assert.equal(view.input().props.open,false)
+  assert.equal(view.input().props['search-value'],'')
+  assert.equal(walk(view.root,node=>node.type==='button').length,0,'single choice does not add a second save/cancel footer')
+  view.input().props.onSearch('discarded'); await flush()
+  view.input().props.onDropdownVisibleChange(false); await flush()
+  assert.equal(view.input().props.options.some(option=>option.value==='discarded'),false)
+  assert.deepEqual(view.values,['kWh/台'])
+  view.input().props.onChange(0); await flush();assert.equal(view.props.value,0)
+  view.input().props.onChange(undefined); await flush();assert.equal(view.props.value,undefined)
+})
+
+test('custom option content gets room without dropping caller popup settings', async t => {
+  const view=mount(Editable,{mode:'form',type:'select',componentProps:{options:[{label:'A long type',value:'double'}],dropdownMatchSelectWidth:undefined,dropdownStyle:{zIndex:1071},dropdownClassName:'host-options'}},{option:()=>h('span','type')});t.after(()=>view.app.unmount())
+  assert.equal(view.input().props['dropdown-match-select-width'],false)
+  assert.equal(view.input().props['dropdown-style'].zIndex,1071)
+  assert.match(view.input().props['dropdown-style'].minWidth,/224px/)
+  assert.equal(view.input().props['dropdown-class-name'],'editable-field__popup host-options')
+})
+
+test('the shared editor owns its value channel when wrappers forward native selection props', async t => {
+  let forwarded=0
+  const view=mount(Editable,{mode:'form',type:'select',value:'double',componentProps:{value:{type:'double'},'onUpdate:value':()=>forwarded++,options:[{value:'double',label:'Double'},{value:'string',label:'Text'}]}});t.after(()=>view.app.unmount())
+  assert.equal(view.input().props.value,'double')
+  assert.equal(typeof view.input().props['onUpdate:value'],'function')
+  view.input().props.onChange('string');await flush()
+  assert.deepEqual(view.values,['string'])
+  assert.equal(forwarded,0)
+})
+
+test('selection popups escape scroll clipping, retain fullscreen ownership and respect explicit containers', async t => {
+  const view=mount(Editable,{mode:'form',type:'select',componentProps:{getPopupContainer:undefined}});t.after(()=>view.app.unmount())
+  const body={},fullscreen={},ownerDocument={body,fullscreenElement:null}
+  assert.equal(view.input().props['get-popup-container']({ownerDocument}),body)
+  ownerDocument.fullscreenElement=fullscreen
+  assert.equal(view.input().props['get-popup-container']({ownerDocument}),fullscreen)
+  const custom={};view.props.componentProps={getPopupContainer:()=>custom};await flush()
+  assert.equal(view.input().props['get-popup-container']({ownerDocument}),custom)
+})
+
 test('unsaved indicators track changed drafts, disappear at the baseline and reset on cancellation', async t => {
   for (const textarea of [false, true]) {
     const view = mount(InputEditable, { textarea, saveFeedback: true }); t.after(() => view.app.unmount())
@@ -455,6 +535,15 @@ test('multi-select and tags keep all choices as one draft until explicit confirm
     view.find(node => node.props.onKeydown).props.onKeydown(keyEvent('Escape')); await flush()
     assert.deepEqual(view.props.value, ['one', 'two'])
     assert.equal(!!view.input(), false)
+  }
+})
+
+test('a single choice opens on activation, retains the accepted value and respects an explicitly closed popup', async t => {
+  for (const appearance of [{}, { open: false }, { defaultOpen: false }]) {
+    const view = mount(Editable, { value: 'one', type: 'select', componentProps: { options: [{ value: 'one', label: 'One' }], ...appearance } }); t.after(() => view.app.unmount())
+    await view.start()
+    assert.equal(view.input().props.open, !('open' in appearance || 'defaultOpen' in appearance))
+    assert.deepEqual(view.values, [], 'opening a choice must not accept or save a draft')
   }
 })
 

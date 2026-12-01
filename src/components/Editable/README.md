@@ -1,6 +1,6 @@
 # Editable 使用说明
 
-轻量字段编辑器，按 type 切换输入框、数字框、选择器、日期和时间范围。
+轻量字段编辑器，按 type 切换输入框、数字框、选择器、日期和时间范围。详情模式的选择器激活后直接展开候选；显式 `componentProps.open/defaultOpen: false` 仍可只激活输入，连续表单模式不会自动展开。展开不确认或保存当前值。
 
 #### Props
 
@@ -77,6 +77,16 @@
 | 宿主自定义的文件、头像、图标、日期对话框 | 浏览、选择与临时预览不等于保存；在控件既有确认事件中提交，取消不改保存基线 |
 | 多语言 | 按整组校验和提交；切换语言不保存，确认期间锁定输入，取消使迟到校验失效 |
 | 首次录入 / 整表提交 | 使用正常表单或 `InlineEditForm mode="form"`，字段变化只更新草稿 |
+
+连续卡片编辑可对 `InputEditable`、`I18nTextEditable` 和 `Editable` 使用 `mode="form"`：公共下划线输入常驻，不自动抢焦点或打开候选层；文字、数字变化直接更新宿主草稿，选择沿用原生确认，多选/标签仍需确认。此模式不执行 `InputEditable.save`；保存、还原和无候选层时的 Esc 由宿主负责。未传入时保留详情模式的逐字段确认与取消。
+
+单位、格式等单个可自定义值使用 `Editable type="select" allow-custom`，以标量接入，不使用 `tags` 代替单选。候选可按名称和值搜索，未命中时提供“使用…”选项，选择后更新草稿并收起；输入搜索词和 Esc 不改变值，已有自定义值、数值 0 与清空保持原类型。自定义选项插槽的候选层按内容扩展，受视口宽度约束；调用方仍可显式指定下拉宽度与样式。
+
+选择候选默认挂载到当前文档的 body，全屏时挂载到全屏根，避免被滚动卡片裁剪；特殊宿主可通过 `componentProps.getPopupContainer` 显式指定容器。`value` / `onUpdate:value` 由公共组件统一拥有，不通过 `componentProps` 覆盖。
+
+选择器的箭头与清空共用尾部槽位：存在原生清空动作时，悬浮/聚焦显示清空并隐藏箭头，空值仍可看到箭头。清空命中区域为 24px × 控件高度，图标均为 14px，文字不因状态切换改变宽度。候选主文字使用平台 14px/400，辅助说明保持 12px；自定义 `dropdownClassName` 会与公共样式类合并。
+
+数值输入的步进区共用原位底色与下划线，不单独画白底、边框或圆角；尾部宽 24px，上下等高，聚焦可见，悬浮不改变比例。增减、上下限禁用和键盘处理仍由原生 `InputNumber` 承担。
 
 设计依据：[Atlassian Inline edit](https://developer.atlassian.com/platform/forge/ui-kit/components/inline-edit/) 支持自定义输入、显式确认 / 取消和失焦保留编辑；[APG Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) 与 [Date Picker Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/) 定义候选 / 日期确认、取消和焦点归还。上表结合平台既有契约选取提交边界，不表示文献要求所有字段统一自动保存。
 

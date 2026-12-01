@@ -1,18 +1,18 @@
 <template>
   <span ref="root" class="i18n-text-editable" :class="{ 'i18n-text-editable--multiline': textarea }">
-    <InputEditable ref="inputEditor" :value="display" :label="label" trigger="text" action-placement="inside" :disabled="disabled || translationSaving" :size="size" :text-style="textStyle" :placeholder="placeholder || label" :max-length="i18nMaxLength" :textarea="textarea" :fit-min-size="fitMinSize" :save="save ? saveValue : undefined" :save-feedback="saveFeedback" @update:value="changeValue">
+    <InputEditable ref="inputEditor" :value="display" :label="label" trigger="text" action-placement="inside" :disabled="disabled || translationSaving" :mode="mode" :size="size" :text-style="textStyle" :placeholder="placeholder || label" :max-length="i18nMaxLength" :textarea="textarea" :fit-min-size="fitMinSize" :save="save && mode !== 'form' ? saveValue : undefined" :save-feedback="saveFeedback" @update:value="changeValue">
       <template v-if="!disabled" #action="scope">
         <a-popover :open="visible && !mobile" trigger="click" placement="bottomLeft" :title="label" @open-change="(open: boolean) => openTranslations(open, scope)">
           <a-button ref="translationTrigger" class="i18n-text-editable__action" :class="{ 'has-feedback': !!translationFeedback || !!scope.feedback, 'is-dirty': scope.feedback === 'unsaved' }" type="text" size="small" :disabled="translationSaving || scope.submitting" :aria-label="scope.feedback === 'unsaved' ? `${t('I18n.configure')} · ${t('Editable.unsaved')}` : t('I18n.configure')" :title="t('I18n.configure')" :aria-expanded="visible" aria-haspopup="dialog" @mousedown.prevent><SaveFeedback v-if="translationFeedback || scope.feedback === 'saving' || scope.feedback === 'saved'" :state="translationFeedback || (scope.feedback === 'saving' ? 'saving' : 'saved')" /><AIcon v-else type="GlobalOutlined" /></a-button>
           <template #content>
             <div class="i18n-text-editable__panel" :class="{ 'i18n-text-editable__panel--multiline': textarea }" role="dialog" :aria-label="label">
-              <I18nTextEditor :visible="visible && !mobile" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save ? saveTranslations : undefined" @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
+              <I18nTextEditor :visible="visible && !mobile" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined" @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
             </div>
           </template>
         </a-popover>
       </template>
     </InputEditable>
-    <I18nTextDialog v-if="mobile" :visible="visible" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save ? saveTranslations : undefined"
+    <I18nTextDialog v-if="mobile" :visible="visible" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined"
       @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
   </span>
 </template>
@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<{
   save?: (change: { value: string; i18nMessages: I18nMessages }) => boolean | Promise<boolean>
   saveFeedback?: boolean
   editRequest?: number
+  mode?: 'detail' | 'form'
 }>(), { value: '', i18nMessages: () => ({}), i18nMaxLength: 200, size: 'middle', textarea: false })
 const emit = defineEmits<{
   (event: 'update:value', value: string): void

@@ -1,5 +1,5 @@
 export interface InlineEditSurfaceOptions {
-  /** Adjacent floats beside the reader; expand pushes following content down in normal flow. */
-  placement?: 'inline' | 'adjacent' | 'expand'
+  /** Cover edits the whole source card; expand keeps following content in the document flow. */
+  placement?: 'inline' | 'adjacent' | 'expand' | 'cover'
   autofocus?: boolean
 }
