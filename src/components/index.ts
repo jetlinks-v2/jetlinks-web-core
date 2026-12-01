@@ -31,6 +31,7 @@ import EditDialog from './EditDialog/index.vue'
 import CrudTable from './CrudTable/index.vue'
 import MetadataValueItem from './MetadataValueItem/index.vue'
 import VirtualScroll from './VirtualScroll/index.vue'
+import StreamList from './StreamList/index.vue'
 import TabsCard from './TabsCard/index.vue'
 import BatchImport from './BatchImport/index.vue'
 import Echarts from './Echarts'
@@ -124,6 +125,7 @@ export default {
           .component('CrudTable', CrudTable)
           .component('MetadataValueItem', MetadataValueItem)
           .component('VirtualScroll', VirtualScroll)
+          .component('StreamList', StreamList)
           .component('TabsCard', TabsCard)
           .component('BatchImport', BatchImport)
           .component('RemoteComponent', RemoteComponent)
@@ -233,6 +235,7 @@ export { NavigationTree }
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'
 export { VirtualScroll }
+export { StreamList }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
 export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
