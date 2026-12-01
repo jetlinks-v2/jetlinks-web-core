@@ -103,8 +103,21 @@ const updateViewportHeight = () => {
   }
 }
 
-// 滚动事件处理
+// 滚动位置及派生通知每帧更新一次，避免同帧多次重建可见行。
+let scrollFrame
 const handleScroll = () => {
+  if (scrollFrame != null) return
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = undefined
+    updateScroll()
+  })
+}
+const cancelScrollFrame = () => {
+  if (scrollFrame == null) return
+  cancelAnimationFrame(scrollFrame)
+  scrollFrame = undefined
+}
+const updateScroll = () => {
   const element = viewport.value
   if (!element) return
 
@@ -130,8 +143,9 @@ const handleScroll = () => {
 // Hosts can retain the reading position across detail views without accessing the internal viewport.
 function scrollTo(top) {
   if (!viewport.value) return
+  cancelScrollFrame()
   viewport.value.scrollTop = top
-  handleScroll()
+  updateScroll()
 }
 defineExpose({
   getScrollTop: () => viewport.value?.scrollTop ?? 0,
@@ -140,6 +154,7 @@ defineExpose({
 
 // Keep the first visible summary anchored when an expansion above it changes size or closes.
 function preserveAnchor(change) {
+  if (scrollFrame != null) { cancelScrollFrame(); updateScroll() }
   const { start, offset: before } = range.value
   const within = scrollTop.value - before
   change()
@@ -199,6 +214,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cancelScrollFrame()
   // 清理定时器和事件监听
   if (resizeTimer) {
     clearTimeout(resizeTimer)

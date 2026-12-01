@@ -60,6 +60,61 @@ test('pixel scrolling within the same virtual window does not rerender loading r
   assert.equal(walk(view.root, node => node.props.class === 'phantom')[0].props.style.height, '50050px')
 })
 
+test('native scroll bursts render the latest position once per frame and cancel on sync navigation or unmount', async t => {
+  const previousWindow = globalThis.window, previousRaf = globalThis.requestAnimationFrame,
+    previousCancel = globalThis.cancelAnimationFrame, callbacks = [], frames = new Map(), ranges = [], horizontal = []
+  let sequence = 0, renders = 0, bottom = 0
+  const expanded = ref()
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.requestAnimationFrame = callback => { frames.set(++sequence, callback); return sequence }
+  globalThis.cancelAnimationFrame = id => frames.delete(id)
+  const load = createDashboardLoader({ '@vueuse/core': { useResizeObserver: (_target, callback) => callbacks.push(callback) } })
+  const VirtualScroll = load('components/VirtualScroll/index.vue').default
+  const view = createComponentRenderer(), component = ref()
+  const app = view.renderer.createApp({ setup: () => () => h(VirtualScroll, {
+    ref: component, data: Array.from({ length: 100 }, (_, id) => ({ id })), itemHeight: 50, expandedKey: expanded.value,
+    onRangeChange: range => ranges.push(range), onHorizontalScroll: left => horizontal.push(left), onReachBottom: () => bottom++,
+  }, { renderItem: item => { renders++; return h('span', item.id) } }) })
+  t.after(() => {
+    app.unmount()
+    globalThis.window = previousWindow
+    globalThis.requestAnimationFrame = previousRaf
+    globalThis.cancelAnimationFrame = previousCancel
+  })
+  app.mount(view.root)
+  const element = component.value.$el
+  Object.assign(element, { clientHeight: 100, scrollHeight: 5000, scrollTop: 0, scrollLeft: 0 })
+  callbacks.at(-1)(); await nextTick()
+  renders = 0
+  for (const top of [50, 100, 150, 200, 300]) {
+    element.scrollTop = top
+    element.props.onScroll()
+    await nextTick()
+  }
+  assert.equal(frames.size, 1)
+  assert.equal(renders, 0)
+  const flushFrame = () => { const [id, callback] = [...frames][0]; frames.delete(id); callback() }
+  flushFrame(); await nextTick()
+  assert.equal(renders, 4)
+  assert.deepEqual(ranges.at(-1), { start: 6, end: 10 })
+  element.scrollTop = 500; element.props.onScroll()
+  component.value.scrollTo(350); await nextTick()
+  assert.equal(frames.size, 0)
+  assert.deepEqual(ranges.at(-1), { start: 7, end: 11 })
+  element.scrollTop = 500; element.props.onScroll()
+  expanded.value = 1; await nextTick(); await nextTick()
+  assert.equal(component.value.getScrollTop(), 500)
+  assert.equal(frames.size, 0)
+  element.scrollTop = 4900; element.scrollLeft = 18
+  element.props.onScroll(); element.props.onScroll()
+  flushFrame(); await nextTick()
+  assert.equal(bottom, 1)
+  assert.deepEqual(horizontal, [18])
+  element.props.onScroll()
+  app.unmount()
+  assert.equal(frames.size, 0)
+})
+
 test('load feedback scrolls after all rows and padding without becoming a virtual data row', async t => {
   const previousWindow=globalThis.window,callbacks=[],ranges=[]
   globalThis.window={addEventListener(){},removeEventListener(){}}
