@@ -24,6 +24,8 @@ export interface ObjectCatalogField {
 
 /** 查询声明索引；不会读取值表或装载所有 owner 的模型。 */
 export const objectCatalogApi = {
+  candidates: (query: Record<string, unknown>, signal?: AbortSignal) => read<ObjectCatalogEntry[]>(
+    request.post('/relation/objects/catalog/_query/no-paging', query, { signal })),
   query: (query: Record<string, unknown>, signal?: AbortSignal) => read<{ data: ObjectCatalogEntry[]; total: number }>(
     request.post('/relation/objects/catalog/_query', query, { signal })),
   fields: (columns: string[], signal?: AbortSignal) => read<ObjectCatalogField[]>(
