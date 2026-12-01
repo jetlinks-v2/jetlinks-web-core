@@ -2,6 +2,8 @@
 
 运行时 `/system/Basis` 与 `/init-home` 共用的配置区块。提供平台名称、Logo、页签图标、登录背景、备案信息、高德地图和接口基础地址；不承载 SaaS 域名开通流程。
 
+基础配置详情页首次加载及读取失败重试时，`PlatformSettingsLayout.vue` 先显示平台外观和高德地图卡片，按可见字段及预览区布局展示骨架，配置就绪后再显示真实值和编辑操作。Chromium 组件验收使用模拟配置，覆盖加载、回显与失败重试；1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本；core 全量类型检查（在 runtime-ui 执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`）报告 511 条错误，均在改动文件之外。
+
 登录背景免裁剪：`PlatformImageSetting.vue` 的背景分支复用 `FileUpload` 与 `uploadByRequest` 直接上传原文件，保留 JPG / PNG、4 MB 限制、宽幅缩略图、上传忙碌状态与 `front.background` 草稿保存链路；Logo 仍使用裁剪，ICO 沿用原文件上传。范围为本组件的基础配置与初始化入口，不改运营端或后端接口。
 
 免裁剪验证：core 中 `node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs` 的 46 项通过，包含 Vue / 样式编译。实际设置组件、`FileUpload` 和上传工具配合模拟文件服务确认原文件字节及文件名不变、JPG / PNG 与 4 MB 校验、忙碌锁定、成功只更新草稿、失败保留原图，以及 ICO、Logo 裁剪分支与只读入口。core 中执行 `node --max_old_space_size=8192 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-basis-background-build -- --module-name authentication-manager-ui` 通过（25.36 秒），保留既有构建警告。在 runtime-ui 中执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p jetlinks-web-core/tsconfig.json`，前后均为相同的 511 条既有诊断，修改组件无诊断；全量类型检查仍未通过，工作区无独立 lint 脚本。差异空白检查通过；真实浏览器布局、文件服务上传及保存后刷新回显仍待登录环境验收。

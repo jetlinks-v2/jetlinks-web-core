@@ -1,6 +1,7 @@
 <template>
-  <div class="platform-settings">
-    <div v-if="loading" class="platform-settings__loading"><a-spin /></div>
+  <div class="platform-settings" :aria-busy="loading">
+    <PlatformSettingsSkeleton v-if="loading && mode === 'detail'" :hidden="hidden" />
+    <div v-else-if="loading" class="platform-settings__loading"><a-spin /></div>
     <a-result v-else-if="error" status="error" :title="error"><template #extra><a-button @click="emit('reload')">{{ t('PlatformSettings.retry') }}</a-button></template></a-result>
     <template v-else>
       <a-alert v-if="warning" type="warning" show-icon :message="warning"><template #action><a-button size="small" :disabled="busy" @click="emit('reload')">{{ t('PlatformSettings.refresh') }}</a-button></template></a-alert>
@@ -20,6 +21,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ContentPanel from '../ContentPanel/index.vue'
 import PlatformSettingsFields from './PlatformSettingsFields'
+import PlatformSettingsSkeleton from './PlatformSettingsSkeleton.vue'
 import PlatformAppearanceSection from './PlatformAppearanceSection.vue'
 import PlatformMapSection from './PlatformMapSection.vue'
 import PlatformTextSetting from './PlatformTextSetting.vue'
