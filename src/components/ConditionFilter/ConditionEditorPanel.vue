@@ -6,6 +6,7 @@ import ValueItem from '../Search/Filter/ValueItem.vue'
 import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
 import { isConditionFieldArrayTermType } from './schema'
+import { isSetTermType } from '../Search/Filter/setting'
 
 const props = defineProps({
   column: {
@@ -99,14 +100,14 @@ const canApply = computed(() => {
   }
 
   if (isConditionFieldArrayTermType(currentColumn.value?.search, termType.value)) {
-    return Array.isArray(draftValue.value) && draftValue.value.some(item => item !== undefined && item !== null && item !== '')
+    return Array.isArray(draftValue.value) && draftValue.value.length > 0 && draftValue.value.every(item => item !== undefined && item !== null && item !== '' && (typeof item !== 'number' || Number.isFinite(item)))
   }
 
   return draftValue.value !== undefined && draftValue.value !== null && draftValue.value !== ''
 })
 
 const shouldCloseOnValueUpdate = computed(() =>
-  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || ''),
+  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || '') && !isSetTermType(termType.value),
 )
 
 const setDraftValue = (value: any) => {

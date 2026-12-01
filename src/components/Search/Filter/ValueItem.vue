@@ -5,7 +5,7 @@ import Tree from './ValueComponents/Tree.vue'
 import DatePicker from './ValueComponents/DatePicker.vue'
 import RangePicker from './ValueComponents/RangePicker.vue'
 import { useColumnItemOptions, useColumnsMap } from './hooks/useSearchEngine'
-import { isArrayTermType } from './setting'
+import { isArrayTermType, isRangeTermType, isSetTermType } from './setting'
 import { normalizeOptionTree } from './utils'
 
 const props = defineProps({
@@ -58,11 +58,11 @@ const options = computed(() => {
 })
 
 const isRangeMode = computed(() => {
-  return ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value) && isArrayTermType(props.termType)
+  return ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value) && isRangeTermType(props.termType)
 })
 
 const isDateMode = computed(() => {
-  return ['date', 'time'].includes(type.value) && !isArrayTermType(props.termType)
+  return ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value) && !isArrayTermType(props.termType)
 })
 
 const dateShortcutMode = computed(() => {
@@ -90,12 +90,22 @@ const isMultipleMode = computed(() => {
 })
 
 const showBtn = computed(() => {
-  return props.showAction && !['date', 'time', 'timeRange', 'rangePicker'].includes(type.value)
+  return props.showAction && (isScalarSetMode.value || !['date', 'time', 'timeRange', 'rangePicker'].includes(type.value))
 })
 
 const isNumberRangeMode = computed(() => {
-  return type.value === 'number' && isArrayTermType(props.termType)
+  return type.value === 'number' && isRangeTermType(props.termType)
 })
+
+const isScalarSetMode = computed(() => isSetTermType(props.termType) && ['string', 'number', 'date', 'time', 'timeRange', 'rangePicker'].includes(type.value))
+const setValues = computed(() => Array.isArray(myValue.value) && myValue.value.length ? myValue.value : [undefined])
+const onSetValueChange = (index, value) => {
+  const values = [...setValues.value]
+  values[index] = value
+  myValue.value = values
+}
+const addSetValue = () => { myValue.value = [...setValues.value, undefined] }
+const removeSetValue = (index) => { myValue.value = setValues.value.filter((_, i) => i !== index) }
 
 const onSubmit = () => {
   emit('change', myValue.value)
@@ -157,9 +167,19 @@ watch(myValue, (val) => {
 </script>
 
 <template>
-  <div class="filter-terms-value-item" :class="{ 'filter-terms-value-item--embedded': embedded }" style="min-width: 7.5rem">
+  <div class="filter-terms-value-item" :class="{ 'filter-terms-value-item--embedded': embedded }" :style="{ minWidth: embedded ? '0' : '7.5rem' }">
 
-    <div v-if="isNumberRangeMode" class="filter-terms-value-item__range">
+    <div v-if="isScalarSetMode" class="filter-terms-value-item__set">
+      <div class="filter-terms-value-item__set-values">
+        <div v-for="(value, index) in setValues" :key="index" class="filter-terms-value-item__set-row" role="group" :aria-label="$t('components.SearchFilter.multiValue.item', { index: index + 1 })">
+          <ValueItem :value="value" :column="column" term-type="eq" :show-action="false" embedded
+            @update:value="onSetValueChange(index, $event)" />
+          <a-button type="text" :aria-label="$t('components.SearchFilter.multiValue.remove', { index: index + 1 })" @click="removeSetValue(index)"><AIcon type="CloseOutlined" /></a-button>
+        </div>
+      </div>
+      <a-button type="link" @click="addSetValue"><AIcon type="PlusOutlined" />{{ $t('components.SearchFilter.multiValue.add') }}</a-button>
+    </div>
+    <div v-else-if="isNumberRangeMode" class="filter-terms-value-item__range">
       <a-input-number
         :value="Array.isArray(myValue) ? myValue[0] : undefined"
         class="filter-terms-value-item__range-input"
@@ -243,4 +263,22 @@ watch(myValue, (val) => {
 .filter-terms-value-item__range-separator {
   color: var(--ink-4);
   font-size: var(--fs-14);
-}</style>
+}
+.filter-terms-value-item__set-values {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 240px;
+  overflow: auto;
+}
+.filter-terms-value-item__set-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.filter-terms-value-item__set-row > .filter-terms-value-item {
+  flex: 1;
+}
+.filter-terms-value-item__set > .ant-btn-link {
+  padding-inline: 0;
+}
+</style>

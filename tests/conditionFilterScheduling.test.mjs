@@ -9,9 +9,12 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 
 const root = resolve(import.meta.dirname, '../src/components/ConditionFilter')
 const require = createRequire(import.meta.url)
+const operatorMessages = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/locales/lang/zh.json'), 'utf8'))
 let nextKey = 0
 const dependencies = {
-  'vue-i18n': { useI18n: () => ({ t: key => key }) },
+  'vue-i18n': { useI18n: () => ({ t: (key, values = {}) => key.includes('.operatorExample.')
+    ? Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), operatorMessages[key] || key) : key,
+    te: key => Object.hasOwn(operatorMessages, key) }) },
   '@jetlinks-web/utils': { randomString: () => `key-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected remote request') } } },
   '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key, te: () => false } } },
@@ -104,6 +107,64 @@ const mountFilter = (initialProps = {}) => {
 }
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
+
+test('remote fields use their own schema and standard terms without a wrapper value', async () => {
+  const field = { dataIndex: 'semantic.temperature', title: 'Temperature (Product A)', icon: 'DashboardOutlined', example: 'Temperature > 40 ℃', search: { type: 'number', defaultTermType: 'gt' } }
+  const h = mountFilter({ fields: [{ dataIndex: 'catalog', title: 'Catalog', search: { type: 'string',
+    loadSuggestions: async () => [{ key: field.dataIndex, title: 'Temperature', field }],
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true; h.state.fieldKeyword = 'temp'
+    await vue.nextTick(); h.drain(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    await h.state.onSelectField(h.state.fieldOptions[0].optionKey)
+    await vue.nextTick()
+    const term = h.state.termsModel[0]
+    assert.equal(term.column, field.dataIndex)
+    assert.equal(h.state.columnsMap[field.dataIndex].search.type, 'number')
+    assert.equal(h.state.columnsMap[field.dataIndex].title, 'Temperature (Product A)')
+    assert.deepEqual(h.api.getTerms(), [], 'an example must not become a submitted value')
+    h.state.onApplyPanelValue(term.key, { column: field.dataIndex, termType: 'gt', value: 40 })
+    await vue.nextTick()
+    assert.equal(h.api.getFilter().terms[0].column, field.dataIndex)
+    assert.equal(h.api.getFilter().terms[0].termType, 'gt')
+    assert.equal(h.api.getFilter().terms[0].value, 40)
+    h.state.fieldPanelOpen = true; h.state.fieldKeyword = 'temp'
+    await vue.nextTick(); h.drain(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    assert.equal(h.state.fieldOptions.filter(option => option.dataIndex === field.dataIndex).length, 1, 'a resolved field must not duplicate its remote candidate')
+  } finally { h.stop() }
+})
+
+test('saved unknown fields survive schema loading, failures and a changed authorization context', async () => {
+  const requests = []
+  const column = 'semantic.saved'
+  const h = mountFilter({ fields: [], modelValue: [{ column, termType: 'eq', value: false }],
+    resolveFields: (columns, context) => new Promise(resolve => requests.push({ columns, context, resolve })),
+  })
+  const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
+  try {
+    await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].column, column)
+    assert.equal(h.api.getTerms()[0].value, false)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    h.props.fieldContext = 'another-user'; await vue.nextTick()
+    assert.equal(requests[0].context.signal.aborted, true)
+    requests[0].resolve([{ dataIndex: column, title: 'Private field', search: { type: 'number' } }]); await settle()
+    assert.equal(h.state.columnsMap[column], undefined)
+    requests[1].resolve([]); await settle()
+    assert.equal(h.state.fieldSchemasError, true)
+    assert.equal(h.api.getTerms()[0].value, false)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    const reload = h.state.reloadFields()
+    requests[2].resolve([{ dataIndex: column, title: 'Ready', search: { type: 'select', options: [{ value: false, label: 'No' }] } }])
+    await reload; await settle()
+    h.state.triggerSearch()
+    assert.equal(h.changes.at(-1).filter.terms[0].value, false)
+    const encoded = h.api.getTerms()
+    h.props.modelValue = [{ column, termType: 'missing' }]; await settle()
+    assert.equal(h.api.getFilter().terms[0].termType, 'missing')
+    assert.equal(encoded[0].column, column)
+  } finally { h.stop() }
+})
 
 test('remote candidates keep one query field, ignore stale responses and commit only complete values', async () => {
   const requests=[]
@@ -611,6 +672,17 @@ test('value panel marks continuous edits as input and leaves date/option selecti
     state.onConfirmKeydown({ key: 'Enter', isComposing: false })
     assert.equal(applies.length, 2)
     assert.equal(applies.at(-1).options, undefined)
+    props.term = { column: 'count', termType: 'in', value: [32, 21] }
+    await vue.nextTick()
+    const beforeIncomplete = applies.length
+    for (const incomplete of [[32, 21, undefined], [32, null], [32, ''], [32, NaN], [Infinity], []]) {
+      state.onValueItemUpdate(incomplete)
+      state.onConfirmKeydown({ key: 'Enter', isComposing: false })
+    }
+    assert.equal(applies.length, beforeIncomplete, 'an unfinished third value must not submit the first two')
+    state.onValueItemSubmit([32, 21, 0])
+    assert.deepEqual(applies.at(-1).value.value, [32, 21, 0])
+    assert.equal(applies.at(-1).options.close, true)
     props.column = 'requestTime'
     props.term = { column: 'requestTime', termType: 'btw', value: [1000, 2000] }
     await vue.nextTick()
@@ -619,6 +691,11 @@ test('value panel marks continuous edits as input and leaves date/option selecti
     const count = applies.length
     state.onConfirmKeydown({ key: 'Enter', isComposing: false })
     assert.equal(applies.length, count)
+    props.term = { column: 'requestTime', termType: 'in', value: [1000, 2000] }
+    await vue.nextTick()
+    state.onValueItemUpdate([3000, 4000, 5000])
+    assert.equal(applies.at(-1).options.close, false, 'date sets stay open for more values')
+    assert.equal(applies.at(-1).options.source, 'input')
     props.column = 'status'
     props.term = { column: 'status', termType: 'eq', value: 0 }
     await vue.nextTick()
@@ -717,4 +794,122 @@ test('a rendered custom editor confirms its latest value, closes the panel and s
     await vue.nextTick()
     assert.equal(h.changes.length, 2)
   } finally { app.unmount(); h.stop() }
+})
+
+test('operator examples follow field types, preserve custom options and exist in all locales', () => {
+  const component = loadComponent('OperatorSelectPanel.vue')
+  const props = vue.reactive({ options: [], field: { title: '温度', dataIndex: 'temperature', search: { type: 'number', componentProps: { addonAfter: '℃' } } } })
+  const app = renderer.createApp({ setup: () => () => vue.h(component, props) })
+  app.mount({ children: [] })
+  const state = app._instance.subTree.component.setupState
+  try {
+    assert.equal(state.example({ value: 'gt' }), '例：温度 > 40 ℃')
+    assert.equal(state.example({ value: 'custom', shortDescription: 'Custom meaning' }), 'Custom meaning')
+    for (const locale of ['en', 'ja']) {
+      const messages = JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/locales/lang/${locale}.json`), 'utf8'))
+      for (const key of Object.keys(operatorMessages).filter(key => key.includes('.operatorExample.') || key.includes('.multiValue.'))) assert.ok(messages[key], `${locale}: ${key}`)
+    }
+  } finally { app.unmount() }
+})
+
+const mountValueEditor = (name, initialProps) => {
+  const props = vue.reactive(initialProps)
+  const updates = [], submissions = [], changes = []
+  const component = loadComponent(name)
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', Object.fromEntries(fields.map(field => [field.dataIndex, field])))
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props,
+      'onUpdate:value': value => { updates.push(value); props.value = value },
+      onSubmit: value => submissions.push(value), onChange: value => changes.push(value),
+    })
+  } })
+  app.mount({ children: [] })
+  return { props, updates, submissions, changes, state: app._instance.subTree.component.setupState, stop: () => app.unmount() }
+}
+
+test('sets use a variable-length editor while between retains two endpoints', async () => {
+  const h = mountValueEditor('../Search/Filter/ValueItem.vue', { column: 'count', termType: 'in', value: [32, 21, 0] })
+  try {
+    for (const termType of ['in', 'nin']) {
+      h.props.termType = termType; await vue.nextTick()
+      assert.equal(h.state.isScalarSetMode, true)
+      assert.equal(h.state.isNumberRangeMode, false)
+    }
+    h.state.onSetValueChange(2, -2.5)
+    h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), [32, 21, -2.5], 'legacy Search still receives confirmation')
+    for (const termType of ['btw', 'nbtw']) {
+      h.props.termType = termType; await vue.nextTick()
+      assert.equal(h.state.isScalarSetMode, false)
+      assert.equal(h.state.isNumberRangeMode, true)
+    }
+    h.props.column = 'requestTime'; h.props.termType = 'in'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, true); assert.equal(h.state.isRangeMode, false)
+    h.props.termType = 'btw'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, false); assert.equal(h.state.isRangeMode, true)
+    h.props.column = 'url'; h.props.termType = 'nin'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, true)
+  } finally { h.stop() }
+})
+
+test('set edits use the shared value model and preserve zero, negative decimals and remaining values', async () => {
+  const h = mountValueEditor('../Search/Filter/ValueItem.vue', { column: 'count', termType: 'in', value: [32, 21] })
+  try {
+    h.state.addSetValue(); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [32, 21, undefined])
+    h.state.onSetValueChange(2, 0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [32, 21, 0])
+    h.state.removeSetValue(0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [21, 0])
+    h.state.onSetValueChange(0, -2.5); h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), [-2.5, 0])
+    h.state.removeSetValue(0); h.state.removeSetValue(0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [])
+    assert.deepEqual(h.state.setValues, [undefined], 'an empty set retains a normal value input')
+    h.props.value = [1, 2, 3, 4, 5]; await vue.nextTick()
+    assert.equal(h.state.setValues.length, 5)
+    h.props.column = 'url'; await vue.nextTick()
+    h.props.value = ['001', '0', 'a b']; await vue.nextTick()
+    h.state.onSetValueChange(1, '002'); h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), ['001', '002', 'a b'])
+  } finally { h.stop() }
+})
+
+test('set rows render the existing scalar editor with its field props and never a range', async () => {
+  const component = loadComponent('../Search/Filter/ValueItem.vue', true)
+  const props = vue.reactive({ column: 'count', termType: 'in', value: [32, 21, 0] })
+  const componentProps = { addonAfter: '℃', precision: 2 }
+  const map = Object.fromEntries(fields.map(field => [field.dataIndex, field]))
+  map.count = { ...map.count, search: { type: 'number', componentProps } }
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', map)
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props, 'onUpdate:value': value => { props.value = value } })
+  } })
+  app.config.warnHandler = () => {}
+  app.mount({ children: [] })
+  const inputs = vnode => {
+    if (!vnode || typeof vnode !== 'object') return []
+    if (vnode.type === 'a-input-number' || vnode.type === 'a-input') return [vnode]
+    return [vnode.component?.subTree, ...(Array.isArray(vnode.children) ? vnode.children : [])].flatMap(inputs)
+  }
+  try {
+    let controls = inputs(app._instance.subTree)
+    assert.equal(controls.length, 3)
+    for (const control of controls) {
+      assert.equal(control.type, 'a-input-number')
+      assert.equal(control.props.addonAfter, '℃')
+      assert.equal(control.props.precision, 2)
+    }
+    controls[2].props.onChange(-2.5)
+    await vue.nextTick()
+    assert.deepEqual(props.value, [32, 21, -2.5])
+    props.termType = 'btw'; props.value = [21, 32]; await vue.nextTick()
+    assert.equal(inputs(app._instance.subTree).length, 2)
+    props.column = 'url'; props.termType = 'in'; props.value = ['001', 'a b', '0']; await vue.nextTick()
+    controls = inputs(app._instance.subTree)
+    assert.deepEqual(controls.map(control => control.props.value), ['001', 'a b', '0'])
+    assert.ok(controls.every(control => control.type === 'a-input'))
+  } finally { app.unmount() }
 })

@@ -5,6 +5,12 @@ import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField } from './types'
 import { resolveConditionFields } from './schema'
 import { ConditionMatchRank, getConditionMatchRank } from './matching'
+import SelectOption from '../SelectOption/index.vue'
+
+const typeIcons: Record<string, string> = {
+  string: 'FontSizeOutlined', number: 'NumberOutlined', date: 'CalendarOutlined',
+  select: 'UnorderedListOutlined', treeSelect: 'ApartmentOutlined',
+}
 
 const props = defineProps({
   fields: {
@@ -104,12 +110,13 @@ watch(filteredColumns, syncActiveIntoView)
         @mouseenter="emit('hover', column.optionKey || column.dataIndex)"
         @click="emit('select', column.optionKey || column.dataIndex)"
       >
-        <span class="condition-field-panel__content">
-          <span class="condition-field-panel__label">{{ column.title }}</span>
-          <span v-if="column.description" class="condition-field-panel__description">
-            {{ column.description }}
-          </span>
-        </span>
+        <SelectOption class="condition-field-panel__content" :label="column.title"
+          :icon="column.icon || typeIcons[column.search?.type || ''] || 'FilterOutlined'" :description="column.description">
+          <template v-if="column.example && activeKey === (column.optionKey || column.dataIndex)" #description>
+            <span v-if="column.description">{{ column.description }}</span>
+            <span class="condition-field-panel__example">{{ column.example }}</span>
+          </template>
+        </SelectOption>
       </button>
       <div v-if="loading" class="condition-field-panel__empty"><a-spin size="small" /> {{ $t('components.ConditionFilter.fieldSelect.loading') }}</div>
       <div v-else-if="error" class="condition-field-panel__empty">{{ $t('components.ConditionFilter.fieldSelect.loadFailed') }}</div>
@@ -168,28 +175,22 @@ watch(filteredColumns, syncActiveIntoView)
 .condition-field-panel__item--active {
   background: var(--color-jet-primary-soft);
 }
-.condition-field-panel__item--active .condition-field-panel__label {
+.condition-field-panel__item--active .condition-field-panel__content {
   color: var(--color-jet-primary);
   font-weight: 600;
 }
-.condition-field-panel__label {
-  color: var(--color-jet-text);
-  font-size: var(--fs-12);
-  line-height: 1.125rem;
-}
 .condition-field-panel__content {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
+  max-width: 100%;
+  padding: 0;
 }
-.condition-field-panel__description {
-  overflow: hidden;
+.condition-field-panel__example {
+  display: block;
+  margin-top: 0.125rem;
   color: var(--color-jet-text-secondary);
   font-size: var(--fs-12);
   line-height: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .condition-field-panel__empty {
   padding: 1.25rem 0;

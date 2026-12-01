@@ -32,7 +32,7 @@ export function useConditionFieldSuggestions(fields: Ref<ConditionFilterField[]>
       timer = undefined
       const results = await Promise.allSettled(sources.map(async field => {
         const items = await field.search!.loadSuggestions!(text, { field, terms: terms.value, signal })
-        return items.map(suggestion => ({ field, suggestion }))
+        return items.map(suggestion => ({ field: suggestion.field || field, suggestion }))
       }))
       if (request !== version || signal.aborted) return
       entries.value = results.flatMap(result => result.status === 'fulfilled' ? result.value : [])
