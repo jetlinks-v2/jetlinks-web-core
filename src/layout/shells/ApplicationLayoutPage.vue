@@ -24,7 +24,7 @@
         <div class="project-layout__brand" :style="logoWidth">
           <div v-if="!state.collapsed" class="project-layout__brand-main">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" />
-            <span class="project-layout__brand-title">{{ layout.title }}</span>
+            <span class="project-layout__brand-title" data-no-translate>{{ layout.title }}</span>
           </div>
           <a-button
             class="project-layout__brand-collapse"
@@ -123,10 +123,6 @@ const getLayoutMenuKey = (menu: LayoutMenuRouteRecord | ProjectNavigationRoute) 
 
 const renderMenuItem = createLayoutMenuItemRenderer(path => controller.handlePrimaryMenuClick({ key: path }))
 
-const stripMenuChildren = (menu: LayoutMenuRouteRecord): LayoutMenuRouteRecord => (
-  { ...menu, children: undefined } as LayoutMenuRouteRecord
-)
-
 const containsRouteContext = (
   menu: ProjectNavigationRoute,
   routeKeys: string[],
@@ -169,6 +165,9 @@ const isNavigationItemActive = (
 )
 
 const {
+  applicationSidebarActive,
+  applicationSidebarMenus,
+  applicationSidebarSelectedKeys,
   config,
   goBack,
   headerScrolled,
@@ -189,16 +188,13 @@ const {
 // 应用端默认收起一级菜单，项目/租户布局继续使用各自的 shell 状态。
 // state.collapsed = true
 
-// 应用端左侧只承载一级菜单，二级导航交给内容区 ProjectSecondaryMenu，避免改动项目/租户壳层契约。
+// 应用端默认由内容区承载二级导航。显式声明的菜单组在左侧显示完整层级。
 const applicationPrimarySourceMenus = computed(() => (
   config.value.menuData as LayoutMenuRouteRecord[]
 ))
-const applicationPrimaryMenuData = computed(() => (
-  applicationPrimarySourceMenus.value.map(stripMenuChildren)
-))
 const applicationConfig = computed(() => ({
   ...config.value,
-  menuData: applicationPrimaryMenuData.value,
+  menuData: applicationSidebarMenus.value,
 }))
 const routeContextKeys = computed(() => getBreadcrumbPaths(route))
 const currentRoutePath = computed(() => normalizeMenuKey(route.path))
@@ -216,8 +212,10 @@ const visibleActivePrimaryMenu = computed(() => (
   applicationPrimarySourceMenus.value.find(menu => getLayoutMenuKey(menu) === activePrimaryKey.value)
 ))
 const applicationPrimarySelectedKeys = computed(() => {
+  if (applicationSidebarActive.value) return applicationSidebarSelectedKeys.value
+
   const selectedKey = activePrimaryKey.value
-  const isVisible = applicationPrimaryMenuData.value.some(menu => getLayoutMenuKey(menu) === selectedKey)
+  const isVisible = applicationSidebarMenus.value.some(menu => getLayoutMenuKey(menu) === selectedKey)
 
   return selectedKey && isVisible ? [selectedKey] : []
 })
@@ -235,9 +233,10 @@ const applicationSecondarySelectedKey = computed(() => (
     currentRoutePath.value,
   ))?.key || ''
 ))
-const secondaryMenuItems = computed(() => (
-  applicationSecondaryItems.value.length ? applicationSecondaryItems.value : visibleSecondaryItems.value
-))
+const secondaryMenuItems = computed(() => {
+  if (applicationSidebarActive.value) return []
+  return applicationSecondaryItems.value.length ? applicationSecondaryItems.value : visibleSecondaryItems.value
+})
 const secondaryMenuSelectedKey = computed(() => (
   applicationSecondaryItems.value.length ? applicationSecondarySelectedKey.value : visibleSecondarySelectedKey.value
 ))

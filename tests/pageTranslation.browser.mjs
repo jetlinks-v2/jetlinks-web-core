@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
+import { extraLanguagesFixture } from './pageTranslationLanguageFixture.mjs'
 
 const { chromium, firefox } = await import(process.env.PAGE_TRANSLATION_PLAYWRIGHT_MODULE || 'playwright')
 const native = process.argv.includes('--native')
@@ -25,7 +26,7 @@ const { outputFiles } = await build({
   bundle: true, format: 'iife', platform: 'browser', write: false,
   alias: { '@jetlinks-web-core': join(root, 'src') },
   define: { 'import.meta.env': '{}', 'import.meta.url': 'location.href', 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false' },
-  plugins: [{ name: 'page-translation-fixture', setup(builder) {
+  plugins: [extraLanguagesFixture, { name: 'page-translation-fixture', setup(builder) {
     builder.onResolve({ filter: /^@jetlinks-web-core\/store\/system$/ }, () => ({ path: 'store', namespace: 'fixture' }))
     builder.onResolve({ filter: /^\.\/index$/ }, ({ importer }) => {
       if (importer === join(root, 'src/locales/frontLanguage.ts')) return { path: 'i18n', namespace: 'fixture' }
@@ -484,6 +485,20 @@ try {
         await page.waitForFunction(() => window.translationCalls.inspections.some(call => call.sourceLanguage === 'zh' && call.targetLanguage === 'en'))
         await heading.click()
         await waitReview(`zh → en: ${reviewText}`)
+        await revealHeading()
+        await waitText('#marked-region', '区域状态')
+        const setRegion = async (enabled, expected) => {
+          await page.evaluate(value => { window.fixtureState.translateRegion = value }, enabled)
+          await waitText('#marked-region', expected)
+          await page.waitForFunction(text => document.querySelector('#marked-region')?.title === text, expected)
+        }
+        await setRegion(true, 'zh → en: 区域状态')
+        await setRegion(false, '区域状态')
+        await waitText('#unmarked-region', '区域外设备')
+        assert.equal(await page.locator('#unmarked-region').getAttribute('title'), '区域外设备')
+        await waitText('#excluded-region', '保护区域')
+        assert.ok(await page.evaluate(() => window.translationCalls.translates
+          .every(call => !['区域外设备', '保护区域'].includes(call.text))))
         const nextReview = '网关离线，无法完成复判。'
         await page.evaluate(text => { Object.assign(window.fixtureState, { review: text, foreign: true, modal: true }) }, nextReview)
         await waitReview(`zh → en: ${nextReview}`)

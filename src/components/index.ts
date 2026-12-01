@@ -96,6 +96,7 @@ import { TableActions, TableActionsItem } from './TableActions'
 import BasisSection from './BasisSection/index.vue'
 import AutoTree from './AutoTree'
 import NavigationTree from './NavigationTree'
+import PermissionButton from './PermissionButton'
 
 export default {
     install(app: App) {
@@ -193,6 +194,7 @@ export default {
           .component('BasisSection', BasisSection)
           .component('AutoTree', AutoTree)
           .component('NavigationTree', NavigationTree)
+          .component('JPermissionButton', PermissionButton)
 
         Object.entries(FormItemValue as Record<string, Component>).forEach(([key, component]) => {
             app.component(key, component)
@@ -235,7 +237,7 @@ export {
     TableActionsItem,
     BasisSection
 }
-export { AutoTree }
+export { AutoTree, PermissionButton }
 export { NavigationTree }
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'

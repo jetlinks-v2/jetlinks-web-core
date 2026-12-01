@@ -6,9 +6,11 @@
     :page-index="current - 1"
     :page-size="pageSize"
     :total="total"
+    :size="size"
     :disabled="disabled"
     :page-size-options="pageSizeOptions"
     :show-size-changer="showSizeChanger"
+    :show-quick-jumper="false"
     :is-show-content="false"
     @change="changePage"
   />
@@ -30,6 +32,7 @@ const props = withDefaults(defineProps<{
   totalKnown?: boolean
   pageSizeOptions?: string[]
   showSizeChanger?: boolean
+  size?: 'default' | 'small'
   disabled?: boolean
 }>(), {
   current: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0, totalKnown: true,
