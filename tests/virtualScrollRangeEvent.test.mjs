@@ -24,6 +24,42 @@ test('virtual lists publish their bounded rendered range after scrolling', async
   assert.equal(component.value.getScrollTop(), 150)
 })
 
+test('pixel scrolling within the same virtual window does not rerender loading rows', async t => {
+  const previousWindow = globalThis.window, callbacks = [], ranges = []
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  const load = createDashboardLoader({ '@vueuse/core': { useResizeObserver: (_target, callback) => callbacks.push(callback) } })
+  const VirtualScroll = load('components/VirtualScroll/index.vue').default
+  const view = createComponentRenderer(), component = ref()
+  let renders = 0
+  const rows = ref(Array.from({ length: 1000 }, (_, id) => ({ id, loading: true })))
+  const app = view.renderer.createApp({ setup: () => () => h(VirtualScroll, {
+    ref: component, data: rows.value, itemHeight: 50, onRangeChange: range => ranges.push(range),
+  }, { renderItem: item => { renders++; return h('span', item.loading ? 'Loading' : item.id) } }) })
+  t.after(() => { app.unmount(); globalThis.window = previousWindow })
+  app.mount(view.root)
+  Object.assign(component.value.$el, { clientHeight: 100, scrollHeight: 50000, scrollTop: 0, scrollLeft: 0 })
+  callbacks.at(-1)(); await nextTick()
+  const initialRenders = renders, initialRanges = ranges.length
+  for (let top = 1; top < 50; top++) {
+    component.value.scrollTo(top)
+    await nextTick()
+  }
+  assert.equal(renders, initialRenders)
+  assert.equal(ranges.length, initialRanges)
+  assert.equal(component.value.getScrollTop(), 49)
+  component.value.scrollTo(50); await nextTick()
+  assert.ok(renders > initialRenders)
+  assert.deepEqual(ranges.at(-1), { start: 1, end: 5 })
+  const afterScroll = renders
+  rows.value[1].loading = false; await nextTick()
+  assert.ok(renders > afterScroll)
+  assert.ok(textContent(view.root).includes('1'))
+  rows.value = rows.value.map(item => ({ ...item, loading: true })); await nextTick()
+  assert.equal(textContent(view.root), 'Loading'.repeat(4))
+  rows.value.push({ id: 1000, loading: true }); await nextTick()
+  assert.equal(walk(view.root, node => node.props.class === 'phantom')[0].props.style.height, '50050px')
+})
+
 test('load feedback scrolls after all rows and padding without becoming a virtual data row', async t => {
   const previousWindow=globalThis.window,callbacks=[],ranges=[]
   globalThis.window={addEventListener(){},removeEventListener(){}}

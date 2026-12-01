@@ -74,8 +74,8 @@ const viewportHeight = ref(0)
 const previousScrollLeft = ref(0) // 记录上一次的横向滚动位置
 
 // 计算总高度
-const range = computed(() =>
-  virtualRange(
+const range = computed((previous) => {
+  const next = virtualRange(
     props.data.length,
     props.itemHeight,
     scrollTop.value,
@@ -83,7 +83,10 @@ const range = computed(() =>
     expandedIndex.value,
     expandedHeight.value
   )
-)
+  // Pixel scrolling inside the same window must not invalidate its row slots.
+  return previous && previous.start === next.start && previous.end === next.end &&
+    previous.offset === next.offset && previous.total === next.total ? previous : next
+})
 const totalHeight = computed(() => range.value.total)
 const offset = computed(() => range.value.offset)
 
