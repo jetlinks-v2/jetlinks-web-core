@@ -2569,5 +2569,11 @@
   "NavigationTree.empty": "データがありません",
   "components.DetailHeader.moreInfo": "詳細情報",
   "components.DetailHeader.editInfo": "基本情報を編集",
-  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "一致する値を選択"
+  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "一致する値を選択",
+  "StreamList.failed": "一覧を読み込めませんでした。再試行してください。",
+  "StreamList.retry": "再試行",
+  "StreamList.empty": "データがありません",
+  "StreamList.loadingMore": "追加の項目を読み込み中…",
+  "StreamList.loadMore": "さらに読み込む",
+  "StreamList.end": "すべて表示しました"
 }

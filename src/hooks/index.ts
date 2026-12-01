@@ -21,3 +21,7 @@ export type { DiagnosticQueryOptions } from './useDiagnosticQuery'
 
 export { usePlatformSettings } from './usePlatformSettings'
 export { documentRequest, openDocument, useDocumentHelp } from './useDocumentHelp'
+export { useStreamList } from './useStreamList'
+export type { StreamListOptions, StreamListChunk } from './useStreamList'
+export { useVisibleSubscription } from './useVisibleSubscription'
+export type { VisibleSubscriptionOptions } from './useVisibleSubscription'

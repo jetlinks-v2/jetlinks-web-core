@@ -1,4 +1,10 @@
 {
+  "StreamList.failed": "列表加载失败，请重试",
+  "StreamList.retry": "重试",
+  "StreamList.empty": "暂无数据",
+  "StreamList.loadingMore": "正在加载更多…",
+  "StreamList.loadMore": "加载更多",
+  "StreamList.end": "已显示全部内容",
   "components.ModelConfig.unsavedChangesTitle": "修改尚未保存",
   "components.ModelConfig.unsavedChangesMessage": "是否保存本次修改？丢弃后将恢复编辑前的内容。",
   "components.ModelConfig.discard": "丢弃",
