@@ -1,6 +1,6 @@
 <template>
-  <div ref="host" class="dashboard-grid" :class="{ 'dashboard-grid--initializing': !layoutReady }" @dragover="drag.onDragOver" @drop="drag.onDrop">
-    <GridLayout ref="layoutRef" v-model:layout="layoutJSON" :col-num="settings.columns"
+  <div ref="host" class="dashboard-grid" :class="{ 'dashboard-grid--initializing': !layoutReady, 'dashboard-grid--static': !layoutEditable }" @dragover="drag.onDragOver" @drop="drag.onDrop">
+    <GridLayout :key="geometryKey" ref="layoutRef" v-model:layout="layoutJSON" :col-num="settings.columns"
       :row-height="settings.rowHeight" :margin="settings.margin" :style="gridLayoutStyle"
       :is-draggable="layoutEditable" :is-resizable="layoutEditable" @layout-ready="finishInitialLayout">
       <GridItem v-for="item in layoutJSON" :key="item.i" ref="gridItemRefs"
@@ -44,6 +44,10 @@ const gridItemRefs = ref<InstanceType<typeof GridItem>[]>([])
 const layoutJSON = ref<DashboardLayoutItem[]>([])
 useDashboardPlaceholder(layoutRef, layoutJSON)
 const layoutReady = ref(false)
+// The grid exposes a snapshot of props to its items. Recreate only when canvas geometry changes;
+// otherwise a view switch can mix old item margins with the new container height.
+const geometryKey = computed(() => [props.settings.columns, props.settings.rowHeight, ...props.settings.margin].join(':'))
+watch(geometryKey, () => { layoutReady.value = false })
 
 // 子组件读取尺寸可能提前计算默认布局；首次定位完成前不从该布局做位移动画。
 function finishInitialLayout() {
@@ -64,7 +68,7 @@ function updateWidth(width: number) {
 // GridLayout 自身会记录隐藏时的零宽度；缓存页恢复时在绘制前同步，避免从零宽度过渡。
 onActivated(() => updateWidth((layoutRef.value?.$el as HTMLElement | undefined)?.offsetWidth ?? 0))
 
-// Retain LoadingBoard's negative margins: the first/last cells align with the viewport edges.
+// Cancel the grid's own outer gutters; the host's flow root keeps vertical margins inside the canvas.
 const gridLayoutStyle = computed(() => ({
   marginLeft: `-${props.settings.margin[0]}px`,
   marginRight: `-${props.settings.margin[0]}px`,
@@ -95,8 +99,9 @@ async function onLayoutEnd() {
 </script>
 
 <style scoped lang="less">
-.dashboard-grid { position: relative; width: 100%; min-height: 100%; }
-.dashboard-grid--initializing :deep(.vue-grid-item) { transition:none; }
+.dashboard-grid { display: flow-root; position: relative; width: 100%; min-height: 100%; }
+.dashboard-grid--initializing :deep(.vue-grid-item),
+.dashboard-grid--static :deep(.vue-grid-item) { transition: none; }
 :deep(.vue-grid-item) {
   &.resizing { opacity: .9; }
   .vue-resizable-handle {

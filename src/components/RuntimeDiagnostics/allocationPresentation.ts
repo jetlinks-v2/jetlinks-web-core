@@ -1,4 +1,5 @@
 import type { ObjectAllocation } from './types'
+import { formatCompactNumber } from '../../utils/numberFormat'
 
 export interface AllocationRank extends ObjectAllocation { rank: number; share: number }
 
@@ -17,8 +18,8 @@ export function allocationRanking(allocations: readonly ObjectAllocation[] = [],
 /** 字节仅按量级格式化，完整原始值可由展示层提供 title。 */
 export function formatAllocationBytes(value: number, locale?: string): string {
   if (!Number.isFinite(value) || value < 0) return ''
-  if (value < 1024) return `${value.toLocaleString(locale)} B`
+  if (value < 1024) return `${formatCompactNumber(value, locale)} B`
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB']
   const unit = Math.min(units.length - 1, Math.floor(Math.log(value) / Math.log(1024)))
-  return `${(value / 1024 ** unit).toLocaleString(locale, { maximumFractionDigits: 1 })} ${units[unit]}`
+  return `${formatCompactNumber(value / 1024 ** unit, locale)} ${units[unit]}`
 }

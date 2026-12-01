@@ -25,6 +25,8 @@ export interface I18nTextDialogProps {
   fallbackMessages?: I18nTextMessages
   maxLength?: number
   textarea?: boolean
+  /** 返回false或抛错时保留整组翻译草稿，不关闭编辑器。 */
+  save?: (messages: I18nTextMessages) => boolean | Promise<boolean>
 }
 
 export interface I18nTextDialogEmits {

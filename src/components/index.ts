@@ -95,6 +95,7 @@ import ContentPanel from './ContentPanel/index.vue'
 import { TableActions, TableActionsItem } from './TableActions'
 import BasisSection from './BasisSection/index.vue'
 import AutoTree from './AutoTree'
+import NavigationTree from './NavigationTree'
 
 export default {
     install(app: App) {
@@ -191,6 +192,7 @@ export default {
           .component('TableActionsItem', TableActionsItem)
           .component('BasisSection', BasisSection)
           .component('AutoTree', AutoTree)
+          .component('NavigationTree', NavigationTree)
 
         Object.entries(FormItemValue as Record<string, Component>).forEach(([key, component]) => {
             app.component(key, component)
@@ -234,10 +236,16 @@ export {
     BasisSection
 }
 export { AutoTree }
+export { NavigationTree }
+export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
+export { InlineEditSurface } from './InlineEditSurface'
+export { VirtualScroll }
+export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
 export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
 export type { AutoTreeProps, AutoTreeInstance } from './AutoTree'
 export type { TableActionsItemProps, TableActionsItemSlotScope, TableActionsPlacement } from './TableActions'
+export { default as AutoFitText } from './AutoFitText/index.vue'
 export { I18nTextField, I18nTextDialog, I18nInputTrigger, I18nTextEditable, i18nText } from './I18n'
 export type { I18nMessages, I18nTextMessages, I18nTextFieldProps, I18nTextDialogProps } from './I18n'
 export { getSvgIcon, svgIconTypes } from './SvgIcon/icons'
@@ -250,7 +258,7 @@ export { DeviceSessionViewer } from './RuntimeDiagnostics'
 export type { DeviceSessionInfo, DeviceSessionConnection, DeviceSessionDeviceOption } from './RuntimeDiagnostics'
 export type { MBeanDescriptor, MBeanInvocation, MBeanRenderer, MBeanRendererContext, MBeanInvocationOutcome, MBeanQueryId, MBeanQuerySnapshot } from './RuntimeDiagnostics'
 export type { SvgIconType } from './SvgIcon/icons'
-export { createAssetOwnershipField, toAssetOwnershipFilterTerm } from './AssetOwnershipCondition'
+export { createAssetOwnershipField, toAssetOwnershipFilterTerm, resolveAssetDimensionFilter, onAssetDimensionFiltersChange, AssetDimensionPicker } from './AssetOwnershipCondition'
 export type {
     AssetOwnershipOptions, AssetOwnershipTerm, AssetOwnershipSelection, AssetOwnershipDisplay,
     AssetDimensionFilter, AssetDimensionSelector, AssetDimensionOperator, AssetDimensionOption,
@@ -314,4 +322,11 @@ export * from './Expression'
 export * from './PlatformSettings'
 export { default as Splitter } from './Splitter/index.vue'
 export { default as ResponsiveSplitter } from './Splitter/ResponsiveSplitter.vue'
+export { default as SplitterPane } from './SplitterPane/index.vue'
 export { useResponsivePanel } from './Splitter/useResponsivePanel'
+
+export { default as ObjectTypeIcon } from './IconValue/ObjectTypeIcon.vue'
+export { getObjectTypeIcon, objectTypeIcons } from './IconValue/objectTypeIcons'
+export { RelationSelector } from './RelationSelector'
+export type { RelationSelectorOptions, RelationSelectorOrigin, ObjectSpec, VariableObjectSpec, RelationSpec } from './RelationSelector'
+export * from './ObjectOverview'

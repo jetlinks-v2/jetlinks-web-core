@@ -7,9 +7,10 @@ import { createComponentRenderer, textContent, walk } from './helpers/componentR
 const flush = async () => { await nextTick(); await nextTick() }
 const boundaries = {
   'vue-i18n': { useI18n: () => ({ locale: ref('zh'), t: key => key }) },
-  '@vueuse/core': { useElementVisibility: () => ref(false), useMediaQuery: () => ref(false) },
+  '@vueuse/core': { useElementVisibility: () => ref(true), useMediaQuery: () => ref(false) },
 }
-const InputEditable = createDashboardLoader(boundaries)('components/Editable/InputEditable.vue').default
+const SaveFeedback = createDashboardLoader(boundaries)('components/Editable/SaveFeedback.vue').default
+const InputEditable = createDashboardLoader({ ...boundaries, './SaveFeedback.vue': { default: SaveFeedback, __esModule: true } })('components/Editable/InputEditable.vue').default
 const TranslationInput = defineComponent({ inheritAttrs:false, setup:(_props,{attrs,expose}) => { expose({focus(){}}); return () => h('input',attrs) } })
 const TranslationTextarea = defineComponent({ inheritAttrs:false, setup:(_props,{attrs,expose}) => { expose({focus(){}}); return () => h('textarea',attrs) } })
 const TranslationTab = defineComponent({ setup:(_props,{slots}) => () => h('span',[slots.tab?.(),slots.default?.()]) })
@@ -98,6 +99,160 @@ test('InputEditable keeps a draft while focus moves into its action and commits 
 })
 
 const keyEvent = (key, extra = {}) => ({ key, preventDefault() {}, stopPropagation() {}, ...extra })
+
+test('unsaved indicators track changed drafts, disappear at the baseline and reset on cancellation', async t => {
+  for (const textarea of [false, true]) {
+    const view = mount(InputEditable, { textarea, saveFeedback: true }); t.after(() => view.app.unmount())
+    const indicator = () => view.find(node => node.props['aria-label'] === 'Editable.unsaved')
+    const reserved = () => !!view.find(node => String(node.props.class || '').split(' ').includes('input-editable--has-feedback'))
+    assert.equal(indicator(), undefined)
+    assert.equal(reserved(), true)
+    await view.start(); assert.equal(indicator(), undefined)
+    await view.update('已修改'); assert.ok(indicator())
+    assert.equal(reserved(), true)
+    assert.equal(indicator().props.title, 'Editable.unsaved')
+    await view.update('原名称'); assert.equal(indicator(), undefined)
+    assert.equal(reserved(), true, 'returning to the baseline hides the indicator without removing its width')
+    await view.update('取消草稿'); assert.ok(indicator())
+    view.input().props.onKeydown(keyEvent('Escape')); await flush()
+    assert.equal(indicator(), undefined); assert.deepEqual(view.values, [])
+  }
+})
+
+test('automatic save feedback distinguishes pending, failed and acknowledged writes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let finish
+  const view = mount(InputEditable, { saveFeedback: true, save: () => new Promise(resolve => { finish = resolve }) }); t.after(() => view.app.unmount())
+  const indicator = () => view.find(node => node.props['aria-label'] === 'Editable.unsaved')
+  await view.start(); await view.update('待保存')
+  const first = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saving'))
+  assert.equal(indicator(), undefined); assert.equal(view.input().props.disabled, true)
+  finish(false); await flush()
+  t.mock.timers.tick(499); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saving'))
+  t.mock.timers.tick(1); await first; await flush()
+  assert.ok(indicator()); assert.deepEqual(view.values, [])
+  const retry = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saving'))
+  finish(true); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saving'))
+  t.mock.timers.tick(500); await retry; await flush()
+  assert.equal(indicator(), undefined); assert.deepEqual(view.values, ['待保存'])
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saved'))
+  assert.equal(view.input(), undefined)
+  t.mock.timers.tick(1800); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saved'))
+  t.mock.timers.tick(200); await flush()
+  assert.equal(view.find(node => node.props['aria-label'] === 'Editable.saved'), undefined)
+})
+
+test('inline translated names persist the whole changed field before emitting accepted updates',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const writes=[]
+  const view=mount(I18nEditable,{field:'name',label:'名称',i18nMessages:{name:{zh:'原名称',de:'Name'},description:{ja:'説明'}},saveFeedback:true,save:async change=>{writes.push(change);return true}})
+  t.after(()=>view.app.unmount())
+  await view.start();await view.update('已保存名称')
+  const pending=view.input().props.onPressEnter({isComposing:false});await flush()
+  assert.deepEqual(view.values,[])
+  assert.deepEqual(writes[0],{value:'已保存名称',i18nMessages:{name:{zh:'已保存名称',de:'Name'},description:{ja:'説明'}}})
+  t.mock.timers.tick(500);await pending;await flush()
+  assert.deepEqual(view.values,['已保存名称'])
+})
+
+test('a shared edit request activates the inline text without committing or changing translations',async t=>{
+  const view=mount(I18nEditable,{field:'name',label:'名称',editRequest:0});t.after(()=>view.app.unmount())
+  assert.equal(view.input(),undefined)
+  view.props.editRequest=1;await flush();await flush()
+  assert.ok(view.input());assert.deepEqual(view.values,[])
+  assert.ok(view.find(node=>String(node.props.class).includes('input-editable--action-inside')))
+})
+
+test('inline translation panel retains rejected drafts and emits only after a successful retry',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  let accept=false
+  const writes=[]
+  const view=mount(I18nEditable,{field:'name',label:'名称',i18nMessages:{name:{zh:'原名称',en:'Original'}},saveFeedback:true,save:async change=>{writes.push(change);return accept}})
+  t.after(()=>view.app.unmount())
+  await view.open();await view.update('翻译草稿')
+  const apply=()=>view.find(node=>node.type==='button'&&node.children.some(child=>child.text==='I18n.apply')).props.onClick()
+  const rejected=apply();await flush()
+  assert.equal(view.input().props.disabled,true);assert.deepEqual(view.values,[])
+  t.mock.timers.tick(500);await rejected;await flush()
+  assert.equal(view.input().props.value,'翻译草稿');assert.ok(view.find(node=>node.props.role==='alert'))
+  accept=true
+  const retried=apply();t.mock.timers.tick(500);await retried;await flush()
+  assert.deepEqual(view.values,['翻译草稿']);assert.equal(writes.length,2)
+  assert.equal(writes[1].i18nMessages.name.en,'Original')
+})
+
+test('saved feedback resets on a new edit and is not claimed for unchanged or local-only submissions', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const view = mount(InputEditable, { saveFeedback: true, save: async () => true }); t.after(() => view.app.unmount())
+  const status = () => view.find(node => String(node.props.class || '').split(' ').includes('input-editable__status'))
+  await view.start(); await view.update('已确认')
+  const first = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  t.mock.timers.tick(500); await first; await flush()
+  assert.equal(status().props['aria-label'], 'Editable.saved')
+  await view.start(); assert.equal(status(), undefined)
+  await view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(status(), undefined)
+  await view.start(); await view.update('再次确认')
+  const second = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  t.mock.timers.tick(500); await second; await flush()
+  t.mock.timers.tick(1500); await flush()
+  assert.equal(status().props['aria-label'], 'Editable.saved')
+  await view.start(); await view.update('取消本次修改')
+  view.input().props.onKeydown(keyEvent('Escape')); await flush()
+  t.mock.timers.tick(2000); await flush()
+  assert.equal(status(), undefined)
+  const local = mount(InputEditable, { saveFeedback: true }); t.after(() => local.app.unmount())
+  await local.start(); await local.update('本地草稿')
+  await local.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(local.find(node => node.props['aria-label'] === 'Editable.saved'), undefined)
+})
+
+test('save feedback is opt-in and can be turned off during a pending write', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let finish
+  const view = mount(InputEditable, { save: () => new Promise(resolve => { finish = resolve }) }); t.after(() => view.app.unmount())
+  const status = () => view.find(node => String(node.props.class || '').split(' ').includes('input-editable__status'))
+  await view.start(); await view.update('默认无反馈')
+  const first = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(status(), undefined)
+  finish(true); await first; await flush()
+  assert.deepEqual(view.values, ['默认无反馈']); assert.equal(status(), undefined)
+  view.props.saveFeedback = true; await flush()
+  await view.start(); await view.update('按需开启')
+  const second = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(status().props['aria-label'], 'Editable.saving')
+  view.props.saveFeedback = false; await flush()
+  assert.equal(status(), undefined)
+  finish(true); t.mock.timers.tick(500); await second; await flush()
+  assert.equal(status(), undefined)
+})
+
+test('thrown saves keep feedback visible for the minimum interval and retain the draft', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const view = mount(InputEditable, { saveFeedback: true, save: async () => { throw new Error('offline') } }); t.after(() => view.app.unmount())
+  await view.start(); await view.update('请求异常草稿')
+  const pending = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.saving'))
+  t.mock.timers.tick(500); await pending; await flush()
+  assert.ok(view.find(node => node.props['aria-label'] === 'Editable.unsaved'))
+  assert.equal(view.input().props.value, '请求异常草稿')
+  assert.ok(view.find(node => node.props.role === 'alert')); assert.deepEqual(view.values, [])
+})
+
+test('unmounting during minimum feedback time ignores the late accepted result', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const view = mount(InputEditable, { saveFeedback: true, save: async () => true })
+  await view.start(); await view.update('离开前的修改')
+  const pending = view.input().props.onPressEnter({ isComposing: false }); await flush()
+  view.app.unmount()
+  t.mock.timers.tick(500); await pending; await flush()
+  assert.deepEqual(view.values, [])
+})
 
 test('multiline input preserves paragraphs, ignores blur and plain Enter, and commits on Ctrl/Cmd+Enter', async t => {
   for (const modifier of ['ctrlKey', 'metaKey']) {
@@ -265,6 +420,21 @@ test('the inline measurement retains its saved text while the editor owns an unc
     assert.equal(textContent(trigger()), baseline)
     assert.deepEqual(view.values, [])
   }
+})
+
+test('single-line input measures accepted text while editing and updates that measurement after saving', async t => {
+  const view = mount(InputEditable, { value: 'A', trigger: 'text', save: async () => true }); t.after(() => view.app.unmount())
+  const trigger = () => view.find(node => String(node.props.class || '').split(' ').includes('input-editable__text'))
+  await view.start()
+  for (const draft of ['Name'.repeat(16), 'B', 'A']) {
+    await view.update(draft)
+    assert.equal(textContent(trigger()), 'A')
+    assert.equal(view.input().props.value, draft)
+  }
+  await view.update('Accepted name')
+  await view.input().props.onPressEnter({ isComposing: false }); await flush()
+  assert.equal(textContent(trigger()), 'Accepted name')
+  assert.deepEqual(view.values, ['Accepted name'])
 })
 
 test('multi-select and tags keep all choices as one draft until explicit confirmation or cancellation', async t => {

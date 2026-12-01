@@ -57,3 +57,20 @@ pnpm exec vue-tsc --noEmit -p tests/tsconfig.icon-library.json
 20 项检查通过（含浏览器父测试），覆盖格式分类、真实 SVG 渲染、编辑器裸图标回显与 `font:` 输出、默认颜色/标签及颜色插槽、400 个实际 symbol、任意前缀、资源异步加载、改名/移除及多个消费者的监听释放。解析器、共享 hook、展示组件及选择弹窗的定向严格类型检查和两个变更 Vue 文件的样式门禁通过；工作区无独立 lint 脚本，未执行全量类型检查。在 `ui/` 执行 `pnpm --filter saas-manager-ui build` 通过，保留既有 `input` 输出选项、CSS 注释、混合导入及分块体积告警。
 
 已登录的 `/operation/base/Service` 页面刷新后，“视频中心”当前配置的 `#icon-gongzuotai` 正常显示，不再回退为 `IC`；“基础服务”的 `StepForwardOutlined` 保持正常。此次浏览器复验只读取展示，保存接口沿用业务模块既有验证边界。
+
+#### 对象类型图标
+
+`ObjectTypeIcon` 和 `getObjectTypeIcon(typeId)` 以权威类型 ID 解析统一的 Ant Outlined 图标，未知类型使用中性对象图标。设备、产品、设备分组、空间、地区、用户、组织、岗位、角色、告警发生和通知尝试使用同一份 `objectTypeIcons.ts`；不按展示名称或业务状态猜类型。
+
+~~~vue
+<script setup lang="ts">
+import ObjectTypeIcon from '@jetlinks-web-core/components/IconValue/ObjectTypeIcon.vue'
+import { getObjectTypeIcon } from '@jetlinks-web-core/components/IconValue/objectTypeIcons'
+</script>
+<template>
+  <ObjectTypeIcon type-id="device" :size="24" />
+  <AIcon :type="getObjectTypeIcon('org')" />
+</template>
+~~~
+
+以上为公开的按需入口，避免仅展示类型时引入图标编辑器和上传依赖；根 components 亦具名导出。`size` 默认继承上下文字号，颜色继承正文/选中态。调用方提供类型名称或可访问标签，状态徽标、实例图片、设备子分类与视图呈现独立，不覆盖全平台的类型默认图标。已有 IconValue 字符串继续通过 `formatIconValueFont` 适配，不增加存储协议。
