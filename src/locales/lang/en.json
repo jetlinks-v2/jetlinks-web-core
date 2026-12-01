@@ -1,4 +1,10 @@
 {
+  "StreamList.failed": "Unable to load the list. Please retry.",
+  "StreamList.retry": "Retry",
+  "StreamList.empty": "No data",
+  "StreamList.loadingMore": "Loading more…",
+  "StreamList.loadMore": "Load more",
+  "StreamList.end": "All items loaded",
   "Upload.File.idle": "The upload stopped making progress. Check the connection and try again.",
   "components.ModelConfig.unsavedChangesTitle": "Unsaved changes",
   "components.ModelConfig.unsavedChangesMessage": "Save your changes? Discarding restores the content from before editing.",
