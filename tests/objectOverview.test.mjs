@@ -20,7 +20,7 @@ function load(filename, overrides = {}, cache = new Map()) {
     if (id in overrides) return overrides[id]
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
     return require(id)
   }, module, module.exports)
