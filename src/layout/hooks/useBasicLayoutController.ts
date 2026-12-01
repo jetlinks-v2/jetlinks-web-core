@@ -17,7 +17,7 @@ import type { BasicLayoutVariant } from '../runtime/layoutVariant'
 import { filterMenusByKeyword } from '../utils/menuSearch'
 import { renderPrimaryMenuGroup } from '../utils/projectMenuRender'
 import { getProjectSidebarOpenKeys } from '../utils/projectSidebarOpenKeys'
-import { useProjectNavigation } from './useProjectNavigation'
+import { getMenuKey, useProjectNavigation } from './useProjectNavigation'
 import { provideProjectSecondaryMenu } from './useProjectSecondaryMenu'
 import { useProjectSecondaryMenuExtensions } from './useProjectSecondaryMenuExtensions'
 
@@ -141,6 +141,15 @@ export const useBasicLayoutController = (
     router,
   })
   const isProjectLayout = computed(() => layoutVariant.value === 'project')
+  // 应用默认把子菜单放在内容区。声明侧栏导航的根菜单保留完整的授权树。
+  const applicationSidebarMenus = computed(() => projectSidebarMenus.value.map(menu => (
+    menu.meta?.applicationSidebar === true ? menu : { ...menu, children: undefined }
+  )))
+  const applicationSidebarActive = computed(() => (
+    projectMenus.value.some(menu => (
+      menu.meta?.applicationSidebar === true && getMenuKey(menu) === activePrimaryKey.value
+    ))
+  ))
 
   const layoutSelectedKeys = computed(() => {
     if (isProjectLayout.value && layoutMode.value === 'mix') {
@@ -159,13 +168,11 @@ export const useBasicLayoutController = (
       : primaryMenus.value
   ))
   const sidebarRouteOpenKeys = computed(() => (
-    layoutVariant.value === 'application'
-      ? []
-      : getProjectSidebarOpenKeys(
-        layoutMenuData.value,
-        activeMenuKey.value,
-        layoutMode.value,
-      )
+    getProjectSidebarOpenKeys(
+      layoutVariant.value === 'application' ? applicationSidebarMenus.value : layoutMenuData.value,
+      activeMenuKey.value,
+      layoutMode.value,
+    )
   ))
 
   // 仅导航上下文变化时补齐祖先分组；手动收起、查询参数变化和等价菜单刷新不重置展开状态。
@@ -292,6 +299,9 @@ export const useBasicLayoutController = (
   })
 
   return {
+    applicationSidebarActive,
+    applicationSidebarMenus,
+    applicationSidebarSelectedKeys: projectSidebarSelectedKeys,
     businessApplicationRuntime,
     config,
     enterSettings,

@@ -1,7 +1,9 @@
 import type { App, Component, Plugin } from 'vue'
 export { FormDesigner, FormRenderer } from './Form'
 export type * from './Form/types'
+export { default as SelectionSummary } from './SelectionSummary'
 import TitleComponent from './TitleComponent/index.vue'
+import DocumentHelp from './DocumentHelp'
 import ImageUpload from "./Upload/Image/ImageUpload.vue";
 import CardBox, {
     CardStatistic,
@@ -28,9 +30,11 @@ import { TimeSelect } from './Dashboard/components'
 import FullCalendar from './FullCalendar/index.vue'
 import Image from './Image/index.vue'
 import EditDialog from './EditDialog/index.vue'
+import CorePagination from './CorePagination'
 import CrudTable from './CrudTable/index.vue'
 import MetadataValueItem from './MetadataValueItem/index.vue'
 import VirtualScroll from './VirtualScroll/index.vue'
+import StreamList from './StreamList/index.vue'
 import TabsCard from './TabsCard/index.vue'
 import BatchImport from './BatchImport/index.vue'
 import Echarts from './Echarts'
@@ -93,11 +97,13 @@ import { TableActions, TableActionsItem } from './TableActions'
 import BasisSection from './BasisSection/index.vue'
 import AutoTree from './AutoTree'
 import NavigationTree from './NavigationTree'
+import PermissionButton from './PermissionButton'
 
 export default {
     install(app: App) {
 
         app.component('TitleComponent', TitleComponent)
+            .component('DocumentHelp', DocumentHelp)
             .component('ImageUpload', ImageUpload)
             .component('CardBox', CardBox)
             .component('CardSuggestion', CardSuggestion)
@@ -122,8 +128,10 @@ export default {
           .component('Image', Image)
           .component('EditDialog', EditDialog)
           .component('CrudTable', CrudTable)
+          .component('CorePagination', CorePagination)
           .component('MetadataValueItem', MetadataValueItem)
           .component('VirtualScroll', VirtualScroll)
+          .component('StreamList', StreamList)
           .component('TabsCard', TabsCard)
           .component('BatchImport', BatchImport)
           .component('RemoteComponent', RemoteComponent)
@@ -188,6 +196,7 @@ export default {
           .component('BasisSection', BasisSection)
           .component('AutoTree', AutoTree)
           .component('NavigationTree', NavigationTree)
+          .component('JPermissionButton', PermissionButton)
 
         Object.entries(FormItemValue as Record<string, Component>).forEach(([key, component]) => {
             app.component(key, component)
@@ -198,6 +207,8 @@ export default {
 }
 
 export {
+    CorePagination,
+    DocumentHelp,
     FileUpload,
     AssetOwnershipCondition,
     CardBox,
@@ -228,11 +239,12 @@ export {
     TableActionsItem,
     BasisSection
 }
-export { AutoTree }
+export { AutoTree, PermissionButton }
 export { NavigationTree }
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'
 export { VirtualScroll }
+export { StreamList }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
 export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
@@ -323,3 +335,4 @@ export { getObjectTypeIcon, objectTypeIcons } from './IconValue/objectTypeIcons'
 export { RelationSelector } from './RelationSelector'
 export type { RelationSelectorOptions, RelationSelectorOrigin, ObjectSpec, VariableObjectSpec, RelationSpec } from './RelationSelector'
 export * from './ObjectOverview'
+export { default as RuleLine } from './RuleLine/index.vue'

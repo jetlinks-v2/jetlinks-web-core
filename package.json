@@ -29,7 +29,10 @@
     "test:agent-boundary": "node --test tests/agentModuleBoundary.test.mjs tests/applicationLoading.test.mjs",
     "test:client-tool-preparation": "node scripts/run-client-tool-preparation-tests.mjs",
     "test:client-tool-types": "vue-tsc --noEmit -p tsconfig.client-tools.json",
-    "dev:proxy": "vite -- --backend-url"
+    "dev:proxy": "vite -- --backend-url",
+    "prepare:translation-model": "node scripts/prepare-translation-model.mjs",
+    "test:page-translation": "node --test tests/pageTranslation.test.mjs",
+    "test:page-translation-browser": "node tests/pageTranslation.browser.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.8",
@@ -48,7 +51,11 @@
     "md-editor-v3": "^6.4.2",
     "monaco-editor": "^0.52.2",
     "xgplayer": "^3.0.24",
-    "xgplayer-hls": "^3.0.24"
+    "xgplayer-hls": "^3.0.24",
+    "@huggingface/transformers": "3.8.1",
+    "dompurify": "^3.3.1",
+    "vue-clipboard3": "^2.0.0",
+    "opencc-js": "1.4.2"
   },
   "devDependencies": {
     "c8": "^10.1.3",
