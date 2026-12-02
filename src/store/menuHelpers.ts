@@ -1,5 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 import { getBaseApi, modules } from '@jetlinks-web-core/utils'
+import { hasMenuPageComponent } from '@jetlinks-web-core/utils/menu'
 import type { RouteHideInMenuContext } from '@jetlinks-web-core/router/types'
 
 type MicroApplicationRegistry = {
@@ -66,10 +67,12 @@ export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
 export const getFirstMenuPath = (routes: RouteRecordRaw[]) => {
   const findPath = (items: RouteRecordRaw[]): string | undefined => {
     for (const item of items) {
-      if (item.path === '/') continue
+      if (item.path === '/' || item.meta?.hideInMenu) continue
       const childPath = item.children?.length ? findPath(item.children) : undefined
       if (childPath) return childPath
-      if (!item.redirect && item.meta?.hideInMenu !== true && item.path) return item.path
+      if (!item.redirect && item.path && hasMenuPageComponent(item)) {
+        return item.path
+      }
     }
   }
 

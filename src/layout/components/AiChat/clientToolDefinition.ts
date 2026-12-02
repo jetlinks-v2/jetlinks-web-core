@@ -563,6 +563,9 @@ interface ClientToolOutputBase<TResult> {
     fields: readonly AiClientToolOutputField[],
   ) => string | undefined
   optional?: boolean
+  /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
+  defaultPurpose?: AiClientToolOutputContract['defaultPurpose']
+  purposeArgument?: string
   select?: (result: TResult) => unknown
 }
 
@@ -993,6 +996,7 @@ const compileOutputContract = <TResult>(
     audience: output.audience || defaultOutputAudience(output.kind),
     ...(output.recordPath !== undefined ? { recordPath: output.recordPath } : {}),
     ...(output.label ? { label: output.label } : {}),
+    ...(output.defaultPurpose ? { defaultPurpose: output.defaultPurpose, purposeArgument: output.purposeArgument } : {}),
     ...(output.fields?.length ? { fields: output.fields.map(field => ({ ...field })) } : {}),
     ...(!output.resolveOrdering && output.ordering ? { ordering: output.ordering } : {}),
   }

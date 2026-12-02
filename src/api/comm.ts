@@ -3,6 +3,7 @@ import {request} from '@jetlinks-web/core'
 import {getToken} from "@jetlinks-web/utils";
 import { TOKEN_KEY_URL} from '@jetlinks-web/constants';
 import { getBaseApi } from '@jetlinks-web-core/utils/request-context'
+import type { AgentPagePointDeclaration } from '@jetlinks-web-core/types/agent-page-point'
 
 export const FileStatic = '/file/upload'
 export const FileStaticPath = () => `${getBaseApi()}${FileStatic}`
@@ -39,26 +40,14 @@ export const deleteSearchHistory = (target: string, id: string) => request.remov
 export const queryDashboard = (data: Record<string, any>) => request.post(`/dashboard/_multi`, data)
 
 export const lowCodeUrl = () => request.get('/system/config/low-code')
-/**
- * 获取认证配置
- * @param tokenId
- */
-export const getTokenConfig = (tokenId: string) => request.get(`/personal/token/${tokenId}/_config`)
-
-/**
- * 获取跳转链接
- * @param tokenId
- * @param data
- */
-export const getTokenRedirect = (tokenId: string, data: any) =>
-    request.post(`/personal/token/${tokenId}/_redirect`, data)
+export { getTokenConfig, getTokenRedirect } from './share-authorization'
 
 export const AI_AGENT_MANAGER_SERVICE_ID = 'aiAgentService:agentManager'
 export const existsAiAgentSupport = () => request.get<boolean>(`/command-supports/service/${AI_AGENT_MANAGER_SERVICE_ID}/exists`)
 
 // 查询当前部署智能体
 export const queryAgentList = (clientType: string, clientId: string) => request.get(`/ai/agent/deploy/${clientType}/${clientId}`)
-export const saveAgentList = (data: any) => request.post(`/ai/agent/deploy/client/pagePoint/_save`, data)
+export const saveAgentList = (data: AgentPagePointDeclaration[]) => request.post(`/ai/agent/deploy/client/pagePoint/_save`, data)
 export const getAgentDetailById = (agentId: string) => request.get(`/ai/agent/deploy/${agentId}/_detail`)
 export interface AgentSessionSubjectQuery {
   subjectType?: string;
