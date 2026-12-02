@@ -50,11 +50,15 @@ const props = withDefaults(defineProps<{
   /** 仅缩放单行阅读文字，输入继续使用宿主字号。 */
   fitMinSize?: number
 }>(), { value: '', disabled: false, textarea: false, textStyle: () => ({}), size: 'middle', trigger: 'icon', error: '', saveFeedback: false, actionPlacement: 'outside' })
-const emit = defineEmits<{ (event: 'update:value' | 'change', value: string): void }>()
+const emit = defineEmits<{
+  (event: 'update:value' | 'change', value: string): void
+  (event: 'dirty-change', value: boolean): void
+}>()
 defineSlots<{ action?: (scope: { value: string; editing: boolean; feedback: string; submitting: boolean; cancel: () => void }) => unknown }>()
 const _value = ref('')
 const isEdit = ref(false)
 const isDirty = computed(() => isEdit.value && _value.value !== props.value)
+watch(isDirty, value => emit('dirty-change', value), { flush: 'sync' })
 const submitting = ref(false)
 const failure = ref('')
 const currentError = computed(() => props.error || failure.value)
@@ -85,7 +89,11 @@ async function startEdit() {
   await nextTick()
   if (version === generation) inputRef.value?.focus({ preventScroll: true })
 }
-defineExpose({ edit: startEdit })
+async function commit() {
+  await submit(false)
+  return !isEdit.value && !submitting.value
+}
+defineExpose({ edit: startEdit, commit, dirty: isDirty })
 
 async function submit(returnFocus = true) {
   if (!isEdit.value || props.disabled || submitting.value) return
