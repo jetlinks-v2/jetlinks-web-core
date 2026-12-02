@@ -2,7 +2,7 @@ import { computed, nextTick, ref, type Ref } from 'vue'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 
 // Plugin controls may teleport their menus, dialogs and formula keyboard to body.
-const popups = '.ant-select-dropdown,.ant-picker-dropdown,.ant-cascader-menus,.ant-dropdown,.ant-popover,.ant-modal,.ant-drawer-content,.ML__keyboard,.ML__popover'
+const popups = '.ant-select-dropdown,.ant-picker-dropdown,.ant-cascader-menus,.ant-dropdown,.ant-popover,.ant-modal,.ant-drawer-content,.ML__keyboard,.ML__popover,.inline-edit-surface__layer.is-popover'
 // Opening a popup is also part of that interaction, before its teleported surface exists.
 const popupInteractions = `${popups},.ant-tooltip,.ant-modal-root,.ant-drawer,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[aria-haspopup],[aria-expanded]`
 

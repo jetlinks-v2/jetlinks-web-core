@@ -10,6 +10,33 @@ import {
   resolveWorkflowGuideToolResult,
 } from '../src/layout/components/AiChat/workflowGuides'
 
+test('typed output purpose survives compilation and session projection without changing legacy ports', () => {
+  const tool = defineClientTool({
+    id: 'anonymous_output_use',
+    description: { text: 'Read records with an optional display', capabilities: ['anonymous.read'] },
+    effect: { kind: 'READ' },
+    inputs: [{ id: 'purpose', defaultValue: 'export', valueType: {
+      type: 'enum', valueType: { type: 'string' },
+      elements: [{ value: 'export' }, { value: 'intermediate' }],
+    } }],
+    output: clientToolOutput.detail({ name: 'view', type: 'presentation', shape: 'anonymous.view',
+      mediaType: 'application/vnd.anonymous+json', defaultPurpose: 'export', purposeArgument: 'purpose' }),
+    execute: () => ({ rows: [] }),
+  })
+  const session = toAiClientToolSessionDefinition(tool) as any
+  const routing = session.expands['x-ai-routing']
+  assert.equal(routing.producerPorts[0].defaultPurpose, 'export')
+  assert.equal(routing.producerPorts[0].purposeArgument, 'purpose')
+  assert.equal(session.inputs[0].expands.default, 'export')
+  assert.equal(validateAiClientToolRoutingMetadata(session).status, 'valid')
+  for (const invalid of [{ purposeArgument: '' }, { defaultPurpose: 'unknown' }, { type: 'structured-data' }]) {
+    const broken = { ...session, expands: { ...session.expands, 'x-ai-routing': { ...routing,
+      producerPorts: [{ ...routing.producerPorts[0], ...invalid }],
+    } } }
+    assert.equal(validateAiClientToolRoutingMetadata(broken).status, 'malformed')
+  }
+})
+
 test('workflow discovery exposes every declared guide through bounded pages without domain-specific ranking', () => {
   const guides = Array.from({ length: 19 }, (_, index) => ({
     id: `guide-${String(index).padStart(2, '0')}`, title: `Guide ${index}`, priority: 100 - index,

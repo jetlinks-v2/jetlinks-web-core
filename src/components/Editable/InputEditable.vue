@@ -195,7 +195,7 @@ onBeforeUnmount(() => { ++generation; clearSavedFeedback() })
 .input-editable__paragraph { width:100%; min-width:0 }
 .input-editable__paragraph::after { content:'\200b' }
 .input-editable--multiline .input-editable__control { position:relative; inset:auto; grid-area:1/1; width:100%; max-width:100%; height:auto; min-height:0; align-self:stretch; overflow:hidden }
-.input-editable--multiline :deep(textarea.ant-input) { position:absolute; inset:0; display:block; height:100%; line-height:inherit; resize:none; overflow:auto }
+.input-editable--multiline :deep(textarea.ant-input) { position:absolute; inset:0; display:block; height:100%; min-height:0; line-height:inherit; resize:none; overflow:auto }
 .input-editable--multiline .input-editable__action { grid-column:2; grid-row:1 }
 .input-editable__footer { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:var(--space-2,8px); padding-top:var(--space-2,8px) }
 @media (pointer:coarse) {

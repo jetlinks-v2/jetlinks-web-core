@@ -7,6 +7,17 @@ const load=createComponentLoader()
 const {inlineEditSurfacePlacement:place}=load('components/InlineEditSurface/useInlineEditSurface.ts')
 const rect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height})
 
+test('fragment popovers keep their own width and fit above, below and inside narrow viewports',()=>{
+  for(const [width,height,left,top] of [[1400,900,700,240],[390,560,350,490],[320,480,12,200]]){
+    const viewport={width,height},anchor=rect(left,top,32,28)
+    const result=place(anchor,{width:420,height:900},rect(0,0,width,height),viewport,'popover')
+    assert.equal(result.width,Math.min(420,width-32))
+    assert.ok(result.left>=16 && result.left+result.width<=width-16)
+    assert.ok(result.top>=16 && result.top+result.maxHeight<=height-16)
+    assert.ok(result.maxHeight>120)
+  }
+})
+
 test('adjacent panels fit the container width and move above near the viewport bottom',()=>{
   const boundary=rect(0,0,600,600),viewport={width:800,height:600}
   const below=place(rect(20,100,700,64),{width:600,height:320},boundary,viewport,'adjacent')

@@ -41,13 +41,14 @@ export function createComponentLoader(stubs = {}, resolvePath = path => path) {
     const code = transpiled.outputText.replace(/\/\/# sourceMappingURL=.*$/, '') + `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(mapped)).toString('base64')}`
     writeFileSync(output, code)
     const loaded = new Module(output)
+    const ownerRequire=createRequire(filename)
     loaded.filename = output
     loaded.paths = Module._nodeModulePaths(coreRoot)
     cache.set(filename, loaded)
     loaded.require = id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
       if (id === 'vue') return vue
-      if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
+      if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return ownerRequire(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(sourceRoot, id.slice('@jetlinks-web-core/'.length))
       if(base.endsWith('.css?inline'))return readFileSync(base.slice(0,-'?inline'.length),'utf8')
       const target = [base, `${base}.ts`, `${base}.vue`, resolve(base, 'index.ts')].map(resolvePath).find(item => existsSync(item) && /\.(ts|vue)$/.test(item))

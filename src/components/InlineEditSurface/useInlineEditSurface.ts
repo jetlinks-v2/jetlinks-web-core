@@ -6,6 +6,13 @@ interface Bounds { left: number; top: number; right: number; bottom: number; wid
 
 export function inlineEditSurfacePlacement(anchor: Bounds, content: Pick<Bounds, 'width' | 'height'>, boundary: Bounds, viewport: { width: number; height: number }, placement: InlineEditSurfaceOptions['placement'] = 'inline') {
   const margin = 16
+  if (placement === 'popover') {
+    const width = Math.min(content.width,viewport.width-margin*2)
+    const below = viewport.height-anchor.bottom-margin-6, above = anchor.top-margin-6
+    const down = below >= Math.min(240,content.height) || below >= above
+    const maxHeight = Math.max(0,Math.min(640,down?below:above))
+    return {floating:true,width,maxHeight,left:Math.max(margin,Math.min(anchor.left,viewport.width-width-margin)),top:down?anchor.bottom+6:Math.max(margin,anchor.top-Math.min(content.height,maxHeight)-6)}
+  }
   if (placement === 'cover') {
     const width = Math.max(0, Math.min(anchor.width, viewport.width - margin * 2))
     const top = Math.max(margin, anchor.top)
@@ -51,14 +58,15 @@ export function useInlineEditSurface(options: {
       ready.value = true
       return
     }
-    const anchor = root.getBoundingClientRect()
+    const anchorElement = options.options?.()?.anchor?.() || root
+    const anchor = anchorElement.getBoundingClientRect()
     if (!anchor.width || !anchor.height || anchor.bottom <= 0 || anchor.top >= view.innerHeight) { ready.value = false; return }
     const placement = options.options?.()?.placement
-    const text = view.getComputedStyle(root.querySelector<HTMLElement>(focusable) || root)
+    const text = view.getComputedStyle(placement==='popover'?root:root.querySelector<HTMLElement>(focusable) || root)
     let zIndex = 1000
     for (let parent = root.parentElement; parent; parent = parent.parentElement) zIndex = Math.max(zIndex, (parseInt(view.getComputedStyle(parent).zIndex) || 0) + 1)
     const boundary = (root.offsetParent || root.parentElement)?.getBoundingClientRect() || anchor
-    const reading: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, width:placement==='adjacent'||placement==='cover'?`${Math.max(0,Math.min(anchor.width,placement==='adjacent'?boundary.width:anchor.width,view.innerWidth-32))}px`:undefined, ...(['adjacent','cover'].includes(placement||'')?{}:{maxHeight:undefined}), zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
+    const reading: CSSProperties = { '--inline-edit-anchor-width':`${anchor.width}px`, width:placement==='adjacent'||placement==='cover'?`${Math.max(0,Math.min(anchor.width,placement==='adjacent'?boundary.width:anchor.width,view.innerWidth-32))}px`:undefined, ...(['adjacent','cover','popover'].includes(placement||'')?{}:{maxHeight:undefined}), zIndex, fontFamily:text.fontFamily, fontSize:text.fontSize, fontWeight:text.fontWeight, lineHeight:text.lineHeight, color:text.color, direction:text.direction as CSSProperties['direction'] }
     if (Object.entries(reading).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) {
       style.value = { ...style.value, ...reading }
       // Measure after the inherited font and anchor width reach the editor DOM.
@@ -68,7 +76,7 @@ export function useInlineEditSurface(options: {
     const box = content.getBoundingClientRect()
     if (!box.width || !box.height) { ready.value = false; return }
     const position = inlineEditSurfacePlacement(anchor, box, boundary, { width: view.innerWidth, height: view.innerHeight },placement)
-    const next: CSSProperties = { ...reading, left:`${position.left}px`, top:`${position.top}px`, ...(['adjacent','cover'].includes(placement||'')?{maxHeight:`${position.maxHeight}px`}:{}) }
+    const next: CSSProperties = { ...reading, left:`${position.left}px`, top:`${position.top}px`, ...(['adjacent','cover','popover'].includes(placement||'')?{maxHeight:`${position.maxHeight}px`}:{}) }
     if (Object.entries(next).some(([key, value]) => style.value[key as keyof CSSProperties] !== value)) style.value = next
     floating.value = position.floating
     ready.value = true
