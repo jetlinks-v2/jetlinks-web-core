@@ -539,6 +539,28 @@ test('same-turn external changes coalesce, incomplete edits stay quiet and manua
   } finally { h.stop() }
 })
 
+test('switching a nullary condition to a comparison retains the draft until its value is complete', async () => {
+  const h = mountFilter({ modelValue: [{ column: 'count', termType: 'isnull' }] })
+  try {
+    await vue.nextTick()
+    const term = h.state.termsModel[0]
+    h.state.onTermTypeChange(term.key, 'gt')
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0, 'an incomplete comparison must not publish an empty route query')
+    assert.equal(h.timers.size, 0)
+    assert.equal(h.state.termsModel[0].termType, 'gt')
+    assert.equal(h.state.valuePanelTermKey, term.key)
+    h.state.onApplyPanelValue(term.key, { column: 'count', termType: 'gt', value: 40 })
+    await vue.nextTick()
+    assert.equal(h.changes.length, 1)
+    assert.equal(h.changes[0].terms[0].value, 40)
+    assert.equal(h.changes[0].terms[0].termType, 'gt')
+    h.state.onRemoveTerm(term.key)
+    await vue.nextTick()
+    assert.deepEqual(h.changes.at(-1).terms, [], 'explicit removal still updates the query')
+  } finally { h.stop() }
+})
+
 test('continuous numeric inputs debounce; a confirmed append cancels the timer and uses the latest full model', async () => {
   const h = mountFilter()
   try {

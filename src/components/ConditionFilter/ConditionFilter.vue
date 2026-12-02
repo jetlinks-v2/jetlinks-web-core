@@ -1787,6 +1787,8 @@ const scheduleAutoSearch = (source: ConditionFilterSubmitOptions['source']) => {
   }
 
   if (isSameTerms(payload.value.terms, lastSearchTerms)) return
+  // 未完成的值不触发路由回填，避免切换无值条件时丢失当前编辑器。
+  if (termsModel.value.some(term => term.column && term.termType && !hasTermValue(term))) return
 
   if (source !== 'input') {
     triggerAutoSearch()
