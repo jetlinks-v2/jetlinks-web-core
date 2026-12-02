@@ -326,14 +326,11 @@ router.beforeEach((to, from, next) => {
     return
   }
   const routeLoading = useRouteLoadingStore()
-  const reuseManualRouteLoading = Boolean(
-    to.meta.routeLoadingManualFinish
-    && to.name === from.name
-    && to.path === from.path
-  )
-  // AI 编辑器会清理一次性 query；复用页面时不会重发 ready，必须沿用当前手动覆盖层。
-  if (!reuseManualRouteLoading) {
-    routeLoading.start(to.meta)
+  const samePage = to.name === from.name && to.path === from.path
+  // 手动遮罩和页内加载各自管理同页参数切换，避免重新挂载正在处理参数的页面。
+  const usePageLoading = samePage && (to.meta.routeLoadingManualFinish || to.meta.routeLoadingOnQueryChange === false)
+  if (!usePageLoading) {
+    routeLoading.start(to.meta, to.query, to.path)
   }
 
   if (redirectLegacyProjectHash()) {

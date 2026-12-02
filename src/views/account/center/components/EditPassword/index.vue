@@ -70,6 +70,8 @@ import {
 } from '@jetlinks-web-core/api/account/center';
 import { usePasswordValidation } from './usePasswordValidation'
 import { onlyMessage } from "@jetlinks-web/utils";
+import { clearVerifyCache } from '@jetlinks-web-core/package';
+import { jumpLogin } from '@jetlinks-web-core/router';
 import { Modal } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 
@@ -81,7 +83,6 @@ type formType = {
 };
 
 const emits = defineEmits(['close']);
-const router = useRouter();
 
 const props = defineProps({
   type: {
@@ -111,6 +112,19 @@ const handleValidationFailure = (error: unknown) => {
     }
 }
 
+const showPasswordSuccess = (messageKey: string) => {
+    onlyMessage($t(messageKey), 'success');
+    emits('close');
+    Modal.warning({
+        content: $t('EditPassword.index.010161-20'),
+        okText: $t('EditPassword.index.010161-21'),
+        onOk() {
+            clearVerifyCache();
+            jumpLogin({ reason: 'logout' });
+        },
+    });
+};
+
 const handleOk = () => {
     if (loading.value) return
     const validateFields = isResetMode.value
@@ -127,16 +141,7 @@ const handleOk = () => {
                     if (resp.success === false || (resp.success !== true && resp.status !== 200)) {
                         onlyMessage($t('EditPassword.index.010161-17'), 'error')
                     } else {
-                        onlyMessage($t('EditPassword.index.010161-19'), 'success');
-                        emits('close')
-                        Modal.warning({
-                            content: $t('EditPassword.index.010161-20'),
-                            okText: $t('EditPassword.index.010161-21'),
-                            onOk() {
-                                localStorage.clear();
-                                router.push('/user/login');
-                            },
-                        });
+                        showPasswordSuccess('EditPassword.index.010161-19');
                     }
                 })
                 .catch((error) => {
@@ -155,19 +160,10 @@ const handleOk = () => {
             };
             updateMepsd_api(params)
                 .then((resp) => {
-                    if (resp.success === false || (resp.success !== true && resp.status !== 200)) {
+                    if (resp.success === false || (resp.success !== true && resp.status !== 200) || resp.result !== true) {
                         onlyMessage($t('EditPassword.index.010161-17'), 'error')
                     } else {
-                        onlyMessage($t('EditPassword.prototype.changed'), 'success');
-                        emits('close')
-                        Modal.warning({
-                            content: $t('EditPassword.index.010161-20'),
-                            okText: $t('EditPassword.index.010161-21'),
-                            onOk() {
-                                localStorage.clear();
-                                router.push('/user/login');
-                            },
-                        });
+                        showPasswordSuccess('EditPassword.prototype.changed');
                     }
                 })
                 .catch((error) => {

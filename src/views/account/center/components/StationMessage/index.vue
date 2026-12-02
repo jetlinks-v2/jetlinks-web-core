@@ -26,13 +26,14 @@ const {
       @change="selectCategory"
     />
   </component>
+  <slot v-else-if="loading" name="loading-tabs" />
   <div class="station-message">
     <div class="station-message__body">
       <a-alert v-if="failed" type="error" show-icon :message="$t('PersonalCenter.messagesFailed')">
         <template #action><a-button type="link" @click="load">{{ $t('AccountCenter.retry') }}</a-button></template>
       </a-alert>
       <a-alert v-if="operationFailed" type="error" show-icon :message="$t('PersonalCenter.messageOperationFailed')" />
-      <a-spin v-if="loading && !tabs.length" />
+      <slot v-if="loading && !tabs.length" name="loading"><a-spin /></slot>
       <NotificationRecord
         v-else-if="activeGroup"
         :key="activeGroup.key"
@@ -43,6 +44,7 @@ const {
         @type-filter-applied="clearRequestedType"
         @notification-settings="emit('notification-settings')"
       >
+        <template v-if="$slots['loading-records']" #loading><slot name="loading-records" /></template>
         <template #actions>
           <j-permission-button
             type="primary"

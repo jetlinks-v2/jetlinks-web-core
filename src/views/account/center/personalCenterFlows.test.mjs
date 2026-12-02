@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire, Module } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Subject } from 'rxjs'
 import dayjs from 'dayjs'
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
 
 const require = createRequire(import.meta.url)
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const source = [
   "export {useLoginMethods} from './components/LoginMethods/useLoginMethods'",
   "export {usePasswordValidation} from './components/EditPassword/usePasswordValidation'",
+  "export {default as EditPassword} from './components/EditPassword/index.vue'",
   "export {usePersonalToken} from './components/PersonalToken/usePersonalToken'",
   "export {useSsoBindings} from './components/BindThirdAccount/useSsoBindings'",
   "export {useNotificationSettings} from './components/Subscribe/useNotificationSettings'",
@@ -30,6 +33,9 @@ const stubs = {
   '@jetlinks-web-core/assets/apply': 'export const InternalStandalone="";export const ThirdParty=""',
   'vue-i18n': 'export const useI18n=()=>({t:(key,params)=>key==="EditPassword.currentPasswordNotVerified"?`${key}: ${params.reason}`:key,locale:ctx.locale})',
   '@jetlinks-web/utils': 'export const onlyMessage=(...args)=>ctx.messages.push(args);export const randomString=()=>"fixture"',
+  'ant-design-vue': 'export const Modal={warning:options=>ctx.passwordWarnings.push(options)}',
+  '@jetlinks-web-core/package': 'export const clearVerifyCache=()=>ctx.loginActions.push(["clearVerifyCache"])',
+  '@jetlinks-web-core/router': 'export const jumpLogin=(options)=>ctx.loginActions.push(["jumpLogin",options])',
   '@jetlinks-web-core/locales': 'export default {global:{t:key=>key}}',
   '@jetlinks-web-core/hooks/useNotificationConfigNavigation': `import {computed} from 'vue'; export const useNotificationConfigNavigation=(refresh,menuCode='system/MessageNotification/Templates')=>{ctx.refreshNotificationConfiguration=refresh;return {available:computed(()=>ctx.menu.hasMenu(menuCode)),open:(...args)=>{if(ctx.menu.hasMenu(menuCode))ctx.calls.push({method:menuCode.endsWith('/Channels')?'openChannel':'openTemplate',args})}}}`,
   '@jetlinks-web-core/store/menu': 'export const useMenuStore=()=>ctx.menu',
@@ -63,6 +69,7 @@ const stubs = {
   '@jetlinks-web-core/api/account/center': [
     'getCreatedPersonalTokens_api', 'deletePersonalToken_api', 'getPasswordChangeSetting_api', 'getAllNotice', 'getSsoBinds_api', 'unBind_api', 'getSelfIdentities_api', 'requestIdentityValidation_api',
     'confirmIdentityValidation_api', 'unbindIdentity_api', 'updateMeInfo_api', 'checkOldPassword_api', 'validateField_api',
+    'updateMepsd_api', 'resetPassword_api',
   ].map(name => 'export const '+name+'=(...args)=>ctx.request('+JSON.stringify(name)+',args)').join('\n') +
     '\nexport const getReceivedNoticeProviders=(...args)=>ctx.request("getAllNotice",args)' +
     '\nexport const getSsoBindingEvents_api=id=>{ctx.calls.push({method:"binding.start",args:[id]});const stream=ctx.newStream();return stream}',
@@ -80,10 +87,15 @@ const bundle = await build({
     }))
     builder.onResolve({ filter: /^@jetlinks-web-core\/layout\/components\/noticeUtils$/ }, () => ({ path: fileURLToPath(new URL('../../../layout/components/noticeUtils.ts', import.meta.url)) }))
     builder.onResolve({ filter: /^@jetlinks-web-core\/components\/ConditionFilter\/utils$/ }, () => ({ path: fileURLToPath(new URL('../../../components/ConditionFilter/utils.ts', import.meta.url)) }))
-    builder.onResolve({ filter: /^(?:@jetlinks-web|vue-i18n)/ }, ({ path }) => stubs[path] ? { path, namespace: 'fixture' } : undefined)
+    builder.onResolve({ filter: /^(?:@jetlinks-web|vue-i18n|ant-design-vue)/ }, ({ path }) => stubs[path] ? { path, namespace: 'fixture' } : undefined)
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
       contents: 'const ctx=globalThis.'+contextKey+';\n'+stubs[path],
     }))
+    builder.onLoad({ filter: /\/EditPassword\/index\.vue$/ }, ({ path }) => {
+      const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: path })
+      assert.deepEqual(errors, [])
+      return { contents: "import {ref} from 'vue';\n" + compileScript(descriptor, { id: path, inlineTemplate: true }).content, loader: 'ts' }
+    })
   }}],
 })
 const renderer = createRenderer({
@@ -147,6 +159,7 @@ async function mount(t, name, args = [], overrides = {}) {
   }
   const ctx = {
     user, calls, messages, params: ref(overrides.__params || {}), locale: ref('zh'), streams: [],
+    passwordWarnings: [], loginActions: [],
     filterProviders: overrides.__filterProviders, permissions: overrides.__permissions,
     layoutVariant: ref(overrides.__layoutVariant || 'project'),
     projectCode: 'fixture-project',
@@ -161,7 +174,7 @@ async function mount(t, name, args = [], overrides = {}) {
     registeredProviders: overrides.__registeredProviders ?? [{ code: 'bulletin', props: { messageCategory: 'announcement' } }],
     newStream() { const stream = new Subject(); this.streams.push(stream); return stream },
     window: { addEventListener() {}, removeEventListener() {}, open() {} },
-    storage: { setItem() {} },
+    storage: { setItem() {}, clear: () => ctx.loginActions.push(['clearLocalStorage']) },
     async request(method, args) {
       calls.push({ method, args })
       return { success: true, status: 200, result: await responses[method](...args) }
@@ -171,10 +184,24 @@ async function mount(t, name, args = [], overrides = {}) {
   const mod = new Module(directory+'flows.cjs')
   mod.filename = directory+'flows.cjs'
   mod.paths = require.resolve.paths('vue')
-  mod._compile('const window=globalThis.'+contextKey+'.window;const localStorage=globalThis.'+contextKey+'.storage;\n'+bundle.outputFiles[0].text, mod.filename)
+  mod._compile('const fixture=globalThis.'+contextKey+';const window=fixture.window;const localStorage=fixture.storage;const useRouter=()=>({push:path=>fixture.loginActions.push(["push",path])});\n'+bundle.outputFiles[0].text, mod.filename)
   delete globalThis[contextKey]
   let hook
-  const app = renderer.createApp({ setup() { hook = mod.exports[name](...args); return () => h('div') } })
+  const app = name === 'EditPassword'
+    ? renderer.createApp(mod.exports.EditPassword, { type: args[0] || false, onClose: () => calls.push({ method: 'close' }) })
+    : renderer.createApp({ setup() { hook = mod.exports[name](...args); return () => h('div') } })
+  if (name === 'EditPassword') {
+    app.config.globalProperties.$t = key => key
+    app.component('a-modal', { setup(_props, { slots }) { return () => h('div', [slots.default?.(), slots.footer?.()]) } })
+    app.component('a-form', { setup(_props, { expose }) { expose({ validate: async () => {} }); return () => h('div') } })
+    app.component('a-button', { setup(_props, { attrs }) {
+      if (attrs.type === 'primary') ctx.submitPassword = attrs.onClick
+      return () => h('button')
+    } })
+    app.component('a-typography-paragraph', { render() { return h('p') } })
+    app.component('a-form-item', { render() { return h('div') } })
+    app.component('a-input-password', { render() { return h('input') } })
+  }
   app.mount({})
   t.after(() => app.unmount())
   await flush()
@@ -1052,6 +1079,56 @@ test('顶部通知定位打开真实详情，不重复更改已读状态', async
   assert.equal(hook.viewItem.value.id, 'incoming')
   assert.equal(ctx.calls.some(call => call.method === 'changeStatus_api'), false)
   assert.deepEqual(ctx.user.messageInfo, {})
+})
+
+test('从顶部再次点击已关闭详情的同一条通知可以重新打开', async t => {
+  const record = { id: 'incoming', topicProvider: 'alarm', state: { value: 'unread' }, message: '测试消息' }
+  const { hook, ctx } = await mount(t, 'useNotificationRecords', [
+    { category: 'notification', children: [row] }, () => {},
+  ], { __params: { row: record } })
+  assert.equal(hook.viewVisible.value, true)
+  assert.deepEqual(ctx.params.value, {})
+  const initialItem = hook.viewItem.value
+  ctx.user.messageInfo = { ...record }
+  await flush()
+  assert.equal(hook.viewItem.value, initialItem)
+  assert.deepEqual(ctx.user.messageInfo, {})
+  hook.viewVisible.value = false
+  await flush()
+  ctx.user.messageInfo = { ...record }
+  await flush()
+  assert.equal(hook.viewVisible.value, true)
+  assert.equal(hook.viewItem.value.id, record.id)
+  assert.deepEqual(ctx.user.messageInfo, {})
+  assert.equal(ctx.calls.some(call => call.method === 'changeStatus_api'), false)
+})
+
+test('修改密码只在接口确认成功后清理当前会话并重新登录', async t => {
+  let updated = false
+  const { ctx } = await mount(t, 'EditPassword', [], { updateMepsd_api: () => updated })
+  ctx.submitPassword()
+  await flush()
+  assert.deepEqual(ctx.messages, [['EditPassword.index.010161-17', 'error']])
+  assert.equal(ctx.passwordWarnings.length, 0)
+  assert.equal(ctx.calls.some(call => call.method === 'close'), false)
+  assert.deepEqual(ctx.loginActions, [])
+  updated = true
+  ctx.submitPassword()
+  await flush()
+  assert.equal(ctx.messages.at(-1)[1], 'success')
+  assert.equal(ctx.calls.at(-1).method, 'close')
+  assert.deepEqual(ctx.loginActions, [])
+  ctx.passwordWarnings[0].onOk()
+  assert.deepEqual(ctx.loginActions, [['clearVerifyCache'], ['jumpLogin', { reason: 'logout' }]])
+})
+
+test('重置密码接口无需返回布尔结果，确认后沿用当前会话退出', async t => {
+  const { ctx } = await mount(t, 'EditPassword', [true], { resetPassword_api: () => undefined })
+  ctx.submitPassword()
+  await flush()
+  assert.equal(ctx.messages.at(-1)[1], 'success')
+  ctx.passwordWarnings[0].onOk()
+  assert.deepEqual(ctx.loginActions, [['clearVerifyCache'], ['jumpLogin', { reason: 'logout' }]])
 })
 test('令牌状态包含永久、临期、过期与缺失日期，不显示虚构使用记录', async t => {
   const { exports: model } = await mount(t, 'useNotificationSettings')

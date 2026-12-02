@@ -36,7 +36,7 @@ const expanded = ref<string[]>([])
         <h2>{{ $t('PersonalToken.myTokens') }}</h2>
         <a-button type="primary" @click="handleAdd"><template #icon><AIcon type="PlusOutlined" /></template>{{ $t('PersonalToken.empty.create') }}</a-button>
       </div>
-      <a-spin v-if="loading" class="personal-token__loading" />
+      <slot v-if="loading" name="loading"><a-spin class="personal-token__loading" /></slot>
       <a-list v-else-if="tokenGroups.active.length" :data-source="tokenGroups.active" bordered class="personal-token__list">
         <template #renderItem="{ item: token }"><TokenCard :token="token" :busy="deleting === token.id" @view="handleView" @delete="handleDelete" /></template>
       </a-list>

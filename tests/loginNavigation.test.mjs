@@ -79,6 +79,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   let resets = 0
   let bootstraps = 0
   let routeLoadingFinishes = 0
+  const routeLoadingTargets = []
   const user = { userInfo: { id: 'user-1' }, isSubAccount: false }
   const menu = { initialized: true, hasRouteMenu: () => true }
   const environmentConfig = { VITE_APP_ENVIRONMENT: environment, VITE_APP_RUNTIME_SCOPE: scope, BASE_URL: base }
@@ -108,7 +109,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/module-registry': {},
     '@jetlinks-web-core/utils/json/collector': {},
-    '@jetlinks-web-core/store/route-loading': { useRouteLoadingStore: () => ({ start() {}, finish() { routeLoadingFinishes++ }, finishNavigation() {}, reset() {} }) },
+    '@jetlinks-web-core/store/route-loading': { useRouteLoadingStore: () => ({ start(_meta, query, path) { routeLoadingTargets.push({ query: { ...query }, path }) }, finish() { routeLoadingFinishes++ }, finishNavigation() {}, reset() {} }) },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store': {
@@ -127,6 +128,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
         routes: [
           { name: 'Login', path: '/login', component: {} },
           { name: 'Overview', path: '/overview', component: {} },
+          { name: 'AccountTest', path: '/account-test', component: {}, meta: { routeLoadingOnQueryChange: false } },
           { name: 'ShareAuthorize', path: '/share/authorize', component: {}, meta: { security: 'public', shareSession: true } },
           { name: 'PublicRelease', path: '/visualization/release/:releaseId?', component: {}, meta: { security: 'public', shareSession: true } },
           { name: 'ReleaseMenu', path: '/visualization/release-page/:releaseId', component: {} },
@@ -183,13 +185,24 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const client = core.getInstance()
   client.defaults.adapter = async config => success(config)
   return {
-    load, storage, window, client, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls,
+    load, storage, window, client, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls, routeLoadingTargets,
     get resets() { return resets },
     get bootstraps() { return bootstraps },
     get routeLoadingFinishes() { return routeLoadingFinishes },
     setLocation,
   }
 }
+
+test('route skeleton receives the destination and leaves opted-in same-page query changes mounted', async t => {
+  const f = fixture(t)
+  f.utils.setToken('account-fixture')
+  await f.router.push('/account-test?tab=PersonalToken')
+  await f.router.replace('/account-test?tab=Subscribe#settings')
+  assert.equal(f.router.currentRoute.value.fullPath, '/account-test?tab=Subscribe#settings')
+  assert.deepEqual(f.routeLoadingTargets, [{ query: { tab: 'PersonalToken' }, path: '/account-test' }])
+  await f.router.push('/overview?view=projects')
+  assert.deepEqual(f.routeLoadingTargets.at(-1), { query: { view: 'projects' }, path: '/overview' })
+})
 
 test('an account document commits the share URL then reloads without switching the live socket', async t => {
   const f = fixture(t)

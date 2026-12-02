@@ -67,6 +67,8 @@ declare module 'vue-router' {
     menuBadge?: RouteMenuBadge
     /** Custom loading component shown from navigation start through async route resolution */
     routeLoadingComponent?: Component
+    /** Use the mounted page's loading state for query and hash changes on this route. */
+    routeLoadingOnQueryChange?: boolean
     /** Keep route content mounted behind the custom loading component */
     routeLoadingOverlay?: boolean
     /** Keep the custom loading visible after navigation until the page explicitly finishes it */

@@ -94,6 +94,7 @@ SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `ba
 ### 导航与布局
 
 - `useCenter.ts` 负责当前用户资料、四页导航和辅助弹窗。`query.tab`、Store 页签和顶部消息定位保持兼容；旧 `Security`、`Sso`、`BindThirdAccount` 链接回到基本信息，`HomeView` 继续遵循应用用户限制。
+- 个人中心修改密码以服务端布尔结果确认成功，失败时保留当前会话，成功后使用统一登录跳转。消息详情打开期间合并同一条消息的重复定位，关闭后仍未读的通知可再次从铃铛列表打开。Chromium 使用接口夹具验证了密码拒绝、成功退出和再次打开通知的行为。
 - 优先通过 `useOptionalProjectSecondaryMenu` 注册“个人中心 / 消息”两组菜单；独立入口无框架菜单时使用 `ProjectSecondaryMenu`。运营端工作台从头像菜单进入各页，SaaS 包装层传入 `hide-navigation` 隐藏页内分组菜单，仍通过 `query.tab` 切换内容。分组使用 Ant `Menu/SubMenu`，一级使用用户和消息图标，二级使用系统 `icon-yuandian`，展开、选中与悬停继承公共菜单样式。
 - 导航回归覆盖运营端嵌入的四个页签、共享组件独立打开及项目框架菜单。运营端 `9100` 已实测基本信息、个人令牌与消息中心不显示页内分组菜单。SaaS 模块构建和样式检查通过。
 - 运营端包装层使用 `embedded` 时，个人中心使用 `PageContainer` 的 `pure` 模式并按内容撑高。通知／公告页签留在消息内容区域，使工作台面包屑、分类页签和白色内容区按顺序排列。独立入口沿用 `FullPage` 和 `PageChrome`。Chromium 使用接口夹具验证 1440px 和 390px 下基本信息、个人令牌、消息中心的留白，以及通知／公告切换。
