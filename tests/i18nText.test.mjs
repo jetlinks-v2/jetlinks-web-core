@@ -19,6 +19,31 @@ const { useFormDesigner } = load('Form/useFormDesigner.ts')
 const { useI18nTextDialog } = load('I18n/hooks/useI18nTextDialog.ts')
 const { useI18nTextField } = load('I18n/hooks/useI18nTextField.ts')
 
+test('translation saves wait for acknowledgement, reject duplicates and retain failed drafts for retry',async t=>{
+  let finish, calls=0
+  const scope=effectScope();t.after(()=>scope.stop())
+  const props=reactive({visible:true,title:'Name',data:{zh:'名称',de:'Name'},save:()=>{calls++;return new Promise(resolve=>{finish=resolve})}})
+  const events=[], state=scope.run(()=>useI18nTextDialog(props,(...event)=>events.push(event)))
+  state.formData.en='Updated'
+  const pending=state.handleOk();assert.equal(state.saving.value,true)
+  state.handleCancel();await state.handleOk();assert.equal(calls,1);assert.deepEqual(events,[])
+  finish(false);await pending
+  assert.equal(state.formData.en,'Updated');assert.ok(state.error.value);assert.deepEqual(events,[])
+  const retry=state.handleOk();finish(true);await retry
+  assert.deepEqual(events[0],['confirm',{zh:'名称',de:'Name',en:'Updated'}])
+})
+
+test('translation save exceptions and disposed sessions never emit accepted values',async t=>{
+  const scope=effectScope();t.after(()=>scope.stop())
+  let finish
+  const props=reactive({visible:true,title:'Name',data:{zh:'名称'},save:async()=>{throw Error('unavailable')}})
+  const events=[],state=scope.run(()=>useI18nTextDialog(props,(...event)=>events.push(event)))
+  await state.handleOk();assert.equal(state.error.value,'unavailable');assert.deepEqual(events,[])
+  props.save=()=>new Promise(resolve=>{finish=resolve})
+  const pending=state.handleOk();scope.stop();finish(true);await pending
+  assert.deepEqual(events,[])
+})
+
 test('locale resolution uses region, language and default without mutating plain strings or translations', () => {
   const messages = { zh: '名称', 'en-US': 'American name', en: 'Name', ja: '' }
   assert.equal(i18nText('Default', messages, 'en_US'), 'American name')

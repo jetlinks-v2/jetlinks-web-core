@@ -1,4 +1,4 @@
-import { Observable } from 'rxjs'
+import { Observable, type Subscription } from 'rxjs'
 import { wsClient } from '@jetlinks-web/core'
 
 export interface SocketSubscriptionError { requestId?: string; message?: string }
@@ -23,4 +23,44 @@ export function subscribeSocketTopic<T>(id: string, topic: string, parameter: Re
     })
     return () => { errors.delete(id); subscription.unsubscribe() }
   })
+}
+
+/** 更新同一逻辑订阅的窗口；原参数对象同步更新，平台断线重放时使用最新窗口。 */
+export function createSocketTopic<T>(id: string, topic: string, initial: Record<string, unknown>) {
+  const parameter = { ...initial }
+  let update = () => {}
+  return {
+    connectionEvents: wsClient.connectionEvents$,
+    stream: new Observable<T>(observer => {
+      let connected: boolean | undefined, pending = false
+      let source: Subscription | undefined
+      update = () => {
+        if (connected === true) attach()
+        else pending = true
+      }
+      const connection = wsClient.connectionEvents$?.subscribe(event => {
+        connected = event.type !== 'disconnected'
+        // 平台先重放订阅再发出 connected；重放已读取最新参数，无需重复排队 update。
+        if (connected) pending = false
+      })
+      function attach() {
+        // 来源服务和 WebSocket 宿主可独立升级，沿已有 sub/unsub 更新窗口，继续复用同一连接。
+        source?.unsubscribe()
+        source = subscribeSocketTopic<T>(id, topic, parameter).subscribe({
+          next(value) {
+            if (connected == null) { connected = true; if (pending) { pending = false; update() } }
+            observer.next(value)
+          },
+          error: error => observer.error(error), complete: () => observer.complete(),
+        })
+      }
+      attach()
+      return () => { update = () => {}; connection?.unsubscribe(); source?.unsubscribe() }
+    }),
+    update(next: Record<string, unknown>) {
+      Object.keys(parameter).forEach(key => { delete parameter[key] })
+      Object.assign(parameter, next)
+      update()
+    },
+  }
 }

@@ -39,6 +39,8 @@ export interface AssetDimensionSelector {
 /** 以 dimensionType 为键注册到模块的 assetDimensionFilters 资源。 */
 export interface AssetDimensionFilter {
   icon?: string
+  /** 维度所属模块提供当前语言的业务名称，冷回显也无需查询 Context。 */
+  getName?: (assetType: string) => string
   /** 说明按当前语言求值，仅影响展示。 */
   getDescription?: (assetType: string) => string
   getOperators: (assetType: string) => readonly AssetDimensionOperator[]

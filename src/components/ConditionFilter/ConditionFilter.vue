@@ -19,6 +19,9 @@ import ConditionEditorPanel from './ConditionEditorPanel.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
 import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
+import { buildConditionSummary } from './summary'
+import { useConditionOverflow } from './useConditionOverflow'
+import { ConditionMatchRank, getConditionMatchRank } from './matching'
 import type {
   ConditionFilterChangePayload,
   ConditionFilterCommonField,
@@ -52,6 +55,10 @@ const fieldBlurLock = ref(false)
 const autoSearchDelay = 260
 
 const props = defineProps({
+  compact: {
+    type: Boolean,
+    default: true,
+  },
   fields: {
     type: Array as PropType<ConditionFilterField[]>,
     default: () => [],
@@ -82,6 +89,7 @@ const props = defineProps({
   },
 })
 
+
 const emit = defineEmits<{
   (e: 'update:modelValue', value: ConditionFilterTerm[]): void
   (e: 'update:where', value: string): void
@@ -105,6 +113,8 @@ const logicCompactLabelMap = computed(() => ({
 
 const termsModel = ref<ConditionFilterTerm[]>([])
 const rootRef = ref<HTMLElement>()
+const contentRef = ref<HTMLElement>()
+const overflowMoreRef = ref<HTMLElement>()
 
 const editorMode = ref<EditorMode>('tail')
 const editingTermKey = ref<string>()
@@ -213,6 +223,7 @@ const getNormalizedFieldTokens = (column: ConditionFilterField) => {
   return [
     String(column.title || '').trim().toLowerCase(),
     String(column.dataIndex || '').trim().toLowerCase(),
+    String(column.description || '').trim().toLowerCase(),
     ...matchTokens.map(item => String(item || '').trim().toLowerCase()),
   ].filter(Boolean)
 }
@@ -221,18 +232,7 @@ const getFieldSearchText = (column: ConditionFilterField) => {
   return getNormalizedFieldTokens(column).join(' ')
 }
 
-const isExactFieldMatch = (column: ConditionFilterField, rawKeyword: string) => {
-  const keyword = normalizeQuickKeyword(rawKeyword).toLowerCase()
-
-  if (!keyword) {
-    return false
-  }
-
-  return getNormalizedFieldTokens(column).some(item => item === keyword)
-}
-
 const identifierFieldPattern = /(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/
-const textFieldPattern = /(name|title|desc|remark|content|detail|model|category|location|assignee|creator|project)/
 
 const resolveQuickDateRangeValue = (rawKeyword: string) => {
   const keyword = normalizeQuickKeyword(rawKeyword)
@@ -379,8 +379,16 @@ const getFieldQuickSuggestion = (
         score: 680,
         termType: recommendedTermType,
         value: matchedValue,
-        description: buildQuickSuggestionDescription(column, recommendedTermType, keyword),
+        description: buildQuickSuggestionDescription(column, recommendedTermType,
+          getOptionLabel(column, Array.isArray(matchedValue) ? matchedValue[0] : matchedValue)),
       }
+    }
+
+    const optionMatched = getOptionList(column).some((item: Record<string, unknown>) =>
+      getConditionMatchRank(keyword, [item.label, item.value]) !== ConditionMatchRank.None)
+    if (!keywordMatchedByField && optionMatched) {
+      return { score: 0, termType: recommendedTermType, panelKeyword: keyword,
+        description: $t('components.ConditionFilter.fieldSelect.chooseMatchingValue') }
     }
 
     if (keywordMatchedByField) {
@@ -447,11 +455,7 @@ const getFieldQuickSuggestion = (
       : recommendedTermType
 
     return {
-      score: identifierFieldPattern.test(fieldText)
-        ? 560
-        : textFieldPattern.test(fieldText)
-          ? 520
-          : 460,
+      score: 460,
       termType,
       value: keyword,
       description: buildQuickSuggestionDescription(column, termType, keyword),
@@ -478,12 +482,12 @@ const fieldOptions = computed(() => {
 
   return orderedSearchColumns.value
     .map((item) => {
-      const exactFieldMatched = isExactFieldMatch(item, keyword)
+      const fieldRank = getConditionMatchRank(keyword, getNormalizedFieldTokens(item))
       const fieldMatched = getFieldSearchText(item).includes(normalizedKeyword)
       const rawQuickSuggestion = getFieldQuickSuggestion(item, keyword)
       const preferFieldOnly = fieldMatched
-        && typeof rawQuickSuggestion?.value === 'string'
-        && normalizeQuickKeyword(rawQuickSuggestion.value) === keyword
+        && (rawQuickSuggestion?.value === undefined || typeof rawQuickSuggestion.value === 'string'
+          && normalizeQuickKeyword(rawQuickSuggestion.value) === keyword)
       const quickSuggestion = preferFieldOnly ? undefined : rawQuickSuggestion
 
       if (!fieldMatched && !quickSuggestion) {
@@ -494,18 +498,24 @@ const fieldOptions = computed(() => {
         ...item,
         description: quickSuggestion?.description || item.description,
         quickSuggestion,
-        matchScore: (exactFieldMatched ? 3000 : fieldMatched ? 1000 : 0) + (quickSuggestion?.score || 0),
+        fieldRank,
+        matchRank: Math.min(fieldRank, getConditionMatchRank(keyword,
+          getOptionList(item).flatMap((option: Record<string, unknown>) => [option.label, option.value]))),
+        matchScore: quickSuggestion?.score || 0,
       }
     })
-    .filter(Boolean)
-    .sort((left: any, right: any) => {
+    .filter((item): item is NonNullable<typeof item> => item !== undefined)
+    .sort((left, right) => {
+      const matchSort = left.matchRank - right.matchRank || left.fieldRank - right.fieldRank
+      if (matchSort !== 0) return matchSort
+      if (left.matchRank !== ConditionMatchRank.None) return 0
       const scoreSort = Number(right?.matchScore || 0) - Number(left?.matchScore || 0)
 
       if (scoreSort !== 0) {
         return scoreSort
       }
 
-      return Number(left?.sortIndex || 0) - Number(right?.sortIndex || 0)
+      return 0
     })
     .slice(0, 12) as ConditionFilterField[]
 })
@@ -548,7 +558,7 @@ const isNilValue = (value: any) => {
   return value === undefined || value === null || value === ''
 }
 
-const hasTermValue = (item?: ConditionFilterTerm) => {
+const hasTermValue = (item?: ConditionFilterTerm): boolean => {
   if (isConditionGroup(item)) {
     return Array.isArray(item.terms) && item.terms.some(child => hasTermValue(child))
   }
@@ -855,6 +865,14 @@ const getResolvedTermTypeOption = (termType?: string, column?: ConditionFilterFi
 const getTermTypeReadableText = (termType?: string, column?: ConditionFilterField) => {
   const option = getResolvedTermTypeOption(termType, column)
   return option?.readableLabel || option?.label || getReadableTermTypeLabel(termType)
+}
+
+// 自定义编辑器已完整描述条件且只有一种操作时，省略重复的操作符。
+const showTermOperator = (term: ConditionFilterTerm) => {
+  const column = getTermColumn(term)
+  const options = getTermTypeOptions(column)
+  return !(column?.search?.type === 'component' && column.search.formatValuePreview
+    && !isNullaryTermType(term.termType) && options.length === 1 && options[0].value === term.termType)
 }
 
 const getTermTypeShortText = (termType?: string, column?: ConditionFilterField) => {
@@ -1221,6 +1239,29 @@ const getDisplayTerm = (term: ConditionFilterTerm) => {
 }
 
 const getDisplayValueLabel = (term: ConditionFilterTerm) => getValueLabel(getDisplayTerm(term))
+const summarize = (terms: ConditionFilterTerm[]) => buildConditionSummary(terms, {
+  valid: hasTermValue,
+  logic: type => logicCompactLabelMap.value[type === 'or' ? 'or' : 'and'],
+  clause: term => {
+    const symbols: Record<string, string> = { eq: '=', not: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
+    const operator = showTermOperator(term) ? symbols[term.termType || ''] || (['like', 'nlike'].includes(term.termType || '')
+      ? $t(`components.ConditionFilter.summary.${term.termType}`) : getTermTypeReadableText(term.termType, getTermColumn(term))) : ''
+    const value = getValueLabel(term)
+    return [getFieldLabel(term.column), operator, value].filter(Boolean).join(' ')
+  },
+})
+const summary = computed(() => summarize(termsModel.value))
+const summaryCount = computed(() => payload.value.terms.reduce((count, term) => count + countGroupLeaves(term), 0))
+const { expanded: compactExpanded, showSummary: compactSummary, focused: compactFocused, focusOut: compactFocusOut, finish: finishOverflow } = useConditionOverflow({
+  enabled: () => props.compact, shell: rootRef, content: contentRef, more: overflowMoreRef, label: summary,
+  panelsOpen: () => fieldPanelOpen.value || !!operatorPanelTermKey.value || !!valuePanelTermKey.value,
+})
+function openCompactEditor() { compactFocused.value = true; focusTailInput(false) }
+function finishCompactEditor() {
+  if (editorMode.value === 'value') commitTextValue({ focusTail: false })
+  confirmAutoSearch(); setTailMode(); finishOverflow()
+}
+function onCompactFocusIn(event: FocusEvent) { if (event.target !== overflowMoreRef.value) compactFocused.value = true }
 const hasDisplayTermValue = (term: ConditionFilterTerm) => hasTermValue(getDisplayTerm(term))
 const fieldPanelVisible = computed(() => fieldPanelOpen.value && !valuePanelTermKey.value && !operatorPanelTermKey.value)
 
@@ -2416,9 +2457,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="condition-filter" :class="{ 'condition-filter--disabled': disabled }">
-    <div ref="rootRef" class="condition-filter__shell" @click="onShellClick">
-      <div class="condition-filter__content">
+  <div class="condition-filter" :class="{ 'condition-filter--disabled': disabled, 'condition-filter--compact': compact, 'condition-filter--expanded': compactExpanded, 'condition-filter--summary': compactSummary }">
+    <div ref="rootRef" class="condition-filter__shell" @click="onShellClick" @focusin="onCompactFocusIn" @focusout="compactFocusOut">
+      <div ref="contentRef" class="condition-filter__content">
         <div
           v-for="(term, index) in termsModel"
           :key="getTermKey(term) || `${term.column}-${index}`"
@@ -2439,7 +2480,7 @@ onUnmounted(() => {
               @click.stop
               @keydown="(event) => onTokenKeydown(event, getTermKey(term), 'logic')"
             >
-              <span class="condition-filter__chip-text">{{ logicCompactLabelMap[term.type || 'and'] }}</span>
+              <span class="condition-filter__chip-text">{{ logicCompactLabelMap[term.type === 'or' ? 'or' : 'and'] }}</span>
             </button>
             <template #overlay>
               <div class="condition-filter__dropdown-panel" @mousedown.prevent>
@@ -2528,6 +2569,7 @@ onUnmounted(() => {
             </button>
 
             <a-dropdown
+              v-if="showTermOperator(term)"
               :open="operatorPanelTermKey === getTermKey(term)"
               trigger="click"
               placement="bottomLeft"
@@ -2722,6 +2764,7 @@ onUnmounted(() => {
         </span>
       </div>
 
+      <button v-if="compactSummary" ref="overflowMoreRef" class="condition-filter__chip condition-filter__overflow-more" type="button" :disabled="disabled" :aria-label="$t('components.ConditionFilter.summary.edit')" :title="summary" @click.stop="openCompactEditor">{{ $t('components.ConditionFilter.summary.count', { count: summaryCount }) }}</button>
       <div v-if="!disabled" class="condition-filter__actions" @click.stop>
         <button
           class="condition-filter__action condition-filter__action--clear"
@@ -2741,20 +2784,45 @@ onUnmounted(() => {
           <AIcon type="SearchOutlined" />
         </button>
       </div>
+      <div v-if="compactExpanded" class="condition-filter__floating-footer"><a-button type="link" size="small" @mousedown.prevent @click.stop="finishCompactEditor">{{ $t('components.ConditionFilter.summary.done') }}</a-button></div>
     </div>
   </div>
 </template>
 
 <style scoped lang="less">
 .condition-filter {
+  --condition-filter-padding-block: 0.175rem;
+  --condition-filter-height: calc(1.625rem + var(--condition-filter-padding-block) * 2 + 2px);
+  flex: 1 1 15rem;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+
+  &--compact { position:relative; height:var(--condition-filter-height); }
+  &--compact:not(&--expanded) &__content { flex-wrap:nowrap; overflow:hidden; }
+  &--compact:not(&--expanded) &__term { flex:none; max-width:none; }
+  &--compact:not(&--expanded) &__term-main { flex-wrap:nowrap; }
+  &--compact:not(&--expanded) &__tail { flex-shrink:0; }
+  &--summary &__content { mask-image:linear-gradient(to right, #000 calc(100% - 12px), transparent); }
+  &--expanded > &__shell { position:absolute; inset:0 0 auto; z-index:1100; display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:8px; box-shadow:var(--jet-theme-box-shadow, 0 6px 20px #0002); }
+  &--expanded &__content { max-height:min(40vh, 240px); }
+  &--expanded &__term { display:grid; grid-template-columns:max-content minmax(0, 1fr); flex:1 0 100%; align-items:start; }
+  &--expanded &__term:first-child &__term-main { grid-column:1 / -1; }
+  &--expanded &__chip--logic { min-width:max-content; max-width:none; white-space:nowrap; }
+  &--expanded &__chip--field, &--expanded &__chip--operator { flex-shrink:0; }
+  &--expanded &__tail { flex-basis:100%; }
+
+  & &__overflow-more { flex:none; margin-inline-start:4px; color:var(--jet-theme-text-secondary); font-size:12px; white-space:nowrap; }
+  &__floating-footer { display:flex; grid-column:1 / -1; justify-content:flex-end; }
 
   &__shell {
     display: flex;
     align-items: flex-start;
     width: 100%;
-    min-height: 2.1rem;
-    padding: 0.175rem 0.625rem;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: var(--condition-filter-height);
+    padding: var(--condition-filter-padding-block) 0.625rem;
     background: var(--color-jet-bg-container);
     border: 1px solid var(--jet-theme-border-color-1);
     border-radius: var(--r-2);
@@ -2777,6 +2845,9 @@ onUnmounted(() => {
     align-items: center;
     gap: 0.375rem 0.25rem;
     min-width: 0;
+    max-height: var(--condition-filter-max-height, 7.5rem);
+    overflow: auto;
+    overscroll-behavior: contain;
   }
 
   &__term {
@@ -2790,6 +2861,7 @@ onUnmounted(() => {
 
   &__term-main {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
@@ -2913,7 +2985,7 @@ onUnmounted(() => {
   &__tail {
     display: inline-flex;
     flex: 1 1 7.5rem;
-    min-width: 7.5rem;
+    min-width: min(100%, 7.5rem);
     align-items: center;
     min-height: 1.625rem;
     gap: 0.375rem;
@@ -2947,7 +3019,7 @@ onUnmounted(() => {
   }
 
   &__text-input--tail {
-    min-width: 7.5rem;
+    min-width: 0;
   }
 
   &__placeholder {
@@ -2961,7 +3033,7 @@ onUnmounted(() => {
     align-items: center;
     flex: 0 0 auto;
     gap: 0.375rem;
-    align-self: stretch;
+    align-self: flex-start;
     margin-left: var(--space-2);
     padding-left: 0.125rem;
   }
@@ -3060,8 +3132,9 @@ onUnmounted(() => {
 
 @media (max-width: 48rem) {
   .condition-filter {
+    --condition-filter-padding-block: 0.375rem;
     &__shell {
-      padding: 0.375rem 0.5rem;
+      padding-inline: 0.5rem;
     }
 
     &__chip,

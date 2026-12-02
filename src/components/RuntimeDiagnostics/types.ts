@@ -12,8 +12,10 @@ export interface ActionAccess { allowed: boolean; reason?: string }
 export type JvmDiagnosticTab = 'performance' | 'snapshots'
 /** 设备联想候选：value 为查询使用的真实设备 ID，label 为可读名称。 */
 export interface DeviceSessionDeviceOption { value: string; label: string; description?: string }
+export interface DeviceConnectionRates { receive: number; send: number; messages: number; sampledAt: number; windowMillis: number }
 export interface DeviceSessionConnection {
   id?: string; address?: string; pendingMessages?: number | string
+  rates?: DeviceConnectionRates
   metrics?: {
     readBytes?: number | string; writeBytes?: number | string; connectTime?: number | string; lastCommTime?: number | string
     totalMessages?: number | string; pendingMessages?: number | string; droppedMessages?: number | string

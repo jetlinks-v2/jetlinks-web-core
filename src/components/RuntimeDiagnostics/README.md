@@ -12,6 +12,8 @@ import type { MBeanDescriptor, MBeanInvocation, ViewState, ActionAccess }
 
 组件和注册函数也从 components 根入口具名导出，组件按需异步加载；类型与纯数据工具从本目录公开入口导入。使用 core 的组件插件和 i18n 后可直接组合。
 
+`formatDeviceSessionDuration(value, now, locale?, compact?)` 接收epoch毫秒，默认保留至秒、最多三个单位；`compact=true`只显示最大一个单位，小于一分钟显示`<1分`（按locale格式化）。无效、非正数或未来时间返回undefined；时钟更新由宿主负责，工具不采样或请求接口。
+
 `RuntimeMBeanOverview` 的 `buffer-details` 插槽可用宿主的统一队列监控入口替换默认明细表；
 未传入时保留原明细与操作。`BufferQueueDetail` 复用当前阶段、精确累计量及错误展示，
 `showObservation=false` 可在旁边已有历史观测表时隐藏重复观测值。数据和操作仍由宿主传入。
@@ -36,6 +38,10 @@ import type { MBeanDescriptor, MBeanInvocation, ViewState, ActionAccess }
 所有组件的 `state: ViewState` 支持 ready / loading / empty / error / forbidden / unsupported / stale，带可选 message、sampledAt。动作权限 `ActionAccess` 为 `{ allowed: boolean, reason?: string }`，缺省拒绝。宿主也必须在事件处理器内校验权限，后端执行最终授权。
 
 ## 数据约定
+
+通信摘要使用中性色和固定的信息层级：第一行以“消息”标签和 13px 中等字重读数呈现消息速率，第二行用接收/发送方向图标及 12px 辅助文字呈现字节速率；不支持消息计数时，以首个可用速率作为主项。摘要为 40px 两行布局，图标不持续使用品牌蓝；交互入口仅在悬浮或聚焦时使用主色，不按速率大小推断健康或异常。依据 [NN/g 视觉层级](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/) 的有限对比和 [Carbon 状态指示](https://www.carbondesignsystem.com/building-blocks/core/patterns/status-indicators) 的语义用色，保留标签、方向、单位与可访问名称，符合 [WCAG Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) 不只依赖颜色表达含义的原则。
+
+`DeviceObservationValue` 是对象成员的紧凑通信值展示，接收 `value` 和可选 `live`，不采样或请求接口。值经 `readDeviceObservationSnapshot` 校验，包含采样时间、完整性、在线事实及每条连接的稳定代次键/精确十进制累计计数；复用 `deviceObservationPoints` 逐连接求差。连接变化、计数回退、重复身份、覆盖不完整和缺失计数不生成假速率；仅持续流在首对样本前使用骨架，有限读取明确提示需要连续采样。已知零速率仍展示实际读数，缺失不冒充零。非零待处理和累计请求失败通过有标签的通信明细入口查看，不当作设备告警，也不增加摘要行高。`actions` 插槽固定在整块摘要尾部，跨两行垂直居中，不与单项读数混排；未提供操作时不预留操作列。收发速率按自然间距成组，不在宽容器中等分拉开；入口在离线、未知或采样期间仍可访问，完整读数保留提示。
 
 - 性能剖析默认进入实时分析，同一次 JFR 快照的火焰图与内存分配上下展示；没有执行样本时仍保留实际取得的分配事件。诊断快照提供显式线程采集与堆导出操作，进入页签或开始实时采样均不隐式采线程；页签切换不发停止事件，采样状态与停止入口跨页签保留。`activeTab` / `update:activeTab` 使用 `performance | snapshots`，旧 `threads` 输入映射为 snapshots，旧 memory 映射为 performance。组件不持久化，宿主按节点保留偏好和证据。
 

@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import type { AgentPagePointDeclaration } from './agent-page-point'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
 import type { DataCapabilityProviderManifest } from '../data-capability/types'
 import type { ContentPanelOverrides } from './content-panel'
@@ -10,7 +11,7 @@ import type { ObjectRelationMaintainer } from './object-relation'
 
 export type ModuleResourceRecord<T = unknown> = Record<string, T>
 
-export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectRelationMaintainers'
+export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectRelationMaintainers'
 export type ModuleResourceType = KnownModuleResourceType | (string & {})
 
 export interface ModuleResource {
@@ -52,6 +53,8 @@ export type ModuleConfig = {
 }
 
 export interface ModuleDefinition {
+  /** 声明模块的 AI 页面功能点，由宿主增量同步；调用时读取当前语言文案。 */
+  getAgentPagePoints?: () => AgentPagePointDeclaration[]
   priority?: number
   filter?: boolean
   register?: () => void

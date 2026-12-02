@@ -13,6 +13,7 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
   const formData = reactive<I18nTextMessages>({})
   const activeLanguage = ref('zh')
   const attempted = ref(false)
+  const saving = ref(false), failure = ref('')
   let active = false
   let session = 0
   let trigger: HTMLElement | null = null
@@ -24,7 +25,7 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
     code, label: languageOptions.find(language => language.value === code)?.label ?? code,
   })))
   const invalidLanguage = computed(() => languages.value.find(language => (formData[language.code]?.length ?? 0) > (props.maxLength ?? 200))?.code)
-  const error = computed(() => attempted.value && invalidLanguage.value ? t('I18n.maxLength', { max: props.maxLength ?? 200 }) : '')
+  const error = computed(() => attempted.value && invalidLanguage.value ? t('I18n.maxLength', { max: props.maxLength ?? 200 }) : failure.value)
   const defaultText = computed(() => i18nText(props.displayValue, props.fallbackMessages, activeLanguage.value))
   const preview = computed(() => i18nText(defaultText.value, formData, activeLanguage.value))
   const focusEditor = () => {
@@ -36,6 +37,8 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
   watch(() => props.visible, visible => {
     ++session
     active = visible
+    saving.value = false
+    failure.value = ''
     if (!visible) return
     trigger = typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null
     Object.keys(formData).forEach(language => delete formData[language])
@@ -54,16 +57,30 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
     // 调用方可能在确认事件中卸载面板；在DOM更新后归还到仍存在的触发项。
     nextTick(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }) })
   }
-  function handleCancel() { close() }
-  function handleOk() {
-    if (!props.visible || !active) return
+  function handleCancel() { if (!saving.value) close() }
+  async function handleOk() {
+    if (!props.visible || !active || saving.value) return
     attempted.value = true
     if (invalidLanguage.value) { activeLanguage.value = invalidLanguage.value; focusEditor(); return false }
     const result = Object.fromEntries(Object.entries(formData).flatMap(([language, value]) => value.trim() ? [[language, value.trim()]] : []))
-    emit('confirm', result)
-    close()
-    return true
+    const version = session
+    failure.value = ''
+    saving.value = !!props.save
+    try {
+      if (props.save && !await props.save(result)) {
+        if (active && version === session) failure.value = t('Editable.saveFailed')
+        return false
+      }
+      if (!active || version !== session) return false
+      saving.value = false
+      emit('confirm', result)
+      close()
+      return true
+    } catch (cause) {
+      if (active && version === session) failure.value = cause instanceof Error ? cause.message : t('Editable.saveFailed')
+      return false
+    } finally { if (version === session) saving.value = false }
   }
   onScopeDispose(() => { active = false; ++session })
-  return { t, mobile, editor, formData, languages, activeLanguage, defaultText, preview, error, handleCancel, handleOk, focusEditor }
+  return { t, mobile, editor, formData, languages, activeLanguage, defaultText, preview, error, saving, handleCancel, handleOk, focusEditor }
 }
