@@ -1,5 +1,5 @@
 <template>
-  <div class="slanted-tabs" :class="{ 'is-mouse-only': !keyboard, 'slanted-tabs--small': size === 'small', 'slanted-tabs--flush': flush, 'slanted-tabs--fill': fill }" :aria-busy="state.loading || undefined">
+  <div class="slanted-tabs" :class="{ 'is-mouse-only': !keyboard, 'slanted-tabs--small': size === 'small', 'slanted-tabs--auto': size === 'auto', 'slanted-tabs--flush': flush, 'slanted-tabs--fill': fill }" :aria-busy="state.loading || undefined">
     <DefineTabLabel v-slot="{ option }">
       <slot name="tab" :option="option" :active="option.key === selectedKey">
         <AIcon v-if="option.icon" class="slanted-tabs__icon" :type="option.icon" aria-hidden="true" />
@@ -140,7 +140,7 @@ interface SlantedTabsEmits {
 const props = defineProps({
   fill: { type: Boolean, default: false },
   flush: { type: Boolean, default: false },
-  size: { type: String as PropType<'default' | 'small'>, default: 'default' },
+  size: { type: String as PropType<'default' | 'small' | 'auto'>, default: 'default' },
   options: {
     type: Array as PropType<SlantedTabOption[]>,
     default: () => [],
