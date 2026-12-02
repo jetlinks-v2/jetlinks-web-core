@@ -94,7 +94,9 @@ SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `ba
 ### 导航与布局
 
 - `useCenter.ts` 负责当前用户资料、四页导航和辅助弹窗。`query.tab`、Store 页签和顶部消息定位保持兼容；旧 `Security`、`Sso`、`BindThirdAccount` 链接回到基本信息，`HomeView` 继续遵循应用用户限制。
-- 优先通过 `useOptionalProjectSecondaryMenu` 注册“个人中心 / 消息”两组菜单；无框架菜单时使用 `ProjectSecondaryMenu`。分组使用 Ant `Menu/SubMenu`，一级使用用户和消息图标，二级使用系统 `icon-yuandian`，展开、选中与悬停继承公共菜单样式。
+- 优先通过 `useOptionalProjectSecondaryMenu` 注册“个人中心 / 消息”两组菜单；独立入口无框架菜单时使用 `ProjectSecondaryMenu`。运营端工作台从头像菜单进入各页，SaaS 包装层传入 `hide-navigation` 隐藏页内分组菜单，仍通过 `query.tab` 切换内容。分组使用 Ant `Menu/SubMenu`，一级使用用户和消息图标，二级使用系统 `icon-yuandian`，展开、选中与悬停继承公共菜单样式。
+- 导航回归覆盖运营端嵌入的四个页签、共享组件独立打开及项目框架菜单。运营端 `9100` 已实测基本信息、个人令牌与消息中心不显示页内分组菜单。SaaS 模块构建和样式检查通过。
+- 运营端包装层使用 `embedded` 时，个人中心使用 `PageContainer` 的 `pure` 模式并按内容撑高。通知／公告页签留在消息内容区域，使工作台面包屑、分类页签和白色内容区按顺序排列。独立入口沿用 `FullPage` 和 `PageChrome`。Chromium 使用接口夹具验证 1440px 和 390px 下基本信息、个人令牌、消息中心的留白，以及通知／公告切换。
 - 分组菜单通过公共 `--layout-menu-item-active-line-width` 变量关闭旧紧凑菜单的侧边选中线，选中背景、文字和图标沿用公共样式。
 - 四页共用 `centerLayout.less` 的内容宽度、左右边距和响应式规则。个人令牌保留摘要插图并向卡片边缘渐隐；基本信息依据原型采用无额外插图区的资料布局。
 - 基本信息采用单对象详情工作区：无需主筛选，首屏为“左侧姓名/账号/账号 ID，右侧头像 → 角色/组织/创建时间/最近登录 → 登录方式列表”。资料使用 `ContentPanel` 和 `Descriptions`，四个资料项使用语义图标，登录方式的普通图标使用统一浅色方形背景；姓名使用 `InputEditable` 就地编辑，头像使用 `ImageUpload` 裁剪，密码与联系方式使用现有弹窗，登录绑定操作在各行右侧；保持中等信息密度和现有侧栏，不增加统计卡或额外侧栏。

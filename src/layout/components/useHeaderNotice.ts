@@ -1,5 +1,5 @@
 import { computed, getCurrentInstance, h, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { notification, Button } from 'ant-design-vue'
 import { useWebSocket } from '@jetlinks-web-core/hooks'
@@ -39,6 +39,8 @@ export function useHeaderNotice() {
   const { t } = useI18n()
   const user = useUserStore()
   const menu = useMenuStore()
+  const route = useRoute()
+  const router = useRouter()
   const appContext = getCurrentInstance()?.appContext
   const visible = ref(false)
   const total = toRef(user, 'unreadNoticeCount')
@@ -93,7 +95,11 @@ export function useHeaderNotice() {
   async function read(type: string, payload: NoticeRecord) {
     try {
       await markNotificationRead(payload)
-      if (type !== '_read') menu.routerPush('account/center', { params: { tabKey: 'StationMessage', row: payload } })
+      if (type !== '_read') {
+        if (route.path === '/account/message') user.messageInfo = payload
+        else if (router.hasRoute('account/message')) menu.routerPush('account/message', { params: { row: payload } })
+        else menu.routerPush('account/center', { params: { tabKey: 'StationMessage', row: payload } })
+      }
     } catch { countFailed.value = true }
   }
 
@@ -211,6 +217,7 @@ export function useNoticeInfo(props: NoticeInfoProps, action: () => void) {
   const user = useUserStore()
   const menu = useMenuStore()
   const route = useRoute()
+  const router = useRouter()
   const appContext = getCurrentInstance()?.appContext
   const activeKey = ref('notification')
   const list = ref<NoticeRecord[]>([])
@@ -244,13 +251,17 @@ export function useNoticeInfo(props: NoticeInfoProps, action: () => void) {
 
   function navigate(record?: NoticeRecord) {
     const category = activeKey.value
-    if (route.path === '/account/center') {
-      user.tabKey = 'StationMessage'
+    const hasMessageRoute = router.hasRoute('account/message')
+    const destination = hasMessageRoute ? 'account/message' : 'account/center'
+    if (route.path === `/${destination}`) {
+      if (!hasMessageRoute) user.tabKey = 'StationMessage'
       user.other.tabKey = category
       user.messageInfo = record || {}
     } else {
-      menu.routerPush('account/center', { params: {
-        tabKey: 'StationMessage', other: { tabKey: category }, ...(record ? { row: record } : {}),
+      menu.routerPush(destination, { params: {
+        ...(hasMessageRoute ? {} : { tabKey: 'StationMessage' }),
+        other: { tabKey: category },
+        ...(record ? { row: record } : {}),
       } })
     }
     action()

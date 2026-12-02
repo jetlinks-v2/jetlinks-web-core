@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
 const stubs = {
   'vue-i18n': 'import {ref} from "vue";const locale=ref("zh");export const useI18n=()=>({t:key=>key,locale})',
-  'vue-router': 'export const useRoute=()=>globalThis.__notice.route',
+  'vue-router': 'export const useRoute=()=>globalThis.__notice.route;export const useRouter=()=>({hasRoute:name=>name==="account/message"&&globalThis.__notice.hasMessageRoute===true})',
   'ant-design-vue': 'export const Button={},notification={open:value=>globalThis.__notice.tips.push(value),close:()=>{}}',
   '@jetlinks-web-core/hooks': 'export const useWebSocket=options=>{globalThis.__notice.onMessage=options.onMessage;return {send:(...args)=>globalThis.__notice.subscriptions.push(args)}}',
   '@jetlinks-web-core/store/user': 'export const useUserStore=()=>globalThis.__notice.user',
@@ -162,6 +162,21 @@ test('failed mark-read is handled without navigating as though it succeeded', as
   assert.deepEqual(state.navigations, [])
 })
 
+test('realtime notices open the SaaS message route and update the current message page', async t => {
+  const {state} = fixture(t, {hasMessageRoute: true})
+  await setImmediate()
+  const notice = {id: 'notice', topicProvider: 'a', topicName: 'Alarm', message: 'Test'}
+  await state.onMessage({payload: notice})
+  await state.tips.at(-1).onClick()
+  assert.deepEqual(state.navigations, [['account/message', {params: {row: notice}}]])
+  state.route.path = '/account/message'
+  const nextNotice = {...notice, id: 'next'}
+  await state.onMessage({payload: nextNotice})
+  await state.tips.at(-1).onClick()
+  assert.equal(state.navigations.length, 1)
+  assert.deepEqual(state.user.messageInfo, nextNotice)
+})
+
 
 test('opening the dropdown and receiving a notification refresh its list as well as the badge', async t => {
   const {state, model} = fixture(t)
@@ -296,6 +311,24 @@ test('registered details keep their handler and a failed read never falls throug
   assert.equal(state.user.alarmUpdateCount, 1)
   assert.equal(state.actions, 1)
   assert.deepEqual(state.navigations, [])
+})
+
+test('the SaaS message route receives the category and record from both shell pages', async t => {
+  const {state, model} = fixture(t, {
+    hasMessageRoute: true,
+    route: reactive({path: '/account/center'}),
+  }, listProps())
+  model.activeKey.value = 'announcement'
+  const record = {id: 'bulletin-1', topicProvider: 'bulletin'}
+  await model.selectNotice(record)
+  assert.deepEqual(state.navigations, [['account/message', {params: {
+    other: {tabKey: 'announcement'}, row: record,
+  }}]])
+  state.route.path = '/account/message'
+  model.openMessageCenter()
+  assert.equal(state.navigations.length, 1)
+  assert.equal(state.user.tabKey, undefined)
+  assert.equal(state.user.other.tabKey, 'announcement')
 })
 
 test('announcement dropdown queries effective unread records without appending registered read history', async t => {

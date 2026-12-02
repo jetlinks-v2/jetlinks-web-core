@@ -6,6 +6,9 @@ import BasicInfo from './components/BasicInfo.vue'
 import { useCenter } from './useCenter'
 
 defineOptions({ name: 'Center' })
+defineProps<{ embedded?: boolean; hideNavigation?: boolean }>()
+
+const fullPageProps = { transparentBackground: true, fixed: false, padding: 0, margin: '0' }
 
 const StationMessage = defineAsyncComponent(() => import('./components/StationMessage/index.vue'))
 const Subscribe = defineAsyncComponent(() => import('./components/Subscribe/index.vue'))
@@ -24,10 +27,10 @@ const {
 </script>
 
 <template>
-  <j-page-container>
-    <FullPage transparent-background :fixed="false" :padding="0" margin="0" class="personal-center">
+  <j-page-container :pure="embedded">
+    <component :is="embedded ? 'div' : FullPage" v-bind="embedded ? {} : fullPageProps" class="personal-center">
       <ProjectSecondaryMenu
-        v-if="!hasFrameworkNavigation"
+        v-if="!hideNavigation && !hasFrameworkNavigation"
         grouped
         :items="frameworkItems"
         :selected-key="activeKey"
@@ -54,10 +57,10 @@ const {
         <a-spin v-if="loading && activeKey === 'BasicInfo'" />
         <BasicInfo v-else-if="activeKey === 'BasicInfo'" :profile="profile" @edit="openAccountInfo" @password="editPasswordVisible = true" @notification-settings="selectContent('Subscribe')" />
         <PersonalToken v-else-if="activeKey === 'PersonalToken'" />
-        <StationMessage v-else-if="activeKey === 'StationMessage'" @notification-settings="selectContent('Subscribe')" />
+        <StationMessage v-else-if="activeKey === 'StationMessage'" :inline-tabs="embedded" @notification-settings="selectContent('Subscribe')" />
         <Subscribe v-else-if="activeKey === 'Subscribe'" :can-edit-profile="profile.canEdit" @edit-contact="openAccountInfo" />
       </div>
-    </FullPage>
+    </component>
     <ContactDialog
       v-if="accountInfoVisible"
       :key="contactTarget"

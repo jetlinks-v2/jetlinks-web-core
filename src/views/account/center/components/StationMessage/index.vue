@@ -4,6 +4,7 @@ import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import NotificationRecord from './components/NotificationRecord/index.vue'
 import { useStationMessage } from './useStationMessage'
 
+defineProps<{ inlineTabs?: boolean }>()
 const emit = defineEmits<{ (event: 'notification-settings'): void }>()
 const {
   tabs, tabOptions, activeKey, activeGroup, hasProviders, loading, failed, operationFailed, markingAll,
@@ -12,14 +13,19 @@ const {
 </script>
 
 <template>
-  <PageChrome v-if="tabs.length" flush>
+  <component
+    :is="inlineTabs ? 'div' : PageChrome"
+    v-if="tabs.length"
+    :class="{ 'station-message__inline-tabs': inlineTabs }"
+    :flush="inlineTabs ? undefined : true"
+  >
     <SlantedTabs
       class="station-message__tabs"
       :active-key="activeKey"
       :options="tabOptions"
       @change="selectCategory"
     />
-  </PageChrome>
+  </component>
   <div class="station-message">
     <div class="station-message__body">
       <a-alert v-if="failed" type="error" show-icon :message="$t('PersonalCenter.messagesFailed')">
@@ -57,6 +63,10 @@ const {
 <style scoped>
 .station-message { width: 100%; min-width: 0; }
 .station-message__body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.station-message__inline-tabs {
+  --slanted-tabs-border-color: var(--line);
+  --slanted-tabs-active-bg: var(--bg);
+}
 .station-message__tabs {
   --slanted-tabs-background: transparent;
 }

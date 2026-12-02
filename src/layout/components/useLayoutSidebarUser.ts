@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { jumpLogin } from '@jetlinks-web-core/router'
@@ -19,6 +20,7 @@ export function useLayoutSidebarUser() {
   const { t } = useI18n()
   const userStore = useUserStore()
   const menuStore = useMenuStore()
+  const router = useRouter()
   const open = ref(false)
   const logoutLoading = ref(false)
   const displayName = computed(() => userStore.userInfo?.name || userStore.userInfo?.username || '-')
@@ -47,6 +49,10 @@ export function useLayoutSidebarUser() {
     // 显式选择入口时清除旧通知上下文，避免旧消息将个人令牌切回消息中心。
     userStore.messageInfo = {}
     userStore.other.tabKey = ''
+    if (tabKey === 'StationMessage' && router.hasRoute('account/message')) {
+      menuStore.routerPush('account/message')
+      return
+    }
     // 同页导航必须携带规范化的 tab；只传临时 params 会清空 query，被框架侧栏重置为默认页。
     // 页面统一从 query 驱动内容和 Store，避免先改 Store 再导航产生两次竞争的路由更新。
     const contentTab = tabKey === 'BindThirdAccount' ? 'BasicInfo' : tabKey
