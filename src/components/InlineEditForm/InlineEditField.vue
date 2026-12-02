@@ -1,12 +1,12 @@
 <template>
   <div class="inline-edit-field" :class="{ 'inline-edit-field--wide': field.fullWidth, 'inline-edit-field--detail': mode === 'detail' }" @focusin="emit('focus', field.key)">
     <label :id="labelId" :for="inputId" class="inline-edit-field__label"><span v-if="mode === 'form' && field.required" class="inline-edit-field__required">*</span>{{ field.label }}</label>
-    <div v-if="field.readonly || (!active && field.editTrigger === 'manual')" :id="inputId" ref="trigger" class="inline-edit-field__value" :tabindex="field.readonly ? undefined : -1"><slot name="display" :field="field">{{ display }}</slot></div>
-    <button v-else-if="!active" :id="inputId" ref="trigger" type="button" class="inline-edit-field__trigger inline-edit-trigger" :disabled="locked" :aria-labelledby="`${labelId} ${valueId}`" :aria-describedby="describedBy" @click="begin">
+    <div class="inline-edit-field__slot" :class="{ 'inline-edit-field__slot--content': contentSized && !field.readonly }">
+    <div v-if="field.readonly || (mode === 'detail' && field.editTrigger === 'manual' && (!active || contentSized))" :id="active && !field.readonly ? undefined : inputId" ref="trigger" class="inline-edit-field__value" :class="{ 'is-editing': active && !field.readonly }" :aria-hidden="active && !field.readonly || undefined" :tabindex="field.readonly || active ? undefined : -1"><slot name="display" :field="field">{{ display }}</slot></div>
+    <button v-else-if="mode === 'detail' && (!active || contentSized)" :id="active ? undefined : inputId" ref="trigger" type="button" class="inline-edit-field__trigger inline-edit-trigger" :class="{ 'is-editing': active }" :disabled="locked || active" :aria-hidden="active || undefined" :aria-labelledby="`${labelId} ${valueId}`" :aria-describedby="describedBy" @click="begin">
       <span :id="valueId" class="inline-edit-field__display"><slot name="display" :field="field">{{ display }}</slot></span><DownOutlined v-if="field.editor === 'select'" class="inline-edit-field__arrow" aria-hidden="true" />
     </button>
-    <div v-else ref="editor" class="inline-edit-field__editor" :class="{ 'inline-edit-surface': mode === 'detail' && field.editor !== 'custom', 'inline-edit-field__editor--content': contentSized }" :aria-busy="pending" :aria-disabled="locked || undefined" :aria-invalid="error ? true : undefined" @keydown.capture="capturePopupKey" @keydown="onKeydown" @focusout="field.editor !== 'custom' && blur($event)">
-      <span v-if="contentSized" class="inline-edit-field__measure" :class="{ 'inline-edit-field__measure--suffix': field.editor === 'number' || field.editor === 'password' }" aria-hidden="true">{{ field.editor === 'password' ? '•'.repeat(textValue.length) : field.editor === 'number' ? numberValue : textValue || field.placeholder }}</span>
+    <div v-if="active && !field.readonly" ref="editor" class="inline-edit-field__editor" :class="{ 'inline-edit-surface': mode === 'detail' && field.editor !== 'custom', 'inline-edit-field__editor--content': contentSized }" :aria-busy="pending" :aria-disabled="locked || undefined" :aria-invalid="error ? true : undefined" @keydown.capture="capturePopupKey" @keydown="onKeydown" @focusout="field.editor !== 'custom' && blur($event)">
       <div v-if="field.editor === 'custom'" :inert="locked || undefined"><slot name="editor" :field="field" :value="value" :update="update" :commit="commit" :cancel="cancel" :blur="blur" :disabled="locked" :loading="pending" :input-id="inputId" :label-id="labelId" :described-by="describedBy" :error="error" /></div>
       <Select v-else-if="field.editor === 'select'" v-bind="controlAttrs" :id="inputId" :value="selectValue" :options="field.options" :disabled="locked" :loading="pending" :default-open="mode === 'detail'" :placeholder="field.placeholder" :status="error ? 'error' : undefined" allow-clear :get-popup-container="popupContainer" @update:value="update" @change="commit" @dropdown-visible-change="popupOpen = $event" />
       <InputNumber v-else-if="field.editor === 'number'" v-bind="controlAttrs" :id="inputId" :value="numberValue" :min="field.min" :max="field.max" :precision="field.precision" :disabled="locked" :status="error ? 'error' : undefined" @update:value="update($event ?? undefined)" />
@@ -17,6 +17,7 @@
         <a-button size="small" :disabled="locked" @click="cancel">{{ messages.cancel }}</a-button>
         <a-button type="primary" size="small" :disabled="locked" :loading="pending" @click="commit">{{ messages.save }}</a-button>
       </div>
+    </div>
     </div>
     <p v-if="error" :id="errorId" class="inline-edit-field__error" role="alert">{{ error }}</p>
     <p v-else-if="field.hint" :id="hintId" class="inline-edit-field__hint">{{ field.hint }}</p>
@@ -99,12 +100,17 @@ watch(active, async open => {
 .inline-edit-field__trigger:focus-visible { outline: 2px solid var(--ant-color-primary, var(--jet-primary-color)); outline-offset: 2px; }
 .inline-edit-field__value { overflow-wrap: anywhere; white-space: pre-wrap; }
 .inline-edit-field__editor { min-width: 0; }
-.inline-edit-field__editor--content { display:inline-grid; grid-template-columns:minmax(0,auto); min-width:1ch; max-width:min(100%,var(--inline-edit-max-width,100%)); }
-.inline-edit-field__measure { grid-area:1/1; visibility:hidden; white-space:pre; min-height:32px; overflow:hidden; }
-.inline-edit-field__measure--suffix { padding-inline-end:var(--space-6,24px); }
-.inline-edit-field__editor--content > :not(.inline-edit-field__measure) { grid-area:1/1; min-width:0; }
-.inline-edit-field__editor--content :deep(.ant-input), .inline-edit-field__editor--content :deep(.ant-input-affix-wrapper), .inline-edit-field__editor--content :deep(.ant-input-number) { padding-inline:0; border:0; box-shadow:none; font:inherit; }
-.inline-edit-field__editor--content :deep(.ant-input-number-input) { padding-inline:0; font:inherit; }
+.inline-edit-field__slot { display:contents; min-width:0; }
+.inline-edit-field__slot--content { position:relative; display:inline-grid; min-width:min(4.5rem,100%); max-width:min(100%,var(--inline-edit-max-width,100%)); margin-inline-start:calc(-1 * var(--space-2)); vertical-align:baseline; }
+.inline-edit-field__slot--content .inline-edit-field__trigger { width:100%; margin:0; }
+.inline-edit-field__slot--content .inline-edit-field__value { display:flex; align-items:center; min-height:32px; padding:var(--space-1) var(--space-2); }
+.inline-edit-field__slot--content .inline-edit-field__display { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.inline-edit-field__trigger.is-editing,.inline-edit-field__value.is-editing { visibility:hidden; }
+.inline-edit-field__editor--content { position:absolute; inset:0; height:100%; }
+.inline-edit-field__editor--content :deep(.ant-input), .inline-edit-field__editor--content :deep(.ant-input-affix-wrapper), .inline-edit-field__editor--content :deep(.ant-input-number) { width:100%; min-width:0; height:100%; padding-block:0; padding-inline:var(--space-2); border:0; border-radius:0; box-shadow:none; font:inherit; color:inherit; }
+.inline-edit-field__editor--content :deep(.ant-input-affix-wrapper > .ant-input) { padding:0; }
+.inline-edit-field__editor--content :deep(.ant-input-number-input-wrap), .inline-edit-field__editor--content :deep(.ant-input-number-input) { height:100%; }
+.inline-edit-field__editor--content :deep(.ant-input-number-input) { padding-inline:0 var(--space-6); font:inherit; }
 .inline-edit-field__editor :deep(.ant-input-number), .inline-edit-field__editor :deep(.ant-select) { width: 100%; }
 .inline-edit-field__actions { display:flex; justify-content:flex-end; gap:var(--space-2); padding-top:var(--space-2); }
 .inline-edit-field__hint, .inline-edit-field__error { margin: var(--space-1) 0 0; font-size: var(--fs-12); line-height: 1.75; overflow-wrap: anywhere; }
@@ -112,6 +118,7 @@ watch(active, async open => {
 .inline-edit-field__error { color: var(--ant-color-error, var(--error-color)); }
 @media (pointer:coarse) {
   .inline-edit-field__trigger { min-height:44px; }
+  .inline-edit-field__slot--content .inline-edit-field__value { min-height:44px; }
   .inline-edit-field__actions :deep(.ant-btn) { min-width:44px; min-height:44px; }
 }
 </style>

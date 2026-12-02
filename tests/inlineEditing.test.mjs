@@ -496,6 +496,32 @@ test('single-line input measures accepted text while editing and updates that me
   assert.deepEqual(view.values, ['Accepted name'])
 })
 
+test('inline form edits retain the accepted reading slot without duplicate input IDs or exposing password drafts', async t => {
+  const Control = Object.assign(TranslationInput, { Password: TranslationInput, TextArea: TranslationTextarea })
+  const Field = createDashboardLoader({ ...boundaries, 'ant-design-vue': { Input: Control, InputNumber: TranslationInput, Select: TranslationInput } })('components/InlineEditForm/InlineEditField.vue').default
+  for (const [editor, initialValue, expected, draft] of [['text', 'accepted', 'accepted', 'a much longer draft'], ['number', 0, '0', 123456], ['password', '', '••••••••', 'unconfirmed secret']]) {
+    const props = reactive({ field: { key: editor, label: editor, editor, value: initialValue, initialValue, secretSet: true }, mode: 'detail', disabled: false, messages: { empty: 'Empty' } })
+    const instance = ref(), { renderer, root } = createComponentRenderer()
+    const app = renderer.createApp({ setup: () => () => h(Field, { ...props, ref: instance, onChange: (_, value) => { props.field.value = value } }) })
+    app.mount(root); t.after(() => app.unmount())
+    const reading = walk(root, node => node.type === 'button' && node.props.onClick)[0]
+    const inputId = reading.props.id
+    instance.value.begin(); await flush()
+    const input = walk(root, node => node.type === 'input')[0]
+    input.props['onUpdate:value'](draft); await flush()
+    assert.ok(walk(root, node => node === reading).length)
+    assert.equal(textContent(reading), expected)
+    assert.equal(reading.props['aria-hidden'], true)
+    assert.equal(reading.props.disabled, true)
+    assert.equal(input.props.value, draft)
+    assert.equal(walk(root, node => node.props.id === inputId).length, 1)
+    await walk(root, node => node.props.onKeydown)[0].props.onKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush()
+    assert.equal(reading.props['aria-hidden'], undefined)
+    assert.equal(reading.props.id, inputId)
+    assert.equal(props.field.value, initialValue)
+  }
+})
+
 test('multi-select and tags keep all choices as one draft until explicit confirmation or cancellation', async t => {
   for (const mode of ['multiple', 'tags']) {
     const view = mount(Editable, { value: ['one'], type: 'select', componentProps: { mode, options: [{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }] } }); t.after(() => view.app.unmount())
