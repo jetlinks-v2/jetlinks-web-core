@@ -4,11 +4,13 @@
     <div class="inline-edit-field__slot" :class="{ 'inline-edit-field__slot--content': contentSized && !field.readonly }">
     <div v-if="field.readonly || (mode === 'detail' && field.editTrigger === 'manual' && (!active || contentSized))" :id="active && !field.readonly ? undefined : inputId" ref="trigger" class="inline-edit-field__value" :class="{ 'is-editing': active && !field.readonly }" :aria-hidden="active && !field.readonly || undefined" :tabindex="field.readonly || active ? undefined : -1"><slot name="display" :field="field">{{ display }}</slot></div>
     <button v-else-if="mode === 'detail' && (!active || contentSized)" :id="active ? undefined : inputId" ref="trigger" type="button" class="inline-edit-field__trigger inline-edit-trigger" :class="{ 'is-editing': active, 'is-empty': empty }" :disabled="locked || active" :aria-hidden="active || undefined" :aria-labelledby="`${labelId} ${valueId}`" :aria-describedby="describedBy" @click="begin">
-      <span :id="valueId" class="inline-edit-field__display"><slot name="display" :field="field">{{ display }}</slot></span><DownOutlined v-if="field.editor === 'select'" class="inline-edit-field__arrow" aria-hidden="true" /><EditOutlined v-else class="inline-edit-trigger__icon" aria-hidden="true" />
+      <span :id="valueId" class="inline-edit-field__display"><slot name="display" :field="field"><span v-if="selectedOption?.icon" class="inline-edit-field__option-icon" aria-hidden="true"><AIcon :type="selectedOption.icon" /></span>{{ display }}</slot></span><DownOutlined v-if="field.editor === 'select'" class="inline-edit-field__arrow" aria-hidden="true" /><EditOutlined v-else class="inline-edit-trigger__icon" aria-hidden="true" />
     </button>
     <div v-if="active && !field.readonly" ref="editor" class="inline-edit-field__editor" :class="{ 'inline-edit-surface': mode === 'detail' && field.editor !== 'custom', 'inline-edit-field__editor--content': contentSized }" :aria-busy="pending" :aria-disabled="locked || undefined" :aria-invalid="error ? true : undefined" @keydown.capture="capturePopupKey" @keydown="onKeydown" @focusout="field.editor !== 'custom' && blur($event)">
       <div v-if="field.editor === 'custom'" :inert="locked || undefined"><slot name="editor" :field="field" :value="value" :update="update" :commit="commit" :cancel="cancel" :blur="blur" :disabled="locked" :loading="pending" :input-id="inputId" :label-id="labelId" :described-by="describedBy" :error="error" /></div>
-      <Select v-else-if="field.editor === 'select'" v-bind="controlAttrs" :id="inputId" :value="selectValue" :options="field.options" :disabled="locked" :loading="pending" :default-open="mode === 'detail'" :placeholder="field.placeholder" :status="error ? 'error' : undefined" allow-clear :get-popup-container="popupContainer" @update:value="update" @change="commit" @dropdown-visible-change="popupOpen = $event" />
+      <Select v-else-if="field.editor === 'select'" v-bind="controlAttrs" :id="inputId" :value="selectValue" :options="field.options" :disabled="locked" :loading="pending || field.loading" :default-open="mode === 'detail'" :placeholder="field.placeholder" :status="error ? 'error' : undefined" allow-clear :get-popup-container="popupContainer" @update:value="update" @change="commit" @dropdown-visible-change="popupOpen = $event">
+        <template #option="option"><SelectOption v-if="option.icon || option.description" :label="option.label" :icon="option.icon" :description="option.description" /><template v-else>{{ option.label }}</template></template>
+      </Select>
       <InputNumber v-else-if="field.editor === 'number'" v-bind="controlAttrs" :id="inputId" :value="numberValue" :min="field.min" :max="field.max" :precision="field.precision" :placeholder="field.placeholder" :disabled="locked" :status="error ? 'error' : undefined" @update:value="update($event ?? undefined)" />
       <InputPassword v-else-if="field.editor === 'password'" v-bind="controlAttrs" :id="inputId" :value="textValue" :disabled="locked" :placeholder="field.placeholder" :status="error ? 'error' : undefined" autocomplete="new-password" @update:value="update" />
       <Textarea v-else-if="field.editor === 'textarea'" v-bind="controlAttrs" :id="inputId" :value="textValue" :disabled="locked" :maxlength="field.maxLength" :auto-size="{ minRows: 3, maxRows: 8 }" :status="error ? 'error' : undefined" @update:value="update" />
@@ -30,6 +32,7 @@ import { Input, InputNumber, Select } from 'ant-design-vue'
 import { DownOutlined, EditOutlined } from '@ant-design/icons-vue'
 import type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditMessages, InlineEditSubmit } from './types'
 import { useInlineEditField } from './useInlineEditField'
+import SelectOption from '../SelectOption/index.vue'
 const InputPassword = Input.Password
 const Textarea = Input.TextArea
 const props = defineProps({
@@ -72,6 +75,7 @@ function onKeydown(event: KeyboardEvent) {
 const textValue = computed(() => typeof value.value === 'string' ? value.value : '')
 const numberValue = computed(() => typeof value.value === 'number' ? value.value : undefined)
 const selectValue = computed(() => typeof value.value === 'string' || typeof value.value === 'number' ? value.value : undefined)
+const selectedOption = computed(() => props.field.editor === 'select' ? props.field.options?.find(option => option.value === props.field.initialValue) : undefined)
 const contentSized = computed(() => props.mode === 'detail' && !['custom', 'select', 'textarea'].includes(props.field.editor || 'text'))
 const popupContainer = (element: HTMLElement) => element.parentElement || element
 defineExpose({ begin })
@@ -95,6 +99,7 @@ watch(active, async open => {
 .inline-edit-field__trigger { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-height:32px; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); border: 0; color: var(--jet-theme-text-title); background: transparent; font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .inline-edit-field__trigger, .inline-edit-field__value, .inline-edit-field__editor { font-size: var(--fs-14); }
 .inline-edit-field__display { min-width: 0; }
+.inline-edit-field__option-icon { margin-inline-end: var(--space-2); }
 .inline-edit-field__arrow { flex: none; font-size: var(--fs-12); line-height: 1; }
 .inline-edit-field__trigger:disabled { cursor: default; }
 .inline-edit-field__trigger.is-empty:not(:disabled) .inline-edit-trigger__icon { opacity:1; }

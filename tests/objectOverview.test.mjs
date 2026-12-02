@@ -631,7 +631,7 @@ test('saved and editing dashboards use the same container-driven narrow projecti
 })
 
 const flush = async () => { await vue.nextTick(); await Promise.resolve(); await vue.nextTick() }
-test('member picker filters the declared catalog without changing its returned binding or the default choices', async t => {
+test('member picker retains the declared catalog and returns its original binding', async t => {
   const property = { ref: { type: 'user', providerId: 'owner', kind: 'property', id: 'name' }, name: 'Name', sourceName: 'owner', metadata: {} }
   const query = { ...property, ref: { ...property.ref, kind: 'query', id: 'summary' }, name: 'Summary', metadata: { inputs: [] } }
   const binding = { member: property.ref, object: { related: { objectType: 'user', relation: 'owner' } }, binding: { source: { capabilityId: 'original' } } }
@@ -640,14 +640,12 @@ test('member picker filters the declared catalog without changing its returned b
     '../MetadataValueItem/index.vue': { __esModule: true, default: () => null },
     '../../object-capability/useObjectCapabilityPicker': { useObjectCapabilityPicker: () => ({ members: vue.ref([property, query]), loading: vue.ref(false), failed: vue.ref(false), load() {}, selection: () => binding }) }
   }).default
-  const events = [], props = vue.reactive({ options: { origins: [] }, memberFilter: member => member.ref.kind === 'property' })
+  const events = [], props = vue.reactive({ options: { origins: [] } })
   const h = render(t, () => () => vue.h(picker, { ...props, onSelect: (...values) => events.push(values) }))
   assert.ok(h.button('Name'))
-  assert.equal(h.button('Summary'), undefined)
+  assert.ok(h.button('Summary'))
   h.button('Name').props.onClick()
-  assert.deepEqual(events[0], [binding, property])
-  props.memberFilter = undefined; await flush()
-  assert.ok(h.button('Summary'), 'existing callers retain the full catalog without a filter')
+  assert.deepEqual(events[0], [binding])
 })
 
 test('related value names navigate the authorized object and previews retain static names', async t => {

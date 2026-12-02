@@ -3,6 +3,8 @@ export type InlineEditFormLayout = 'grid' | 'rows'
 export interface InlineEditOption {
   label: string
   value: string | number
+  icon?: string
+  description?: string
 }
 
 /** Values are JSON data; value is the editable draft and initialValue is its saved baseline. */
@@ -24,6 +26,7 @@ export interface InlineEditFieldDefinition {
   fullWidth?: boolean
   secretSet?: boolean
   options?: InlineEditOption[]
+  loading?: boolean
   min?: number
   max?: number
   precision?: number

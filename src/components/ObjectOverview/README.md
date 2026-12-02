@@ -14,7 +14,7 @@
 
 成员正文组件接收 `{ member, value }`，其中 `value` 是一个目标对象的属性值或查询流的一次输出；查询端点的外层结果集合由公共层展开，属性数组及输出中的数组保持整体；不接收传输层的 `ObjectCapabilityValue` 或加载状态。宿主可显式传入可选 `live` 上下文，说明后续持续采样会到达；有限读取不应永久等待第二个样本。未声明 live 时保持既有参数兼容。概览和查询面板共用 `ObjectMemberValue`，由宿主解包、标识目标并展示限制；业务组件渲染失败时保留原值的通用展示和不可用反馈。可选 `actions` 插槽转交给支持该插槽的成员正文组件，由其布局现有的只读入口；正文组件失败或值为空时，公共回退仍保留该入口，不改变数据查询与授权。
 
-`ObjectCapabilityPicker` 的可选 `memberFilter(member)` 只限制本次可选成员，不改变模型或授权；`select(selection, member)` 同时返回原绑定和成员，便于宿主设置展示标签。`ObjectContentValue` 公开接受 `ObjectContentEntry`，复用当前/关联值、来源元数据、加载和失败反馈。关联对象名称通过 `open` 交给宿主导航；`preview` 保留静态名称。
+`ObjectCapabilityPicker` 返回原 `ObjectMemberSelection`，用于选择页面中的成员投影。`ObjectContentValue` 公开接受 `ObjectContentEntry`，复用当前/关联值、来源元数据、加载和失败反馈。关联对象名称通过 `open` 交给宿主导航；`preview` 保留静态名称。
 
 仪表盘中的 `sectionId/sectionMembers` 只保存来源绑定，组件与实例值不持久化；未装配展示模块时仍能沿绑定读取并通用呈现。显式查询只在用户绑定后加入分区，不因同来源分组而自动执行全部函数。`ObjectContentGroup appearance="embedded"` 可在已有分区内呈现摘要，保留原状态、引用、历史和动作链，不重复卡片标题与外框。
 
@@ -51,6 +51,8 @@
 当前属性读取接口没有投影采集时间，列表底部明确显示“数据时间暂不可用”，多来源时各条仍可辨认来源；不以客户端刷新时钟伪造采集时间，也不添加无来源的趋势或健康结论。默认标题为“数据概况”，用户已保存的自定义标题不被改写。身份来源只有标识、缺少展示名称时，模型 API 使用既有类型目录的 `i18nName/name` 补充本地化名称；原 providerId 与显式来源名称保留，名称查询失败不阻断模型读取。未来来源提供时间契约时，由属性读取 owner 扩展状态投影，再接入展示。
 
 ## 类型与结果边界
+
+`ObjectReferenceSelect` 录入单个字符串对象 ID，支持搜索、滚动续页、缺失目标保留与取消；只发出 ID/null，由原表单提交。`ObjectSelectOption` 复用 `SelectOption`、统一对象图标与业务 `ObjectPresentation` 概要，既供引用字段也供关联维护候选使用。`PropertyReferenceMapping.displayProperty` 可声明目标 Provider 和属性；展示读取沿原授权接口，失败时回退对象名称，0/false 保留原语义。它与源对象配套名称字段 `labelProperty` 的含义不同。以上组件不创建关系，不自行写入配置。
 
 - 枚举优先使用原模型标签，兼容序列化的枚举键；布尔保留自定义文本，否则显示“是/否”。数值单位复用共享单位能力，日期沿现有类型格式化。
 - 紧凑数值默认最多两位小数，显式 scale 优先。旧来源类型缺失时，仅真实数值使用该回退；声明文本及未知类型的数字串不被猜成数字。已声明数值类型的十进制字符串可用于展示格式化，超安全整数与下溢值保留原文，完整原值仍保留在标题中。

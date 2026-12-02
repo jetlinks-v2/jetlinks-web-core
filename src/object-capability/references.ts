@@ -47,7 +47,9 @@ export function referenceValue(
     const label = Array.isArray(labels) ? labels[index] : raw.length === 1 ? labels : undefined
     return { type: mapping.targetType, id: String(id), name: typeof label === 'string' && label ? label : undefined }
   })
-  return { items: [...new Map(items.map((item) => [item.id, item])).values()], limited: raw.length > rows.length }
+  const display = mapping.displayProperty
+  return { items: [...new Map(items.map((item) => [item.id, item])).values()], limited: raw.length > rows.length,
+    ...(display && typeof display.providerId === 'string' && typeof display.id === 'string' ? { displayProperty: display } : {}) }
 }
 
 /** Request-local, bounded lookup. The caller supplies its existing authenticated request and cancellation lifetime. */

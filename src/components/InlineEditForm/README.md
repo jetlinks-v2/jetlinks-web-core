@@ -66,4 +66,6 @@ const submit: InlineEditSubmit = async (_, value) => {
 
 ## 验证
 
+Select 选项保留字符串 `label` 与原 `value`，可用 `icon`、`description` 接入公共 `SelectOption` 图文候选；阅读态只保留图标和短名称。`field.loading` 表达远程候选加载，不改变保存范围或已确认值。
+
 `node --test tests/inlineEditForm.test.mjs` 检查显示、草稿隔离、失败恢复、锁定及生命周期。真实控件的标签、错误呈现和容器布局使用 [公共组件验收页](../../../tests/public-ui/README.md)，状态单测不替代浏览器验证。
