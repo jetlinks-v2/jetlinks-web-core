@@ -64,10 +64,13 @@ export interface AiClientToolProducerPort {
   shape: string
   /** Canonical visibility/delivery projection. Released routed-legacy ports may omit it. */
   audience?: AiClientToolOutputAudience
+  /** Invocation output use; the backend validates the declared enum argument and its default. */
+  defaultPurpose?: 'export' | 'intermediate'
+  purposeArgument?: string
 }
 
 /** Static consumer requirement. Source policy constrains provenance but never identifies a producer or argument. */
-export interface AiClientToolConsumerPort extends Omit<AiClientToolProducerPort, 'audience'> {
+export interface AiClientToolConsumerPort extends Omit<AiClientToolProducerPort, 'audience' | 'defaultPurpose' | 'purposeArgument'> {
   required: boolean
   sourcePolicy: AiClientToolSourcePolicy
   /** Exact scalar target for one admitted value from this canonical source port. */
@@ -666,9 +669,14 @@ const normalizeProducerPort = (value: unknown): AiClientToolProducerPort | undef
   const mediaType = normalizeText(value.mediaType, 160).toLowerCase()
   const shape = normalizeText(value.shape, 160).toLowerCase()
   const audience = normalizeEnum(value.audience, AI_CLIENT_TOOL_OUTPUT_AUDIENCES)
+  const defaultPurpose = normalizeEnum(value.defaultPurpose, ['export', 'intermediate'] as const)
+  const purposeArgument = normalizeText(value.purposeArgument, 160)
   if (value.audience !== undefined && !audience) return undefined
+  if ((value.defaultPurpose !== undefined || value.purposeArgument !== undefined)
+    && (!defaultPurpose || !purposeArgument || !['artifact', 'presentation'].includes(type || ''))) return undefined
   if (!name || !type || !mediaType || !shape) return undefined
-  return { name, type, mediaType, shape, ...(audience ? { audience } : {}) }
+  return { name, type, mediaType, shape, ...(audience ? { audience } : {}),
+    ...(defaultPurpose ? { defaultPurpose, purposeArgument } : {}) }
 }
 
 const normalizePorts = <T>(value: unknown, mapper: (item: unknown) => T | undefined): T[] => {
