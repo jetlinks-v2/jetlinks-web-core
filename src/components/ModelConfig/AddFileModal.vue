@@ -1,18 +1,19 @@
 <template>
-  <a-modal
-    :open="open"
-    :title="locale.addFile"
-    :width="720"
-    :ok-text="locale.confirm"
-    :cancel-text="locale.cancel"
-    :confirm-loading="confirming"
-    :cancel-button-props="{ disabled: confirming }"
-    :mask-closable="!confirming"
-    :keyboard="!confirming"
+  <component
+    :is="inline ? 'div' : Modal"
+    v-bind="inline ? {} : {
+      open, title: locale.addFile, width: 720, okText: locale.confirm, cancelText: locale.cancel,
+      confirmLoading: confirming, cancelButtonProps: { disabled: confirming },
+      maskClosable: !confirming, keyboard: !confirming,
+    }"
+    :class="{
+      'add-file-modal--fixed-actions': inline && $slots['empty-content'],
+      'add-file-modal--empty-editor': inline && form.createType === 'empty' && $slots['empty-content'],
+    }"
     @ok="confirm"
     @cancel="cancel"
   >
-    <a-form layout="vertical" :disabled="confirming">
+    <a-form class="add-file-modal__form" layout="vertical" :disabled="confirming">
       <a-row :gutter="16">
         <a-col :span="isModelFilePath ? 8 : 10">
           <a-form-item :label="locale.filePath">
@@ -51,18 +52,19 @@
               :options="ownerOptions"
               :placeholder="locale.selectFileOwner"
               :filter-option="filterFileOwnerOption"
-              :disabled="form.createType === 'custom'"
+              @select="keepSourceOwner = false"
+              :disabled="confirming || form.createType === 'custom'"
               allow-clear
             />
           </a-form-item>
         </a-col>
       </a-row>
-      <a-form-item required>
+      <a-form-item v-if="!inline || !isModelFilePath" :class="{ 'add-file-modal__create-actions': $slots['create-actions'] }" required>
         <template #label>
           <span>{{ locale.createType }}</span>
           <span class="add-file-modal__label-desc">{{ createTypeDescription }}</span>
         </template>
-        <a-radio-group v-model:value="form.createType">
+        <a-radio-group :value="form.createType" @update:value="changeCreateType">
           <a-radio-button value="upload">{{ locale.uploadCreate }}</a-radio-button>
           <a-radio-button v-if="showBatchUpload" value="batch">
             {{ locale.batchUploadCreate }}
@@ -73,10 +75,11 @@
           <a-radio-button v-if="!isModelFilePath" value="empty">
             {{ locale.emptyCreate }}
           </a-radio-button>
-          <a-radio-button v-if="showCustomCreate" value="custom">
+          <a-radio-button v-if="showCustomCreate || customCreateAction" value="custom" :disabled="!!customCreateAction && confirming">
             <slot name="custom-create-option" />
           </a-radio-button>
         </a-radio-group>
+        <slot name="create-actions" :disabled="confirming" />
       </a-form-item>
       <BatchFileUploadContent
         v-if="form.createType === 'batch'"
@@ -93,18 +96,21 @@
           :set-file-name="setFileName"
           :set-file-owner="setFileOwner"
         />
-        <a-form-item v-if="form.createType === 'upload' || form.createType === 'extract'" :label="locale.selectFile" required>
+        <a-form-item v-if="form.createType === 'upload' || form.createType === 'extract'" :label="$slots['upload-actions'] ? locale.createType : locale.selectFile"
+          :class="{ 'add-file-modal__upload-actions': $slots['upload-actions'] }" required>
           <a-upload
             v-model:file-list="uploadFiles"
+            :open-file-dialog-on-click="!modelSource"
             :max-count="1"
             :before-upload="beforeUpload"
             @remove="removeFile"
           >
-            <a-button>
+            <a-button :disabled="!!modelSource">
               <AIcon type="UploadOutlined" />
-              {{ locale.selectFile }}
+              {{ inline && isModelFilePath && $slots['upload-actions'] ? locale.uploadCreate : locale.selectFile }}
             </a-button>
           </a-upload>
+          <slot name="upload-actions" :hasLocalFile="!!form.file" />
         </a-form-item>
         <a-form-item :label="locale.fileName" required>
           <a-input
@@ -113,6 +119,9 @@
             :addon-after="modelFileNameSuffix || undefined"
           />
         </a-form-item>
+        <div v-if="form.createType === 'empty' && $slots['empty-content']" class="add-file-modal__empty-editor">
+          <slot name="empty-content" :file-name="form.name" :disabled="confirming" />
+        </div>
         <a-row v-if="isModelFilePath" :gutter="16">
           <a-col :span="8">
             <a-form-item :label="locale.businessType" required>
@@ -120,7 +129,10 @@
                 :key="`business-${autocompleteResetKey}`"
                 v-model:value="businessTypeInput"
                 :options="businessTypeOptions"
-                :filter-option="filterModelFileOption"
+                :filter-option="(_: string, option?: ModelFileOption) => filterModelFileOption(modelFileSearch.businessType, option)"
+                @search="modelFileSearch.businessType = $event"
+                @blur="modelFileSearch.businessType = ''"
+                @dropdown-visible-change="!$event && (modelFileSearch.businessType = '')"
                 :placeholder="locale.businessTypePlaceholder"
               />
             </a-form-item>
@@ -131,7 +143,10 @@
                 :key="`algorithm-${autocompleteResetKey}`"
                 v-model:value="algorithmModelInput"
                 :options="algorithmModelOptions"
-                :filter-option="filterModelFileOption"
+                :filter-option="(_: string, option?: ModelFileOption) => filterModelFileOption(modelFileSearch.algorithmModel, option)"
+                @search="modelFileSearch.algorithmModel = $event"
+                @blur="modelFileSearch.algorithmModel = ''"
+                @dropdown-visible-change="!$event && (modelFileSearch.algorithmModel = '')"
                 :placeholder="locale.modelBusinessPlaceholder"
               />
             </a-form-item>
@@ -142,7 +157,10 @@
                 :key="`format-${autocompleteResetKey}`"
                 v-model:value="modelFileFormatInput"
                 :options="modelFileFormatOptions"
-                :filter-option="filterModelFileOption"
+                :filter-option="(_: string, option?: ModelFileOption) => filterModelFileOption(modelFileSearch.modelFileFormat, option)"
+                @search="modelFileSearch.modelFileFormat = $event"
+                @blur="modelFileSearch.modelFileFormat = ''"
+                @dropdown-visible-change="!$event && (modelFileSearch.modelFileFormat = '')"
                 :placeholder="locale.modelFileFormatPlaceholder"
               />
             </a-form-item>
@@ -150,11 +168,18 @@
         </a-row>
       </template>
     </a-form>
-  </a-modal>
+    <a-space v-if="inline" class="add-file-modal__footer">
+      <a-button v-if="!hideInlineCancel && (!isModelFilePath || showInlineModelCancel)" :disabled="confirming" @click="cancel">{{ locale.cancel }}</a-button>
+      <a-button type="primary" :disabled="!canSubmitInline" :loading="confirming" @click="confirm">
+        {{ locale.addFile }}
+      </a-button>
+    </a-space>
+  </component>
 </template>
 
 <script setup lang="ts">
 import type { PropType } from 'vue'
+import { Modal, Upload } from 'ant-design-vue'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
   buildFileOwnerOptions,
@@ -166,6 +191,7 @@ import {
   TARGET_INFERENCE_MODEL_PATH,
   type FileOwnerFormatOption
 } from './fileOwnerOptions'
+import { modelAlgorithms, modelBusinessTypes, modelFileFormats } from './modelFileOptions'
 import BatchFileUploadContent from './BatchFileUploadContent.vue'
 import type {
   BatchAddFilePayload,
@@ -182,6 +208,7 @@ interface AddFilePayload {
   format?: string[]
   createType: 'upload' | 'extract' | 'empty' | 'custom'
   file?: File
+  suffix?: string
   done?: (success?: boolean) => void
 }
 
@@ -196,6 +223,21 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  inline: Boolean,
+  hideInlineCancel: Boolean,
+  showInlineModelCancel: Boolean,
+  customCreateAction: Function as PropType<() => void>,
+  preserveDraft: Boolean,
+  modelSource: Object as PropType<{
+    key: string
+    name: string
+    suffix: string
+    originalName: string
+    format?: string[]
+    path?: string
+    ownerLabel: string
+    metadata?: { businessType: string; algorithmModel: string; modelFormat: string }
+  }>,
   availableFormats: {
     type: Array as PropType<FileOwnerFormatOption[]>,
     default: () => []
@@ -229,6 +271,7 @@ const props = defineProps({
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'confirm', payload: AddFilePayload): void
+  (e: 'remove-model-source'): void
   (e: 'batch-confirm', payload: BatchAddFilePayload): void
 }>()
 
@@ -247,14 +290,18 @@ const form = reactive<{
 const uploadFiles = ref<any[]>([])
 const autoFilledUploadName = ref('')
 const selectedOwnerFormat = ref<string>()
+const keepSourceOwner = ref(false)
 const modelPurpose = ref<ModelPurpose>('standard')
 const businessTypeInput = ref('')
 const algorithmModelInput = ref('')
 const modelFileFormatInput = ref('')
+const modelFileSearch = ref({ businessType: '', algorithmModel: '', modelFileFormat: '' })
 const confirming = ref(false)
+const active = computed(() => props.open || props.inline)
 const autocompleteResetKey = ref(0)
 const pathAppend = ref('')
 const batchUploadRef = ref<{
+  hasFiles: boolean
   prepareForSave: () => BatchFileUploadItem[] | undefined
   updateStatus: (index: number, update: BatchFileStatusUpdate) => void
 }>()
@@ -275,11 +322,13 @@ function resolveModelFileOptionValue(input: string, options: ModelFileOption[]) 
 }
 
 function filterModelFileOption(input: string, option?: ModelFileOption) {
+  if (!input) return true
   const keyword = input.toLowerCase()
   return [option?.label, option?.rawValue].some(item => item?.toLowerCase().includes(keyword))
 }
 
 function filterFileOwnerOption(input: string, option?: { label?: string; value?: string }) {
+  if (keepSourceOwner.value) return true
   const selectedOption = ownerOptions.value.find(item => item.value === selectedOwnerFormat.value)
   // 已选架构只用于回显，不能继续作为搜索词把下拉收窄为单个选项。
   if (selectedOption && (input === selectedOption.label || input === selectedOption.value)) return true
@@ -287,23 +336,12 @@ function filterFileOwnerOption(input: string, option?: { label?: string; value?:
   return [option?.label, option?.value].some(item => item?.toLowerCase().includes(keyword))
 }
 
-const businessTypeOptions = computed<ModelFileOption[]>(() => [
-  createModelFileOption(props.locale.businessTypeOptionObjectDetection, 'object_detection'),
-  createModelFileOption(props.locale.businessTypeOptionPoseDetection, 'pose_detection'),
-  createModelFileOption(props.locale.businessTypeOptionFaceEmbedding, 'face_embedding'),
-  createModelFileOption(props.locale.businessTypeOptionOcrText, 'ocr_text')
-])
+const businessTypeOptions = computed(() => modelBusinessTypes.map(([value, key]) => createModelFileOption(props.locale[key], value)))
+const algorithmModelOptions = computed(() => modelAlgorithms.map(([value, key]) => createModelFileOption(props.locale[key], value)))
+const modelFileFormatOptions = modelFileFormats.map(value => createModelFileOption(`.${value}`, value))
 
-const algorithmModelOptions = computed<ModelFileOption[]>(() => [
-  createModelFileOption(props.locale.modelBusinessOptionYolo, 'yolo'),
-  createModelFileOption(props.locale.modelBusinessOptionYoloPose, 'yolo_pose'),
-  createModelFileOption(props.locale.modelBusinessOptionRetinaface, 'retinaface'),
-  createModelFileOption(props.locale.modelBusinessOptionResnet50, 'resnet50'),
-  createModelFileOption(props.locale.modelBusinessOptionDeim, 'deim')
-])
-
-const modelFileFormatOptions: ModelFileOption[] = ['plan', 'onnx', 'bin', 'rknn', 'bmodel', 'om']
-  .map(value => createModelFileOption(`.${value}`, value))
+const sourceOptionLabel = (value: string | undefined, options: ModelFileOption[]) =>
+  options.find(item => item.rawValue === value)?.label || value || ''
 
 const modelPurposeOptions = computed(() => [
   { label: props.locale.standardModel, value: 'standard' },
@@ -315,6 +353,14 @@ const businessType = computed(() => resolveModelFileOptionValue(businessTypeInpu
 const algorithmModel = computed(() => resolveModelFileOptionValue(algorithmModelInput.value, algorithmModelOptions.value))
 const modelFileFormat = computed(() => resolveModelFileOptionValue(modelFileFormatInput.value, modelFileFormatOptions))
 
+const changeCreateType = (type: CreateType) => {
+  if (type === 'custom' && props.customCreateAction) {
+    if (!confirming.value) props.customCreateAction()
+    return
+  }
+  form.createType = type
+}
+
 watch(() => form.createType, (createType) => {
   if (createType !== 'upload' && createType !== 'extract') {
     clearUploadFile()
@@ -325,22 +371,24 @@ watch(() => form.createType, (createType) => {
 })
 
 watch(modelPurpose, (purpose) => {
-  if (!props.open) return
+  if (!active.value) return
   if (purpose === 'targetInference') {
-    form.path = TARGET_INFERENCE_MODEL_PATH
+    form.path = isTargetInferenceModelPath(props.modelSource?.path)
+      ? props.modelSource?.path
+      : TARGET_INFERENCE_MODEL_PATH
     if (form.createType === 'empty' || form.createType === 'extract') {
       form.createType = 'upload'
     }
     return
   }
   if (isTargetInferenceModelPath(form.path)) {
-    const selectedPath = normalizeFilePath(props.selectedOwner)
+    const selectedPath = normalizeFilePath(props.modelSource?.path || props.selectedOwner)
     form.path = isTargetInferenceModelPath(selectedPath) || !selectedPath ? MODEL_FILE_PATH : selectedPath
   }
 })
 
 watch(() => form.path, (path) => {
-  if (!props.open || modelPurpose.value === 'targetInference') return
+  if (!active.value || modelPurpose.value === 'targetInference') return
   // 模型文件只允许直接上传；切换路径时清理已隐藏的内置创建方式。
   if (checkModelFilePath(path) && (form.createType === 'empty' || form.createType === 'extract')) {
     form.createType = 'upload'
@@ -393,6 +441,7 @@ function clearUploadFile() {
 }
 
 const beforeUpload = (file: File) => {
+  if (props.modelSource) return Upload.LIST_IGNORE
   const nextName = resolveUploadFileName(file.name)
   const shouldSyncName = !form.name || form.name === autoFilledUploadName.value
   form.file = file
@@ -405,7 +454,13 @@ const beforeUpload = (file: File) => {
   return false
 }
 
-const removeFile = () => { clearUploadFile() }
+const removeFile = () => {
+  if (props.modelSource) {
+    if (!confirming.value) emit('remove-model-source')
+    return false
+  }
+  clearUploadFile()
+}
 
 const isEditableFileName = (name: string) => {
   const ext = name.split('.').pop()?.toLowerCase()
@@ -432,39 +487,48 @@ const ownerOptions = computed(() => buildFileOwnerOptions(props.availableFormats
 
 // AutoComplete 展示选项文案，提交状态始终保留文件归属的原始值。
 const selectedOwnerInput = computed<string | undefined>({
-  get: () => ownerOptions.value
+  get: () => keepSourceOwner.value ? props.modelSource?.ownerLabel : ownerOptions.value
     .find(option => option.value === selectedOwnerFormat.value)?.label || selectedOwnerFormat.value,
   set: (value) => {
+    if (keepSourceOwner.value && value === props.modelSource?.ownerLabel) return
+    keepSourceOwner.value = false
     const option = ownerOptions.value.find(item => item.value === value || item.label === value)
     selectedOwnerFormat.value = option?.value || value || undefined
   }
 })
 
-watch(() => props.open, (open) => {
-  if (open) {
-    autocompleteResetKey.value += 1
-    confirming.value = false
-    form.name = ''
-    modelPurpose.value = 'standard'
-    const selectedPath = normalizeFilePath(props.selectedOwner)
-    form.path = isTargetInferenceModelPath(selectedPath)
-      ? MODEL_FILE_PATH
-      : fixedPathPrefix.value || selectedPath
-    pathAppend.value = ''
-    selectedOwnerFormat.value = isModelFilePath.value ? undefined : SHARED_OWNER_VALUE
-    form.createType = 'upload'
-    form.format = []
-    form.file = undefined
-    autoFilledUploadName.value = ''
-    businessTypeInput.value = ''
-    algorithmModelInput.value = ''
-    modelFileFormatInput.value = ''
-    uploadFiles.value = []
-  }
-})
+const resetForm = () => {
+  autocompleteResetKey.value += 1
+  modelFileSearch.value = { businessType: '', algorithmModel: '', modelFileFormat: '' }
+  confirming.value = false
+  const source = props.modelSource
+  form.name = source?.name || ''
+  modelPurpose.value = isTargetInferenceModelPath(source?.path) ? 'targetInference' : 'standard'
+  const selectedPath = normalizeFilePath(props.selectedOwner)
+  form.path = source?.path || (isTargetInferenceModelPath(selectedPath)
+    ? MODEL_FILE_PATH
+    : fixedPathPrefix.value || selectedPath)
+  pathAppend.value = ''
+  keepSourceOwner.value = !!source
+  selectedOwnerFormat.value = source?.format?.[0] || (isModelFilePath.value ? undefined : SHARED_OWNER_VALUE)
+  form.createType = 'upload'
+  form.format = []
+  form.file = undefined
+  autoFilledUploadName.value = ''
+  businessTypeInput.value = sourceOptionLabel(source?.metadata?.businessType, businessTypeOptions.value)
+  algorithmModelInput.value = sourceOptionLabel(source?.metadata?.algorithmModel, algorithmModelOptions.value)
+  modelFileFormatInput.value = sourceOptionLabel(source?.metadata?.modelFormat || source?.suffix.slice(1), modelFileFormatOptions)
+  uploadFiles.value = source ? [{ uid: source.key, name: source.originalName, status: 'done' }] : []
+}
+
+watch(active, (open) => {
+  if (open) resetForm()
+}, { immediate: props.inline })
+
+watch(() => props.modelSource?.key, resetForm)
 
 watch(isModelFilePath, (modelFilePath) => {
-  if (!props.open) return
+  if (!active.value) return
   if (modelFilePath && selectedOwnerFormat.value === SHARED_OWNER_VALUE) {
     selectedOwnerFormat.value = undefined
     return
@@ -483,12 +547,19 @@ const modelFileNameSuffix = computed(() => {
   return [business, algorithm, fileFormat].filter(Boolean).map(item => item.startsWith('.') ? item : `.${item}`).join('')
 })
 
-const resolvedFileName = computed(() => {
-  return `${form.name}${modelFileNameSuffix.value}`
+const resolvedFileBase = computed(() => {
+  if (!props.modelSource) return form.name
+  const name = form.name.trim()
+  const suffix = [props.modelSource.suffix, modelFileNameSuffix.value]
+    .sort((a, b) => b.length - a.length)
+    .find(value => value && name.toLowerCase().endsWith(value.toLowerCase()))
+  return suffix ? name.slice(0, -suffix.length).trimEnd() : name
 })
 
+const resolvedFileName = computed(() => resolvedFileBase.value + modelFileNameSuffix.value)
+
 const ownerDescription = computed(() => {
-  if (form.createType === 'custom') return ''
+  if (form.createType === 'custom' || keepSourceOwner.value) return ''
   if (!selectedOwnerFormat.value) return props.locale.selectFileOwner
   return selectedOwnerFormat.value === SHARED_OWNER_VALUE
     ? props.locale.sharedFileOwnerDescription
@@ -511,8 +582,37 @@ const cancel = () => {
   emit('update:open', false)
 }
 
+const canSubmitInline = computed(() => props.modelSource
+  ? !!(resolvedFileBase.value && (keepSourceOwner.value || selectedOwnerFormat.value)
+    && ((!props.modelSource.metadata && !businessType.value && !algorithmModel.value)
+      || (businessType.value && algorithmModel.value && modelFileFormat.value)))
+  : !!(selectedOwnerFormat.value
+  && (form.createType === 'batch' ? batchUploadRef.value?.hasFiles : (form.name.trim() && (form.createType === 'empty' || form.file)))
+  && (!isModelFilePath.value || (businessType.value.trim() && algorithmModel.value.trim() && modelFileFormat.value.trim()))
+))
+
+const finishConfirm = (success = true) => {
+  confirming.value = false
+  if (!success) return
+  if (!props.inline) emit('update:open', false)
+  else if (!props.preserveDraft) resetForm()
+}
+
 const confirm = () => {
   if (confirming.value) return
+  if (props.modelSource) {
+    if (!canSubmitInline.value) return
+    confirming.value = true
+    emit('confirm', {
+      name: resolvedFileName.value,
+      path: form.path,
+      format: keepSourceOwner.value ? props.modelSource.format : [selectedOwnerFormat.value!],
+      suffix: modelFileNameSuffix.value,
+      createType: 'upload',
+      done: finishConfirm,
+    })
+    return
+  }
   if (form.createType === 'batch') {
     confirmBatchFiles()
     return
@@ -556,12 +656,7 @@ const confirm = () => {
     format: selectedOwnerFormat.value === SHARED_OWNER_VALUE ? [] : [selectedOwnerFormat.value],
     createType: form.createType,
     file: form.file,
-    done: (success = true) => {
-      confirming.value = false
-      if (success) {
-        emit('update:open', false)
-      }
-    }
+    done: finishConfirm
   })
 }
 
@@ -582,17 +677,45 @@ function confirmBatchFiles() {
     format: selectedOwnerFormat.value === SHARED_OWNER_VALUE ? [] : [selectedOwnerFormat.value],
     files,
     update: (index, update) => batchUploadRef.value?.updateStatus(index, update),
-    done: (success = true) => {
-      confirming.value = false
-      if (success) {
-        emit('update:open', false)
-      }
-    }
+    done: finishConfirm
   })
 }
 </script>
 
 <style scoped lang="less">
+.add-file-modal--fixed-actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  .add-file-modal__form { flex: 1; min-height: 0; overflow: hidden auto; padding-inline: var(--space-2); }
+  .add-file-modal__footer { flex: none; padding: var(--space-3) var(--space-2) 0; }
+}
+.add-file-modal--empty-editor {
+  .add-file-modal__form { display: flex; flex-direction: column; }
+  .add-file-modal__form > :not(.add-file-modal__empty-editor) { flex: none; }
+  .add-file-modal__empty-editor { flex: 1; min-height: 4rem; }
+}
+.add-file-modal__create-actions :deep(.ant-form-item-control-input-content) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.add-file-modal__upload-actions {
+  margin-block-end: var(--space-3);
+
+  :deep(.ant-form-item-control-input-content) {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
+  }
+
+  :deep(.ant-upload-wrapper) { display: contents; }
+  :deep(.ant-upload-list) { flex-basis: 100%; min-width: 0; order: 1; }
+  :deep(.ant-upload-list:empty) { display: none; }
+}
 .add-file-modal__label-desc {
   margin-left: 8px;
   color: var(--ink-4);
