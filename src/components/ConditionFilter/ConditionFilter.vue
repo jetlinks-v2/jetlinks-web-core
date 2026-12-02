@@ -19,7 +19,7 @@ import ConditionEditorPanel from './ConditionEditorPanel.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
 import OperatorSelectPanel from './OperatorSelectPanel.vue'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
-import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
+import { getRecommendedConditionTermType, isConditionFieldArrayTermType, resolveConditionFields } from './schema'
 import { buildConditionSummary } from './summary'
 import { useConditionOverflow } from './useConditionOverflow'
 import { useConditionFieldSuggestions } from './useConditionFieldSuggestions'
@@ -248,7 +248,6 @@ const getFieldSearchText = (column: ConditionFilterField) => {
   return getNormalizedFieldTokens(column).join(' ')
 }
 
-const identifierFieldPattern = /(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/
 
 const resolveQuickDateRangeValue = (rawKeyword: string) => {
   const keyword = normalizeQuickKeyword(rawKeyword)
@@ -451,12 +450,12 @@ const getFieldQuickSuggestion = (
         : undefined
     }
 
-    const termType = optionValues.includes('eq') ? 'eq' : recommendedTermType
+    const termType = recommendedTermType
 
     return {
-      score: identifierFieldPattern.test(fieldText) ? 640 : 600,
+      score: 600,
       termType,
-      value: Number(keyword),
+      value: convertValue(column, undefined, termType, Number(keyword)),
       description: buildQuickSuggestionDescription(column, termType, keyword),
     }
   }
@@ -466,14 +465,12 @@ const getFieldQuickSuggestion = (
       return undefined
     }
 
-    const termType = identifierFieldPattern.test(fieldText) && optionValues.includes('eq')
-      ? 'eq'
-      : recommendedTermType
+    const termType = recommendedTermType
 
     return {
       score: 460,
       termType,
-      value: keyword,
+      value: convertValue(column, undefined, termType, keyword),
       description: buildQuickSuggestionDescription(column, termType, keyword),
     }
   }
@@ -656,67 +653,8 @@ const getTermTypeOptions = (column?: ConditionFilterField) => {
     .map((value) => normalizeTermTypeOption(getTermTypeOption(value) || { label: value, value }))
 }
 
-const getRecommendedTermType = (column?: ConditionFilterField) => {
-  const search = column?.search
-
-  if (!column || !search) {
-    return undefined
-  }
-
-  const options = getTermTypeOptions(column)
-  if (search.defaultTermType && options.some(item => item.value === search.defaultTermType)) {
-    return search.defaultTermType
-  }
-
-  if (typeof search.recommendTermType === 'function') {
-    return search.recommendTermType(column, { options }) || search.defaultTermType || options[0]?.value
-  }
-
-  if (typeof search.recommendTermType === 'string') {
-    return options.some(item => item.value === search.recommendTermType)
-      ? search.recommendTermType
-      : search.defaultTermType || options[0]?.value
-  }
-
-  const optionValues = options.map(item => item.value)
-  const searchType = search.type
-  const columnKey = column.dataIndex.toLowerCase()
-  const title = String(column.title || '').toLowerCase()
-  const fieldText = `${columnKey} ${title}`
-
-  const pick = (...values: string[]) => values.find(item => optionValues.includes(item))
-
-  if (['date', 'time', 'timeRange', 'rangePicker'].includes(searchType)) {
-    return pick('btw', 'gte', 'lte', 'eq')
-  }
-
-  if (['select', 'treeSelect', 'tree'].includes(searchType)) {
-    const preferMultiple = search.optionPanel?.multiple !== false
-    return preferMultiple ? pick('in', 'eq', 'not') : pick('eq', 'in', 'not')
-  }
-
-  if (searchType === 'number') {
-    if (/(^|[\s_-])(id|sn|no|code|key)([\s_-]|$)/.test(fieldText)) {
-      return pick('eq', 'in', 'not')
-    }
-
-    return pick('eq', 'gte', 'lte', 'gt', 'lt')
-  }
-
-  if (searchType === 'string') {
-    if (/(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/.test(fieldText)) {
-      return pick('eq', 'not', 'like')
-    }
-
-    if (/(name|title|desc|remark|content|detail|model|category|location|assignee|project)/.test(fieldText)) {
-      return pick('like', 'eq', 'not')
-    }
-
-    return pick('like', 'eq', 'not')
-  }
-
-  return search.defaultTermType || options[0]?.value
-}
+const getRecommendedTermType = (column?: ConditionFilterField) =>
+  getRecommendedConditionTermType(column, getTermTypeOptions(column))
 
 const buildInitialValue = (termType?: string, value?: any, column?: ConditionFilterField) => {
   if (isNullaryTermType(termType)) {

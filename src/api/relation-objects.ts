@@ -4,12 +4,13 @@ import type { RelatedObjectQuery, RelationObjectPage } from '../types/relation'
 export interface ObjectCatalogEntry {
   id: string
   ownerKey: string
-  ownerType: string
-  ownerId: string
+  thingType: string
+  thingId: string
   providerId: string
   memberKey: string
   memberType: string
   semanticKey?: string
+  definitionKey?: string
   name?: string
   i18nName?: string
   metadata: { valueType?: { type: string; unit?: string; elements?: Array<{ value: unknown; text?: string }>; [key: string]: unknown }; [key: string]: unknown }

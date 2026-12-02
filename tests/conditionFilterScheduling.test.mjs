@@ -108,6 +108,79 @@ const mountFilter = (initialProps = {}) => {
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
 
+test('new conditions recommend operators by value semantics and preserve saved comparisons', async () => {
+  const cases = [
+    ['duration', 'number', 'gt', {}],
+    ['temperature', 'number', 'gt', {}],
+    ['id', 'number', 'gt', {}],
+    ['code', 'string', 'like', {}],
+    ['identifier', 'string', 'eq', { defaultTermType: 'eq' }],
+    ['createdAt', 'date', 'btw', {}],
+    ['enabled', 'select', 'eq', { options: [{ value: false, label: 'No' }] }],
+    ['status', 'select', 'eq', {}],
+    ['products', 'select', 'in', { optionPanel: { multiple: true } }],
+    ['name', 'string', 'like', {}],
+    ['configured', 'number', 'eq', { defaultTermType: 'eq' }],
+    ['custom', 'number', 'lte', { recommendTermType: () => 'lte' }],
+    ['restricted', 'number', 'eq', { termTypeOptions: ['eq', 'not'] }],
+  ]
+  const schema = cases.map(([dataIndex, type, , config]) => ({ dataIndex, title: dataIndex, search: { type, ...config } }))
+  const h = mountFilter({ fields: schema, modelValue: [{ column: 'duration', termType: 'eq', value: 0 }] })
+  try {
+    await vue.nextTick()
+    for (const [column, , expected] of cases) {
+      await h.state.onSelectField(column)
+      await vue.nextTick()
+      assert.equal(h.state.termsModel.at(-1).termType, expected, column)
+    }
+    assert.equal(h.api.getTerms()[0].termType, 'eq')
+    assert.equal(h.api.getTerms()[0].value, 0)
+  } finally { h.stop() }
+
+  const component = loadComponent('ConditionInlineComposer.vue')
+  const props = vue.reactive({ fields: schema, term: { column: 'duration', termType: 'eq', value: 0 } })
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', Object.fromEntries(schema.map(field => [field.dataIndex, field])))
+    return () => vue.h(component, props)
+  } })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    assert.equal(state.draftTermType, 'eq')
+    assert.equal(state.draftValue, 0)
+    for (const [column, , expected] of cases) {
+      state.onColumnSelect(column)
+      assert.equal(state.draftTermType, expected, column)
+    }
+    props.term = { column: 'createdAt' }
+    await vue.nextTick()
+    assert.equal(state.draftTermType, 'btw')
+    assert.deepEqual(state.draftValue, [undefined, undefined])
+  } finally { app.unmount() }
+})
+
+test('keyword shortcuts follow field declarations without name guesses and keep range drafts incomplete', async () => {
+  const h = mountFilter({ fields: [
+    { dataIndex: 'duration', title: 'ID', search: { type: 'number' } },
+    { dataIndex: 'id', title: 'Duration', search: { type: 'number' } },
+    { dataIndex: 'code', title: 'Code', search: { type: 'string' } },
+    { dataIndex: 'exact', title: 'Exact', search: { type: 'string', defaultTermType: 'eq' } },
+    { dataIndex: 'window', title: 'Window', search: { type: 'number', defaultTermType: 'btw', termTypeOptions: ['eq', 'btw'] } },
+  ] })
+  try {
+    h.state.fieldKeyword = '12'
+    await vue.nextTick()
+    const suggestion = column => h.state.fieldOptions.find(field => field.dataIndex === column).quickSuggestion
+    assert.equal(suggestion('duration').termType, 'gt')
+    assert.equal(suggestion('id').termType, 'gt')
+    assert.equal(suggestion('code').termType, 'like')
+    assert.equal(suggestion('exact').termType, 'eq')
+    assert.deepEqual(suggestion('window').value, [12, undefined])
+    await h.state.onSelectField('window')
+    assert.deepEqual(h.api.getTerms(), [], 'a range still requires its second endpoint')
+  } finally { h.stop() }
+})
+
 test('remote fields use their own schema and standard terms without a wrapper value', async () => {
   const field = { dataIndex: 'semantic.temperature', title: 'Temperature (Product A)', icon: 'DashboardOutlined', example: 'Temperature > 40 ℃', search: { type: 'number', defaultTermType: 'gt' } }
   const h = mountFilter({ fields: [{ dataIndex: 'catalog', title: 'Catalog', search: { type: 'string',
@@ -391,20 +464,20 @@ test('finishing overflow editing does not repeat a settled query', async () => {
 })
 
 for (const prop of ['fields', 'columns']) {
-  test(`${prop}: only an unrenamed primary key omits null operators by default`, async () => {
+  test(`${prop}: supported operators follow type and declarations regardless of field name`, async () => {
     const field = (dataIndex, search = {}) => ({ title: dataIndex, dataIndex, search: { type: 'string', ...search } })
     const h = mountFilter({ fields: [], [prop]: [field('id'), field('parentId'), field('alias', { rename: 'id' })] })
     const options = key => h.state.getTermTypeOptions(h.state.columnsMap[key]).map(option => option.value)
     const textOps = ['like', 'nlike', 'eq', 'not']
     const allTextOps = [...textOps, 'isnull', 'notnull']
     try {
-      assert.deepEqual(options('id'), textOps)
+      assert.deepEqual(options('id'), allTextOps)
       assert.deepEqual(options('parentId'), allTextOps)
       assert.deepEqual(options('alias'), allTextOps)
       for (const [search, expected] of [
-        [{ rename: 'id', termFilter: ['nlike'] }, ['like', 'eq', 'not']],
-        [{ type: 'number' }, ['eq', 'not', 'gt', 'gte', 'lt', 'lte']],
-        [{ type: 'select' }, ['in', 'nin', 'eq', 'not']],
+        [{ rename: 'id', termFilter: ['nlike'] }, ['like', 'eq', 'not', 'isnull', 'notnull']],
+        [{ type: 'number' }, ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'isnull', 'notnull']],
+        [{ type: 'select' }, ['in', 'nin', 'eq', 'not', 'isnull', 'notnull']],
         [{ rename: 'parentId' }, allTextOps],
         [{ termTypeOptions: ['eq', 'isnull'] }, ['eq', 'isnull']],
         [{ type: 'select', termOptions: [{ value: 'knowledge-tag-bind', label: '任意标签' }] }, ['knowledge-tag-bind']],
@@ -417,9 +490,9 @@ for (const prop of ['fields', 'columns']) {
   })
 }
 
-test('restored ID null checks still execute, but switching from a nullable field cannot create one', async () => {
+test('declared operators preserve saved null checks and exclude unsupported options on field switch', async () => {
   const h = mountFilter({ fields: [
-    { dataIndex: 'id', title: 'ID', search: { type: 'string' } },
+    { dataIndex: 'id', title: 'ID', search: { type: 'string', defaultTermType: 'eq', termTypeOptions: ['like', 'nlike', 'eq', 'not'] } },
     { dataIndex: 'remark', title: '备注', search: { type: 'string' } },
   ] })
   try {
