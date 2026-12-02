@@ -247,7 +247,7 @@ export { VirtualScroll }
 export { StreamList }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
-export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
+export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditFormLayout, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
 export type { AutoTreeProps, AutoTreeInstance } from './AutoTree'
 export type { TableActionsItemProps, TableActionsItemSlotScope, TableActionsPlacement } from './TableActions'
 export { default as AutoFitText } from './AutoFitText/index.vue'

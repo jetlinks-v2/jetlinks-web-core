@@ -101,7 +101,7 @@ watch(active, async open => {
 .inline-edit-field__value { overflow-wrap: anywhere; white-space: pre-wrap; }
 .inline-edit-field__editor { min-width: 0; }
 .inline-edit-field__slot { display:contents; min-width:0; }
-.inline-edit-field__slot--content { position:relative; display:inline-grid; min-width:min(4.5rem,100%); max-width:min(100%,var(--inline-edit-max-width,100%)); margin-inline-start:calc(-1 * var(--space-2)); vertical-align:baseline; }
+.inline-edit-field__slot--content { position:relative; display:inline-grid; grid-template-columns:minmax(0,1fr); min-width:min(4.5rem,100%); max-width:min(100%,var(--inline-edit-max-width,100%)); margin-inline-start:calc(-1 * var(--space-2)); vertical-align:baseline; }
 .inline-edit-field__slot--content .inline-edit-field__trigger { width:100%; margin:0; }
 .inline-edit-field__slot--content .inline-edit-field__value { display:flex; align-items:center; min-height:32px; padding:var(--space-1) var(--space-2); }
 .inline-edit-field__slot--content .inline-edit-field__display { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

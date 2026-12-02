@@ -10,6 +10,7 @@
 | --- | --- |
 | `groups` | `InlineEditGroup[]`，每组包含 `key/title/fields`；字段提供 `key/label/value/initialValue/editor`，以及可选约束、选项、提示、错误和布局属性 |
 | `mode` | 默认 `detail`；`form` 始终显示控件，只同步草稿，由宿主统一保存 |
+| `layout` | 默认 `grid` 保留分列字段；`rows` 按行对齐左侧标签与右侧值，使用连续行线，适合紧凑参数区；不改变确认、校验与提交行为 |
 | `submit(key, value)` | 异步返回 `{ ok, error? }`；宿主负责业务校验、请求、更新已保存基线和回读 |
 | `disabled` / `busy` | 权限或整体锁定；单字段提交时组件另有 pending 锁，防止 Enter、失焦重复请求 |
 | `messages` | 已翻译的 `save/cancel/empty/saving/failed` 文案 |

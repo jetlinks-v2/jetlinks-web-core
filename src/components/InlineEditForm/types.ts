@@ -1,3 +1,5 @@
+export type InlineEditFormLayout = 'grid' | 'rows'
+
 export interface InlineEditOption {
   label: string
   value: string | number
