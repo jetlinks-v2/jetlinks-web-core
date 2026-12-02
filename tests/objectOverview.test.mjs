@@ -631,6 +631,38 @@ test('saved and editing dashboards use the same container-driven narrow projecti
 })
 
 const flush = async () => { await vue.nextTick(); await Promise.resolve(); await vue.nextTick() }
+test('member picker filters the declared catalog without changing its returned binding or the default choices', async t => {
+  const property = { ref: { type: 'user', providerId: 'owner', kind: 'property', id: 'name' }, name: 'Name', sourceName: 'owner', metadata: {} }
+  const query = { ...property, ref: { ...property.ref, kind: 'query', id: 'summary' }, name: 'Summary', metadata: { inputs: [] } }
+  const binding = { member: property.ref, object: { related: { objectType: 'user', relation: 'owner' } }, binding: { source: { capabilityId: 'original' } } }
+  const picker = load(resolve(root, 'ObjectCapabilityPicker.vue'), {
+    '../RelationSelector/index.vue': { __esModule: true, default: () => null },
+    '../MetadataValueItem/index.vue': { __esModule: true, default: () => null },
+    '../../object-capability/useObjectCapabilityPicker': { useObjectCapabilityPicker: () => ({ members: vue.ref([property, query]), loading: vue.ref(false), failed: vue.ref(false), load() {}, selection: () => binding }) }
+  }).default
+  const events = [], props = vue.reactive({ options: { origins: [] }, memberFilter: member => member.ref.kind === 'property' })
+  const h = render(t, () => () => vue.h(picker, { ...props, onSelect: (...values) => events.push(values) }))
+  assert.ok(h.button('Name'))
+  assert.equal(h.button('Summary'), undefined)
+  h.button('Name').props.onClick()
+  assert.deepEqual(events[0], [binding, property])
+  props.memberFilter = undefined; await flush()
+  assert.ok(h.button('Summary'), 'existing callers retain the full catalog without a filter')
+})
+
+test('related value names navigate the authorized object and previews retain static names', async t => {
+  const opened = [], preview = vue.ref(false)
+  const object = { type: 'user', id: 'U1', name: 'Owner' }
+  const entry = { related: true, selection: {}, state: { status: 'ready', value: { values: [{ object, value: 0 }], limited: false } } }
+  const value = load(resolve(root, 'ObjectContentValue.vue'), { './ObjectMemberValue.vue': { __esModule: true, default: () => null } }).default
+  const h = render(t, () => () => vue.h(value, { entry, preview: preview.value, onOpen: target => opened.push(target) }))
+  h.all().find(node => node.type === 'button').props.onClick()
+  assert.deepEqual(opened, [object])
+  preview.value = true; await flush()
+  assert.equal(h.all().some(node => node.type === 'button'), false)
+  assert.ok(h.text().includes('Owner'))
+})
+
 function render(t, setup) {
   const node = (type, text = '') => ({ type, text, props: {}, children: [], parent: null, clientHeight: 100, scrollTop: 0 })
   const renderer = vue.createRenderer({

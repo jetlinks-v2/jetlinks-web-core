@@ -17,6 +17,8 @@
 
 字段值限 JSON 数据。`value` 是编辑草稿，`initialValue` 是已保存基线；详情展示后者。宿主收到 `change(key, value)` 后更新草稿，提交成功后同步两者。组件不会直接修改字段对象，不负责业务数据持久化；多个记录应使用记录 ID 作为表单 `key`。
 
+字段可通过 `emptyText` 覆盖空值含义，例如可选数值约束使用“不限制”；只作用于 undefined、null 和空字符串，0 和 false 保留实际值。空值编辑入口持续展示铅笔，已有值在悬浮和聚焦时展示；`placeholder` 同样适用于数字编辑器。
+
 `textarea` 在普通 Enter 时换行，Ctrl / Cmd + Enter 或保存按钮提交，Esc / 取消恢复保存基线，普通失焦保留草稿。首次录入仍由宿主统一提交。更多选择、日期、开关、复合字段与弹层的边界见 [原位编辑场景](../Editable/README.md#按场景选择提交边界)。
 
 `editor` 支持 `text/number/select/password/textarea/custom`；选项值为字符串或数字，其他后端类型由宿主转换。`fullWidth` 让字段占整行，默认两列、窄容器一列；标签与提示沿平台次级文字语义；`readonly` 仅展示。无变化不提交。取消恢复 `initialValue`，同时发出 `change` 和 `cancel(key)`，宿主可据此恢复关联字段。`focus(key)` 可联动帮助；实例方法 `editField(key)` 可打开关联编辑器，并遵循权限 / pending 锁。

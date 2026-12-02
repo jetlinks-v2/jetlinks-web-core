@@ -1,5 +1,6 @@
 export { default as ObjectReadingView } from './ObjectReadingView.vue'
 export { default as ObjectContentGroup } from './ObjectContentGroup.vue'
+export { default as ObjectContentValue } from './ObjectContentValue.vue'
 export type { ObjectContentEntry } from './ObjectContentGroup.vue'
 export { default as ObjectOverview } from './ObjectOverview.vue'
 export { default as ObjectDataView } from './ObjectDataView.vue'

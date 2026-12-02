@@ -13,6 +13,7 @@ export interface InlineEditFieldDefinition {
   initialValue: unknown
   editor?: 'text' | 'number' | 'select' | 'password' | 'custom' | 'textarea'
   displayValue?: string
+  emptyText?: string
   placeholder?: string
   hint?: string
   error?: string
