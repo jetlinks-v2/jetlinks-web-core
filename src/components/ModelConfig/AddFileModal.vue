@@ -250,6 +250,10 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  defaultPathAppend: {
+    type: String,
+    default: ''
+  },
   existingFiles: {
     type: Array as PropType<ExistingModelFile[]>,
     default: () => []
@@ -505,10 +509,10 @@ const resetForm = () => {
   form.name = source?.name || ''
   modelPurpose.value = isTargetInferenceModelPath(source?.path) ? 'targetInference' : 'standard'
   const selectedPath = normalizeFilePath(props.selectedOwner)
+  pathAppend.value = fixedPathPrefix.value ? normalizeFilePath(props.defaultPathAppend) : ''
   form.path = source?.path || (isTargetInferenceModelPath(selectedPath)
     ? MODEL_FILE_PATH
-    : fixedPathPrefix.value || selectedPath)
-  pathAppend.value = ''
+    : [selectedPath, pathAppend.value].filter(Boolean).join('/'))
   keepSourceOwner.value = !!source
   selectedOwnerFormat.value = source?.format?.[0] || (isModelFilePath.value ? undefined : SHARED_OWNER_VALUE)
   form.createType = 'upload'
@@ -523,7 +527,7 @@ const resetForm = () => {
 
 watch(active, (open) => {
   if (open) resetForm()
-}, { immediate: props.inline })
+}, { immediate: true })
 
 watch(() => props.modelSource?.key, resetForm)
 
@@ -594,8 +598,9 @@ const canSubmitInline = computed(() => props.modelSource
 const finishConfirm = (success = true) => {
   confirming.value = false
   if (!success) return
+  if (props.preserveDraft && (props.inline || props.modelSource)) return
   if (!props.inline) emit('update:open', false)
-  else if (!props.preserveDraft) resetForm()
+  else resetForm()
 }
 
 const confirm = () => {
