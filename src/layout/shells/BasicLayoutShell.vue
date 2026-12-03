@@ -27,7 +27,7 @@
       @backClick="goBack"
     >
       <template #menuHeaderRender>
-        <div class="project-layout__brand" :style="layoutMode === 'top' ? undefined : logoWidth">
+        <div ref="headerBrand" class="project-layout__brand" :style="layoutMode === 'top' ? undefined : logoWidth">
           <div v-if="!state.collapsed" class="project-layout__brand-main">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" />
             <span class="project-layout__brand-title" data-no-translate>{{ layout.title }}</span>
@@ -49,7 +49,7 @@
         <RegistryComponent pageCode="layout" code="layout" @click="onClick" />
       </template>
       <template #rightContentRender>
-        <div class="right-content">
+        <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
             <MenuSource />
             <template v-if="!hideHeaderRight">
@@ -104,7 +104,8 @@
 </template>
 
 <script setup lang="ts">
-import { watchEffect, type PropType, type VNode } from 'vue'
+import { ref, watchEffect, type PropType, type VNode } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import type { RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
 import {
@@ -124,6 +125,9 @@ import type { BasicLayoutVariant } from '../runtime/layoutVariant'
 import MenuSource from '../components/MenuSearch.vue'
 
 defineOptions({ name: 'BasicLayoutShell' })
+
+const headerBrand = ref<HTMLElement>()
+const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
 
 type LayoutMenuRouteRecord = RouteRecordRaw & {
   key?: string
