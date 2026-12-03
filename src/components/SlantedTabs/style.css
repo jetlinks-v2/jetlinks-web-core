@@ -12,6 +12,26 @@
 .slanted-tabs--small .slanted-tabs__label { font-size:inherit; }
 .slanted-tabs__icon { display:inline-flex; flex:none; align-items:center; justify-content:center; width:1em; height:1em; font-size:14px; line-height:1; }
 
+.slanted-tabs--auto {
+  container-type:inline-size;
+  --slanted-tabs-height:32px;
+  --slanted-tabs-min-width:88px;
+  --slanted-tabs-overlap:6px;
+}
+.slanted-tabs--auto .slanted-tabs__nav { font-size:var(--slanted-tabs-font-size, var(--slanted-tabs-adaptive-font-size, 12px)); }
+.slanted-tabs--auto .slanted-tabs__tab { padding-inline:var(--slanted-tabs-padding-inline, var(--slanted-tabs-adaptive-padding, 12px)); }
+.slanted-tabs--auto .slanted-tabs__label { font-size:inherit; }
+.slanted-tabs--auto .slanted-tabs__icon { font-size:var(--slanted-tabs-adaptive-icon-size, 14px); }
+@supports (font-size:1cqi) {
+  .slanted-tabs--auto {
+    --slanted-tabs-adaptive-font-size:clamp(12px, calc(11px + .25cqi), 14px);
+    --slanted-tabs-height:clamp(32px, calc(28px + 1cqi), 40px);
+    --slanted-tabs-overlap:clamp(6px, calc(5px + .25cqi), 8px);
+    --slanted-tabs-adaptive-padding:clamp(12px, calc(10px + .5cqi), 16px);
+    --slanted-tabs-adaptive-icon-size:clamp(14px, calc(13px + .25cqi), 16px);
+  }
+}
+
 .slanted-tabs__nav {
   display: flex;
   box-sizing: border-box;

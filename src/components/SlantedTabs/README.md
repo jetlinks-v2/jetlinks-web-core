@@ -6,6 +6,8 @@
 
 默认标签统一使用14px图标盒，图标、文字、数量在同一行垂直居中；导航及溢出菜单共用相同呈现。业务页面传入option.icon即可，不需补图标偏移样式；自定义tab插槽仍由调用方负责内部排版。
 
+详情导航可使用 `size="auto"`。自动尺寸由组件自身容器决定，400px以下保持紧凑尺寸，400–1200px之间连续增大，1200px以上保持标准可读尺寸；不依赖窗口宽度、标签数量或语言。标题保持完整，不通过截断或无限缩小来塞入一行；空间不足继续使用既有滚动和“更多”导航。现代浏览器使用容器查询单位，不支持时回退到紧凑尺寸，不增加尺寸监听或异步布局步骤。宿主显式设置的标签留白与尺寸变量继续有效。
+
 ```vue
 <template>
   <SlantedTabs v-model:activeKey="activeKey" :options="options" />
@@ -29,7 +31,7 @@ const options: SlantedTabOption[] = [
 | 属性 / 事件 | 类型 | 说明 |
 | --- | --- | --- |
 | `options` | `SlantedTabOption[]` | `key` 唯一，支持字符串/数字；`label`、可选 `icon`、`count`、`countLoading`、`disabled`。默认标签渲染平台语义图标；自定义tab插槽继续由调用方控制。加载中的数量以定宽 SkeletonText 占位；0 正常显示，省略数量则隐藏。 |
-| `size` | `'default' \| 'small'` | 默认尺寸保持既有契约；small使用32px高度、12px文字、14px图标及88px最小宽度，保留相同轮廓和溢出/键盘行为。 |
+| `size` | `'default' \| 'small' \| 'auto'` | 默认尺寸保持既有契约；small使用32px高度、12px文字、14px图标及88px最小宽度。auto按本组件容器宽度渐进调整为12–14px文字、32–40px高度、14–16px图标及12–16px水平留白，保留相同轮廓和溢出/键盘行为。 |
 | `flush` | `boolean` | 默认false。连续详情使用贴边导航、直边首项，活动背景直接连接正文，仅补充左右侧线；首项左侧复用外框，不画独立顶边和底边。标签按内容及留白定宽。 |
 | `fill` | `boolean` | 默认false。按标签自然宽度填充分配轨道剩余空间；以像素值`--slanted-tabs-track-width`限制轨道，可与相邻分区对齐。导航底线保持整宽，文字不压缩，超出时沿用滚动和更多。 |
 | `activeKey` | `string \| number` | 支持 `v-model:activeKey`；不传时组件内部维护选择。 |
