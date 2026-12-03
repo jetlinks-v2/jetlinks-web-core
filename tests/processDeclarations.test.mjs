@@ -2,6 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createComponentLoader, createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
 
+test('编辑动作保留 DSL 的副作用和恢复约束', () => {
+  const { patchProcessAction } = createComponentLoader()('components/Process/model.ts')
+  const effect = { kind: 'mutation', recovery: 'reconcile_only' }
+  const template = { actions: { submit: { name: 'Submit', parameters: {}, completion: 'completed', semanticTypes: [], effect } },
+    root: { type: 'scope', id: 'root', body: [], interruptions: [], onStop: [] } }
+  const changed = patchProcessAction(template, 'submit', { name: 'Updated' })
+  assert.deepEqual(changed.actions.submit.effect, effect)
+  assert.equal(template.actions.submit.name, 'Submit')
+})
+
 test('来源结构匹配保留数值枚举兼容且不把展示单位作为通用准入条件', () => {
   const { sourceMatchesType } = createComponentLoader()('data-capability/sourceSchema.ts')
   assert.equal(sourceMatchesType({type:'double',unit:'℃'}, {type:'double',unit:'m'}), true)

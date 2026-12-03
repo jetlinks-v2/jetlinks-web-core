@@ -9,7 +9,8 @@ export interface ProcessMember extends Omit<ObjectMember, 'ref'> {
 }
 export interface ProcessCondition { expression: StructuredExpression }
 export interface ProcessInput { name: string; type: 'boolean' | 'number' | 'string' | 'object'; unit?: string; semantics?: SourceSemantics }
-export interface ProcessAction { name: string; parameters: Record<string, string>; completion: 'accepted' | 'completed'; semanticTypes: string[] }
+export interface ProcessEffect { kind:'query'|'mutation'; recovery:'automatic'|'reconcile_only' }
+export interface ProcessAction { name: string; parameters: Record<string, string>; completion: 'accepted' | 'completed'; semanticTypes: string[]; effect?:ProcessEffect }
 export interface ProcessInterruption { id: string; priority: number; condition: ProcessCondition; handler: ProcessStep[]; onUnavailable: ProcessStep[] }
 export type ProcessStep =
   | { type: 'action'; id: string; action: string; arguments: Record<string, StructuredExpression>; timeoutMillis: number; onRejected?: ProcessStep[] }

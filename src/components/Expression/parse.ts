@@ -70,6 +70,16 @@ export function parseExpressionDocument(text:string,document:ExpressionDocument,
       case 'NumericLiteral': return number(raw)
       case 'BigIntLiteral': return literal(raw.replace(/n$/,''),'bigint')
       case 'NullLiteral': return literal(null,'null')
+      case 'ObjectExpression': {
+        const entries:Record<string,ExpressionNode>=Object.create(null)
+        for(const property of node.properties) {
+          if(property.type !== 'ObjectProperty' || property.computed || property.shorthand || (property.key.type !== 'StringLiteral' && property.key.type !== 'Identifier'))return fail('unsupportedExpression')
+          const key=property.key.type === 'StringLiteral' ? property.key.value : property.key.name
+          if(key.length > 128 || Object.hasOwn(entries,key))return fail('unsupportedExpression')
+          entries[key]=convert(property.value as Syntax,hint?.type === 'object' ? hint.entries[key] : undefined)
+        }
+        return {type:'object',entries}
+      }
       case 'BooleanLiteral': return literal(node.value,'boolean')
       case 'StringLiteral': return literal(node.value,'string')
       case 'ArrayExpression': {
