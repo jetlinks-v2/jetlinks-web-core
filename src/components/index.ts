@@ -4,6 +4,7 @@ export type * from './Form/types'
 export { default as SelectionSummary } from './SelectionSummary'
 import TitleComponent from './TitleComponent/index.vue'
 import DocumentHelp from './DocumentHelp'
+export { default as MarkdownPreview } from './MarkdownPreview'
 import ImageUpload from "./Upload/Image/ImageUpload.vue";
 import CardBox, {
     CardStatistic,

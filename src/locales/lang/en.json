@@ -2630,5 +2630,6 @@
   "NavigationTree.empty": "No data",
   "components.DetailHeader.moreInfo": "More information",
   "components.DetailHeader.editInfo": "Edit basic information",
-  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "Choose a matching value"
+  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "Choose a matching value",
+  "Editable.useCustomValue": "Use “{value}”"
 }

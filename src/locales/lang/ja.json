@@ -2575,5 +2575,6 @@
   "StreamList.empty": "データがありません",
   "StreamList.loadingMore": "追加の項目を読み込み中…",
   "StreamList.loadMore": "さらに読み込む",
-  "StreamList.end": "すべて表示しました"
+  "StreamList.end": "すべて表示しました",
+  "Editable.useCustomValue": "「{value}」を使用"
 }
