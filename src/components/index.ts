@@ -339,3 +339,6 @@ export type { RelationSelectorOptions, RelationSelectorOrigin, ObjectSpec, Varia
 export * from './ObjectOverview'
 export * from './FeatureTour'
 export { default as RuleLine } from './RuleLine/index.vue'
+
+export { MetadataEditor, MetadataSectionEditor, MetadataFieldsEditor, MetadataTypeEditor, MetadataTypeView } from './Metadata'
+export type { MetadataDocument, MetadataSection, MetadataItem, MetadataValueType, MetadataSectionContext, MetadataColumn } from './Metadata'
