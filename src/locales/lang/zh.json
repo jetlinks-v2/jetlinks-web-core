@@ -2630,5 +2630,6 @@
   "NavigationTree.empty": "暂无数据",
   "components.DetailHeader.moreInfo": "更多信息",
   "components.DetailHeader.editInfo": "编辑基本信息",
-  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "选择匹配的值"
+  "components.ConditionFilter.fieldSelect.chooseMatchingValue": "选择匹配的值",
+  "Editable.useCustomValue": "使用“{value}”"
 }
