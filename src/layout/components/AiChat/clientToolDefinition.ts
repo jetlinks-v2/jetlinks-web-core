@@ -1116,14 +1116,17 @@ const compileStringInputConstraints = (toolId: string, inputs: readonly ClientTo
   const properties: Record<string, unknown> = {}
   const visit = (valueType: string | ClientToolValueType | undefined, path: string): Record<string, unknown> | undefined => {
     if (!valueType || typeof valueType === 'string') return undefined
-    if (valueType.minLength !== undefined) {
-      if (valueType.type !== 'string' || !Number.isSafeInteger(valueType.minLength) || valueType.minLength < 0
-        || (valueType.maxLength !== undefined
-          && (!Number.isSafeInteger(valueType.maxLength) || valueType.minLength > valueType.maxLength))) {
+    const { minLength, maxLength } = valueType
+    if (minLength !== undefined || maxLength !== undefined) {
+      if (valueType.type !== 'string'
+        || (minLength !== undefined && (!Number.isSafeInteger(minLength) || minLength < 0))
+        || (maxLength !== undefined && (!Number.isSafeInteger(maxLength) || maxLength < 0))
+        || (minLength !== undefined && maxLength !== undefined && minLength > maxLength)) {
         throw new Error(`Client tool ${toolId} has invalid string bounds for ${path}`)
       }
-      return { type: 'string', minLength: valueType.minLength,
-        ...(valueType.maxLength !== undefined ? { maxLength: valueType.maxLength } : {}) }
+      return { type: 'string',
+        ...(minLength !== undefined ? { minLength } : {}),
+        ...(maxLength !== undefined ? { maxLength } : {}) }
     }
     if (valueType.type === 'array') {
       const items = visit(valueType.elementType || valueType.valueType, `${path}[]`)
