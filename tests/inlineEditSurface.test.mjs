@@ -7,6 +7,17 @@ const load=createComponentLoader()
 const {inlineEditSurfacePlacement:place}=load('components/InlineEditSurface/useInlineEditSurface.ts')
 const rect=(left,top,width,height)=>({left,top,width,height,right:left+width,bottom:top+height})
 
+test('fragment popovers keep their own width and fit above, below and inside narrow viewports',()=>{
+  for(const [width,height,left,top] of [[1400,900,700,240],[390,560,350,490],[320,480,12,200]]){
+    const viewport={width,height},anchor=rect(left,top,32,28)
+    const result=place(anchor,{width:420,height:900},rect(0,0,width,height),viewport,'popover')
+    assert.equal(result.width,Math.min(420,width-32))
+    assert.ok(result.left>=16 && result.left+result.width<=width-16)
+    assert.ok(result.top>=16 && result.top+result.maxHeight<=height-16)
+    assert.ok(result.maxHeight>120)
+  }
+})
+
 test('adjacent panels fit the container width and move above near the viewport bottom',()=>{
   const boundary=rect(0,0,600,600),viewport={width:800,height:600}
   const below=place(rect(20,100,700,64),{width:600,height:320},boundary,viewport,'adjacent')
@@ -24,6 +35,16 @@ test('single-line content expands in remaining space and becomes floating beyond
   assert.equal(constrained.floating,true)
   assert.equal(constrained.left+9,anchor.left,'floating chrome must preserve the content origin')
   assert.equal(place(anchor,{width:240,height:80},rect(0,0,600,400),viewport).floating,true)
+})
+
+test('whole-card configuration keeps the source origin and width while bounding a long editor',()=>{
+  const anchor=rect(100,120,340,110), boundary=rect(0,0,800,600), viewport={width:800,height:600}
+  const result=place(anchor,{width:600,height:900},boundary,viewport,'cover')
+  assert.deepEqual(result,{floating:true,left:100,top:120,width:340,maxHeight:464})
+  const nearBottom=place(rect(100,480,340,100),{width:340,height:900},boundary,viewport,'cover')
+  assert.equal(nearBottom.top,480);assert.equal(nearBottom.maxHeight,104)
+  const narrow=place(rect(0,100,480,100),{width:480,height:900},boundary,{width:390,height:600},'cover')
+  assert.equal(narrow.left,16);assert.equal(narrow.width,358)
 })
 
 test('floating content stays within the viewport at the right and bottom edges',()=>{
@@ -54,6 +75,9 @@ test('changing surface presentation and closing it do not remount or reset the e
   assert.equal(seenReady.at(-1),true)
   floating.value=true;await flush()
   assert.equal(input(),original)
+  placement.value='cover';await flush()
+  assert.equal(input(),original)
+  assert.equal(walk(view.root,n=>n.props?.class?.includes?.('inline-edit-surface__display'))[0].props['aria-hidden'],true)
   placement.value='expand';await flush()
   assert.equal(input(),original)
   assert.equal(walk(view.root,n=>n.type==='portal')[0].props.disabled,true,'expanded content stays next to its anchor in the document flow')
