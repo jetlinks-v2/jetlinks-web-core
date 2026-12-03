@@ -1,27 +1,35 @@
 <template>
   <span ref="rootRef" class="editable-field" :class="{ 'editable-field--number': type === 'number', 'editable-field--picker': picker, 'editable-field--range': rangePicker, 'editable-field--empty': __value == null || __value === '', 'editable-field--multiple': multiple, 'editable-field--adorned': type === 'select' || picker }" @keydown.capture="capturePopupKey" @keydown="onKeydown" @focusout="onFocusout">
-    <span v-if="isEdit" ref="inputRef" class="editable-field__control inline-edit-surface" :aria-disabled="disabled || undefined" :aria-invalid="componentProps.status === 'error' || undefined">
+    <span v-if="editing" ref="inputRef" class="editable-field__control inline-edit-surface" :data-edit-mode="mode" :aria-disabled="disabled || undefined" :aria-invalid="componentProps.status === 'error' || undefined">
       <label v-if="componentProps['aria-label']" class="editable-field__label" :for="controlId">{{ componentProps['aria-label'] }}</label>
       <component
         ref="componentRef"
         :is="componentObj[type]"
-        v-model:value="_value"
+        :value="_value"
+        @update:value="updateDraft"
         style="width: 100%; height:100%"
         :bordered="false"
-        :open="type === 'select' ? popupOpen : undefined"
         :show-arrow="type === 'select' ? true : undefined"
         :max-tag-count="multiple ? 0 : undefined"
         :max-tag-placeholder="multiple ? () => draftLabel : undefined"
         :separator="rangePicker ? ' — ' : undefined"
-        :dropdown-match-select-width="type === 'select' && richOptions ? false : undefined"
-        :dropdown-style="type === 'select' ? { minWidth: 'min(160px, calc(100vw - 24px))', maxWidth: 'calc(100vw - 24px)' } : undefined"
         :dropdown-align="type === 'select' ? { overflow: { adjustX: 1, adjustY: 1 } } : undefined"
-        :get-popup-container="selectTypes.includes(type) ? popupContainer : undefined"
-        v-bind="componentProps"
+        v-bind="controlProps"
+        :dropdown-class-name="['editable-field__popup', componentProps.dropdownClassName].filter(Boolean).join(' ')"
+        :get-popup-container="typeof componentProps.getPopupContainer === 'function' ? componentProps.getPopupContainer : selectTypes.includes(type) ? popupContainer : undefined"
+        :dropdown-match-select-width="componentProps.dropdownMatchSelectWidth ?? (type === 'select' && (creatable || richOptions || $slots.option) ? false : undefined)"
+        :dropdown-style="type === 'select' ? dropdownStyle : componentProps.dropdownStyle"
+        :options="creatable ? selectOptions : componentProps.options"
+        :show-search="creatable ? true : componentProps.showSearch"
+        :search-value="creatable ? searchValue : componentProps.searchValue"
+        :option-label-prop="creatable ? 'title' : componentProps.optionLabelProp"
+        :filter-option="creatable ? filterCustomOptions : componentProps.filterOption"
+        :open="type === 'select' ? popupOpen : undefined"
+        :default-open="false"
         :id="controlId"
         v-on="getEventHandlers()"
       >
-        <template v-if="type === 'select' && ($slots.option || richOptions)" #option="option">
+        <template v-if="type === 'select' && ($slots.option || richOptions || creatable)" #option="option">
           <slot name="option" v-bind="option"><SelectOption :label="option.label" :icon="option.icon" :description="option.description" /></slot>
         </template>
         <template v-if="multiple" #dropdownRender="{ menuNode }">
@@ -33,7 +41,7 @@
         </template>
       </component>
     </span>
-    <span ref="triggerRef" :class="['text', 'inline-edit-trigger', { disabled, editing: isEdit }]" :aria-disabled="disabled || undefined" :role="disabled || isEdit ? undefined : 'button'" :tabindex="disabled || isEdit ? undefined : 0" :aria-hidden="isEdit || undefined" :aria-label="componentProps['aria-label'] as string | undefined" @click="enterEdit">
+    <span ref="triggerRef" :class="['text', 'inline-edit-trigger', { disabled, editing }]" :aria-disabled="disabled || undefined" :role="disabled || editing ? undefined : 'button'" :tabindex="disabled || editing ? undefined : 0" :aria-hidden="editing || undefined" :aria-label="componentProps['aria-label'] as string | undefined" @click="enterEdit">
       <slot :value="isEdit ? value : _value">
         <AIcon v-if="selectedOption?.icon" :type="selectedOption.icon" />
         {{ __value ?? componentProps.placeholder ?? $t('comm.table.empty') }}
@@ -44,14 +52,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useSlots, watch, type Component } from 'vue'
 import { DatePicker, Input, InputNumber, Select, TimePicker, TimeRangePicker } from 'ant-design-vue'
 import { CalendarOutlined, ClockCircleOutlined, DownOutlined } from '@ant-design/icons-vue'
 import SelectOption from '../SelectOption/index.vue'
+import { useI18n } from 'vue-i18n'
 
 type EditorType = 'string' | 'number' | 'select' | 'date' | 'time' | 'dateRange' | 'timeRange'
-const props = withDefaults(defineProps<{ value?: unknown; type?: EditorType; componentProps?: Record<string, unknown> }>(), { type: 'string', componentProps: () => ({}) })
+const props = withDefaults(defineProps<{ value?: unknown; type?: EditorType; mode?: 'detail' | 'form'; allowCustom?: boolean; componentProps?: Record<string, unknown> }>(), { type: 'string', componentProps: () => ({}) })
 const emit = defineEmits<{ (event: 'update:value' | 'change', value: unknown): void }>()
+const controlProps = computed(() => {
+  const options = { ...props.componentProps }
+  delete options.value
+  delete options['onUpdate:value']
+  return options
+})
 
 const componentObj: Record<EditorType, Component> = {
   'string': Input,
@@ -64,12 +79,20 @@ const componentObj: Record<EditorType, Component> = {
 }
 
 const isEdit = ref(false)
+const editing = computed(() => props.mode === 'form' || isEdit.value)
 const _value = ref(props.value)
 const rootRef = ref<HTMLElement>()
 const triggerRef = ref<HTMLElement>()
 const inputRef = ref<HTMLElement>()
 const componentRef = ref<{ focus?: () => void }>()
 const popupOpen = ref(false)
+const searchValue = ref('')
+const { t } = useI18n()
+const slots = useSlots()
+const dropdownStyle = computed(() => {
+  const style = props.componentProps.dropdownStyle
+  return { minWidth: creatable.value || slots.option ? 'min(224px, calc(100vw - 24px))' : 'min(160px, calc(100vw - 24px))', maxWidth: 'calc(100vw - 24px)', ...(style && typeof style === 'object' ? style : {}) }
+})
 const instanceId = useId()
 const controlId = computed(() => typeof props.componentProps.id === 'string' ? props.componentProps.id : `editable-${instanceId}`)
 let generation = 0
@@ -81,9 +104,22 @@ function capturePopupKey(event: KeyboardEvent) {
 // 定义选择框类型
 const selectTypes = ['select', 'date', 'time', 'dateRange', 'timeRange']
 const multiple = computed(() => props.type === 'select' && ['multiple', 'tags'].includes(String(props.componentProps.mode)))
+const creatable = computed(() => props.type === 'select' && props.allowCustom && !multiple.value)
+const selectOptions = computed(() => {
+  const options = Array.isArray(props.componentProps.options) ? props.componentProps.options : []
+  if (!creatable.value) return options
+  const values = options.map(option => ({ ...option, title: option.title ?? option.label }))
+  const value = props.value
+  if ((typeof value === 'string' && value !== '' || typeof value === 'number') && !values.some(option => option.value === value)) values.push({ value, label: String(value), title: String(value) })
+  const query = searchValue.value.trim()
+  if (query && !values.some(option => String(option.value) === query || String(option.title) === query)) values.push({ value: query, label: t('Editable.useCustomValue', { value: query }), title: query })
+  return values
+})
+const filterCustomOptions = (query: string, option: { label?: unknown; value?: unknown }) => [option.label, option.value].some(value => String(value ?? '').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 const picker = computed(() => ['date', 'time', 'dateRange', 'timeRange'].includes(props.type))
 const rangePicker = computed(() => props.type === 'dateRange' || props.type === 'timeRange')
-const popupContainer = (element: HTMLElement) => rootRef.value ?? element.parentElement ?? element
+// 候选层避开滚动编辑面裁剪，全屏时仍挂在全屏根内。
+const popupContainer = (element: HTMLElement) => element.ownerDocument.fullscreenElement ?? element.ownerDocument.body
 const copy = (value: unknown) => Array.isArray(value) ? [...value] : value
 const equal = (left: unknown, right: unknown) => Array.isArray(left) && Array.isArray(right)
   ? left.length === right.length && left.every((value, index) => value === right[index]) : left === right
@@ -91,8 +127,8 @@ const equal = (left: unknown, right: unknown) => Array.isArray(left) && Array.is
 const disabled = computed(() => !!props.componentProps?.disabled)
 // 仅声明展示元数据的选项启用图文布局，保持其他原位编辑的默认行为。
 const richOptions = computed(() => Array.isArray(props.componentProps.options) && props.componentProps.options.some(item => item.icon || item.description))
-const selectedOption = computed(() => props.type === 'select' && Array.isArray(props.componentProps.options)
-  ? props.componentProps.options.find(item => item.value === (isEdit.value ? props.value : _value.value)) : undefined)
+const selectedOption = computed(() => props.type === 'select'
+  ? selectOptions.value.find(item => item.value === (isEdit.value ? props.value : _value.value)) : undefined)
 const optionLabel = (value: unknown) => Array.isArray(props.componentProps.options)
   ? props.componentProps.options.find(option => option.value === value)?.label ?? value : value
 const draftLabel = computed(() => Array.isArray(_value.value) ? _value.value.map(optionLabel).join(', ') : '')
@@ -109,6 +145,12 @@ const __value = computed(() => {
 const onChange = () => {
   emit('update:value', _value.value)
   emit('change', _value.value)
+}
+
+function updateDraft(value: unknown) {
+  if (disabled.value) return
+  _value.value = value
+  if (props.mode === 'form' && !selectTypes.includes(props.type)) onChange()
 }
 
 const focusInput = () => {
@@ -129,7 +171,7 @@ const enterEdit = async () => {
   }
   const version = ++generation
   _value.value = copy(props.value)
-  popupOpen.value = !!(props.componentProps.open ?? (multiple.value || props.componentProps.defaultOpen))
+  popupOpen.value = !!(props.componentProps.open ?? props.componentProps.defaultOpen ?? (props.type === 'select'))
   isEdit.value = true
   await nextTick()
   if (version === generation) focusInput()
@@ -143,14 +185,15 @@ function restoreFocus() {
   })
 }
 const onValueChange = (returnFocus = true) => {
-  if (!isEdit.value || disabled.value) return
+  if (!editing.value || disabled.value) return
   ++generation
   isEdit.value = false
   popupOpen.value = false
+  searchValue.value = ''
   if (!equal(props.value, _value.value)) {
     onChange()
   }
-  if (returnFocus) restoreFocus()
+  if (returnFocus && props.mode !== 'form') restoreFocus()
 }
 
 const cancel = (returnFocus = true) => {
@@ -158,6 +201,7 @@ const cancel = (returnFocus = true) => {
   _value.value = copy(props.value)
   isEdit.value = false
   popupOpen.value = false
+  searchValue.value = ''
   if (returnFocus) restoreFocus()
 }
 async function onFocusout(event: FocusEvent) {
@@ -173,6 +217,7 @@ async function onFocusout(event: FocusEvent) {
 // 输入类沿用失焦提交，补齐键盘提交与取消；选择类保留控件自身的Enter语义。
 const onKeydown = (event: KeyboardEvent) => {
   if (event.isComposing || event.defaultPrevented || popupKey === event) return
+  if (props.mode === 'form' && !popupOpen.value) return
   if (event.key === 'Enter' && (event.target as HTMLElement | null)?.closest?.('button')) return
   if (event.key === 'Escape' && isEdit.value) {
     if (popupOpen.value) return
@@ -196,7 +241,8 @@ const getEventHandlers = () => {
   if (selectTypes.includes(props.type)) {
     return {
       change: (value: unknown) => { _value.value = copy(value); if (!multiple.value) onValueChange() },
-      [props.type === 'select' ? 'dropdownVisibleChange' : 'openChange']: (open: boolean) => { popupOpen.value = open },
+      ...(creatable.value ? { search: (value: string) => { searchValue.value = value } } : {}),
+      [props.type === 'select' ? 'dropdownVisibleChange' : 'openChange']: (open: boolean) => { popupOpen.value = open; if (!open) searchValue.value = '' },
     }
   } else {
     return {}
@@ -236,13 +282,23 @@ onBeforeUnmount(() => { ++generation })
 .editable-field__control { position:absolute; inset:0; display:block; width:100%; height:100%; min-width:0; line-height:var(--editable-field-height); }
 .editable-field__control :deep(.ant-input),.editable-field__control :deep(.ant-input-number-input) { padding-inline:6px; font:inherit; color:inherit; }
 .editable-field__control :deep(.ant-input) { padding-block:0; border:0; box-shadow:none; }
+.editable-field__control :deep(.ant-input-affix-wrapper) { display:flex; height:100%; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.editable-field__control :deep(.ant-input-affix-wrapper > .ant-input) { height:100%; }
 .editable-field__control :deep(.ant-select),.editable-field__control :deep(.ant-picker),.editable-field__control :deep(.ant-input-number) { font:inherit; color:inherit; }
 .editable-field__control :deep(.ant-input-number) { border:0; border-radius:0; box-shadow:none; }
 .editable-field__control :deep(.ant-input-number-input-wrap),.editable-field__control :deep(.ant-input-number-input) { height:100%; }
 .editable-field__control :deep(.ant-input-number-input) { padding-inline-end:28px; }
+.editable-field__control :deep(.ant-input-number-handler-wrap) { display:flex; flex-direction:column; inset-inline-end:0; width:24px; height:calc(100% - 2px); background:transparent; border:0; border-radius:0; }
+.editable-field__control :deep(.ant-input-number:is(:hover,:focus-within) .ant-input-number-handler-wrap) { opacity:1; }
+.editable-field__control :deep(.ant-input-number-handler-wrap .ant-input-number-handler) { display:flex; flex:1 1 0; align-items:center; justify-content:center; min-height:0; height:auto; border:0; border-radius:0; background:transparent; transition:none; }
+.editable-field__control :deep(.ant-input-number-handler-wrap .ant-input-number-handler-up-inner),.editable-field__control :deep(.ant-input-number-handler-wrap .ant-input-number-handler-down-inner) { position:static; width:1em; height:1em; margin:0; font-size:10px; line-height:1; }
 .editable-field__control :deep(.ant-select .ant-select-selector) { height:100%; padding:0 6px; border:0; border-radius:0; font:inherit; box-shadow:none; overflow:hidden; }
 .editable-field__control :deep(.ant-select-single .ant-select-selection-item) { padding-inline-end:22px; line-height:var(--editable-field-height); color:inherit; }
-.editable-field__control :deep(.ant-select-arrow) { inset-inline-end:6px; width:12px; height:12px; margin-top:-6px; font-size:12px; line-height:12px; color:var(--ink-3); }
+.editable-field__control :deep(.ant-select-arrow) { inset-inline-end:6px; width:12px; height:12px; margin-top:-6px; font-size:12px; line-height:12px; color:var(--ink-3); transition:none; }
+.editable-field__control :deep(.ant-select-clear) { inset-inline-end:1px; top:0; display:flex; align-items:center; justify-content:center; width:24px; height:100%; margin-top:0; background:transparent; font-size:14px; transition:none; }
+.editable-field__control :deep(.ant-select:has(> .ant-select-clear):is(:hover,:focus-within) > .ant-select-arrow) { opacity:0; }
+.editable-field__control :deep(.ant-select:is(:hover,:focus-within) > .ant-select-clear) { opacity:1; }
+.editable-field__control :deep(.ant-select-single .ant-select-selection-search) { inset-inline-start:6px; inset-inline-end:28px; }
 .editable-field__control :deep(.ant-picker) { padding:0 6px; border:0; border-radius:0; box-shadow:none; }
 .editable-field__control :deep(.ant-picker-input > input) { padding:0; font:inherit; color:inherit; }
 .editable-field__control :deep(.ant-picker-suffix) { margin-inline-start:8px; color:var(--ink-3); font-size:12px; }
