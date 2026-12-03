@@ -231,7 +231,7 @@ onBeforeUnmount(() => { ++generation })
 .editable-field--picker.editable-field--empty { min-width:min(100%,calc(12ch + 34px)); }
 .editable-field--range.editable-field--empty { min-width:min(100%,calc(24ch + 34px)); }
 .editable-field--adorned .text { position:relative; padding-inline-end:28px; }
-.editable-field__arrow { position:absolute; inset-inline-end:6px; top:50%; transform:translateY(-50%); color:var(--ink-2); font-size:14px; pointer-events:none; }
+.editable-field__arrow { position:absolute; inset-inline-end:6px; top:50%; transform:translateY(-50%); color:var(--ink-3); font-size:12px; pointer-events:none; }
 // 展示文本继续占位，编辑控件只覆盖同一槽位，避免句子重新换行。
 .editable-field__control { position:absolute; inset:0; display:block; width:100%; height:100%; min-width:0; line-height:var(--editable-field-height); }
 .editable-field__control :deep(.ant-input),.editable-field__control :deep(.ant-input-number-input) { padding-inline:6px; font:inherit; color:inherit; }
@@ -242,10 +242,10 @@ onBeforeUnmount(() => { ++generation })
 .editable-field__control :deep(.ant-input-number-input) { padding-inline-end:28px; }
 .editable-field__control :deep(.ant-select .ant-select-selector) { height:100%; padding:0 6px; border:0; border-radius:0; font:inherit; box-shadow:none; overflow:hidden; }
 .editable-field__control :deep(.ant-select-single .ant-select-selection-item) { padding-inline-end:22px; line-height:var(--editable-field-height); color:inherit; }
-.editable-field__control :deep(.ant-select-arrow) { inset-inline-end:6px; width:14px; font-size:14px; color:var(--ink-2); }
+.editable-field__control :deep(.ant-select-arrow) { inset-inline-end:6px; width:12px; height:12px; margin-top:-6px; font-size:12px; line-height:12px; color:var(--ink-3); }
 .editable-field__control :deep(.ant-picker) { padding:0 6px; border:0; border-radius:0; box-shadow:none; }
 .editable-field__control :deep(.ant-picker-input > input) { padding:0; font:inherit; color:inherit; }
-.editable-field__control :deep(.ant-picker-suffix) { margin-inline-start:8px; color:var(--ink-2); }
+.editable-field__control :deep(.ant-picker-suffix) { margin-inline-start:8px; color:var(--ink-3); font-size:12px; }
 .editable-field__control :deep(.ant-picker-range-separator) { padding:0; font:inherit; white-space:pre; }
 .editable-field__control :deep(.ant-picker-separator) { width:auto; color:inherit; white-space:pre; }
 .editable-field__control :deep(.ant-select-selection-overflow) { flex-wrap:nowrap; width:100%; height:100%; }
