@@ -6,15 +6,15 @@ export interface ObjectCatalogEntry {
   ownerKey: string
   thingType: string
   thingId: string
-  providerId: string
   memberKey: string
   memberType: string
   semanticKey?: string
   name?: string
   i18nName?: string
   metadata: { valueType?: { type: string; unit?: string; elements?: Array<{ value: unknown; text?: string }>; [key: string]: unknown }; [key: string]: unknown }
-  queryProvider?: string
-  queryBinding?: { origin?: string; enabled?: boolean; [key: string]: unknown }
+  objectName?: string
+  memberId: string
+  sourceKey?: string
 }
 
 export interface ObjectCatalogField {
