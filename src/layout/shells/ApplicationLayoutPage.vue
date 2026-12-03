@@ -9,7 +9,7 @@
   >
     <j-pro-layout
       v-bind="applicationConfig"
-      v-model:openKeys="state.openKeys"
+      :openKeys="layoutOpenKeys"
       v-model:collapsed="state.collapsed"
       :selectedKeys="applicationPrimarySelectedKeys"
       :breadcrumb="{ routes: [] }"
@@ -18,10 +18,11 @@
       :collapsedButtonRender="false"
       :menuExtraRender="showMenuSearch ? undefined : false"
       :menuItemRender="renderMenuItem"
+      @update:openKeys="handleOpenKeysChange"
       @backClick="goBack"
     >
       <template #menuHeaderRender>
-        <div class="project-layout__brand" :style="logoWidth">
+        <div ref="headerBrand" class="project-layout__brand" :style="logoWidth">
           <div v-if="!state.collapsed" class="project-layout__brand-main">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" />
             <span class="project-layout__brand-title" data-no-translate>{{ layout.title }}</span>
@@ -42,7 +43,7 @@
         <RegistryComponent pageCode="layout" code="layout" @click="onClick" />
       </template>
       <template #rightContentRender>
-        <div class="right-content">
+        <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
@@ -73,7 +74,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import {
@@ -99,6 +101,9 @@ import {
 } from '../hooks/useProjectNavigation'
 
 defineOptions({ name: 'ApplicationLayoutPage' })
+
+const headerBrand = ref<HTMLElement>()
+const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
 
 type LayoutMenuRouteRecord = RouteRecordRaw & {
   key?: string
@@ -170,9 +175,11 @@ const {
   applicationSidebarSelectedKeys,
   config,
   goBack,
+  handleOpenKeysChange,
   headerScrolled,
   hideHeaderRight,
   layout,
+  layoutOpenKeys,
   layoutType,
   logoWidth,
   onClick,

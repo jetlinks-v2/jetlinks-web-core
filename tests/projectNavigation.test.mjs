@@ -179,6 +179,7 @@ test('deep link opens ancestors only; repeated primary selection keeps page and 
 test('query changes, equivalent menu refresh and width correction preserve manual collapse', async t => {
   const narrow = vue.ref(true)
   const { controller: c, route, store } = harness(t, { narrow })
+  c.state.collapsed = false
   c.handleOpenKeysChange([])
   route.query = { page: '2' }
   store.siderMenus = menuTree()
@@ -186,6 +187,42 @@ test('query changes, equivalent menu refresh and width correction preserve manua
   narrow.value = false
   await vue.nextTick()
   assert.deepEqual(c.state.openKeys, [])
+  assert.equal(c.state.collapsed, false)
+})
+
+test('mobile sidebar overlays the page and closes on navigation without resetting query state', async t => {
+  const narrow = vue.ref(true)
+  const { controller: c, route } = harness(t, { narrow })
+  assert.equal(c.config.value.fixSiderbar, false)
+  assert.equal(c.config.value.classNames['cloud-project--narrow'], true)
+  assert.equal(c.config.value.splitMenus, false)
+  assert.equal(c.config.value.topHeaderMenuRender(), null)
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  assert.deepEqual(c.layoutOpenKeys.value, [])
+  c.handleOpenKeysChange([])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  c.state.collapsed = false
+  assert.deepEqual(c.layoutOpenKeys.value, ['/a', '/a/list'])
+  assert.equal(c.logoWidth.value.width, '100%')
+  route.query = { draft: 'kept' }
+  await vue.nextTick()
+  assert.equal(c.state.collapsed, false)
+  route.path = '/a/list/first'
+  await vue.nextTick()
+  assert.equal(c.state.collapsed, true)
+  assert.deepEqual(c.layoutOpenKeys.value, [])
+  narrow.value = false
+  await vue.nextTick()
+  assert.equal(c.config.value.fixSiderbar, true)
+  assert.equal(c.state.collapsed, false)
+  assert.equal(c.logoWidth.value.width, `${c.config.value.siderWidth}px`)
+  assert.deepEqual(route.query, { draft: 'kept' })
+})
+
+test('narrow top navigation retains its existing layout', t => {
+  const { controller: c } = harness(t, { variant: 'tenant', narrow: vue.ref(true) })
+  assert.equal(c.config.value.fixSiderbar, true)
+  assert.equal(c.config.value.classNames['cloud-project--narrow'], false)
   assert.equal(c.state.collapsed, false)
 })
 

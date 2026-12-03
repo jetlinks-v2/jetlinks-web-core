@@ -21,7 +21,8 @@ const values = () => (props.entry.state.value as ObjectCapabilityValue | undefin
     <div v-else-if="entry.related && entry.state.status === 'ready'" class="object-content-value__related">
       <span v-if="!values().length" class="object-content-value__muted">{{ t('unknown') }}</span>
       <div v-for="(item, row) in values()" :key="row">
-        <small>{{ item.object.name || item.object.id }}</small>
+        <small v-if="preview">{{ item.object.name || item.object.id }}</small>
+        <button v-else type="button" class="object-content-value__object" @click="$emit('open', item.object)">{{ item.object.name || item.object.id }}</button>
         <ObjectMemberValue :value="item.value" :metadata="item.metadata" :member="entry.member" :presentation="entry.presentation" compact />
       </div>
       <small v-if="(entry.state.value as ObjectCapabilityValue)?.limited">{{ t('limited') }}</small>
@@ -34,5 +35,7 @@ const values = () => (props.entry.state.value as ObjectCapabilityValue | undefin
 <style scoped>
 .object-content-value { min-width: 0; }
 .object-content-value__related { display: grid; gap: 10px; }
+.object-content-value__related > div { display: grid; gap: 2px; }
 .object-content-value__related small, .object-content-value__muted { color: var(--ant-color-text-tertiary, inherit); }
+.object-content-value__object { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: var(--jet-theme-primary); font: inherit; font-size: 12px; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
 </style>

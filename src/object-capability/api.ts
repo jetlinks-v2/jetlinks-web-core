@@ -2,7 +2,7 @@ import { getDataCapabilityRequest } from '../data-capability/request'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
 import type { ObjectProviderModel, ObjectReference } from './types'
-import type { RelationObjectType } from '../types/relation'
+import type { RelationObjectType, RelationObjectPage } from '../types/relation'
 
 /** All calls retain the host's request identity, locale and deployment context. */
 export function objectCapabilitiesApi(context: CapabilityContext) {
@@ -14,13 +14,13 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     return response.result
   }
   const root = (object: ObjectReference) => `/relation/objects/${part(object.type)}/${part(object.id)}`
+  const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
   return {
+    queryObjects,
     types: (signal?: AbortSignal) => read<RelationObjectType[]>(http.get('/relation/types', undefined, { signal, hiddenError: true })),
     /** Existing source query applies its own asset scope; do not add a provider access preflight. */
     objects: async (type: string, ids: string[], signal?: AbortSignal) => {
-      const page = await read<{ data: Array<{ id: string; name?: string }> }>(http.post('/relation/objects/_query', {
-        type, query: { paging: true, pageIndex: 0, pageSize: ids.length, terms: [{ column: 'id', termType: 'in', value: ids }] },
-      }, { signal, hiddenError: true }))
+      const page = await queryObjects(type, { paging: true, pageIndex: 0, pageSize: ids.length, terms: [{ column: 'id', termType: 'in', value: ids }] }, signal)
       return page.data
     },
     models: async (type: string, id?: string, signal?: AbortSignal) => {

@@ -2,18 +2,22 @@
   <div v-if="!textarea" class="i18n-input-field">
     <a-input
       v-bind="$attrs"
+      :disabled="disabled"
+      :readonly="readonly"
       :value="value"
       @update:value="handleValueChange"
     />
-    <I18nInputTrigger class="i18n-input-field__trigger" @configure="visible = true" />
+    <I18nInputTrigger class="i18n-input-field__trigger" :disabled="disabled || readonly" @configure="visible = !disabled && !readonly" />
   </div>
   <div v-else class="i18n-textarea-field">
     <a-textarea
       v-bind="$attrs"
+      :disabled="disabled"
+      :readonly="readonly"
       :value="value"
       @update:value="handleValueChange"
     />
-    <I18nInputTrigger class="i18n-textarea-field__trigger" @configure="visible = true" />
+    <I18nInputTrigger class="i18n-textarea-field__trigger" :disabled="disabled || readonly" @configure="visible = !disabled && !readonly" />
   </div>
   <a-form-item-rest>
     <I18nTextDialog
@@ -44,11 +48,15 @@ const props = withDefaults(defineProps<{
   label: string
   i18nMaxLength?: number
   textarea?: boolean
+  disabled?: boolean
+  readonly?: boolean
 }>(), {
   value: '',
   i18nMessages: () => ({}),
   i18nMaxLength: 200,
   textarea: false,
+  disabled: false,
+  readonly: false,
 })
 const emit = defineEmits<{
   (event: 'update:value', value: string): void

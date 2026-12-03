@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
+import ObjectDataView from './ObjectDataView.vue'
 import { objectOverviewMessages } from './messages'
 import type { ObjectReference, ObjectReferenceValue } from '../../object-capability/types'
 
@@ -23,18 +24,18 @@ const remaining = computed(() => props.value.items.slice(3))
     <a-tooltip
       v-for="item in visible"
       :key="`${item.type}:${item.id}`"
-      :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
+      :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.displayUnavailable ? t('unavailable') : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
       :trigger="['hover', 'focus']"
     >
       <a-button
         type="link"
         class="object-references__item"
-        :aria-label="item.name || item.id"
+        :aria-label="item.display ? undefined : item.name || item.id"
         :disabled="disabled || item.unavailable"
         @click="$emit('open', item)"
       >
         <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
-        <span class="object-references__name">{{ item.name || item.id }}</span>
+        <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" compact /><template v-else>{{ item.name || item.id }}</template></span>
       </a-button>
     </a-tooltip>
     <a-popover
@@ -54,18 +55,18 @@ const remaining = computed(() => props.value.items.slice(3))
           <a-tooltip
             v-for="item in remaining"
             :key="`${item.type}:${item.id}`"
-            :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
+            :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.displayUnavailable ? t('unavailable') : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
             :trigger="['hover', 'focus']"
           >
             <a-button
               type="link"
               class="object-references__item"
-              :aria-label="item.name || item.id"
+              :aria-label="item.display ? undefined : item.name || item.id"
               :disabled="disabled || item.unavailable"
               @click="$emit('open', item)"
             >
               <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
-              <span class="object-references__name">{{ item.name || item.id }}</span>
+              <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" compact /><template v-else>{{ item.name || item.id }}</template></span>
             </a-button>
           </a-tooltip>
         </div>

@@ -28,6 +28,28 @@ test('details retain false/zero labels and render passwords only as a fixed mask
   }
 })
 
+test('field empty meanings use the accepted value and never replace zero or false', async t => {
+  const view = mount({ editor: 'number', value: undefined, initialValue: undefined, emptyText: 'No limit' }, async (_, value) => {
+    view.props.field.initialValue = value
+    return { ok: true }
+  }); t.after(() => view.app.unmount())
+  assert.equal(view.state.empty.value, true)
+  assert.equal(view.state.display.value, 'No limit')
+  view.state.begin(); view.state.update(0)
+  assert.equal(view.state.display.value, 'No limit', 'unconfirmed input does not change the reading slot')
+  await view.state.commit()
+  assert.equal(view.state.empty.value, false)
+  assert.equal(view.state.display.value, '0')
+  view.state.begin(); view.state.update(null); view.state.cancel()
+  assert.equal(view.state.value.value, 0)
+  view.state.begin(); view.state.update(null); await view.state.commit()
+  assert.equal(view.state.display.value, 'No limit')
+  view.props.field.initialValue = false
+  assert.equal(view.state.display.value, 'false')
+  view.props.field.initialValue = ''
+  assert.equal(view.state.display.value, 'No limit')
+})
+
 test('Enter then blur issues one write, and a failed write keeps editable input for retry', async t => {
   let finish, calls = 0
   const view = mount({}, async () => { calls++; return new Promise(resolve => { finish = resolve }) }); t.after(() => view.app.unmount())
