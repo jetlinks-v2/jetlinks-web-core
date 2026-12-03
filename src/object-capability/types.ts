@@ -10,10 +10,13 @@ export interface PropertyReferenceMapping {
   relationId?: string
   reverse?: boolean
   labelProperty?: string
+  /** Property of the target object; labelProperty remains a companion on the source. */
+  displayProperty?: { providerId: string; id: string }
 }
 export interface ObjectReferenceValue {
-  items: Array<ObjectReference & { unavailable?: boolean }>
+  items: Array<ObjectReference & { unavailable?: boolean; display?: { value: unknown; metadata: ObjectPropertyMetadata }; displayUnavailable?: boolean }>
   limited: boolean
+  displayProperty?: PropertyReferenceMapping['displayProperty']
 }
 
 /** An explicit original action and segmented input path; a declaration never grants write permission. */

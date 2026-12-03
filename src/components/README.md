@@ -90,6 +90,8 @@ import type { I18nMessages } from '@jetlinks-web-core/components'
 
 `I18nTextField` 同时绑定 `v-model:value` 和 `v-model:i18nMessages`，通过 `field` 指定字段键、`label` 设置弹窗标题；`i18nMessages` 的结构为 `{ [field]: { [language]: text } }`。直接输入会同步当前语言翻译，清空时删除该语言值；弹窗确认后回写当前语言的主输入框值，保留其他字段。`textarea` 切换文本域，`i18nMaxLength` 默认 200，其余输入控件属性透传。
 
+`disabled` 和 `readonly` 同时约束主输入与翻译入口；变为禁用、只读或切换 `field` 时关闭当前翻译会话，迟到的输入及确认回调不会更新调用方。
+
 `I18nInputTrigger` 为可聚焦按钮，发出 `configure` 事件，触屏扩展到44px触达。独立使用 `I18nTextDialog` 时绑定 `v-model:visible`，提供 `title`、`data` 和可选的 `displayValue`、`maxLength`、`textarea`，通过 `confirm` 接收单字段语言映射。桌面紧凑弹窗、手机底部面板，以语言页签切换当前译文并即时预览；提供中英文、保留已有额外语言，区域语言优先匹配。切语言保留草稿，校验失败定位超长语言且不关闭，取消不提交，关闭后焦点返回触发入口。缺少翻译时保留以当前显示值初始化当前语言的行为；传入可选`fallbackMessages`时，默认翻译只作占位与预览，不复制为覆盖值，清空后可继承默认。组件不发起请求、不修改全局状态；文案由 core 的 `I18n.*` 翻译键提供。
 
 生产用法：SaaS 设备模板保存页，以及应用模板 `TemplateSummary` 中独立组合的触发器和弹窗。

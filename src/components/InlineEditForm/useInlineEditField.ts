@@ -15,12 +15,15 @@ export function useInlineEditField(props: InlineEditFieldProps, change: (key: st
   const locked = computed(() => props.disabled || props.busy || pending.value || !!props.field.readonly)
   const error = computed(() => failure.value || props.field.error)
   const explicit = computed(() => ['custom', 'textarea'].includes(props.field.editor || ''))
+  const empty = computed(() => props.field.editor === 'password' ? !props.field.secretSet
+    : props.field.initialValue === undefined || props.field.initialValue === null || props.field.initialValue === '')
   const display = computed(() => {
-    if (props.field.editor === 'password') return props.field.secretSet ? '••••••••' : props.messages.empty
+    const emptyText = props.field.emptyText ?? props.messages.empty
+    if (props.field.editor === 'password') return props.field.secretSet ? '••••••••' : emptyText
     if (props.field.displayValue !== undefined) return props.field.displayValue
     const saved = props.field.initialValue
-    if (props.field.editor === 'select') return props.field.options?.find(option => option.value === saved)?.label ?? props.messages.empty
-    return saved === undefined || saved === null || saved === '' ? props.messages.empty : typeof saved === 'object' ? JSON.stringify(saved) : String(saved)
+    if (props.field.editor === 'select') return props.field.options?.find(option => option.value === saved)?.label ?? emptyText
+    return empty.value ? emptyText : typeof saved === 'object' ? JSON.stringify(saved) : String(saved)
   })
 
   function begin() {
@@ -98,5 +101,5 @@ export function useInlineEditField(props: InlineEditFieldProps, change: (key: st
     editing.value = !equal(props.field.value, props.field.initialValue) || !!props.field.error
   })
   onBeforeUnmount(() => { ++generation })
-  return { value, editing, active, pending, locked, error, explicit, display, begin, update, cancel, commit, blur, keydown }
+  return { value, editing, active, pending, locked, error, explicit, empty, display, begin, update, cancel, commit, blur, keydown }
 }

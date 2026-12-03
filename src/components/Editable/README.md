@@ -2,6 +2,8 @@
 
 `InputEditable` 的文字和多行输入继承宿主字体、字号及行高。宿主可用 `textStyle` 的 `--input-editable-height` 指定紧凑槽位；文本域填满实际槽位，不受 Ant Design 默认最小高度反向撑高。多行内容继续按阅读段落增高至既有上限后内部滚动，读写两态的行数与字体保持一致。
 
+`InputEditable` 和 `I18nTextEditable` 通过 `dirty-change(boolean)` 向整体保存的宿主报告未确认输入；仅打开编辑器或翻译面板不算修改。公开的 `commit(): Promise<boolean>` 确认当前输入，不依赖失焦，也不主动抢焦点；返回 `false` 表示校验失败或仍在提交，宿主应保留当前编辑器并停止整组保存。多语言组件会连同打开的翻译草稿一起校验和确认，保留其他语言及字段；`edit()` 可激活名称。接口不增加后端写入，持久化仍遵循原有 `save` 回调或宿主整体提交。
+
 轻量字段编辑器，按 type 切换输入框、数字框、选择器、日期和时间范围。详情模式的选择器激活后直接展开候选；显式 `componentProps.open/defaultOpen: false` 仍可只激活输入，连续表单模式不会自动展开。展开不确认或保存当前值。
 
 #### Props

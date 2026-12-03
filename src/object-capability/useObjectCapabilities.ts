@@ -5,6 +5,7 @@ import type { DataCapabilityRequest, DataCapabilityRuntime } from '../data-capab
 import { objectCapabilitiesApi } from './api'
 import { objectCapabilityId, objectMembers } from './metadata'
 import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './references'
+import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
 import type { ObjectCapabilityValue, ObjectMember, ObjectReference, ObjectReferenceValue } from './types'
 
@@ -68,7 +69,9 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
       }
     }))
     if (stale()) return
-    const resolved = await resolveReferenceNames(references.map(item => item.value), (type, ids) => api.objects(type, ids, signal))
+    const named = await resolveReferenceNames(references.map(item => item.value), (type, ids) => api.objects(type, ids, signal))
+    if (stale()) return
+    const resolved = await resolveReferenceDisplays(named, api, signal)
     if (stale()) return
     values.value = { ...values.value, ...Object.fromEntries(references.map((item, index) => [item.key,
       { ...values.value[item.key], status: 'ready', references: resolved[index] }])) }

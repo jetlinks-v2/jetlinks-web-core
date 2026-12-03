@@ -1,6 +1,5 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { relationObjectsApi } from '../../api/relation-objects'
-import { moduleRegistry } from '../../utils/module-registry'
 import type { ObjectRelationContext } from '../../types/object-relation'
 import type { RelationObjectData } from '../../types/relation'
 import { relatedQuery } from './source'
@@ -75,14 +74,6 @@ export function useRelationObjectCandidates(
     keyword.value = value.trim().slice(0, 100)
     return load(true)
   }
-  function subtitle(row: RelationObjectData) {
-    const declarations = [...moduleRegistry.getAllModules().values()].flatMap((module) =>
-      Object.values(module.objectPresentations || {}).filter(
-        (value) => value.typeId === input().context.relation.targetType
-      )
-    )
-    return declarations.length === 1 ? declarations[0].directorySubtitle?.(row) : undefined
-  }
   watch(
     () => input().context,
     () => {
@@ -101,5 +92,5 @@ export function useRelationObjectCandidates(
   onScopeDispose(() => {
     generation++
   })
-  return { rows: visible, keyword, loading, error, hasMore, revision, load, search, subtitle }
+  return { rows: visible, keyword, loading, error, hasMore, revision, load, search }
 }

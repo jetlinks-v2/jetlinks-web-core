@@ -6,13 +6,13 @@
           <a-button ref="translationTrigger" class="i18n-text-editable__action" :class="{ 'has-feedback': !!translationFeedback || !!scope.feedback, 'is-dirty': scope.feedback === 'unsaved' }" type="text" size="small" :disabled="translationSaving || scope.submitting" :aria-label="scope.feedback === 'unsaved' ? `${t('I18n.configure')} · ${t('Editable.unsaved')}` : t('I18n.configure')" :title="t('I18n.configure')" :aria-expanded="visible" aria-haspopup="dialog" @mousedown.prevent><SaveFeedback v-if="translationFeedback || scope.feedback === 'saving' || scope.feedback === 'saved'" :state="translationFeedback || (scope.feedback === 'saving' ? 'saving' : 'saved')" /><AIcon v-else type="GlobalOutlined" /></a-button>
           <template #content>
             <div class="i18n-text-editable__panel" :class="{ 'i18n-text-editable__panel--multiline': textarea }" role="dialog" :aria-label="label">
-              <I18nTextEditor :visible="visible && !mobile" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined" @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
+              <I18nTextEditor ref="translationEditor" :visible="visible && !mobile" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined" @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
             </div>
           </template>
         </a-popover>
       </template>
     </InputEditable>
-    <I18nTextDialog v-if="mobile" :visible="visible" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined"
+    <I18nTextDialog ref="translationDialog" v-if="mobile" :visible="visible" :title="label" :data="messagesSource" :fallback-messages="{}" :display-value="value" :max-length="i18nMaxLength" :textarea="textarea" :save="save && mode !== 'form' ? saveTranslations : undefined"
       @confirm="translationEvent('confirm', $event)" @update:visible="translationEvent('update:visible', $event)" />
   </span>
 </template>
@@ -40,10 +40,13 @@ const emit = defineEmits<{
   (event: 'update:value', value: string): void
   (event: 'update:i18nMessages', value: Record<string, Record<string, string>>): void
   (event: 'change', value: { value: string; i18nMessages: Record<string, Record<string, string>> }): void
+  (event: 'dirty-change', value: boolean): void
 }>()
 const { locale, t } = useI18n()
 const root = ref<HTMLElement>()
 const inputEditor = ref<InstanceType<typeof InputEditable>>()
+const translationEditor = ref<InstanceType<typeof I18nTextEditor>>()
+const translationDialog = ref<InstanceType<typeof I18nTextDialog>>()
 const fieldVisible = useElementVisibility(root)
 watch([() => props.editRequest, fieldVisible], async ([request, visible]) => { if (request && visible) { await nextTick(); await inputEditor.value?.edit() } }, { immediate: true })
 const narrow = useMediaQuery('(max-width: 600px)')
@@ -51,6 +54,8 @@ const mobile = ref(narrow.value)
 const { visible, fieldI18nMessages, handleValueChange, saveI18nMessages } = useI18nTextField(props, emit,
   (value, i18nMessages) => emit('change', { value, i18nMessages }))
 const translationSaving = ref(false)
+const confirming = ref(false)
+const failedConfirmation = ref(false)
 const { feedback: translationFeedback, resetFeedback, markSaved, minimumFeedback } = useSaveFeedback({ enabled: () => !!props.saveFeedback, saving: () => translationSaving.value, dirty: () => false })
 
 function saveValue(value: string) {
@@ -75,6 +80,25 @@ const display = computed(() => i18nText(props.value, fieldI18nMessages.value, St
 function changeValue(value: string) { if (!props.disabled) handleValueChange(value) }
 const translationTrigger = ref<{ $el: HTMLButtonElement }>()
 const messagesSource = ref<I18nTextMessages>({})
+const dirty = computed(() => !!inputEditor.value?.dirty || visible.value && (
+  !!(mobile.value ? translationDialog.value?.dirty : translationEditor.value?.dirty)
+  || Object.keys({ ...messagesSource.value, ...fieldI18nMessages.value }).some(language => messagesSource.value[language] !== fieldI18nMessages.value[language])
+))
+watch(dirty, value => emit('dirty-change', value), { flush: 'sync' })
+async function commit() {
+  if (translationSaving.value || confirming.value) return false
+  if (visible.value) {
+    confirming.value = true
+    try {
+      const accepted = !!await (mobile.value ? translationDialog.value?.commit() : translationEditor.value?.confirm())
+      failedConfirmation.value = !accepted
+      return accepted
+    }
+    finally { confirming.value = false }
+  }
+  return await inputEditor.value?.commit() ?? true
+}
+defineExpose({ edit: () => inputEditor.value?.edit(), commit })
 function translationEvent(event: 'update:visible', value: boolean): void
 function translationEvent(event: 'confirm', value: I18nTextMessages): void
 function translationEvent(event: 'update:visible' | 'confirm', value: boolean | I18nTextMessages) {
@@ -82,13 +106,15 @@ function translationEvent(event: 'update:visible' | 'confirm', value: boolean | 
     if (!props.disabled) saveI18nMessages(value, props.value)
   } else if (typeof value === 'boolean') {
     if (translationSaving.value) return
+    failedConfirmation.value = false
     visible.value = value
     if (!value) void nextTick(() => translationTrigger.value?.$el?.focus({ preventScroll: true }))
   }
 }
 function openTranslations(open: boolean, scope: { value: string; editing: boolean; cancel: () => void }) {
-  if (translationSaving.value) return
-  if (!open) { visible.value = false; return }
+  if (translationSaving.value || confirming.value) return
+  if (!open) { if (!failedConfirmation.value) visible.value = false; return }
+  failedConfirmation.value = false
   resetFeedback()
   messagesSource.value = { ...fieldI18nMessages.value }
   if (scope.editing && scope.value !== display.value) {
