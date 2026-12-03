@@ -2,6 +2,8 @@
 
 运行时 `/system/Basis` 与 `/init-home` 共用的配置区块。提供平台名称、Logo、页签图标、登录背景、备案信息、高德地图和接口基础地址；不承载 SaaS 域名开通流程。
 
+设置页与初始化页共用的 `PlatformSettingsLayout.vue` 沿用旧表单的字段名 `base-path` 和两行填写提示，地址格式为 `{http/https}://{前端所在服务器IP地址}:{前端暴露的服务端口}/api`。
+
 基础配置详情页首次加载及读取失败重试时，`PlatformSettingsLayout.vue` 先显示平台外观和高德地图卡片，按可见字段及预览区布局展示骨架，配置就绪后再显示真实值和编辑操作。Chromium 组件验收使用模拟配置，覆盖加载、回显与失败重试；1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本；core 全量类型检查（在 runtime-ui 执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`）报告 511 条错误，均在改动文件之外。
 
 登录背景免裁剪：`PlatformImageSetting.vue` 的背景分支复用 `FileUpload` 与 `uploadByRequest` 直接上传原文件，保留 JPG / PNG、4 MB 限制、宽幅缩略图、上传忙碌状态与 `front.background` 草稿保存链路；Logo 仍使用裁剪，ICO 沿用原文件上传。范围为本组件的基础配置与初始化入口，不改运营端或后端接口。

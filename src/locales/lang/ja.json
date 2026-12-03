@@ -2510,7 +2510,7 @@
   "PlatformSettings.showSecret": "セキュリティコードを表示",
   "PlatformSettings.hideSecret": "セキュリティコードを隠す",
   "PlatformSettings.address": "API ベース URL",
-  "PlatformSettings.addressHint": "プラットフォーム API の呼び出しに使用する HTTP(S) ベース URL。",
+  "PlatformSettings.addressHint": "システムバックエンドにアクセスするためのURLです。\n形式：{'{http/https}://{フロントエンドサーバーのIPアドレス}:{フロントエンドの公開ポート}/api'}",
   "PlatformSettings.nameRequired": "プラットフォーム名を入力してください",
   "PlatformSettings.nameLength": "プラットフォーム名は 64 文字以内で入力してください",
   "PlatformSettings.recordRequired": "ICP 登録番号を入力してください",

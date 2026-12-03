@@ -9,7 +9,7 @@
       <PlatformMapSection v-bind="section" @change="emit('change', $event)" />
       <PlatformSettingsFields group="address">
         <ContentPanel v-if="!hidden?.includes('base-path')" key="base-path" :title="t('PlatformSettings.address')" class="platform-card">
-          <PlatformTextSetting v-bind="section" field-key="base-path" icon="GlobalOutlined" :label="t('PlatformSettings.address')" :hint="t('PlatformSettings.addressHint')" @change="emit('change', $event)" />
+          <PlatformTextSetting v-bind="section" class="base-path-setting" field-key="base-path" icon="GlobalOutlined" label="base-path" :hint="t('PlatformSettings.addressHint')" @change="emit('change', $event)" />
         </ContentPanel>
       </PlatformSettingsFields>
       <slot />
@@ -39,4 +39,5 @@ const section = computed(() => ({ model: props.model, saved: props.saved, mode: 
 .platform-settings :deep(.platform-card) { height: auto; flex: none; min-width: 0; overflow: visible; }
 .platform-settings :deep(.platform-card > .content-panel__header) { flex-wrap: wrap; gap: var(--space-3); }
 .platform-settings :deep(.platform-card__description) { color: var(--text-color-secondary); font-size: var(--fs-12); margin: 0 0 var(--space-3); line-height: 1.7; }
+.base-path-setting :deep(.inline-edit-field__hint) { white-space: pre-line; }
 </style>

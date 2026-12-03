@@ -2559,7 +2559,7 @@
   "PlatformSettings.showSecret": "显示安全密钥",
   "PlatformSettings.hideSecret": "隐藏安全密钥",
   "PlatformSettings.address": "接口基础地址",
-  "PlatformSettings.addressHint": "用于平台接口调用的 HTTP(S) 基础地址。",
+  "PlatformSettings.addressHint": "系统后台访问的url。\n格式：{'{http/https}://{前端所在服务器IP地址}:{前端暴露的服务端口}/api'}",
   "PlatformSettings.nameRequired": "请输入平台名称",
   "PlatformSettings.nameLength": "平台名称不能超过 64 个字符",
   "PlatformSettings.recordRequired": "请输入备案号",
