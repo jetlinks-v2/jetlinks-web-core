@@ -81,12 +81,12 @@ export const useBasicLayoutController = (
 
   // 顶部菜单使用组件内部的悬停展开状态，undefined 表示不受外部 openKeys 控制。
   const layoutOpenKeys = computed(() => (
-    layoutMode.value === 'top' ? undefined : state.openKeys
+    layoutMode.value === 'top' ? undefined : overlaySidebar.value && state.collapsed ? [] : state.openKeys
   ))
 
-  /** 仅同步侧栏展开状态，顶部菜单的展开事件由菜单组件自行处理。 */
+  /** 顶部菜单自行管理展开；手机收起产生的空状态不覆盖用户的分组选择。 */
   const handleOpenKeysChange = (keys: string[]) => {
-    if (layoutMode.value !== 'top') state.openKeys = keys
+    if (layoutMode.value !== 'top' && !(overlaySidebar.value && state.collapsed)) state.openKeys = keys
   }
 
   const themeLayout = computed(() => themeStyleToken.value.layout)
@@ -102,14 +102,18 @@ export const useBasicLayoutController = (
   const headerScrolled = computed(() => scrollY.value > 0)
   const showMenuSearch = computed(() => !!themeLayout.value?.showMenuSearch && !state.collapsed)
   const narrow = useMediaQuery('(max-width: 767px)')
+  const overlaySidebar = computed(() => narrow.value && layoutMode.value !== 'top')
   // The project navigation yields space on small screens, while its existing toggle remains available.
   watch(
     [narrow, layoutVariant],
     () => {
-      if (layoutVariant.value === 'project') state.collapsed = narrow.value
+      if (layoutVariant.value === 'project' || overlaySidebar.value) state.collapsed = narrow.value
     },
     { immediate: true },
   )
+  watch(() => route.path, () => {
+    if (overlaySidebar.value) state.collapsed = true
+  })
   const { layoutConfig } = useResponsiveLayoutDimensions(layout, themeLayout)
 
   useGlobalHomeAgent(route)
@@ -171,7 +175,7 @@ export const useBasicLayoutController = (
     getProjectSidebarOpenKeys(
       layoutVariant.value === 'application' ? applicationSidebarMenus.value : layoutMenuData.value,
       activeMenuKey.value,
-      layoutMode.value,
+      overlaySidebar.value ? 'side' : layoutMode.value,
     )
   ))
 
@@ -187,14 +191,17 @@ export const useBasicLayoutController = (
         && requiredKeys.length === oldKeys?.length
         && requiredKeys.every((key, index) => key === oldKeys[index])) return
 
+      const newlyRequiredKeys = sameContext && path === oldPath
+        ? requiredKeys.filter(key => !oldKeys?.includes(key))
+        : requiredKeys
       state.openKeys = sameContext
-        ? [...new Set([...state.openKeys, ...requiredKeys])]
+        ? [...new Set([...state.openKeys, ...newlyRequiredKeys])]
         : requiredKeys
     },
     { immediate: true },
   )
   const logoWidth = computed(() => {
-    const width = !state.collapsed ? `${config.value.siderWidth}px` : '100%'
+    const width = !state.collapsed && !overlaySidebar.value ? `${config.value.siderWidth}px` : '100%'
 
     return {
       width,
@@ -249,13 +256,16 @@ export const useBasicLayoutController = (
     headerHeight: 52,
     siderWidth: 240,
     collapsedWidth: 56,
+    fixSiderbar: !overlaySidebar.value,
     theme: theme.value,
     layout: layoutMode.value,
     menuData: layoutMenuData.value,
-    splitMenus: layoutMode.value === 'mix',
+    splitMenus: layoutMode.value === 'mix' && !overlaySidebar.value,
+    topHeaderMenuRender: overlaySidebar.value ? () => null : undefined,
     classNames: {
       'cloud-project': true,
       'cloud-project--collapsed': state.collapsed,
+      'cloud-project--narrow': overlaySidebar.value,
       [`jet-layout-menu-${menuVariant.value}`]: true,
       [`cloud-layout-${layoutMode.value}`]: true,
       [`cloud-layout-variant-${layoutVariant.value}`]: true,

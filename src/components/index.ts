@@ -4,6 +4,7 @@ export type * from './Form/types'
 export { default as SelectionSummary } from './SelectionSummary'
 import TitleComponent from './TitleComponent/index.vue'
 import DocumentHelp from './DocumentHelp'
+export { default as MarkdownPreview } from './MarkdownPreview'
 import ImageUpload from "./Upload/Image/ImageUpload.vue";
 import CardBox, {
     CardStatistic,
@@ -247,7 +248,7 @@ export { VirtualScroll }
 export { StreamList }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
-export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
+export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditFormLayout, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
 export type { AutoTreeProps, AutoTreeInstance } from './AutoTree'
 export type { TableActionsItemProps, TableActionsItemSlotScope, TableActionsPlacement } from './TableActions'
 export { default as AutoFitText } from './AutoFitText/index.vue'
@@ -333,7 +334,9 @@ export { useResponsivePanel } from './Splitter/useResponsivePanel'
 
 export { default as ObjectTypeIcon } from './IconValue/ObjectTypeIcon.vue'
 export { getObjectTypeIcon, objectTypeIcons } from './IconValue/objectTypeIcons'
+export { getObjectMemberIcon } from './IconValue/objectMemberIcons'
 export { RelationSelector } from './RelationSelector'
 export type { RelationSelectorOptions, RelationSelectorOrigin, ObjectSpec, VariableObjectSpec, RelationSpec } from './RelationSelector'
 export * from './ObjectOverview'
+export * from './FeatureTour'
 export { default as RuleLine } from './RuleLine/index.vue'

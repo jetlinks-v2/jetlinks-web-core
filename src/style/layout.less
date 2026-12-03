@@ -914,6 +914,32 @@
   }
 }
 
+// 手机菜单覆盖内容，保持同一页面实例；顶栏始终只为菜单按钮预留空间。
+.basic-layout-page .ant-pro-basicLayout.cloud-project.cloud-project--narrow {
+  .ant-pro-top-nav-header-main-left {
+    flex: 0 0 var(--layout-menu-collapsed-width) !important;
+    width: var(--layout-menu-collapsed-width);
+    min-width: var(--layout-menu-collapsed-width);
+    max-width: var(--layout-menu-collapsed-width);
+  }
+
+  .project-layout__brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .project-layout__brand-main { display: none; }
+
+  .ant-layout-sider.ant-pro-sider {
+    position: fixed;
+    inset: 0 auto 0 0;
+    height: 100vh;
+    background: var(--layout-menu-bg) !important;
+  }
+
+  &.cloud-project--collapsed .ant-layout-sider.ant-pro-sider { visibility: hidden; }
+}
+
 .ant-descriptions.ant-descriptions-bordered .ant-descriptions-view > table {
   table-layout: fixed;
 

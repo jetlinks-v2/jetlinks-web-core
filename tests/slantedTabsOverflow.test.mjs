@@ -303,6 +303,27 @@ test('externally controlled selection scrolls into view without emitting a chang
   assert.equal(f.scroll.scrollLeft, 120)
 })
 
+test('shrinking the container keeps the active tab visible after reserving the overflow button', async t => {
+  const f = fixture(t, { width: 1000, activeKey: 'f' })
+  await settle()
+  assert.equal(f.api.hasOverflow.value, false)
+  f.resize(300)
+  await settle()
+  assert.equal(f.api.hasOverflow.value, true)
+  assert.equal(f.scroll.scrollLeft, 340)
+  assert.equal(f.hidden().includes('f'), false)
+  f.resize(150)
+  await settle()
+  assert.equal(f.scroll.scrollLeft, 490)
+  assert.equal(f.hidden().includes('f'), false)
+  f.resize(1000)
+  await settle()
+  assert.equal(f.api.hasOverflow.value, false)
+  assert.equal(f.scroll.scrollLeft, 0)
+  assert.deepEqual(f.events, [])
+  assert.equal(f.document.activeElement, null)
+})
+
 test('number and string keys remain distinct, and rejected controlled updates preserve the active tab', async t => {
   const f = fixture(t, { options: [1, '1', 'last'].map(key => ({ key, label: String(key) })), activeKey: 1, width: 150, echo: false })
   await settle()

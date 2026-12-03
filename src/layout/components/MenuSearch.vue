@@ -67,9 +67,13 @@ const { keyword, open, rootRef, groups, highlightTitle, close, handleSelect } = 
   position: relative;
   display: flex;
   align-items: center;
+  flex: 0 1 12.5rem;
+  width: 12.5rem;
+  min-width: 0;
 
   &__input.ant-input-affix-wrapper {
-    width: 12.5rem;
+    width: 100%;
+    min-width: 0;
     height: var(--space-8);
     padding: 0 var(--space-2);
     background: var(--layout-menu-search-bg, var(--jet-theme-bg-layout));
@@ -201,6 +205,15 @@ const { keyword, open, rootRef, groups, highlightTitle, close, handleSelect } = 
     color: var(--jet-theme-text-secondary);
     font-size: var(--fs-12);
     text-align: center;
+  }
+}
+@media (max-width: 48rem) {
+  .menu-search__panel {
+    position: fixed;
+    top: calc(var(--chrome-header-height) + var(--space-1));
+    inset-inline: var(--space-4);
+    width: auto;
+    max-width: none;
   }
 }
 </style>
