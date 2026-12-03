@@ -49,7 +49,8 @@ const Editable = createDashboardLoader({ ...boundaries, 'ant-design-vue': {
 } })('components/Editable/index.vue').default
 
 function mount(component, extra = {}, slots = {}, validate = async () => {}) {
-  const props = reactive({ value: '原名称', ...extra }), values = [], changes = [], translations = [], focusCalls = []
+  const props = reactive({ value: '原名称', ...extra }), values = [], changes = [], translations = [], focusCalls = [], dirtyChanges = []
+  const instance = ref()
   const { renderer, root } = createComponentRenderer()
   const Input = defineComponent({ inheritAttrs: false, setup: (_props, { attrs, expose }) => {
     expose({ focus(options) { focusCalls.push(options) } })
@@ -66,9 +67,11 @@ function mount(component, extra = {}, slots = {}, validate = async () => {}) {
   const Popover = defineComponent({ props: ['open'], setup: (props, { slots }) => () => h('div', { 'data-popover': true }, [slots.default?.(), props.open && slots.content?.()]) })
   const Tabs = defineComponent({ props: ['activeKey'], emits: ['update:activeKey'], setup: (props, { slots, emit }) => () => h('div', { 'data-active-language': props.activeKey, onSelectLanguage: value => emit('update:activeKey', value) }, slots.default?.()) })
   const app = renderer.createApp({ setup: () => () => h(component, {
+    ref: instance,
     ...props, 'onUpdate:value': value => { values.push(value); props.value = value },
     'onUpdate:i18nMessages': value => { translations.push(value); props.i18nMessages = value },
     onChange: value => changes.push(value),
+    onDirtyChange: value => dirtyChanges.push(value),
   }, slots) })
   app.config.globalProperties.$t = key => key
   app.component('a-input', Input).component('a-textarea', Textarea).component('a-form', Form).component('a-popover', Popover).component('a-tabs', Tabs)
@@ -82,8 +85,64 @@ function mount(component, extra = {}, slots = {}, validate = async () => {}) {
   const update = async value => { input().props['onUpdate:value'](value); await flush() }
   const open = async () => { find(node => node.props['data-popover']).props.onOpenChange(true); await flush() }
   const pressButton = async key => { find(node => node.type === 'button' && node.children.some(child => child.text === key)).props.onClick(); await flush() }
-  return { app, root, props, values, changes, translations, focusCalls, find, input, start, update, open, pressButton }
+  return { app, root, props, values, changes, translations, focusCalls, dirtyChanges, instance, find, input, start, update, open, pressButton }
 }
+
+test('aggregate owners can observe and commit an active text draft without depending on blur', async t => {
+  const view = mount(InputEditable); t.after(() => view.app.unmount())
+  await view.start(); await view.update('未确认名称')
+  assert.equal(view.dirtyChanges.at(-1), true)
+  assert.deepEqual(view.values, [])
+  assert.equal(await view.instance.value.commit(), true)
+  await flush()
+  assert.deepEqual(view.values, ['未确认名称'])
+  assert.equal(view.dirtyChanges.at(-1), false)
+  assert.equal(await view.instance.value.commit(), true)
+  assert.equal(view.values.length, 1)
+})
+
+test('aggregate commit keeps rejected text edits and their dirty state', async t => {
+  const view = mount(InputEditable, { save: async () => false }); t.after(() => view.app.unmount())
+  await view.start(); await view.update('保留输入')
+  assert.equal(await view.instance.value.commit(), false)
+  assert.equal(view.dirtyChanges.at(-1), true)
+  assert.equal(view.input().props.value, '保留输入')
+  assert.deepEqual(view.values, [])
+})
+
+test('translated names expose aggregate commit for text and translation drafts, without dirtying an unchanged panel', async t => {
+  const view = mount(I18nEditable, { field: 'name', label: '名称', i18nMessages: { name: { zh: '原名称', en: 'Original' }, description: { en: 'Keep' } } }); t.after(() => view.app.unmount())
+  await view.instance.value.edit(); await view.update('新名称')
+  assert.equal(view.dirtyChanges.at(-1), true)
+  assert.equal(await view.instance.value.commit(), true)
+  await flush()
+  assert.equal(view.props.value, '新名称')
+  assert.equal(view.props.i18nMessages.name.en, 'Original')
+  assert.equal(view.dirtyChanges.at(-1), false)
+  await view.open()
+  assert.equal(view.dirtyChanges.at(-1), false)
+  const tabs = view.find(node => node.props['data-active-language'])
+  tabs.props.onSelectLanguage('en'); await flush(); await view.update('Updated')
+  assert.equal(view.dirtyChanges.at(-1), true)
+  assert.equal(await view.instance.value.commit(), true)
+  await flush()
+  assert.equal(view.props.i18nMessages.name.en, 'Updated')
+  assert.deepEqual(view.props.i18nMessages.description, { en: 'Keep' })
+  assert.equal(view.dirtyChanges.at(-1), false)
+})
+
+test('aggregate translation confirmation preserves invalid translations and reports failure', async t => {
+  const view = mount(I18nEditable, { field: 'name', label: '名称', i18nMaxLength: 3 }); t.after(() => view.app.unmount())
+  await view.open(); await view.update('too long')
+  const confirmation = view.instance.value.commit()
+  view.find(node => node.props['data-popover']).props.onOpenChange(false)
+  assert.equal(await confirmation, false)
+  view.find(node => node.props['data-popover']).props.onOpenChange(false)
+  await flush()
+  assert.equal(view.dirtyChanges.at(-1), true)
+  assert.equal(view.input().props.value, 'too long')
+  assert.deepEqual(view.values, [])
+})
 
 test('InputEditable keeps a draft while focus moves into its action and commits once only after leaving the whole field', async t => {
   const view = mount(InputEditable, {}, { action: () => h('button', 'extension') }); t.after(() => view.app.unmount())
@@ -435,6 +494,32 @@ test('single-line input measures accepted text while editing and updates that me
   await view.input().props.onPressEnter({ isComposing: false }); await flush()
   assert.equal(textContent(trigger()), 'Accepted name')
   assert.deepEqual(view.values, ['Accepted name'])
+})
+
+test('inline form edits retain the accepted reading slot without duplicate input IDs or exposing password drafts', async t => {
+  const Control = Object.assign(TranslationInput, { Password: TranslationInput, TextArea: TranslationTextarea })
+  const Field = createDashboardLoader({ ...boundaries, 'ant-design-vue': { Input: Control, InputNumber: TranslationInput, Select: TranslationInput } })('components/InlineEditForm/InlineEditField.vue').default
+  for (const [editor, initialValue, expected, draft] of [['text', 'accepted', 'accepted', 'a much longer draft'], ['number', 0, '0', 123456], ['password', '', '••••••••', 'unconfirmed secret']]) {
+    const props = reactive({ field: { key: editor, label: editor, editor, value: initialValue, initialValue, secretSet: true }, mode: 'detail', disabled: false, messages: { empty: 'Empty' } })
+    const instance = ref(), { renderer, root } = createComponentRenderer()
+    const app = renderer.createApp({ setup: () => () => h(Field, { ...props, ref: instance, onChange: (_, value) => { props.field.value = value } }) })
+    app.mount(root); t.after(() => app.unmount())
+    const reading = walk(root, node => node.type === 'button' && node.props.onClick)[0]
+    const inputId = reading.props.id
+    instance.value.begin(); await flush()
+    const input = walk(root, node => node.type === 'input')[0]
+    input.props['onUpdate:value'](draft); await flush()
+    assert.ok(walk(root, node => node === reading).length)
+    assert.equal(textContent(reading), expected)
+    assert.equal(reading.props['aria-hidden'], true)
+    assert.equal(reading.props.disabled, true)
+    assert.equal(input.props.value, draft)
+    assert.equal(walk(root, node => node.props.id === inputId).length, 1)
+    await walk(root, node => node.props.onKeydown)[0].props.onKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush()
+    assert.equal(reading.props['aria-hidden'], undefined)
+    assert.equal(reading.props.id, inputId)
+    assert.equal(props.field.value, initialValue)
+  }
 })
 
 test('multi-select and tags keep all choices as one draft until explicit confirmation or cancellation', async t => {
