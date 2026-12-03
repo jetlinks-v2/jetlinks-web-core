@@ -206,6 +206,31 @@ test('explicit string bounds survive serialization without requiring optional in
   }
 })
 
+test('max-only string bounds survive nested serialization and reject malformed declarations', () => {
+  const create = (valueType: ClientToolInput['valueType']) => defineClientTool({
+    id: 'max_only_input', description: { text: 'Read bounded input', capabilities: ['input.read'] },
+    inputs: [{ id: 'text', valueType }], effect: { kind: 'READ' }, execute: async () => ({}),
+    output: clientToolOutput.detail({ name: 'input-detail', shape: 'input.detail', select: value => value }),
+  })
+  for (const maxLength of [0, 12]) {
+    for (const [valueType, expected] of [
+      [{ type: 'string', maxLength }, { type: 'string', maxLength }],
+      [{ type: 'array', elementType: { type: 'string', maxLength } },
+        { type: 'array', items: { type: 'string', maxLength } }],
+      [{ type: 'object', properties: [{ id: 'nested', valueType: { type: 'string', maxLength } }] },
+        { type: 'object', properties: { nested: { type: 'string', maxLength } } }],
+    ] as const) {
+      const wire = toAiClientToolSessionDefinition(create(valueType)) as Record<string, any>
+      assert.deepEqual(wire.expands._schema.allOf, [{ properties: { text: expected } }])
+      assert.equal(wire.inputs[0].expands?.required, undefined)
+    }
+  }
+  for (const valueType of [
+    { type: 'integer', maxLength: 1 },
+    ...[-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(maxLength => ({ type: 'string', maxLength })),
+  ]) assert.throws(() => create(valueType), /invalid string bounds/)
+})
+
 const createSeriesContract = () => defineAiClientToolContract({
   routingKind: 'aggregate',
   routing: {
