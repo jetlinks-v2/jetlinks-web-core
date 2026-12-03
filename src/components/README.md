@@ -65,6 +65,8 @@ import {
 
 ## 场景映射
 
+[`Metadata`](Metadata/README.md) 提供 `MetadataEditor`、`MetadataSectionEditor`、`MetadataFieldsEditor`、`MetadataTypeEditor` 和 `MetadataTypeView`：按需启用属性、功能、事件和标签，或单独编辑/展示对象字段与类型。复用原 metadata 结构、原位组件和嵌套字段树；保存、权限、继承及业务扩展由宿主持有。五个组合组件提供根入口具名导出及目录按需入口，不全局注册。实际业务值继续使用 `FormRenderer / createMetadataForm` 或 `MetadataValueItem`。
+
 `ResponsiveSplitter` 与 `useResponsivePanel` 从根入口具名导出，前者组合原位分区、临时抽屉、边缘点击／拖动和内容保留；后者供已有布局组合适配与手动折叠偏好，使用契约见 [响应式收放](Splitter/README.md#响应式收放)。两者不全局注册、不读取或持久化业务偏好。
 
 ### 已选名称摘要
