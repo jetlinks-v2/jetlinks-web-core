@@ -1,4 +1,5 @@
 {
+  "components.ConditionFilter.fieldHelp": "説明を表示",
   "components.SearchFilter.multiValue.item": "{index} 番目の値",
   "components.SearchFilter.multiValue.remove": "{index} 番目の値を削除",
   "components.SearchFilter.multiValue.add": "値を追加",

@@ -1,4 +1,4 @@
-import type { Component, Ref, VNode } from 'vue'
+import type { Component, Ref, VNode, VNodeChild } from 'vue'
 
 export type ConditionLogicType = 'and' | 'or'
 
@@ -115,6 +115,8 @@ export interface ConditionFieldSchema {
   icon?: string
   /** 仅作选择提示，不作为条件值提交。 */
   example?: string
+  /** 按需展示的字段说明；来源读取与导航由字段提供方负责。 */
+  help?: () => VNodeChild
   search?: ConditionFieldSearchConfig
   [key: string]: any
 }

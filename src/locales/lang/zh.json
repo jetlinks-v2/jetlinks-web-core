@@ -1,4 +1,5 @@
 {
+  "components.ConditionFilter.fieldHelp": "查看说明",
   "components.SearchFilter.multiValue.item": "第 {index} 个值",
   "components.SearchFilter.multiValue.remove": "删除第 {index} 个值",
   "components.SearchFilter.multiValue.add": "添加值",

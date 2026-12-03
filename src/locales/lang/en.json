@@ -1,4 +1,5 @@
 {
+  "components.ConditionFilter.fieldHelp": "View details",
   "components.SearchFilter.multiValue.item": "Value {index}",
   "components.SearchFilter.multiValue.remove": "Remove value {index}",
   "components.SearchFilter.multiValue.add": "Add value",

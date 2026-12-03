@@ -16,6 +16,7 @@ import {
 } from '../Search/Filter/setting'
 import { useColumnItemOptionsContext, useColumnsMapContext } from '../Search/Filter/hooks/useSearchEngine'
 import ConditionEditorPanel from './ConditionEditorPanel.vue'
+import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
 import OperatorSelectPanel from './OperatorSelectPanel.vue'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
@@ -2555,18 +2556,20 @@ onUnmounted(() => {
               </template>
             </a-dropdown>
 
+            <ConditionFieldHelp v-else :field="getTermColumn(term)" v-slot="{ onKeydown, setTrigger }">
             <button
-              v-else
+              :ref="setTrigger"
               class="condition-filter__chip condition-filter__chip--field"
               type="button"
               :disabled="disabled"
               data-condition-focusable="true"
               data-token-kind="field"
               @click.stop="startFieldEdit(getTermKey(term))"
-              @keydown="(event) => onTokenKeydown(event, getTermKey(term), 'field')"
+              @keydown="(event) => { if (!onKeydown(event)) onTokenKeydown(event, getTermKey(term), 'field') }"
             >
               <span class="condition-filter__chip-text">{{ getFieldLabel(term.column) }}</span>
             </button>
+            </ConditionFieldHelp>
 
             <a-dropdown
               v-if="showTermOperator(term)"
