@@ -55,6 +55,7 @@ export function expressionMath(root:ExpressionNode,context:ExpressionEditorConte
     const fact=factAt(path)
     let value:string
     switch(node.type) {
+      case 'object': value=label(document.spans.find(span=>span.node === node)?.text || '');break
       case 'literal': {
         value=node.valueType === 'null' ? result ? '\\JLemptyResult' : '\\JLemptyValue' : node.valueType === 'boolean' ? node.value ? '\\JLtrue' : '\\JLfalse' : node.valueType === 'string' ? `\\class{expression-math-constant is-text}{${label(JSON.stringify(node.value))}}` : String(node.value)
         const choice=valueChoices(node)?.find(item=>String(item.node.value) === String(node.value) && (item.node.valueType === 'string') === (node.valueType === 'string'))

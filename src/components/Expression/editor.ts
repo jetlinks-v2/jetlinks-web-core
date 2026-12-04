@@ -40,6 +40,7 @@ export function expressionValueChoiceLookup(root:ExpressionNode,context:Expressi
     const identity=key(node),list=occurrences.get(identity) || []
     list.push(node);occurrences.set(identity,list)
     if(node.type === 'binary') {if(['eq','ne'].includes(node.operator)){accept(node.left,choices(node.right));accept(node.right,choices(node.left))}visit(node.left);visit(node.right)}
+    else if(node.type === 'object')Object.values(node.entries).forEach(visit)
     else if(node.type === 'unary')visit(node.operand)
     else if(node.type === 'logical')node.operands.forEach(visit)
     else if(node.type === 'conditional'){visit(node.condition);visit(node.whenTrue);visit(node.whenFalse)}
@@ -60,6 +61,7 @@ export function validEnumLiterals(root:ExpressionNode,context:ExpressionEditorCo
   const visit=(node:ExpressionNode):boolean=>{
     if(node.type === 'literal') {const items=choices(node);return node.valueType === 'null' || !items || items.some(item=>String(item.node.value) === String(node.value) && (item.node.valueType === 'string') === (node.valueType === 'string'))}
     if(node.type === 'reference')return true
+    if(node.type === 'object')return Object.values(node.entries).every(visit)
     if(node.type === 'unary')return visit(node.operand)
     if(node.type === 'binary')return visit(node.left) && visit(node.right)
     if(node.type === 'logical')return node.operands.every(visit)

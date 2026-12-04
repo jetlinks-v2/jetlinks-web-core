@@ -79,6 +79,9 @@ export function expressionDocument(root:ExpressionNode,context:ExpressionEditorC
       render(value,[...path,key],indent,parent)
     }
     switch(node.type) {
+      case 'object': {
+        append('({');Object.entries(node.entries).forEach(([key,value],index)=>{if(index)append(', ');append(`${JSON.stringify(key)}: `);render(value,[...path,'entries',key],depth)});append('})');break
+      }
       case 'literal': {
         const text=node.valueType === 'string' ? JSON.stringify(node.value) : node.valueType === 'null' ? 'null' : String(node.value)
         token(text,text,'literal',node,path);break
