@@ -39,15 +39,20 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     const signal = readController.signal, session = runtime.value
     const stale = () => current !== generation || revision !== readRevision
     const next = { ...values.value }
-    const groups = new Map<string, ObjectMember[]>()
+    const groups = new Map<string, { provider: string; entries: ObjectMember[] }>()
     for (const member of selected) {
       if (member.ref.kind === 'action') continue
       if (!background || !next[objectCapabilityId(member.ref)]) next[objectCapabilityId(member.ref)] = { status: 'loading' }
-      if (member.ref.kind === 'property') groups.set(member.ref.providerId, [...(groups.get(member.ref.providerId) || []), member])
+      if (member.ref.kind === 'property') {
+        const key = JSON.stringify([member.ref.providerId, objectDataPreparation(member)])
+        const group = groups.get(key) || { provider: member.ref.providerId, entries: [] }
+        group.entries.push(member)
+        groups.set(key, group)
+      }
     }
     values.value = next
     const references: Array<{ key: string; value: ObjectReferenceValue }> = []
-    await Promise.all([...groups].map(async ([provider, entries]) => {
+    await Promise.all([...groups.values()].map(async ({ provider, entries }) => {
       try {
         const data = []
         const preparation = [...new Set(entries.map(objectDataPreparation).filter((id): id is string => !!id))]

@@ -414,6 +414,29 @@ test('visible properties prepare once per source after activation and propagate 
   await capability.read(); assert.equal(calls.length, count)
 })
 
+test('preparation is grouped by product and a failed preparation does not fail another product from the same source', async t => {
+  const calls = []
+  let capability
+  const { useObjectCapabilities } = load(resolve(root, '../../object-capability/useObjectCapabilities.ts'), {
+    '../data-capability/registry': { dataCapabilityRegistry: { createRuntime: () => ({ dispose() {} }) } },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    './api': { objectCapabilitiesApi: () => ({
+      models: async () => [{ providerId: 'source', name: 'Source', metadata: {
+        properties: ['current', 'forecast'].map(id => ({ id, valueType: { type: 'double' }, expands: { dataAccess: { prepare: `prepare-${id}` } } })),
+        functions: ['current', 'forecast'].map(id => ({ id: `prepare-${id}`, expands: { functionKind: 'query' } })),
+      } }],
+      command: async (_object, _provider, command) => { calls.push(command); if (command === 'prepare-forecast') throw Error('forecast unavailable'); return [] },
+      properties: async (_object, _provider, keys) => keys.map(property => ({ property, value: 17 })),
+    }) },
+  })
+  render(t, () => { capability = useObjectCapabilities(vue.ref({ type: 'sample', id: 'A' })); return () => null })
+  await flush(); await flush()
+  assert.deepEqual(calls.sort(), ['prepare-current', 'prepare-forecast'])
+  const values = Object.entries(capability.values.value)
+  assert.equal(values.filter(([, value]) => value.status === 'ready' && value.value === 17).length, 1)
+  assert.equal(values.filter(([, value]) => value.status === 'failed').length, 1)
+})
+
 test('object changes abort preparation and an old response cannot start a property read', async t => {
   const reads = [], pending = [], object = vue.ref({ type: 'sample', id: 'A' })
   const { useObjectCapabilities } = load(resolve(root, '../../object-capability/useObjectCapabilities.ts'), {
