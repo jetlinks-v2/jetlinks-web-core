@@ -10,16 +10,22 @@ export function useConditionOverflow(options: {
   label: MaybeRefOrGetter<string>
   panelsOpen: MaybeRefOrGetter<boolean>
 }) {
-  const focused = ref(false), overflowed = ref(false)
+  const focused = ref(false), overflowed = ref(false), clipped = ref(false)
   const expanded = computed(() => toValue(options.enabled) && overflowed.value && (focused.value || toValue(options.panelsOpen)))
-  const showSummary = computed(() => toValue(options.enabled) && overflowed.value && !expanded.value)
+  const showSummary = computed(() => toValue(options.enabled) && clipped.value && !expanded.value)
   function measure() {
-    if (!toValue(options.enabled) || !toValue(options.label)) { overflowed.value = false; return }
+    if (!toValue(options.enabled) || !toValue(options.label)) { overflowed.value = clipped.value = false; return }
     // 展开后内容已换行，不能用换行后的宽度反过来关闭浮层。
     if (expanded.value) return
     const content = options.content.value
-    const reserved = options.more?.value ? options.more.value.getBoundingClientRect().width + 4 : 0
-    if (content?.clientWidth) overflowed.value = content.scrollWidth > content.clientWidth + reserved + 1
+    if (!content?.clientWidth) return
+    const bounds = content.getBoundingClientRect()
+    const available = (options.more?.value?.getBoundingClientRect().right ?? bounds.right) - bounds.left
+    const terms = content.querySelectorAll<HTMLElement>(':scope > .condition-filter__term')
+    const last = terms[terms.length - 1]
+    // 空白输入区需要编辑空间，但不能当成被遮挡的条件。
+    clipped.value = !!last && last.getBoundingClientRect().right + content.scrollLeft > bounds.left + available + 1
+    overflowed.value = content.scrollWidth > available + 1
   }
   const schedule = () => { void nextTick(measure) }
   useResizeObserver([options.shell, options.content], schedule)

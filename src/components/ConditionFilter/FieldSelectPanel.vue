@@ -35,17 +35,24 @@ const props = defineProps({
   },
   loading: Boolean,
   error: Boolean,
+  hasMore: Boolean,
 })
 
 const emit = defineEmits<{
   (e: 'select', value: string): void
   (e: 'hover', value: string): void
+  (e: 'load-more'): void
 }>()
 
 const { t: $t } = useI18n()
 const keyword = ref('')
 const listRef = ref<HTMLElement>()
 const resolvedFields = computed(() => resolveConditionFields(props.fields, props.columns))
+const loadNearBottom = () => {
+  const list = listRef.value
+  if (list && list.scrollHeight - list.scrollTop - list.clientHeight <= list.clientHeight / 2
+    && props.hasMore && !props.loading && !props.error) emit('load-more')
+}
 
 const filteredColumns = computed(() => {
   if (props.keyword !== undefined) {
@@ -80,7 +87,12 @@ const syncActiveIntoView = () => {
 }
 
 watch(() => props.activeKey, syncActiveIntoView)
-watch(filteredColumns, syncActiveIntoView)
+watch(filteredColumns, (_, previous) => {
+  if (!previous.length) syncActiveIntoView()
+})
+watch(() => props.keyword ?? keyword.value, () => {
+  if (listRef.value) listRef.value.scrollTop = 0
+})
 </script>
 
 <template>
@@ -97,7 +109,7 @@ watch(filteredColumns, syncActiveIntoView)
         <AIcon type="SearchOutlined" />
       </template>
     </a-input>
-    <div ref="listRef" class="condition-field-panel__list">
+    <div ref="listRef" class="condition-field-panel__list" @scroll.passive="loadNearBottom">
       <button
         v-for="column in filteredColumns"
         :key="column.optionKey || column.dataIndex"
@@ -119,7 +131,10 @@ watch(filteredColumns, syncActiveIntoView)
         </SelectOption>
       </button>
       <div v-if="loading" class="condition-field-panel__empty"><a-spin size="small" /> {{ $t('components.ConditionFilter.fieldSelect.loading') }}</div>
-      <div v-else-if="error" class="condition-field-panel__empty">{{ $t('components.ConditionFilter.fieldSelect.loadFailed') }}</div>
+      <button v-else-if="error || hasMore" type="button" class="condition-field-panel__more"
+        @mousedown.prevent @click="emit('load-more')">
+        {{ $t(error ? 'components.ConditionFilter.fieldSelect.loadFailed' : 'components.ConditionFilter.fieldSelect.loadMore') }}
+      </button>
       <div v-else-if="!filteredColumns.length" class="condition-field-panel__empty">
         {{ $t('components.ConditionFilter.fieldSelect.empty') }}
       </div>
@@ -157,6 +172,7 @@ watch(filteredColumns, syncActiveIntoView)
 }
 .condition-field-panel__item {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -197,4 +213,13 @@ watch(filteredColumns, syncActiveIntoView)
   color: var(--color-jet-text-disabled);
   font-size: var(--fs-12);
   text-align: center;
-}</style>
+}
+.condition-field-panel__more {
+  flex-shrink: 0;
+  padding: var(--space-2);
+  color: var(--color-jet-primary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+</style>
