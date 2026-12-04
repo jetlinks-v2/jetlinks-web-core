@@ -69,7 +69,7 @@ const fields = [
   { title: 'Status', dataIndex: 'status', search: { type: 'select', options: [{ label: 'OK', value: 0 }] } },
 ]
 
-const mountFilter = (initialProps = {}) => {
+const mountFilter = (initialProps = {}, storage = new Map()) => {
   const timers = new Map()
   let timerKey = 0
   const previousWindow = globalThis.window
@@ -77,6 +77,10 @@ const mountFilter = (initialProps = {}) => {
   globalThis.window = {
     setTimeout: (fn, delay) => { const id = ++timerKey; timers.set(id, { fn, delay }); return id },
     clearTimeout: id => timers.delete(id),
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
   }
   globalThis.document = { activeElement: null }
   const changes = []
@@ -255,6 +259,32 @@ test('saved unknown fields survive schema loading, failures and a changed author
   } finally { h.stop() }
 })
 
+test('refreshing selected fields keeps their labels until the resolver confirms availability', async () => {
+  const requests = []
+  const column = 'semantic.saved'
+  const resolveFields = () => new Promise(resolve => requests.push(resolve))
+  const h = mountFilter({ fields: [], modelValue: [{ column, termType: 'gt', value: 30 }], resolveFields })
+  const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
+  const field = title => ({ dataIndex: column, title, search: { type: 'number' } })
+  try {
+    requests[0]([field('Energy')]); await settle()
+    h.props.resolveFields = () => resolveFields(); await vue.nextTick()
+    assert.equal(h.state.fieldSchemasLoading, true)
+    assert.equal(h.state.columnsMap[column].title, 'Energy')
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    requests[1]([field('Updated energy')]); await settle()
+    assert.equal(h.state.columnsMap[column].title, 'Updated energy')
+    assert.equal(h.state.fieldSchemasLoading, false)
+    const reload = h.state.reloadFields()
+    assert.equal(h.state.columnsMap[column].title, 'Updated energy')
+    requests[2]([]); await reload; await settle()
+    assert.equal(h.state.columnsMap[column], undefined)
+    assert.equal(h.state.fieldSchemasError, true)
+    assert.equal(h.api.getTerms()[0].value, 30)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+  } finally { h.stop() }
+})
+
 test('remote candidates keep one query field, ignore stale responses and commit only complete values', async () => {
   const requests=[]
   const h=mountFilter({fields:[{title:'Measurement',dataIndex:'measurement',search:{type:'component',
@@ -325,6 +355,173 @@ test('remote candidates wait for composition and expose failures without losing 
     assert.equal(h.state.fieldSuggestionsError,true)
     assert.deepEqual(h.state.fieldOptions.map(option=>option.dataIndex),['name'])
   } finally {h.stop()}
+})
+
+const remoteCandidate = index => {
+  const field = { dataIndex: `remote.${index}`, title: `Reading ${index}`, search: { type: 'number' } }
+  return { key: field.dataIndex, title: field.title, field }
+}
+const settleSuggestions = async h => {
+  await vue.nextTick(); h.drain()
+  await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+}
+
+test('empty input browses remote pages without truncation, duplicate entries or resetting keyboard position', async () => {
+  const pages = []
+  const h = mountFilter({ fields: [fields[1], { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async (keyword, { pageIndex }) => {
+      pages.push([keyword, pageIndex])
+      return { items: Array.from({ length: 20 }, (_, index) => remoteCandidate(index + pageIndex * 19)), hasMore: pageIndex === 0 }
+    },
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.deepEqual(pages, [['', 0]])
+    assert.equal(h.state.fieldOptions.length, 21)
+    h.state.fieldPanelActiveIndex = 18
+    await h.state.loadMoreFields(); await vue.nextTick()
+    assert.deepEqual(pages, [['', 0], ['', 1]])
+    assert.equal(h.state.fieldOptions.length, 40)
+    assert.equal(h.state.fieldPanelActiveIndex, 18)
+    assert.equal(h.state.fieldSuggestionsHasMore, false)
+    await h.state.loadMoreFields()
+    assert.equal(pages.length, 2)
+  } finally { h.stop() }
+})
+
+test('recent dynamic fields retain only ten references, move repeated selections first and resolve fresh visible labels', async () => {
+  const storage = new Map()
+  const candidates = Array.from({ length: 11 }, (_, index) => remoteCandidate(index))
+  let hidden = -1
+  let language = 'Reading'
+  const catalog = { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async () => candidates.filter(item => item.key !== `remote.${hidden}`),
+    resolveFields: async columns => columns.filter(column => column !== `remote.${hidden}`).map(column => ({
+      dataIndex: column, title: `${language} ${column}`, search: { type: 'number' },
+    })),
+  } }
+  const schema = [fields[1], catalog]
+  let h = mountFilter({ fields: schema }, storage)
+  const select = async index => {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    await h.state.onSelectField(h.state.fieldOptions.find(field => field.dataIndex === `remote.${index}`).optionKey)
+    await vue.nextTick(); h.api.clear(); await vue.nextTick()
+  }
+  try {
+    for (let i = 0; i < 11; i++) await select(i)
+    const key = 'condition-filter:recent:catalog'
+    assert.deepEqual(JSON.parse(storage.get(key)), Array.from({ length: 10 }, (_, i) => `remote.${10 - i}`))
+    await select(5)
+    const saved = JSON.parse(storage.get(key))
+    assert.equal(saved[0], 'remote.5'); assert.equal(new Set(saved).size, 10)
+    h.stop()
+    hidden = 5; language = '当前名称'
+    h = mountFilter({ fields: schema }, storage)
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.equal(h.state.fieldOptions[0].dataIndex, 'remote.10')
+    assert.equal(h.state.fieldOptions[0].title, '当前名称 remote.10')
+    assert.equal(h.state.fieldOptions[9].dataIndex, 'url', 'ordinary fields follow the nine visible recent entries')
+    assert.equal(h.state.fieldOptions.some(field => field.dataIndex === 'remote.5'), false)
+    assert.equal(h.state.fieldOptions.filter(field => field.dataIndex === 'remote.10').length, 1)
+    h.stop()
+    h = mountFilter({ fields: schema, modelValue: [{ column: 'remote.1', termType: 'gt', value: 99 }] }, storage)
+    await settleSuggestions(h)
+    assert.deepEqual(JSON.parse(storage.get(key)), saved, 'route restoration does not count as use or persist values')
+  } finally { h.stop() }
+})
+
+test('changing a search cancels an in-flight next page and prevents overlapping page requests', async () => {
+  const requests = []
+  const h = mountFilter({ fields: [{ dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: (keyword, context) => new Promise(resolve => requests.push({ keyword, context, resolve })),
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true
+    await vue.nextTick(); h.drain()
+    requests[0].resolve({ items: [remoteCandidate(0)], hasMore: true })
+    await settleSuggestions(h)
+    const pending = h.state.loadMoreFields()
+    void h.state.loadMoreFields()
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].context.pageIndex, 1)
+    h.state.fieldKeyword = 'pressure'
+    await vue.nextTick(); h.drain()
+    assert.equal(requests[1].context.signal.aborted, true)
+    requests[1].resolve({ items: [remoteCandidate(1)], hasMore: false })
+    requests[2].resolve({ items: [remoteCandidate(2)], hasMore: false })
+    await pending; await settleSuggestions(h)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['remote.2'])
+  } finally { h.stop() }
+})
+
+test('history lookup failure keeps browsing available and retries without refetching a completed page', async () => {
+  const storage = new Map([['condition-filter:recent:catalog', JSON.stringify(['remote.1'])]])
+  let reads = 0
+  let attempts = 0
+  const h = mountFilter({ fields: [fields[1], { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async () => { reads++; return [remoteCandidate(0)] },
+    resolveFields: async () => {
+      if (++attempts === 1) throw new Error('unavailable')
+      return [remoteCandidate(1).field]
+    },
+  } }] }, storage)
+  try {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['url', 'remote.0'])
+    assert.equal(h.state.fieldSuggestionsError, true)
+    await h.state.loadMoreFields(); await vue.nextTick()
+    assert.equal(reads, 1)
+    assert.equal(h.state.fieldSuggestionsError, false)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['remote.1', 'url', 'remote.0'])
+    window.localStorage.setItem = () => { throw new Error('storage disabled') }
+    await h.state.onSelectField(h.state.fieldOptions[0].optionKey)
+    assert.equal(h.state.termsModel[0].column, 'remote.1')
+  } finally { h.stop() }
+})
+
+test('the field menu requests another page near its bottom and pauses automatic retries after errors', async () => {
+  let requests = 0
+  const props = vue.reactive({ hasMore: true, loading: false, error: false })
+  const app = renderer.createApp({ setup: () => () => vue.h(loadComponent('FieldSelectPanel.vue'), {
+    ...props, onLoadMore: () => requests++,
+  }) })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    state.listRef = { scrollHeight: 600, scrollTop: 0, clientHeight: 200 }
+    state.loadNearBottom(); assert.equal(requests, 0)
+    state.listRef.scrollTop = 300
+    state.loadNearBottom(); assert.equal(requests, 1)
+    props.loading = true; await vue.nextTick()
+    state.loadNearBottom(); assert.equal(requests, 1)
+    props.loading = false; props.error = true; await vue.nextTick()
+    state.loadNearBottom(); assert.equal(requests, 1)
+  } finally { app.unmount() }
+})
+
+test('appending candidates does not scroll an earlier active row back into view', async () => {
+  let scrolls = 0
+  const props = vue.reactive({ fields: [remoteCandidate(0).field], activeKey: 'remote.0', keyword: '' })
+  const component = loadComponent('FieldSelectPanel.vue')
+  const app = renderer.createApp({ setup: () => () => vue.h(component, props) })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    state.listRef = { scrollTop: 200, querySelectorAll: () => [
+      { dataset: { fieldKey: 'remote.0' }, scrollIntoView: () => scrolls++ },
+    ] }
+    props.fields = [...props.fields, remoteCandidate(1).field]
+    await vue.nextTick(); await vue.nextTick()
+    assert.equal(state.listRef.scrollTop, 200)
+    assert.equal(scrolls, 0)
+    props.keyword = 'changed'
+    await vue.nextTick()
+    assert.equal(state.listRef.scrollTop, 0)
+  } finally { app.unmount() }
 })
 
 test('typed field candidates rank exact, prefix and contained matches before literal fallbacks, with stable ties', async () => {

@@ -74,6 +74,11 @@ export type ConditionFieldSuggestion = Omit<ConditionFieldQuickSuggestion, 'scor
   field?: ConditionFieldSchema
 }
 
+export interface ConditionFieldSuggestionPage {
+  items: ConditionFieldSuggestion[]
+  hasMore: boolean
+}
+
 export type ConditionFieldResolver = (columns: string[], context: { signal: AbortSignal }) => Promise<ConditionFieldSchema[]>
 
 export type ConditionFilterRouteVersion = 'v1' | 'v2' | 'v3'
@@ -158,12 +163,13 @@ export interface ConditionFieldSearchConfig {
       options: ConditionTermOption[]
     },
   ) => ConditionFieldQuickSuggestion | undefined
-  /** 关键词候选来源；省略 field 时共用当前字段定义。 */
+  /** 空关键词用于浏览首批；分页从 0 开始。返回数组表示一次性候选。 */
   loadSuggestions?: (keyword: string, context: {
     field: ConditionFieldSchema
     terms: ConditionTerm[]
     signal: AbortSignal
-  }) => Promise<ConditionFieldSuggestion[]>
+    pageIndex: number
+  }) => Promise<ConditionFieldSuggestion[] | ConditionFieldSuggestionPage>
   resolveFields?: ConditionFieldResolver
   handleValue?: (value: any, term: ConditionTerm) => any
   handleTerms?: (term: ConditionTerm) => ConditionTerm | undefined

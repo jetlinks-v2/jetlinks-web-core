@@ -31,9 +31,9 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
   const cancel = () => { version++; controller?.abort() }
   const resolve = async (reset = false) => {
     cancel()
-    if (reset) resolved.value = {}
-    else resolved.value = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => columns.value.includes(column)))
-    const known = new Set(fields.value.map(field => field.dataIndex))
+    // 刷新期间保留已选字段的显示，返回后再确认失效项。
+    resolved.value = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => columns.value.includes(column)))
+    const known = new Set((reset ? base.value : fields.value).map(field => field.dataIndex))
     const missing = columns.value.filter(column => !known.has(column))
     error.value = false
     loading.value = false
@@ -51,7 +51,7 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
         if (!expected.has(field.dataIndex) || !field.search || loaded[field.dataIndex]) throw new Error('Invalid field schema')
         loaded[field.dataIndex] = field
       }
-      resolved.value = { ...resolved.value, ...loaded }
+      resolved.value = { ...Object.fromEntries(Object.entries(resolved.value).filter(([column]) => !expected.has(column))), ...loaded }
       error.value = missing.some(column => !loaded[column])
     } catch {
       if (request === version && !signal.aborted) error.value = true

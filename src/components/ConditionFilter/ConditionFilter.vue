@@ -485,7 +485,8 @@ const getFieldQuickSuggestion = (
     : undefined
 }
 
-const { entries: suggestionEntries, loading: fieldSuggestionsLoading, error: fieldSuggestionsError } = useConditionFieldSuggestions(
+const { entries: suggestionEntries, loading: fieldSuggestionsLoading, error: fieldSuggestionsError,
+  hasMore: fieldSuggestionsHasMore, loadMore: loadMoreFields, remember: rememberField } = useConditionFieldSuggestions(
   orderedSearchColumns, fieldKeyword, fieldPanelOpen, fieldComposing,
   computed(() => cloneTerms(termsModel.value, { stripKey: true })),
 )
@@ -494,12 +495,23 @@ const fieldOptions = computed<Array<ConditionFilterField & { optionKey?: string;
   const keyword = normalizeQuickKeyword(fieldKeyword.value)
   const localFields = orderedSearchColumns.value.filter(field => !field.search?.loadSuggestions)
 
-  if (!keyword) {
-    return localFields
-  }
-
+  const remote = suggestionEntries.value.map(({ field, suggestion, recent }) => {
+    const rank = getConditionMatchRank(keyword, [suggestion.title, suggestion.description || ''])
+    return {
+      ...field, title: suggestion.title, description: suggestion.description,
+      optionKey: JSON.stringify([field.dataIndex, suggestion.key]),
+      quickSuggestion: { ...suggestion, score: suggestion.score || 0 },
+      fieldRank: rank, matchRank: rank, matchScore: suggestion.score || 0,
+      recent,
+    }
+  })
+  const remoteColumns = new Set(suggestionEntries.value.filter(entry => entry.suggestion.field).map(entry => entry.field.dataIndex))
+  if (!keyword) return [
+    ...remote.filter(field => field.recent),
+    ...localFields.filter(field => !remoteColumns.has(field.dataIndex)),
+    ...remote.filter(field => !field.recent),
+  ]
   const normalizedKeyword = keyword.toLowerCase()
-
   const local = localFields
     .map((item) => {
       const fieldRank = getConditionMatchRank(keyword, getNormalizedFieldTokens(item))
@@ -509,11 +521,7 @@ const fieldOptions = computed<Array<ConditionFilterField & { optionKey?: string;
         && (rawQuickSuggestion?.value === undefined || typeof rawQuickSuggestion.value === 'string'
           && normalizeQuickKeyword(rawQuickSuggestion.value) === keyword)
       const quickSuggestion = preferFieldOnly ? undefined : rawQuickSuggestion
-
-      if (!fieldMatched && !quickSuggestion) {
-        return undefined
-      }
-
+      if (!fieldMatched && !quickSuggestion) return undefined
       return {
         ...item,
         description: quickSuggestion?.description || item.description,
@@ -525,16 +533,6 @@ const fieldOptions = computed<Array<ConditionFilterField & { optionKey?: string;
       }
     })
     .filter((item): item is NonNullable<typeof item> => item !== undefined)
-  const remote = suggestionEntries.value.map(({ field, suggestion }) => {
-    const rank = getConditionMatchRank(keyword, [suggestion.title, suggestion.description || ''])
-    return {
-      ...field, title: suggestion.title, description: suggestion.description,
-      optionKey: JSON.stringify([field.dataIndex, suggestion.key]),
-      quickSuggestion: { ...suggestion, score: suggestion.score || 0 },
-      fieldRank: rank, matchRank: rank, matchScore: suggestion.score || 0,
-    }
-  })
-  const remoteColumns = new Set(suggestionEntries.value.filter(entry => entry.suggestion.field).map(entry => entry.field.dataIndex))
   return [...local.filter(field => !remoteColumns.has(field.dataIndex)), ...remote].sort((left, right) => {
       const matchSort = left.matchRank - right.matchRank || left.fieldRank - right.fieldRank
       if (matchSort !== 0) return matchSort
@@ -547,7 +545,6 @@ const fieldOptions = computed<Array<ConditionFilterField & { optionKey?: string;
 
       return 0
     })
-    .slice(0, 12) as ConditionFilterField[]
 })
 
 const activeFieldOption = computed(() => {
@@ -1640,6 +1637,7 @@ const applyFieldSelection = (termKey: string, columnKey: string, selectedSuggest
 const onSelectField = async (optionKey: string) => {
   const option = fieldOptions.value.find(item => (item.optionKey || item.dataIndex) === optionKey)
   const columnKey = option?.dataIndex || optionKey
+  if (option) rememberField(columnKey)
   if (option && (option.quickSuggestion?.field || !columnsMap[columnKey])) {
     registerField(option.quickSuggestion?.field || option)
     await nextTick()
@@ -2389,7 +2387,9 @@ const onFieldCompositionEnd = (event: CompositionEvent) => {
   onFieldInput(event)
 }
 
-watch(suggestionEntries, resetFieldPanelActiveIndex)
+watch(suggestionEntries, (_, previous) => {
+  if (!previous.length) resetFieldPanelActiveIndex()
+})
 
 // 字段映射与默认条件需要初始化；查询输出不能回填编辑态，由调用方在路由同步时区分。
 watch(
@@ -2548,10 +2548,12 @@ onUnmounted(() => {
                   :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
                   :loading="fieldSuggestionsLoading"
                   :error="fieldSuggestionsError"
+                  :has-more="fieldSuggestionsHasMore"
                   :keyword="fieldKeyword"
                   :showSearch="false"
                   @hover="onFieldOptionHover"
                   @select="onSelectField"
+                  @load-more="loadMoreFields"
                 />
               </template>
             </a-dropdown>
@@ -2734,10 +2736,12 @@ onUnmounted(() => {
               :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
               :loading="fieldSuggestionsLoading"
               :error="fieldSuggestionsError"
+              :has-more="fieldSuggestionsHasMore"
               :keyword="fieldKeyword"
               :showSearch="false"
               @hover="onFieldOptionHover"
               @select="onSelectField"
+              @load-more="loadMoreFields"
             />
           </template>
         </a-dropdown>
@@ -2752,8 +2756,7 @@ onUnmounted(() => {
 
       <button v-if="compactSummary" ref="overflowMoreRef" class="condition-filter__chip condition-filter__overflow-more" type="button" :disabled="disabled" :aria-label="$t('components.ConditionFilter.summary.edit')" :title="summary" @click.stop="openCompactEditor">{{ $t('components.ConditionFilter.summary.count', { count: summaryCount }) }}</button>
       <div v-if="!disabled" class="condition-filter__actions" @click.stop>
-        <a-spin v-if="fieldSchemasLoading" size="small" :aria-label="$t('components.ConditionFilter.fieldSelect.loading')" />
-        <button v-else-if="fieldSchemasError" type="button" class="condition-filter__action" role="alert"
+        <button v-if="fieldSchemasError" type="button" class="condition-filter__action" role="alert"
           :title="$t('components.ConditionFilter.fieldSelect.loadFailed')" :aria-label="$t('components.ConditionFilter.fieldSelect.loadFailed')" @click="reloadFields">
           <AIcon type="WarningOutlined" />
         </button>
@@ -2772,7 +2775,8 @@ onUnmounted(() => {
           @mousedown.prevent
           @click="triggerSearch"
         >
-          <AIcon type="SearchOutlined" />
+          <a-spin v-if="fieldSchemasLoading" size="small" :aria-label="$t('components.ConditionFilter.fieldSelect.loading')" />
+          <AIcon v-else type="SearchOutlined" />
         </button>
       </div>
       <div v-if="compactExpanded" class="condition-filter__floating-footer"><a-button type="link" size="small" @mousedown.prevent @click.stop="finishCompactEditor">{{ $t('components.ConditionFilter.summary.done') }}</a-button></div>
