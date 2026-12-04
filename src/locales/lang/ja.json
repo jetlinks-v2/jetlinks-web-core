@@ -2586,7 +2586,7 @@
   "Editable.saved": "保存済み",
   "components.ConditionFilter.summary.edit": "絞り込み条件を編集",
   "components.ConditionFilter.summary.done": "完了",
-  "components.ConditionFilter.summary.count": "… 全 {count} 条件",
+  "components.ConditionFilter.summary.expand": "条件をすべて表示",
   "components.ConditionFilter.summary.like": "含む",
   "components.ConditionFilter.summary.nlike": "含まない",
   "NavigationTree.search": "検索",

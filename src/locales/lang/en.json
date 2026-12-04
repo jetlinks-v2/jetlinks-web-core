@@ -2647,7 +2647,7 @@
   "PersonalCenter.notificationChannelNotConfigured": "This channel is not configured for this type. Contact an administrator.",
   "components.ConditionFilter.summary.edit": "Edit filters",
   "components.ConditionFilter.summary.done": "Done",
-  "components.ConditionFilter.summary.count": "… {count} condition | … {count} conditions",
+  "components.ConditionFilter.summary.expand": "Show all conditions",
   "components.ConditionFilter.summary.like": "contains",
   "components.ConditionFilter.summary.nlike": "excludes",
   "NavigationTree.search": "Search",

@@ -1210,7 +1210,6 @@ const summarize = (terms: ConditionFilterTerm[]) => buildConditionSummary(terms,
   },
 })
 const summary = computed(() => summarize(termsModel.value))
-const summaryCount = computed(() => payload.value.terms.reduce((count, term) => count + countGroupLeaves(term), 0))
 const { expanded: compactExpanded, showSummary: compactSummary, focused: compactFocused, focusOut: compactFocusOut, finish: finishOverflow } = useConditionOverflow({
   enabled: () => props.compact, shell: rootRef, content: contentRef, more: overflowMoreRef, label: summary,
   panelsOpen: () => fieldPanelOpen.value || !!operatorPanelTermKey.value || !!valuePanelTermKey.value,
@@ -2754,7 +2753,7 @@ onUnmounted(() => {
         </span>
       </div>
 
-      <button v-if="compactSummary" ref="overflowMoreRef" class="condition-filter__chip condition-filter__overflow-more" type="button" :disabled="disabled" :aria-label="$t('components.ConditionFilter.summary.edit')" :title="summary" @click.stop="openCompactEditor">{{ $t('components.ConditionFilter.summary.count', { count: summaryCount }) }}</button>
+      <button v-if="compactSummary" ref="overflowMoreRef" class="condition-filter__chip condition-filter__overflow-more" type="button" :disabled="disabled" :aria-label="$t('components.ConditionFilter.summary.edit')" :title="summary" @click.stop="openCompactEditor">{{ $t('components.ConditionFilter.summary.expand') }}</button>
       <div v-if="!disabled" class="condition-filter__actions" @click.stop>
         <button v-if="fieldSchemasError" type="button" class="condition-filter__action" role="alert"
           :title="$t('components.ConditionFilter.fieldSelect.loadFailed')" :aria-label="$t('components.ConditionFilter.fieldSelect.loadFailed')" @click="reloadFields">
