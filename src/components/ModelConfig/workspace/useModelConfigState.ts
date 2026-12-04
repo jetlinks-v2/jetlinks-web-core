@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import globalI18n from '@jetlinks-web-core/locales'
+import { editableModelFileExtensions } from '../modelFileDirectory'
 import type { ModelFile } from '../modelFileDirectory'
 import { defaultLocale } from './defaultLocale'
 import { isBuiltinConfigTabKey } from './types'
@@ -36,23 +37,7 @@ export function useModelConfigState(props: ModelConfigProps) {
   const siderWidth = ref(280)
   const definitionEditorRef = ref<DefinitionEditorExpose>()
 
-  const editableExtensions = [
-    'py',
-    'pyi',
-    'txt',
-    'md',
-    'json',
-    'yaml',
-    'yml',
-    'toml',
-    'ini',
-    'cfg',
-    'conf',
-    'env',
-    'properties',
-    'xml',
-    'proto'
-  ]
+  const editableExtensions = editableModelFileExtensions
 
   const modelId = computed(() => props.model?.id)
   const isBuiltinConfigTab = computed(() => isBuiltinConfigTabKey(configTab.value))
