@@ -4,6 +4,7 @@ import { useDataCapabilityRequest } from '../data-capability/request'
 import type { DataCapabilityRequest, DataCapabilityRuntime } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
 import { objectCapabilityId, objectMembers } from './metadata'
+import { objectDataPreparation } from './dataAccess'
 import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './references'
 import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
@@ -23,13 +24,16 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
   const runtime = shallowRef<DataCapabilityRuntime>()
   let generation = 0, readRevision = 0, controller = new AbortController()
   let reading = false, backgroundRead = false, readController = new AbortController()
-  const visible = computed(() => options.selected?.value === undefined
+  const visible = computed(() => options.active?.value === false ? [] : options.selected?.value === undefined
     ? members.value.filter(member => member.ref.kind === 'property').slice(0, 6)
     : members.value.filter(member => options.selected!.value!.includes(objectCapabilityId(member.ref))))
 
   function context() { return { request, attributes: { object: object.value }, parameters: { object: object.value } } }
   async function read(selected: ObjectMember[] = visible.value, background = false) {
-    if (!object.value) return
+    if (!object.value || options.active?.value === false) {
+      readRevision++; readController.abort(); reading = false
+      return
+    }
     readController.abort(); readController = new AbortController(); reading = true; backgroundRead = background
     const current = generation, revision = ++readRevision, api = objectCapabilitiesApi(context()), target = { ...object.value }
     const signal = readController.signal, session = runtime.value
@@ -46,6 +50,13 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     await Promise.all([...groups].map(async ([provider, entries]) => {
       try {
         const data = []
+        const preparation = [...new Set(entries.map(objectDataPreparation).filter((id): id is string => !!id))]
+        for (const command of preparation) {
+          if (stale()) return
+          if (!members.value.some(member => member.ref.providerId === provider && member.ref.kind === 'query' && member.ref.id === command))
+            throw new Error('Unavailable source preparation query')
+          await api.command(target, provider, command, {}, true, signal)
+        }
         const keys = [...new Set(entries.flatMap(referencePropertyKeys))]
         for (let offset = 0; offset < keys.length; offset += 128) {
           if (stale()) return
