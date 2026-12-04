@@ -10,17 +10,21 @@ import {
   getReadableTermTypeLabel,
   getTermTypeDescription,
   getTermTypeOption,
-  getTermTypeShortDescription,
   isNullaryTermType,
+  isRangeTermType,
   normalizeTermTypeOption,
 } from '../Search/Filter/setting'
 import { useColumnItemOptionsContext, useColumnsMapContext } from '../Search/Filter/hooks/useSearchEngine'
 import ConditionEditorPanel from './ConditionEditorPanel.vue'
+import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
+import OperatorSelectPanel from './OperatorSelectPanel.vue'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
-import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
+import { getRecommendedConditionTermType, isConditionFieldArrayTermType, resolveConditionFields } from './schema'
 import { buildConditionSummary } from './summary'
 import { useConditionOverflow } from './useConditionOverflow'
+import { useConditionFieldSuggestions } from './useConditionFieldSuggestions'
+import { useConditionFields } from './useConditionFields'
 import { ConditionMatchRank, getConditionMatchRank } from './matching'
 import type {
   ConditionFilterChangePayload,
@@ -31,6 +35,7 @@ import type {
   ConditionFilterSubmitOptions,
   ConditionFieldQuickSuggestion,
   ConditionFilterTerm,
+  ConditionFieldResolver,
 } from './types'
 import type { SearchItem } from '../Search/Filter/typing'
 import {
@@ -49,7 +54,7 @@ const slots = useSlots()
 
 type TokenKind = 'logic' | 'field' | 'operator' | 'value'
 type EditorMode = 'tail' | 'field' | 'value'
-type FieldQuickSuggestion = ConditionFieldQuickSuggestion
+type FieldQuickSuggestion = ConditionFieldQuickSuggestion & { field?: ConditionFilterField }
 
 const fieldBlurLock = ref(false)
 const autoSearchDelay = 260
@@ -87,6 +92,8 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  resolveFields: Function as PropType<ConditionFieldResolver>,
+  fieldContext: { type: [String, Number], default: '' },
 })
 
 
@@ -97,7 +104,7 @@ const emit = defineEmits<{
   (e: 'search', value: ConditionFilterLegacySearchPayload): void
 }>()
 
-const { t: $t } = useI18n()
+const { t: $t, locale } = useI18n()
 
 const resolvedPlaceholder = computed(() => props.placeholder || $t('components.ConditionFilter.placeholder.add'))
 
@@ -119,6 +126,7 @@ const overflowMoreRef = ref<HTMLElement>()
 const editorMode = ref<EditorMode>('tail')
 const editingTermKey = ref<string>()
 const fieldKeyword = ref('')
+const fieldComposing = ref(false)
 const valueKeyword = ref('')
 const fieldPanelActiveIndex = ref(-1)
 const fieldPanelOpen = ref(false)
@@ -132,6 +140,7 @@ const optionsMap = reactive<Record<string, any[]>>({})
 const loadingMap = reactive<Record<string, boolean>>({})
 const selectedOptionsLoadingMap = reactive<Record<string, boolean>>({})
 const valueDraftMap = reactive<Record<string, ConditionFilterTerm | undefined>>({})
+const valueEditorSeedMap = reactive<Record<string, any>>({})
 const valuePanelKeywordMap = reactive<Record<string, string | undefined>>({})
 const watchDisposers = new Map<string, () => void>()
 const pendingEmptyRemovalKeys = new Set<string>()
@@ -149,7 +158,15 @@ const markSearchSource = (source: ConditionFilterSubmitOptions['source'] = 'comm
 useColumnsMapContext(columnsMap)
 useColumnItemOptionsContext(optionsMap)
 
-const resolvedFields = computed(() => resolveConditionFields(props.fields, props.columns))
+const baseFields = computed(() => resolveConditionFields(props.fields, props.columns))
+const fieldResolver = computed<ConditionFieldResolver | undefined>(() => {
+  if (props.resolveFields) return props.resolveFields
+  const resolvers = baseFields.value.flatMap(field => field.search?.resolveFields ? [field.search.resolveFields] : [])
+  return resolvers.length ? async (columns, context) => (await Promise.all(resolvers.map(resolve => resolve(columns, context)))).flat() : undefined
+})
+const { fields: resolvedFields, loading: fieldSchemasLoading, error: fieldSchemasError, register: registerField, reload: reloadFields } = useConditionFields(
+  baseFields, computed(() => props.modelValue), fieldResolver, computed(() => JSON.stringify([props.fieldContext, locale?.value])),
+)
 
 const searchColumns = computed(() => {
   return resolvedFields.value
@@ -232,7 +249,6 @@ const getFieldSearchText = (column: ConditionFilterField) => {
   return getNormalizedFieldTokens(column).join(' ')
 }
 
-const identifierFieldPattern = /(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/
 
 const resolveQuickDateRangeValue = (rawKeyword: string) => {
   const keyword = normalizeQuickKeyword(rawKeyword)
@@ -435,12 +451,12 @@ const getFieldQuickSuggestion = (
         : undefined
     }
 
-    const termType = optionValues.includes('eq') ? 'eq' : recommendedTermType
+    const termType = recommendedTermType
 
     return {
-      score: identifierFieldPattern.test(fieldText) ? 640 : 600,
+      score: 600,
       termType,
-      value: Number(keyword),
+      value: convertValue(column, undefined, termType, Number(keyword)),
       description: buildQuickSuggestionDescription(column, termType, keyword),
     }
   }
@@ -450,14 +466,12 @@ const getFieldQuickSuggestion = (
       return undefined
     }
 
-    const termType = identifierFieldPattern.test(fieldText) && optionValues.includes('eq')
-      ? 'eq'
-      : recommendedTermType
+    const termType = recommendedTermType
 
     return {
       score: 460,
       termType,
-      value: keyword,
+      value: convertValue(column, undefined, termType, keyword),
       description: buildQuickSuggestionDescription(column, termType, keyword),
     }
   }
@@ -471,16 +485,22 @@ const getFieldQuickSuggestion = (
     : undefined
 }
 
-const fieldOptions = computed(() => {
+const { entries: suggestionEntries, loading: fieldSuggestionsLoading, error: fieldSuggestionsError } = useConditionFieldSuggestions(
+  orderedSearchColumns, fieldKeyword, fieldPanelOpen, fieldComposing,
+  computed(() => cloneTerms(termsModel.value, { stripKey: true })),
+)
+
+const fieldOptions = computed<Array<ConditionFilterField & { optionKey?: string; quickSuggestion?: FieldQuickSuggestion }>>(() => {
   const keyword = normalizeQuickKeyword(fieldKeyword.value)
+  const localFields = orderedSearchColumns.value.filter(field => !field.search?.loadSuggestions)
 
   if (!keyword) {
-    return orderedSearchColumns.value
+    return localFields
   }
 
   const normalizedKeyword = keyword.toLowerCase()
 
-  return orderedSearchColumns.value
+  const local = localFields
     .map((item) => {
       const fieldRank = getConditionMatchRank(keyword, getNormalizedFieldTokens(item))
       const fieldMatched = getFieldSearchText(item).includes(normalizedKeyword)
@@ -505,7 +525,17 @@ const fieldOptions = computed(() => {
       }
     })
     .filter((item): item is NonNullable<typeof item> => item !== undefined)
-    .sort((left, right) => {
+  const remote = suggestionEntries.value.map(({ field, suggestion }) => {
+    const rank = getConditionMatchRank(keyword, [suggestion.title, suggestion.description || ''])
+    return {
+      ...field, title: suggestion.title, description: suggestion.description,
+      optionKey: JSON.stringify([field.dataIndex, suggestion.key]),
+      quickSuggestion: { ...suggestion, score: suggestion.score || 0 },
+      fieldRank: rank, matchRank: rank, matchScore: suggestion.score || 0,
+    }
+  })
+  const remoteColumns = new Set(suggestionEntries.value.filter(entry => entry.suggestion.field).map(entry => entry.field.dataIndex))
+  return [...local.filter(field => !remoteColumns.has(field.dataIndex)), ...remote].sort((left, right) => {
       const matchSort = left.matchRank - right.matchRank || left.fieldRank - right.fieldRank
       if (matchSort !== 0) return matchSort
       if (left.matchRank !== ConditionMatchRank.None) return 0
@@ -624,67 +654,8 @@ const getTermTypeOptions = (column?: ConditionFilterField) => {
     .map((value) => normalizeTermTypeOption(getTermTypeOption(value) || { label: value, value }))
 }
 
-const getRecommendedTermType = (column?: ConditionFilterField) => {
-  const search = column?.search
-
-  if (!column || !search) {
-    return undefined
-  }
-
-  const options = getTermTypeOptions(column)
-  if (search.defaultTermType && options.some(item => item.value === search.defaultTermType)) {
-    return search.defaultTermType
-  }
-
-  if (typeof search.recommendTermType === 'function') {
-    return search.recommendTermType(column, { options }) || search.defaultTermType || options[0]?.value
-  }
-
-  if (typeof search.recommendTermType === 'string') {
-    return options.some(item => item.value === search.recommendTermType)
-      ? search.recommendTermType
-      : search.defaultTermType || options[0]?.value
-  }
-
-  const optionValues = options.map(item => item.value)
-  const searchType = search.type
-  const columnKey = column.dataIndex.toLowerCase()
-  const title = String(column.title || '').toLowerCase()
-  const fieldText = `${columnKey} ${title}`
-
-  const pick = (...values: string[]) => values.find(item => optionValues.includes(item))
-
-  if (['date', 'time', 'timeRange', 'rangePicker'].includes(searchType)) {
-    return pick('btw', 'gte', 'lte', 'eq')
-  }
-
-  if (['select', 'treeSelect', 'tree'].includes(searchType)) {
-    const preferMultiple = search.optionPanel?.multiple !== false
-    return preferMultiple ? pick('in', 'eq', 'not') : pick('eq', 'in', 'not')
-  }
-
-  if (searchType === 'number') {
-    if (/(^|[\s_-])(id|sn|no|code|key)([\s_-]|$)/.test(fieldText)) {
-      return pick('eq', 'in', 'not')
-    }
-
-    return pick('eq', 'gte', 'lte', 'gt', 'lt')
-  }
-
-  if (searchType === 'string') {
-    if (/(^|[\s_-])(id|sn|no|code|key|deviceid|serialnumber)([\s_-]|$)/.test(fieldText)) {
-      return pick('eq', 'not', 'like')
-    }
-
-    if (/(name|title|desc|remark|content|detail|model|category|location|assignee|project)/.test(fieldText)) {
-      return pick('like', 'eq', 'not')
-    }
-
-    return pick('like', 'eq', 'not')
-  }
-
-  return search.defaultTermType || options[0]?.value
-}
+const getRecommendedTermType = (column?: ConditionFilterField) =>
+  getRecommendedConditionTermType(column, getTermTypeOptions(column))
 
 const buildInitialValue = (termType?: string, value?: any, column?: ConditionFilterField) => {
   if (isNullaryTermType(termType)) {
@@ -719,7 +690,7 @@ const getFieldValueKind = (column?: ConditionFilterField, termType?: string) => 
   }
 
   if (searchType === 'number') {
-    return isArray ? 'number-range' : 'number'
+    return isArray ? isRangeTermType(termType) ? 'number-range' : 'number-set' : 'number'
   }
 
   if (['select', 'tree', 'treeSelect'].includes(searchType)) {
@@ -727,7 +698,7 @@ const getFieldValueKind = (column?: ConditionFilterField, termType?: string) => 
   }
 
   if (['date', 'time', 'timeRange', 'rangePicker'].includes(searchType)) {
-    return isArray ? 'date-range' : 'date'
+    return isArray ? isRangeTermType(termType) ? 'date-range' : 'date-set' : 'date'
   }
 
   if (searchType === 'component') {
@@ -827,7 +798,7 @@ const isPopupValueTerm = (column?: ConditionFilterField, termType?: string) => {
 
 const getFieldLabel = (columnKey?: string) => {
   const column = columnKey ? columnsMap[columnKey] : undefined
-  return column?.title || column?.dataIndex || ''
+  return column?.title || $t('components.ConditionFilter.fieldSelect.unavailable')
 }
 
 const countGroupLeaves = (term?: ConditionFilterTerm): number => {
@@ -847,10 +818,6 @@ const getGroupLabel = (term?: ConditionFilterTerm) => {
   return total
     ? $t('components.ConditionFilter.group.withCount', { total })
     : $t('components.ConditionFilter.group.default')
-}
-
-const isTermTypeSelected = (term: ConditionFilterTerm, termType: string) => {
-  return term.termType === termType
 }
 
 const isLogicTypeSelected = (term: ConditionFilterTerm, value: string) => {
@@ -873,11 +840,6 @@ const showTermOperator = (term: ConditionFilterTerm) => {
   const options = getTermTypeOptions(column)
   return !(column?.search?.type === 'component' && column.search.formatValuePreview
     && !isNullaryTermType(term.termType) && options.length === 1 && options[0].value === term.termType)
-}
-
-const getTermTypeShortText = (termType?: string, column?: ConditionFilterField) => {
-  const option = getResolvedTermTypeOption(termType, column)
-  return option?.shortDescription || getTermTypeShortDescription(termType)
 }
 
 const getTermTypeTooltip = (termType?: string, column?: ConditionFilterField) => {
@@ -1454,6 +1416,7 @@ const isInlineEditorFocused = () => {
 const setTailMode = (options?: { focus?: boolean; open?: boolean; keyword?: string }) => {
   if (valuePanelTermKey.value) {
     delete valueDraftMap[valuePanelTermKey.value]
+    delete valueEditorSeedMap[valuePanelTermKey.value]
   }
 
   editorMode.value = 'tail'
@@ -1599,13 +1562,13 @@ const activatePopupValueTerm = (termKey: string) => {
   })
 }
 
-const applyFieldSelection = (termKey: string, columnKey: string) => {
+const applyFieldSelection = (termKey: string, columnKey: string, selectedSuggestion?: FieldQuickSuggestion) => {
   const term = getTerm(termKey)
   const column = columnsMap[columnKey]
   const selectedFieldOption = fieldOptions.value.find(item => item.dataIndex === columnKey) as
     | (ConditionFilterField & { quickSuggestion?: FieldQuickSuggestion })
     | undefined
-  const quickSuggestion = selectedFieldOption?.quickSuggestion
+  const quickSuggestion = selectedSuggestion || selectedFieldOption?.quickSuggestion
 
   if (!term || !column?.search) {
     return
@@ -1622,7 +1585,9 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
     getRecommendedTermType(column) ||
     'eq'
 
-  const nextValue = quickSuggestion?.value !== undefined
+  const nextValue = quickSuggestion?.draftValue !== undefined
+    ? term.column === columnKey ? term.value : undefined
+    : quickSuggestion?.value !== undefined
     ? cloneValue(quickSuggestion.value)
     : canReuseFieldValueOnSwitch(term, column, nextTermType)
       ? convertValue(column, term.termType, nextTermType, term.value)
@@ -1647,6 +1612,12 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
   fieldPanelOpen.value = false
   setValuePanelKeyword(termKey, quickSuggestion?.panelKeyword)
 
+  if (quickSuggestion?.draftValue !== undefined) {
+    valueEditorSeedMap[termKey] = cloneValue(quickSuggestion.draftValue)
+    activatePopupValueTerm(termKey)
+    return
+  }
+
   if (isNullaryTermType(nextTermType)) {
     setTailMode({ focus: true })
     return
@@ -1666,7 +1637,13 @@ const applyFieldSelection = (termKey: string, columnKey: string) => {
   activatePopupValueTerm(termKey)
 }
 
-const onSelectField = (columnKey: string) => {
+const onSelectField = async (optionKey: string) => {
+  const option = fieldOptions.value.find(item => (item.optionKey || item.dataIndex) === optionKey)
+  const columnKey = option?.dataIndex || optionKey
+  if (option && (option.quickSuggestion?.field || !columnsMap[columnKey])) {
+    registerField(option.quickSuggestion?.field || option)
+    await nextTick()
+  }
   let termKey = editingTermKey.value
 
   if (editorMode.value !== 'field' || !termKey) {
@@ -1683,7 +1660,7 @@ const onSelectField = (columnKey: string) => {
     return
   }
 
-  applyFieldSelection(termKey, columnKey)
+  applyFieldSelection(termKey, columnKey, option?.quickSuggestion)
 }
 
 const onChangeLogic = (index: number, type: string) => {
@@ -1699,6 +1676,7 @@ const onChangeLogic = (index: number, type: string) => {
 }
 
 const emitSearch = () => {
+  if (fieldSchemasLoading.value || fieldSchemasError.value) return
   if (autoSearchTimer) {
     window.clearTimeout(autoSearchTimer)
     autoSearchTimer = undefined
@@ -1748,6 +1726,8 @@ const scheduleAutoSearch = (source: ConditionFilterSubmitOptions['source']) => {
   }
 
   if (isSameTerms(payload.value.terms, lastSearchTerms)) return
+  // 未完成的值不触发路由回填，避免切换无值条件时丢失当前编辑器。
+  if (termsModel.value.some(term => term.column && term.termType && !hasTermValue(term))) return
 
   if (source !== 'input') {
     triggerAutoSearch()
@@ -1807,6 +1787,7 @@ const onRemoveTerm = (termKey: string, options?: { focusTail?: boolean }) => {
   markSearchSource()
   termsModel.value.splice(index, 1)
   delete valueDraftMap[termKey]
+  delete valueEditorSeedMap[termKey]
   delete valuePanelKeywordMap[termKey]
   pendingEmptyRemovalKeys.delete(termKey)
 
@@ -1884,6 +1865,7 @@ const triggerSearch = () => {
 const onApplyPanelValue = (termKey: string, value: ConditionFilterTerm, options?: ConditionFilterSubmitOptions) => {
   const currentTerm = getTerm(termKey)
   delete valueDraftMap[termKey]
+  delete valueEditorSeedMap[termKey]
   delete valuePanelKeywordMap[termKey]
 
   if (!isNullaryTermType(value.termType) && !hasTermValue(value)) {
@@ -1936,6 +1918,7 @@ const onClear = () => {
   Object.keys(valueDraftMap).forEach((key) => {
     delete valueDraftMap[key]
   })
+  Object.keys(valueEditorSeedMap).forEach(key => delete valueEditorSeedMap[key])
   Object.keys(valuePanelKeywordMap).forEach((key) => {
     delete valuePanelKeywordMap[key]
   })
@@ -1997,12 +1980,12 @@ const selectActiveFieldOption = () => {
   const option = activeFieldOption.value || fieldOptions.value[0]
 
   if (option) {
-    onSelectField(option.dataIndex)
+    onSelectField(option.optionKey || option.dataIndex)
   }
 }
 
 const onFieldOptionHover = (columnKey: string) => {
-  const index = fieldOptions.value.findIndex(item => item.dataIndex === columnKey)
+  const index = fieldOptions.value.findIndex(item => (item.optionKey || item.dataIndex) === columnKey)
 
   if (index >= 0) {
     fieldPanelActiveIndex.value = index
@@ -2144,6 +2127,7 @@ const onTailInput = (event: Event) => {
 }
 
 const onTailKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || fieldComposing.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!fieldOptions.value.length) {
       return
@@ -2202,6 +2186,7 @@ const onFieldBlur = () => {
 }
 
 const onFieldKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || fieldComposing.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (!fieldOptions.value.length) {
       return
@@ -2361,6 +2346,11 @@ const onValuePanelOpenChange = (termKey: string, visible: boolean) => {
 
   const draft = valueDraftMap[termKey]
   const currentTerm = getTerm(termKey)
+  if (valueEditorSeedMap[termKey] !== undefined && currentTerm && !hasTermValue(currentTerm)) {
+    onRemoveTerm(termKey)
+    return
+  }
+  delete valueEditorSeedMap[termKey]
 
   if (pendingEmptyRemovalKeys.has(termKey) && currentTerm && !hasTermValue(currentTerm)) {
     pendingEmptyRemovalKeys.delete(termKey)
@@ -2393,6 +2383,13 @@ const onClearTermValue = (termKey: string) => {
 }
 
 defineExpose<ConditionFilterExpose>(exposeApi)
+
+const onFieldCompositionEnd = (event: CompositionEvent) => {
+  fieldComposing.value = false
+  onFieldInput(event)
+}
+
+watch(suggestionEntries, resetFieldPanelActiveIndex)
 
 // 字段映射与默认条件需要初始化；查询输出不能回填编辑态，由调用方在路由同步时区分。
 watch(
@@ -2540,13 +2537,17 @@ onUnmounted(() => {
                   @click="fieldPanelOpen = true"
                   @focus="fieldPanelOpen = true"
                   @input="onFieldInput"
+                  @compositionstart="fieldComposing = true"
+                  @compositionend="onFieldCompositionEnd"
                   @keydown="onFieldKeydown"
                 />
               </div>
               <template #overlay>
                 <FieldSelectPanel
                   :fields="fieldOptions"
-                  :active-key="activeFieldOption?.dataIndex"
+                  :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
+                  :loading="fieldSuggestionsLoading"
+                  :error="fieldSuggestionsError"
                   :keyword="fieldKeyword"
                   :showSearch="false"
                   @hover="onFieldOptionHover"
@@ -2555,18 +2556,20 @@ onUnmounted(() => {
               </template>
             </a-dropdown>
 
+            <ConditionFieldHelp v-else :field="getTermColumn(term)" v-slot="{ onKeydown, setTrigger }">
             <button
-              v-else
+              :ref="setTrigger"
               class="condition-filter__chip condition-filter__chip--field"
               type="button"
               :disabled="disabled"
               data-condition-focusable="true"
               data-token-kind="field"
               @click.stop="startFieldEdit(getTermKey(term))"
-              @keydown="(event) => onTokenKeydown(event, getTermKey(term), 'field')"
+              @keydown="(event) => { if (!onKeydown(event)) onTokenKeydown(event, getTermKey(term), 'field') }"
             >
               <span class="condition-filter__chip-text">{{ getFieldLabel(term.column) }}</span>
             </button>
+            </ConditionFieldHelp>
 
             <a-dropdown
               v-if="showTermOperator(term)"
@@ -2596,30 +2599,8 @@ onUnmounted(() => {
                 </button>
               </a-tooltip>
               <template #overlay>
-                <div class="condition-filter__dropdown-panel" @mousedown.prevent>
-                  <a-tooltip
-                    v-for="option in getTermTypeOptions(getTermColumn(term))"
-                    :key="option.value"
-                    :title="getTermTypeTooltip(option.value, getTermColumn(term)) || undefined"
-                    placement="right"
-                  >
-                    <button
-                      class="condition-filter__dropdown-option condition-filter__chip condition-filter__chip--operator"
-                      :class="{ 'condition-filter__dropdown-option--active': isTermTypeSelected(term, option.value) }"
-                      type="button"
-                      @click.stop="onTermTypeChange(getTermKey(term), option.value)"
-                    >
-                      <span class="condition-filter__dropdown-option-content">
-                        <span class="condition-filter__dropdown-option-title">
-                          {{ getTermTypeReadableText(option.value, getTermColumn(term)) }}
-                        </span>
-                        <span v-if="getTermTypeShortText(option.value, getTermColumn(term))" class="condition-filter__dropdown-option-desc">
-                          {{ getTermTypeShortText(option.value, getTermColumn(term)) }}
-                        </span>
-                      </span>
-                    </button>
-                  </a-tooltip>
-                </div>
+                <OperatorSelectPanel :options="getTermTypeOptions(getTermColumn(term))" :selected="term.termType" :field="getTermColumn(term)"
+                  @mousedown.prevent @select="value => onTermTypeChange(getTermKey(term), value)" />
               </template>
             </a-dropdown>
 
@@ -2676,6 +2657,7 @@ onUnmounted(() => {
                     :key="`${getTermKey(term)}:${valuePanelOpenVersion}`"
                     :column="term.column"
                     :term="term"
+                    :seed-value="valueEditorSeedMap[getTermKey(term)]"
                     :keyword="getValuePanelKeyword(getTermKey(term))"
                     @draft-change="(value) => setValueDraft(getTermKey(term), value)"
                     @apply="(value, options) => onApplyPanelValue(getTermKey(term), value, options)"
@@ -2741,13 +2723,17 @@ onUnmounted(() => {
               @click="onTailActivate"
               @focus="onTailFocus"
               @input="onTailInput"
+              @compositionstart="fieldComposing = true"
+              @compositionend="onFieldCompositionEnd"
               @keydown="onTailKeydown"
             />
           </div>
           <template #overlay>
             <FieldSelectPanel
               :fields="fieldOptions"
-              :active-key="activeFieldOption?.dataIndex"
+              :active-key="activeFieldOption?.optionKey || activeFieldOption?.dataIndex"
+              :loading="fieldSuggestionsLoading"
+              :error="fieldSuggestionsError"
               :keyword="fieldKeyword"
               :showSearch="false"
               @hover="onFieldOptionHover"
@@ -2766,6 +2752,11 @@ onUnmounted(() => {
 
       <button v-if="compactSummary" ref="overflowMoreRef" class="condition-filter__chip condition-filter__overflow-more" type="button" :disabled="disabled" :aria-label="$t('components.ConditionFilter.summary.edit')" :title="summary" @click.stop="openCompactEditor">{{ $t('components.ConditionFilter.summary.count', { count: summaryCount }) }}</button>
       <div v-if="!disabled" class="condition-filter__actions" @click.stop>
+        <a-spin v-if="fieldSchemasLoading" size="small" :aria-label="$t('components.ConditionFilter.fieldSelect.loading')" />
+        <button v-else-if="fieldSchemasError" type="button" class="condition-filter__action" role="alert"
+          :title="$t('components.ConditionFilter.fieldSelect.loadFailed')" :aria-label="$t('components.ConditionFilter.fieldSelect.loadFailed')" @click="reloadFields">
+          <AIcon type="WarningOutlined" />
+        </button>
         <button
           class="condition-filter__action condition-filter__action--clear"
           type="button"
@@ -3091,30 +3082,6 @@ onUnmounted(() => {
     height: auto;
     padding-top: 0.375rem;
     padding-bottom: 0.375rem;
-  }
-
-  &__dropdown-option-content {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    gap: 0.125rem;
-  }
-
-  &__dropdown-option-title {
-    color: var(--color-jet-text-secondary);
-    font-size: var(--fs-14);
-    line-height: 1.125rem;
-  }
-
-  &__dropdown-option-desc {
-    max-width: 13.75rem;
-    color: var(--color-jet-text-disabled);
-    font-size: var(--fs-14);
-    line-height: 1rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   &__dropdown-option--active {
