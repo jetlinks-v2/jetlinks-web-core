@@ -8,6 +8,7 @@ import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition
 import type { ObjectPresentation } from './object-presentation'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
+import type { ObjectCatalogEntry } from '../api/relation-objects'
 
 export type ModuleResourceRecord<T = unknown> = Record<string, T>
 
@@ -18,6 +19,8 @@ export interface ModuleResource {
   moduleId: string
   apis?: ModuleResourceRecord
   components?: ModuleResourceRecord<Component>
+  /** 目录提供方负责来源说明、授权读取及导航；宿主仅按 providerId 选择。 */
+  catalogFieldHelp?: ModuleResourceRecord<Component<{ entry: ObjectCatalogEntry }>>
   hooks?: ModuleResourceRecord
   stores?: ModuleResourceRecord
   utils?: ModuleResourceRecord

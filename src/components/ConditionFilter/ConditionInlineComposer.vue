@@ -12,7 +12,7 @@ import {
 import { useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField, ConditionFilterTerm } from './types'
-import { isConditionFieldArrayTermType, resolveConditionFields } from './schema'
+import { getRecommendedConditionTermType, isConditionFieldArrayTermType, resolveConditionFields } from './schema'
 
 const props = defineProps({
   fields: {
@@ -195,9 +195,7 @@ const syncFromProps = () => {
 
   const defaultTermType =
     props.term?.termType ||
-    search.defaultTermType ||
-    getTermTypeOptions(column)[0]?.value ||
-    getConditionFilterDefaultTermType(search.type)[0] ||
+    getRecommendedConditionTermType(column, getTermTypeOptions(column)) ||
     'eq'
 
   draftTermType.value = defaultTermType
@@ -233,9 +231,7 @@ const onColumnSelect = (value?: string) => {
   const column = columnsMap[value]
   const search = column?.search
   const nextTermType =
-    search?.defaultTermType ||
-    getTermTypeOptions(column)[0]?.value ||
-    (search ? getConditionFilterDefaultTermType(search.type)[0] : undefined) ||
+    getRecommendedConditionTermType(column, getTermTypeOptions(column)) ||
     'eq'
   const nextValue = buildInitialValue(nextTermType, search?.defaultValue, column)
 

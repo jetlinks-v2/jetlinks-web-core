@@ -5,6 +5,12 @@ import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField } from './types'
 import { resolveConditionFields } from './schema'
 import { ConditionMatchRank, getConditionMatchRank } from './matching'
+import SelectOption from '../SelectOption/index.vue'
+
+const typeIcons: Record<string, string> = {
+  string: 'FontSizeOutlined', number: 'NumberOutlined', date: 'CalendarOutlined',
+  select: 'UnorderedListOutlined', treeSelect: 'ApartmentOutlined',
+}
 
 const props = defineProps({
   fields: {
@@ -27,6 +33,8 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  loading: Boolean,
+  error: Boolean,
 })
 
 const emit = defineEmits<{
@@ -63,7 +71,8 @@ const syncActiveIntoView = () => {
   }
 
   nextTick(() => {
-    const activeItem = listRef.value?.querySelector<HTMLElement>(`[data-field-key="${props.activeKey}"]`)
+    const activeItem = Array.from(listRef.value?.querySelectorAll<HTMLElement>('[data-field-key]') || [])
+      .find(item => item.dataset.fieldKey === props.activeKey)
     activeItem?.scrollIntoView?.({
       block: 'nearest',
     })
@@ -91,23 +100,27 @@ watch(filteredColumns, syncActiveIntoView)
     <div ref="listRef" class="condition-field-panel__list">
       <button
         v-for="column in filteredColumns"
-        :key="column.dataIndex"
+        :key="column.optionKey || column.dataIndex"
         class="condition-field-panel__item"
-        :class="{ 'condition-field-panel__item--active': activeKey === column.dataIndex }"
-        :data-field-key="column.dataIndex"
+        :class="{ 'condition-field-panel__item--active': activeKey === (column.optionKey || column.dataIndex) }"
+        :data-field-key="column.optionKey || column.dataIndex"
+        :title="column.description"
         type="button"
         @mousedown.prevent
-        @mouseenter="emit('hover', column.dataIndex)"
-        @click="emit('select', column.dataIndex)"
+        @mouseenter="emit('hover', column.optionKey || column.dataIndex)"
+        @click="emit('select', column.optionKey || column.dataIndex)"
       >
-        <span class="condition-field-panel__content">
-          <span class="condition-field-panel__label">{{ column.title }}</span>
-          <span v-if="column.description" class="condition-field-panel__description">
-            {{ column.description }}
-          </span>
-        </span>
+        <SelectOption class="condition-field-panel__content" :label="column.title"
+          :icon="column.icon || typeIcons[column.search?.type || ''] || 'FilterOutlined'" :description="column.description">
+          <template v-if="column.example && activeKey === (column.optionKey || column.dataIndex)" #description>
+            <span v-if="column.description">{{ column.description }}</span>
+            <span class="condition-field-panel__example">{{ column.example }}</span>
+          </template>
+        </SelectOption>
       </button>
-      <div v-if="!filteredColumns.length" class="condition-field-panel__empty">
+      <div v-if="loading" class="condition-field-panel__empty"><a-spin size="small" /> {{ $t('components.ConditionFilter.fieldSelect.loading') }}</div>
+      <div v-else-if="error" class="condition-field-panel__empty">{{ $t('components.ConditionFilter.fieldSelect.loadFailed') }}</div>
+      <div v-else-if="!filteredColumns.length" class="condition-field-panel__empty">
         {{ $t('components.ConditionFilter.fieldSelect.empty') }}
       </div>
     </div>
@@ -116,7 +129,9 @@ watch(filteredColumns, syncActiveIntoView)
 
 <style scoped>
 .condition-field-panel {
-  width: 13.75rem;
+  width: max-content;
+  min-width: 13.75rem;
+  max-width: min(28rem, calc(100vw - 2rem));
   padding: var(--space-1);
   background: var(--color-jet-bg-elevated);
   border: 1px solid var(--color-jet-border);
@@ -160,28 +175,22 @@ watch(filteredColumns, syncActiveIntoView)
 .condition-field-panel__item--active {
   background: var(--color-jet-primary-soft);
 }
-.condition-field-panel__item--active .condition-field-panel__label {
+.condition-field-panel__item--active .condition-field-panel__content {
   color: var(--color-jet-primary);
   font-weight: 600;
 }
-.condition-field-panel__label {
-  color: var(--color-jet-text);
-  font-size: var(--fs-12);
-  line-height: 1.125rem;
-}
 .condition-field-panel__content {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
+  max-width: 100%;
+  padding: 0;
 }
-.condition-field-panel__description {
-  overflow: hidden;
+.condition-field-panel__example {
+  display: block;
+  margin-top: 0.125rem;
   color: var(--color-jet-text-secondary);
   font-size: var(--fs-12);
   line-height: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .condition-field-panel__empty {
   padding: 1.25rem 0;
