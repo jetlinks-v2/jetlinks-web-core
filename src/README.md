@@ -98,7 +98,7 @@
 
 账号判断复用 `/user/detail` 返回的 `type.id` 及 `store/user.ts` 的 `isSubAccount`，顶部菜单不展示主/子账号及 `type.name` 用户类型标签。姓名、账号及角色内容保持相同左边界；角色按接口实际数据去重，首个角色以标签展示，多角色以 `+N` 标签结合 Tooltip 展开全部角色清单。长姓名、账号及角色单行省略并保留完整内容提示。此调整仅影响顶部菜单摘要，账号类型和角色权限保持现有业务规则。后端接口与权限规则无需调整。
 
-`layout/components/useLayoutSidebarUser.ts` 承接展示派生、入口导航和退出状态；消息角标复用 `useHeaderNotice.ts` 写入 `store/user.ts` 的未读结果，不另建查询或实时订阅。入口沿用 `account/center` 路由及 `CenterTabKey`，每次导航同时携带规范化的 query.tab 与兼容旧入口的 params.tabKey；BindThirdAccount 映射为 BasicInfo。内容及 Store 由个人中心的 URL 监听统一同步，避免同页导航清空 query 后被框架侧栏恢复为默认页，也避免 Store 与路由竞争更新。项目覆盖页复用 core 个人中心，显式导航继续清除旧通知上下文。按用户要求，本次直接修复，未重复复现或运行检查/构建。
+`layout/components/useLayoutSidebarUser.ts` 承接展示派生、入口导航和退出状态；消息角标复用 `useHeaderNotice.ts` 写入 `store/user.ts` 的未读结果，不另建查询或实时订阅。入口沿用 `account/center` 路由及 `CenterTabKey`，每次导航同时携带规范化的 query.tab 与兼容旧入口的 params.tabKey；BindThirdAccount 映射为 BasicInfo。内容及 Store 由个人中心的 URL 监听统一同步，避免同页导航清空 query 后被框架侧栏恢复为默认页，也避免 Store 与路由竞争更新。项目覆盖页复用 core 个人中心，显式导航继续清除旧通知上下文。头像菜单的快捷入口通过 `layout:sidebarUserMenu` 按入口 key 支持产品模块替换。按用户要求，本次直接修复，未重复复现或运行检查/构建。
 
 验证：两处 Vue 脚本与模板、相关 TypeScript 语法、布局 Less 和中英文词条检查通过，差异空白检查通过。使用实际菜单组件、菜单 hook、AppTag、项目个人中心和 Ant Design Vue，在同一个浏览器页完成 30 项隔离交互检查，覆盖 240px 布局、375px 长名称、角标 0/7/99+、中英文、主/子账号标签、三个入口及重复导航、旧通知清理、退出加载等高、防重复点击、失败恢复与成功回跳；浏览器没有错误或警告。接口、Store 宿主与业务子组件使用替身，尚未进行真实主/子账号登录及后端退出联调。
 
