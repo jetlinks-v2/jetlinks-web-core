@@ -103,6 +103,15 @@ const observations = computed(() => props.appearance === 'section' && props.entr
 const sourceNames = computed(() => [...new Set(props.entries.map(entry => entry.member?.sourceName).filter(Boolean))].join(' / '))
 const rowKey = (entry: ObjectContentEntry) => selectionKey(entry.selection)
 const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() || entry.member?.name || entry.selection.member.id
+const { t: meaningText } = useI18n({ useScope: 'global' })
+const valueKind = (entry: ObjectContentEntry) => {
+  const metadata = entry.member?.metadata
+  const type = metadata && ('valueType' in metadata ? metadata.valueType : metadata.output)
+  const value = metadata?.expands?.valueKind ?? type?.expands?.valueKind
+    ?? (type?.type === 'array' ? type.elementType?.expands?.valueKind : undefined)
+  return typeof value !== 'string' || !value.trim() ? undefined : ['observed', 'calculated', 'forecast', 'nominal', 'setpoint'].includes(value)
+    ? meaningText(`MetadataSemantics.valueKinds.${value}`) : value
+}
 const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, entry.member?.sourceName ? t('source', { name: entry.member.sourceName }) : undefined].filter(Boolean).join('\n')
 </script>
 <template>
@@ -129,7 +138,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
       <template #renderItem="{ item: entry, index }">
         <a-list-item>
           <a-list-item-meta>
-            <template #title><div class="object-content-group__observation-name"><span>{{ entryLabel(entry) }}</span><a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip></div></template>
+            <template #title><div class="object-content-group__observation-name"><span>{{ entryLabel(entry) }}</span><small v-if="valueKind(entry)" class="object-content-group__meaning">{{ valueKind(entry) }}</small><a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip></div></template>
             <template v-if="showSource(entry)" #description><small class="object-content-group__source">{{ entry.member?.sourceName }}</small></template>
           </a-list-item-meta>
           <template #extra><div class="object-content-group__reading-tools"><ObjectContentValue class="object-content-group__reading-value" :entry="displayed[index]" :preview="preview" compact @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" /><a-tooltip :title="t('historyAndStats')"><a-button v-if="objectDataAccess(entry.member)" type="text" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)"><HistoryOutlined /></a-button></a-tooltip></div></template>
@@ -139,7 +148,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
     <div v-else class="object-content-group__items">
       <article v-for="entry in displayed" :key="selectionKey(entry.selection)" class="object-content-group__item">
         <div class="object-content-group__label">
-          <span>{{ entryLabel(entry) }}</span>
+          <span>{{ entryLabel(entry) }}</span><small v-if="valueKind(entry)" class="object-content-group__meaning">{{ valueKind(entry) }}</small>
           <a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip>
         </div>
         <ObjectContentValue :entry="entry" :preview="preview" :compact="appearance === 'section' || objectMemberContentGroup(entry.member) !== 'observations'" @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" />
@@ -160,6 +169,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
   </section>
 </template>
 <style scoped>
+.object-content-group__meaning { font-size:var(--fs-12); font-weight:400; color:var(--ink-2); background:var(--jet-theme-bg-layout); border-radius:var(--radius-sm,4px); padding:1px 6px; white-space:nowrap; }
 .object-content-group { box-sizing: border-box; height: 100%; overflow: auto; padding: 16px; border: 1px solid var(--ant-color-border-secondary, var(--line)); border-radius: 8px; background: var(--bg-trans-8, var(--ant-color-bg-container, var(--bg))); }
 .object-content-group__body > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .object-content-group__items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 16px; }

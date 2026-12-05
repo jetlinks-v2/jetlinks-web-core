@@ -25,6 +25,7 @@ export interface PropertyEditMapping { providerId: string; command: string; inpu
 /** Original metadata projection. Execution Schema is derived once, never used to replace it. */
 export interface ObjectValueType {
   type: string
+  expands?: Record<string, unknown> & { semanticTypes?: string[] }
   unit?: string
   elements?: Array<{ value: unknown; text: string; textI18n?: Record<string, string> }>
   trueText?: string
@@ -65,11 +66,18 @@ export interface ObjectFunctionMetadata {
   output?: ObjectValueType
   expands?: Record<string, unknown>
 }
+export interface ObjectEventMetadata {
+  id: string
+  name?: string
+  description?: string
+  valueType?: ObjectValueType
+  expands?: Record<string, unknown>
+}
 export interface ObjectModel {
   expands?: Record<string, unknown> & { semanticTypes?: string[] }
   properties?: ObjectPropertyMetadata[]
   functions?: ObjectFunctionMetadata[]
-  events?: unknown[]
+  events?: ObjectEventMetadata[]
   modules?: ObjectModel[]
   [key: string]: unknown
 }

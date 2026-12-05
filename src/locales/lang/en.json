@@ -1,4 +1,5 @@
 {
+  "MetadataSemantics": {"title":"Semantics","semanticId":"Concept identifier","semanticTypes":"Semantic types","semanticRole":"Field role","valueKind":"Value kind","functionKind":"Execution kind","observedAt":"Sample time field","quality":"Quality field","samplePath":"Path in the original record; undeclared information remains unknown.","unset":"Undeclared","query":"Read-only query","action":"Action","model":"Capability model","source":"Capability source","memberKind":"Member kind","noMembers":"This source declares no model members","types":{"resource":"Resource","record":"Record","observation":"Observation","result":"Result","event":"Event"},"sections":{"properties":"Properties","query":"Queries","action":"Actions","events":"Events","functions":"Other functions"},"cancel":"Cancel","valueKinds":{"observed":"Observed","calculated":"Calculated","forecast":"Forecast","nominal":"Nominal","setpoint":"Setpoint"}},
   "components.ConditionFilter.fieldHelp": "View details",
   "components.SearchFilter.multiValue.item": "Value {index}",
   "components.SearchFilter.multiValue.remove": "Remove value {index}",
