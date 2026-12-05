@@ -68,6 +68,23 @@ test('shared overview messages switch languages without missing keys or losing i
     }
   }
 })
+test('value nature uses explicit member and array declarations without classifying undeclared values', async t => {
+  const entries = [
+    { id: 'forecast', name: 'Forecast', valueType: { type: 'array', elementType: { type: 'double', expands: { valueKind: 'forecast' } } }, value: [0] },
+    { id: 'reviewed', name: 'Reviewed', valueType: { type: 'double' }, expands: { valueKind: 'domain:reviewed' }, value: 7 },
+    { id: 'unknown', name: 'Unknown', valueType: { type: 'double' }, value: 0 }
+  ].map(item => {
+    const ref = { type: 'sample', providerId: 'source', kind: 'property', id: item.id }
+    return { selection: { member: ref }, member: { ref, name: item.name, metadata: { id: item.id, valueType: item.valueType, expands: item.expands } }, state: { status: 'ready', value: item.value } }
+  })
+  const h = render(t, () => () => vue.h(Content, { entries, runtime: () => undefined }))
+  const meanings = h.all().filter(node => node.props.class === 'object-content-group__meaning')
+  assert.equal(meanings.length, 2)
+  assert.match(h.text(), /MetadataSemantics.valueKinds.forecast/)
+  assert.match(h.text(), /domain:reviewed/)
+  assert.doesNotMatch(h.text(), /MetadataSemantics.valueKinds.observed/)
+})
+
 test('enum labels accept serialized numeric keys while retaining zero, false and wrapped values', async t => {
   const Data = load(resolve(root, 'ObjectDataView.vue')).default
   const value = vue.ref(0)

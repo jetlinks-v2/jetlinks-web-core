@@ -1,4 +1,5 @@
 {
+  "MetadataSemantics": {"title":"语义","semanticId":"概念标识","semanticTypes":"语义分类","semanticRole":"字段角色","valueKind":"值性质","functionKind":"执行类别","observedAt":"采样时间字段","quality":"质量字段","samplePath":"填写原记录中对应字段的路径；未声明时保持未知。","unset":"未声明","query":"只读查询","action":"执行动作","model":"能力模型","source":"能力来源","memberKind":"成员类别","noMembers":"此来源未声明模型成员","types":{"resource":"资源","record":"记录","observation":"观测","result":"结果","event":"事件"},"sections":{"properties":"属性","query":"查询","action":"动作","events":"事件","functions":"其他功能"},"cancel":"取消","valueKinds":{"observed":"实测值","calculated":"计算值","forecast":"预测值","nominal":"额定值","setpoint":"设定值"}},
   "components.ConditionFilter.fieldHelp": "查看说明",
   "components.SearchFilter.multiValue.item": "第 {index} 个值",
   "components.SearchFilter.multiValue.remove": "删除第 {index} 个值",
