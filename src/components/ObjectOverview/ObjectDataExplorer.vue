@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import JlDrawerShell from '../JlDrawerShell/index.vue'
 import FeatureTour from '../FeatureTour/index.vue'
 import { HistoryMetricCharts, HistoryRangeControl } from '../RuntimeDiagnostics'
-import ObjectInputValue from './ObjectInputValue.vue'
+import ObjectParameters from './ObjectParameters.vue'
 import ObjectDataView from './ObjectDataView.vue'
 import ObjectMemberValue from './ObjectMemberValue.vue'
 import type { ObjectContentEntry } from './ObjectContentGroup.vue'
@@ -18,7 +18,9 @@ const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { access, analysis, fields, objectTypes, typesBusy, typesFailed, valueType, range, mode, operation, intervalSeconds, input,
   busy, failed, hasMore, result, samples, charts, query, more, changeRange, changeMode, changeOperation, retry, retryTypes,
 } = useObjectDataQuery(toRef(props, 'entry'), props.runtime)
-const objectTypeValue = (id: string) => typeof input.value[id] === 'string' ? input.value[id] as string : undefined
+const parameters = ref<InstanceType<typeof ObjectParameters>>()
+const parameterOptions = computed(() => Object.fromEntries((analysis.value?.objectTypes || []).map(id => [id, objectTypes.value])))
+function queryParameters() { input.value = parameters.value?.accept() || input.value; void query(false) }
 const display = ref<'chart' | 'table'>('chart')
 const host = ref<HTMLElement>()
 const tourSteps = computed(() => ['mode', 'range', 'operation', 'interval', 'query', 'display'].map(id => ({
@@ -78,14 +80,8 @@ const modes = computed(() => {
         <a-alert v-if="typesFailed" type="warning" show-icon :message="t('queryOptionsFailed')">
           <template #action><a-button type="link" @click="retryTypes">{{ t('retry') }}</a-button></template>
         </a-alert>
-        <a-form :model="input" layout="vertical" @finish="query(false)">
-          <a-form-item v-for="field in fields" :key="field.id" :label="field.name || field.id">
-            <a-select v-if="analysis?.objectTypes.includes(field.id)" :value="objectTypeValue(field.id)" :options="objectTypes"
-              :loading="typesBusy" :disabled="typesBusy || typesFailed" @change="input = { ...input, [field.id]: $event }" />
-            <ObjectInputValue v-else :field="field" :model-value="input[field.id]" @update:model-value="input = { ...input, [field.id]: $event }" />
-          </a-form-item>
-          <a-button html-type="submit" type="primary" :loading="busy">{{ t('queryData') }}</a-button>
-        </a-form>
+        <ObjectParameters ref="parameters" v-model="input" :fields="fields" :member="entry?.member" :options="parameterOptions" :options-loading="typesBusy" :disabled="busy" />
+        <a-button type="primary" :loading="busy" @click="queryParameters">{{ t('queryData') }}</a-button>
         <template v-if="result">
           <div v-for="value in result.values" :key="JSON.stringify(value.object)">
             <small v-if="result.values.length > 1">{{ value.object.name || value.object.id }}</small>

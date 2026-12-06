@@ -8,6 +8,7 @@ import type { ObjectValueType } from '../../object-capability/types'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
 import { i18nText } from '../I18n/text'
 import { formatCompactNumber } from '../../utils/numberFormat'
+import { booleanValue } from '../../object-capability/valueDisplay'
 
 const props = defineProps<{ value?: unknown; metadata?: ObjectValueType; state?: ObjectMemberState['status']; compact?: boolean; emptyText?: string; defaultExpanded?: boolean }>()
 defineEmits<{ retry: [] }>()
@@ -29,7 +30,8 @@ const text = computed(() => {
   const entry = type?.elements?.find(entry => String(entry.value) === String(enumValue.value?.value ?? props.value))
   const label = entry ? i18nText(entry.text, entry.textI18n, locale?.value || 'en') : enumValue.value?.text
   if (label !== undefined) return label
-  if (typeof props.value === 'boolean') return props.value ? type?.trueText ?? t('trueValue') : type?.falseText ?? t('falseValue')
+  const boolean = booleanValue(props.value, type)
+  if (boolean !== undefined) return boolean ? type?.trueText ?? t('trueValue') : type?.falseText ?? t('falseValue')
   if (props.value === '') return t('emptyValue')
   if (type?.type === 'date' && (typeof props.value === 'number' || typeof props.value === 'string')) {
     const value = dayjs(props.value)

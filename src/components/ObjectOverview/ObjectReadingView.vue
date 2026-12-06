@@ -9,7 +9,7 @@ import type { DataCapabilityRuntime, OperationEvent } from '../../data-capabilit
 import type { ObjectReference } from '../../object-capability/types'
 
 const props = defineProps<{
-  entries: ObjectContentEntry[]
+  entries: ObjectContentEntry[]; openOperation?: (entry: ObjectContentEntry) => void
   labels?: Partial<Record<ObjectContentGroupKind, string>>
   preview?: boolean
   runtime: () => DataCapabilityRuntime | undefined
@@ -41,11 +41,11 @@ const context = computed(() => (['status', 'data', 'references', 'related', 'act
     <div class="object-reading__columns" :class="{ 'object-reading__columns--single': !context.length }">
       <ObjectContentGroup v-if="primary" class="object-reading__primary" :title="labels[primary]" :entries="groups.get(primary)!" appearance="section"
         :position="layout?.positions?.[primary]" @position="position(primary, $event)"
-        :preview="preview" :runtime="runtime" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
+        :preview="preview" :runtime="runtime" :open-operation="openOperation" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
       <aside v-if="context.length" class="object-reading__context">
         <ObjectContentGroup v-for="kind in context" :key="kind" :title="labels[kind]" :entries="groups.get(kind)!" appearance="section"
           :position="layout?.positions?.[kind]" @position="position(kind, $event)"
-          :preview="preview" :runtime="runtime" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
+          :preview="preview" :runtime="runtime" :open-operation="openOperation" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
       </aside>
       <a-card v-if="$slots.context" size="small" class="object-reading__records"><slot name="context" /></a-card>
     </div>

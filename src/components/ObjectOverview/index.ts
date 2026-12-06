@@ -16,3 +16,6 @@ export type { ObjectView, ObjectViewStore } from '../../object-capability/views'
 export type { ObjectReference, ObjectReferenceValue, PropertyReferenceMapping, ObjectMember, ObjectMemberRef, ObjectMemberSelection, ObjectMemberPresentation, ObjectValueType, ObjectCapabilityValue, ObjectPropertyMetadata, ObjectFunctionMetadata } from '../../object-capability/types'
 
 export { default as ObjectModelView } from './ObjectModelView.vue'
+
+export { default as ObjectParameters } from './ObjectParameters.vue'
+export { default as ObjectOperationDialog } from './ObjectOperationDialog.vue'

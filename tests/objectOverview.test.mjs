@@ -20,7 +20,7 @@ function load(filename, overrides = {}, cache = new Map()) {
     if (id in overrides) return overrides[id]
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
     return require(id)
   }, module, module.exports)
@@ -83,6 +83,15 @@ test('value nature uses explicit member and array declarations without classifyi
   assert.match(h.text(), /MetadataSemantics.valueKinds.forecast/)
   assert.match(h.text(), /domain:reviewed/)
   assert.doesNotMatch(h.text(), /MetadataSemantics.valueKinds.observed/)
+})
+
+test('boolean parameter readings use declared zero representations and keep unknown values', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const value = vue.ref(0)
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata: { type: 'boolean', trueValue: 1, falseValue: 0, trueText: '运行', falseText: '停止' } }))
+  assert.match(h.text(), /停止/)
+  value.value = '0'; await flush(); assert.match(h.text(), /停止/)
+  value.value = 2; await flush(); assert.match(h.text(), /2/); assert.doesNotMatch(h.text(), /运行|停止/)
 })
 
 test('enum labels accept serialized numeric keys while retaining zero, false and wrapped values', async t => {
@@ -528,6 +537,7 @@ test('history defaults to a chart, switches to the same raw rows and uses a tabl
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
     '../RuntimeDiagnostics': { HistoryMetricCharts: () => vue.h('history-chart'), HistoryRangeControl: () => null },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
+    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => props.modelValue }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Level' } }, runtime: () => undefined }))
   assert.ok(h.all().some(node => node.type === 'history-chart'))
@@ -563,15 +573,16 @@ test('native query options show their own loading and retry without querying dat
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
     '../RuntimeDiagnostics': { HistoryMetricCharts: () => null, HistoryRangeControl: () => vue.h('range-control') },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
+    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => props.modelValue }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Scope' } }, runtime: () => undefined }))
   assert.equal(h.all().filter(node => node.type === 'range-control').length, 1)
-  assert.equal(h.all().find(node => node.type === 'ASelect').props.loading, true)
+  assert.equal(h.all().find(node => node.type === 'query-parameters').props.loading, true)
   assert.equal(h.button('queryData').props.loading, false, 'option loading does not become a data request')
   refs.typesBusy.value = false; refs.typesFailed.value = true; await flush()
   assert.equal(h.all().find(node => node.type === 'AAlert').props.message, 'queryOptionsFailed')
   h.button('retry').props.onClick(); assert.equal(catalogRetries, 1); assert.equal(queries, 0)
-  h.all().find(node => node.type === 'AForm').props.onFinish(); assert.equal(queries, 1,
+  h.button('queryData').props.onClick(); assert.equal(queries, 1,
     'option lookup does not invent required-input rules; the source still validates native query parameters')
   refs.typesFailed.value = false; await flush()
   assert.notEqual(h.button('queryData').props.disabled, true)
@@ -724,24 +735,34 @@ function harness(t) {
   return { ...render(t, () => () => vue.h(Content, { title: 'Actions', entries: entries.value, preview: preview.value, runtime: () => runtime, onOperation: event => operationEvents.push(event) })), entries, preview, stream, operationEvents, preparations: () => preparations, executions: () => executions }
 }
 
+test('a page host owns the original action intent without opening a card-local operation', async t => {
+  const ref = { type: 'device', providerId: 'native', kind: 'action', id: 'start' }
+  const binding = { version: 1, operation: { capabilityId: 'object.start', version: 1 }, input: { delay: { kind: 'literal', value: 0 } } }
+  let opened
+  const h = render(t, () => () => vue.h(Content, { entries: [{ selection: { member: ref, binding }, member: { ref, name: 'Start', metadata: { inputs: [] } }, state: { status: 'ready' } }], runtime: () => undefined, openOperation: entry => { opened = entry } }))
+  h.button('Start').props.onClick(); await flush()
+  assert.equal(opened.member.ref.id, 'start')
+  assert.deepEqual(opened.selection.binding, binding)
+  assert.equal(h.all().some(node => node.type === 'dialog'), false)
+})
+
 test('actual content group opens stable action selection and actual panel prepares, confirms and displays the original receipt', async t => {
   const h = harness(t)
   h.button('Apply').props.onClick(); await flush()
   assert.ok(h.all().some(item => item.type === 'dialog'), 'plain selection survives Vue ref proxying')
-  assert.equal(h.preparations(), 0); assert.equal(h.executions(), 0)
+  assert.equal(h.preparations(), 1); assert.equal(h.executions(), 0)
   h.entries.value = structuredClone(h.entries.value); await flush()
   assert.ok(h.all().some(item => item.type === 'dialog'), 'equivalent bindings keep the selected operation')
-  h.button('run').props.onClick(); await flush()
   assert.match(h.text(), /Pump A/, 'confirmation identifies the frozen target')
   assert.equal(h.executions(), 0)
-  h.button('confirm').props.onClick(); h.button('confirm').props.onClick(); await flush()
+  h.button('confirmOperation').props.onClick(); h.button('confirmOperation').props.onClick(); await flush()
   assert.equal(h.executions(), 1, 'double-click dispatches once')
   h.stream.next({ type: 'result', result: { message: 'device refused' } })
   h.stream.next({ type: 'warning', message: 'Check receipt' }); h.stream.next({ type: 'completed' }); h.stream.complete(); await flush()
   assert.match(h.text(), /device refused/)
   assert.deepEqual(h.operationEvents.map(event => event.type), ['result', 'warning', 'completed'], 'the host receives original receipt and warning before deciding whether to read back')
   assert.ok(h.all().some(item => item.type === 'AAlert' && item.props.message === 'actionWarning'))
-  h.button('run').props.onClick(); await flush()
+  h.button('reviewOperation').props.onClick(); await flush()
   assert.doesNotMatch(h.text(), /device refused/, 'a new attempt clears the old receipt')
   h.preview.value = true; await flush()
   assert.equal(h.all().some(item => item.type === 'dialog'), false)
@@ -752,7 +773,6 @@ test('actual content group opens stable action selection and actual panel prepar
 test('closing an unconfirmed operation and entering layout preview never execute it', async t => {
   const h = harness(t)
   h.button('Apply').props.onClick(); await flush()
-  h.button('run').props.onClick(); await flush()
   h.all().find(item => item.type === 'dialog').props.onClose(); await flush()
   assert.equal(h.executions(), 0)
   h.preview.value = true; await flush()

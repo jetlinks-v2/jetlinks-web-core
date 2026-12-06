@@ -5,13 +5,13 @@ import { useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { InfoCircleOutlined, HistoryOutlined, DownOutlined } from '@ant-design/icons-vue'
 import ObjectContentValue from './ObjectContentValue.vue'
-import ObjectOperationPanel from './ObjectOperationPanel.vue'
+import ObjectOperationDialog from './ObjectOperationDialog.vue'
 import ObjectDataExplorer from './ObjectDataExplorer.vue'
 import { objectDataAccess } from '../../object-capability/dataAccess'
 import { objectOverviewMessages } from './messages'
 import { selectionKey } from '../../object-capability/dashboard'
 import { objectMemberContentGroup } from '../../object-capability/content'
-import type { DataCapabilityRuntime, PersistedOperationBinding, OperationEvent } from '../../data-capability/types'
+import type { DataCapabilityRuntime, OperationEvent } from '../../data-capability/types'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
 import type { ObjectMember, ObjectMemberPresentation, ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
 
@@ -22,7 +22,7 @@ export interface ObjectContentEntry {
   state: ObjectMemberState
   related?: boolean
 }
-const props = defineProps<{ title?: string; entries: ObjectContentEntry[]; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
+const props = defineProps<{ object?: ObjectReference; title?: string; entries: ObjectContentEntry[]; openOperation?: (entry: ObjectContentEntry) => void; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
 const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition] }>()
 const body = ref<HTMLElement>()
 // Natural content excludes the assigned card height, avoiding a resize feedback loop.
@@ -101,6 +101,13 @@ const ambiguousNames = computed(() => {
 const showSource = (entry: ObjectContentEntry) => multipleSources.value && ambiguousNames.value.has(entry.member?.name || entry.selection.member.id)
 const observations = computed(() => props.appearance === 'section' && props.entries.length > 0 && props.entries.every(entry => objectMemberContentGroup(entry.member) === 'observations'))
 const sourceNames = computed(() => [...new Set(props.entries.map(entry => entry.member?.sourceName).filter(Boolean))].join(' / '))
+function invoke(selection: ObjectMemberSelection) {
+  if (props.preview) return
+  const entry = displayed.value.find(entry => selectionKey(entry.selection) === selectionKey(selection))
+  if (entry?.member?.ref.kind !== 'action') return
+  if (props.openOperation) props.openOperation(entry)
+  else active.value = selectionKey(selection)
+}
 const rowKey = (entry: ObjectContentEntry) => selectionKey(entry.selection)
 const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() || entry.member?.name || entry.selection.member.id
 const { t: meaningText } = useI18n({ useScope: 'global' })
@@ -141,7 +148,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
             <template #title><div class="object-content-group__observation-name"><span>{{ entryLabel(entry) }}</span><small v-if="valueKind(entry)" class="object-content-group__meaning">{{ valueKind(entry) }}</small><a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip></div></template>
             <template v-if="showSource(entry)" #description><small class="object-content-group__source">{{ entry.member?.sourceName }}</small></template>
           </a-list-item-meta>
-          <template #extra><div class="object-content-group__reading-tools"><ObjectContentValue class="object-content-group__reading-value" :entry="displayed[index]" :preview="preview" compact @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" /><a-tooltip :title="t('historyAndStats')"><a-button v-if="objectDataAccess(entry.member)" type="text" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)"><HistoryOutlined /></a-button></a-tooltip></div></template>
+          <template #extra><div class="object-content-group__reading-tools"><ObjectContentValue class="object-content-group__reading-value" :entry="displayed[index]" :preview="preview" compact @action="invoke(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" /><a-tooltip :title="t('historyAndStats')"><a-button v-if="objectDataAccess(entry.member)" type="text" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)"><HistoryOutlined /></a-button></a-tooltip></div></template>
         </a-list-item>
       </template>
     </a-list>
@@ -151,7 +158,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
           <span>{{ entryLabel(entry) }}</span><small v-if="valueKind(entry)" class="object-content-group__meaning">{{ valueKind(entry) }}</small>
           <a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip>
         </div>
-        <ObjectContentValue :entry="entry" :preview="preview" :compact="appearance === 'section' || objectMemberContentGroup(entry.member) !== 'observations'" @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" />
+        <ObjectContentValue :entry="entry" :preview="preview" :compact="appearance === 'section' || objectMemberContentGroup(entry.member) !== 'observations'" @action="invoke(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" />
         <a-button v-if="objectDataAccess(entry.member)" type="link" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)">{{ t('historyAndStats') }}</a-button>
         <small v-if="appearance === 'section' && showSource(entry)" class="object-content-group__source">{{ entry.member?.sourceName }}</small>
       </article>
@@ -161,9 +168,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
     </div>
     <p v-if="observations" class="object-content-group__evidence"><span v-if="sourceNames">{{ t('source', { name: sourceNames }) }}</span><span>{{ t('timeUnavailable') }}</span></p>
     <slot name="footer" />
-    <a-modal :open="Boolean(activeEntry) && !preview && !renderFailed" :title="activeEntry?.member?.name" :footer="null" destroy-on-close @cancel="active = undefined">
-      <component v-if="activeEntry?.member" :is="activeEntry.presentation?.editor || ObjectOperationPanel" :member="activeEntry.member" :binding="activeEntry.selection.binding as PersistedOperationBinding" :runtime="runtime" @operation="emit('operation', $event)" />
-    </a-modal>
+    <ObjectOperationDialog :entry="!preview && !renderFailed ? activeEntry : undefined" :object="object" :runtime="runtime" @close="active = undefined" @operation="emit('operation', $event)" />
     <ObjectDataExplorer :entry="selectedData" :runtime="runtime" @close="selectedDataKey = undefined" />
     </div>
   </section>

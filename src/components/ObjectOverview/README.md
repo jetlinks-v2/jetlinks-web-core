@@ -1,5 +1,13 @@
 # 对象概览与连续阅读
 
+## 对象操作与本次参数
+
+`ObjectParameters` 接收原字段模型和本次 `modelValue`，默认显示可读值，点击后沿公共原位编辑进入当前项。局部完成通过 `update:modelValue` 接受草稿，取消恢复该项基线；`accept()` 接受尚在编辑的草稿，供显式查询或准备操作使用。组件不执行业务写入。数字保留单位，少量枚举/布尔直接选择，明确引用使用原对象选择器，数组复用 ObjectArrayInput；未声明结构/引用时不猜测。来源可通过 `options/optionsLoading` 提供已授权的候选，不改变原字段或参数模型。
+
+`ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；整项自定义交互仍沿原 `presentation.editor`。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
+
+`ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；completed 只表示原操作流结束。关闭释放 UI 观察，不承诺撤销已下发动作。
+
 ## 模型查看
 
 `ObjectModelView` 接收原 `ObjectProviderModel[]`，按来源呈现属性、明确查询、明确动作、事件及未分类功能，复用只读 MetadataSectionEditor。事件仅描述类型与载荷，不加入值轮询或动作执行。组件不发请求、不维护另一份模型；宿主可复用 `useObjectCapabilities.models` 的既有模型读取。概况中的值性质只显示原声明的 valueKind，不推断实测、有效或业务完成。

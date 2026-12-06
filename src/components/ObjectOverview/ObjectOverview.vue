@@ -7,6 +7,7 @@ import { DashBoardCanvas } from '../DashBoardCanvas'
 import type { DashboardCatalog, DashboardValue } from '../DashBoardCanvas/types'
 import ObjectContentGroup, { type ObjectContentEntry } from './ObjectContentGroup.vue'
 import ObjectReadingView from './ObjectReadingView.vue'
+import ObjectOperationDialog from './ObjectOperationDialog.vue'
 import ObjectCapabilityPicker from './ObjectCapabilityPicker.vue'
 import ObjectDataTools from './ObjectDataTools.vue'
 import { objectOverviewMessages } from './messages'
@@ -104,6 +105,9 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
   view.draft.value = { ...view.draft.value, components: view.draft.value.components.map(item => item.id === widget.id
     ? { ...item, componentProps: { ...item.componentProps, selections: widget.componentProps.selections?.filter(value => selectionKey(value) !== selectionKey(selection)) } } : item) }
 }
+const operation = shallowRef<ObjectContentEntry>()
+function openOperation(entry: ObjectContentEntry) { if (!view.editing.value && props.active) operation.value = entry }
+watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, view.editing.value]), () => { operation.value = undefined })
 </script>
 <template>
   <section class="object-overview" :aria-busy="capability.loading.value || view.busy.value">
@@ -139,14 +143,14 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
       <template #action><a-button type="link" size="small" @click="capability.refresh">{{ t('retry') }}</a-button></template>
     </a-alert>
     <template v-else-if="ready">
-      <ObjectReadingView v-if="standard" :key="JSON.stringify([object?.type, object?.id])" :entries="selections.map(entry)" :preview="!active" :runtime="capability.getRuntime"
+      <ObjectReadingView :open-operation="openOperation" v-if="standard" :key="JSON.stringify([object?.type, object?.id])" :entries="selections.map(entry)" :preview="!active" :runtime="capability.getRuntime"
         @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @open="$emit('open', $event)">
         <template v-if="$slots.default" #context><slot /></template>
       </ObjectReadingView>
       <div v-else-if="canvasHeight || view.editing.value" ref="container" class="object-overview__canvas" :class="{ 'object-overview__canvas--editing': view.editing.value }" :style="{ minHeight: `${canvasHeight}px` }">
         <DashBoardCanvas scroll-mode="page" :model-value="displayed" :catalog="catalog" :editable="view.editing.value" :layout-editable="view.editing.value" :preview-mode="view.editing.value" @update:model-value="update">
           <template #widget="{ widget }">
-            <ObjectContentGroup v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
+            <ObjectContentGroup :open-operation="openOperation" :object="object" v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
               <template v-if="!view.editing.value" #footer><a-pagination :total="groupCount(widget)" :page-size="groupSize(widget)" :current="(groupPages[widget.id] || 0) + 1" simple hide-on-single-page :show-size-changer="false" @change="groupPages[widget.id] = $event - 1" /></template>
             </ObjectContentGroup>
             <a-alert v-else type="warning" :message="t('unavailable')" />
@@ -160,6 +164,7 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
     <a-modal v-model:open="pickerOpen" :title="t('add')" :footer="null" :width="640" destroy-on-close>
       <ObjectCapabilityPicker v-model:object="pickerObject" :context-object="object" :options="pickerOptions" @select="add" />
     </a-modal>
+    <ObjectOperationDialog :entry="operation" :object="object" :runtime="capability.getRuntime" @close="operation = undefined" @operation="$event.type === 'completed' && capability.read()" />
   </section>
 </template>
 <style scoped>

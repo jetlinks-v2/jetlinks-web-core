@@ -1,45 +1,66 @@
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed, onMounted, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ObjectInputValue from './ObjectInputValue.vue'
-import ObjectDataView from './ObjectDataView.vue'
-import type { ObjectFunctionMetadata, ObjectMember } from '../../object-capability/types'
+import ObjectParameters from './ObjectParameters.vue'
+import ObjectMemberValue from './ObjectMemberValue.vue'
+import type { ObjectFunctionMetadata, ObjectMember, ObjectReference } from '../../object-capability/types'
 import type { DataCapabilityRuntime, PersistedOperationBinding, OperationEvent } from '../../data-capability/types'
 import { useObjectOperation } from '../../object-capability/useObjectOperation'
 import { objectOverviewMessages } from './messages'
+import { isValueBinding } from '../../data-capability/utils'
 
-const props = defineProps<{ member: ObjectMember; binding?: PersistedOperationBinding; runtime: () => DataCapabilityRuntime | undefined }>()
-const emit = defineEmits<{ operation: [event: OperationEvent] }>()
+const props = defineProps<{ member: ObjectMember; object?: ObjectReference; binding?: PersistedOperationBinding; runtime: () => DataCapabilityRuntime | undefined }>()
+const emit = defineEmits<{ operation: [event: OperationEvent]; close: [] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
-const { input, prepared, target, busy, failed, warning, result, completed, prepare, execute, reset } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
-const fields = computed(() => (props.member.metadata as ObjectFunctionMetadata).inputs || [])
-function setInput(id: string, value: unknown) { input.value = { ...input.value, [id]: value } }
+const { input, prepared, resolvedInput, impacts, busy, failed, failure, warning, warningMessage, result, completed, prepare, execute, revise } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
+const parameters = ref<InstanceType<typeof ObjectParameters>>()
+const metadata = computed(() => props.member.metadata as ObjectFunctionMetadata)
+const fields = computed(() => metadata.value.inputs || [])
+const editableFields = computed(() => fields.value.filter(field => {
+  const value = props.binding?.input?.[field.id]
+  return !isValueBinding(value) || value.kind === 'literal'
+}))
+const requestInput = computed(() => resolvedInput.value || input.value)
+function impactLabel(value: unknown) {
+  if (value && typeof value === 'object') {
+    if ('name' in value && typeof value.name === 'string' && value.name) return value.name
+    if ('id' in value && typeof value.id === 'string') return value.id
+  }
+  return t('unknown')
+}
+async function review() { if (!resolvedInput.value) input.value = parameters.value?.accept() || input.value; await prepare() }
+onMounted(() => { if (!editableFields.value.length) void prepare() })
 </script>
 <template>
-  <section class="object-operation">
-    <p v-if="member.description" class="object-operation__description">{{ member.description }}</p>
-    <a-form v-if="!prepared" layout="vertical">
-      <a-form-item v-for="field in fields" :key="field.id" :label="field.name || field.id">
-        <ObjectInputValue :field="field" :model-value="input[field.id]" @update:model-value="setInput(field.id, $event)" />
-      </a-form-item>
-    </a-form>
-    <div v-else class="object-operation__confirmation">
-      <strong>{{ prepared.summary || member.name }}</strong>
-      <span v-if="target">{{ t('target') }}：{{ target.name || target.id }}</span>
-      <ObjectDataView :value="prepared.request.input" default-expanded compact />
+  <section class="object-operation" :aria-label="member.name">
+    <div v-if="impacts.length || object" class="object-operation__target">
+      <span>{{ t(impacts.length ? 'target' : 'currentObject') }}</span>
+      <strong v-for="(impact, index) in impacts.length ? impacts : [object]" :key="index">{{ impactLabel(impact) }}</strong>
     </div>
-    <a-alert v-if="failed" :message="t('actionFailed')" type="error" show-icon />
-    <a-alert v-if="warning" :message="t('actionWarning')" type="warning" show-icon />
-    <a-alert v-else-if="completed" :message="t('accepted')" type="info" show-icon />
-    <ObjectDataView v-if="result !== undefined" :value="result" default-expanded compact />
-    <a-space>
-      <a-button v-if="!prepared" type="primary" :loading="busy" @click="prepare">{{ t('run') }}</a-button>
-      <a-button v-else type="primary" :loading="busy" @click="execute">{{ t('confirm') }}</a-button>
-      <a-button :disabled="busy" @click="reset">{{ t('cancel') }}</a-button>
-    </a-space>
+    <p v-if="member.description" class="object-operation__description">{{ member.description }}</p>
+    <ObjectParameters v-if="(resolvedInput ? fields : editableFields).length" ref="parameters" :fields="resolvedInput ? fields : editableFields" :model-value="requestInput" :object="object" :member="member" :readonly="!!resolvedInput || completed || result !== undefined" :disabled="busy" @update:model-value="input = $event" />
+    <p v-if="!resolvedInput && fields.length !== editableFields.length" class="object-operation__description">{{ t('boundParameters', { count: fields.length - editableFields.length }) }}</p>
+    <p v-else-if="busy && !prepared" class="object-operation__description" role="status">{{ t('preparing') }}</p>
+    <p v-if="prepared && !busy" class="object-operation__review">{{ t('operationReview') }}</p>
+    <a-alert v-if="failed" :message="failure || t('actionFailed')" type="error" show-icon />
+    <a-alert v-if="warning" :message="warningMessage || t('actionWarning')" type="warning" show-icon />
+    <p v-else-if="completed" class="object-operation__feedback" role="status">{{ t('operationEnded') }}</p>
+    <div v-if="result !== undefined" class="object-operation__result"><h4>{{ t('operationResult') }}</h4><ObjectMemberValue :value="result" :member="member" :object="object" default-expanded /></div>
+    <footer class="object-operation__actions">
+      <a-button type="text" @click="emit('close')">{{ t('closeOperation') }}</a-button>
+      <a-button v-if="editableFields.length && (prepared && !busy || completed || result !== undefined)" type="text" :disabled="busy" @click="revise">{{ t('adjustParameters') }}</a-button>
+      <a-button v-if="!prepared" type="primary" :loading="busy" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
+      <a-button v-else type="primary" :loading="busy" @click="execute">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>
+    </footer>
   </section>
 </template>
 <style scoped>
-.object-operation { display: grid; gap: 12px; }.object-operation__description { color: var(--ant-color-text-secondary, inherit); margin: 0; }
-.object-operation__confirmation { display: grid; gap: 12px; padding: 12px; border-radius: 6px; background: var(--ant-color-fill-quaternary, transparent); }
+.object-operation { display:grid; gap:var(--space-4); min-width:0; }
+.object-operation__target { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--space-2) var(--space-3); }
+.object-operation__target > span,.object-operation__description,.object-operation__review { color:var(--ink-2); font-size:var(--fs-12); }
+.object-operation__description,.object-operation__review,.object-operation__feedback { margin:0; }
+.object-operation__target strong { font-weight:500; overflow-wrap:anywhere; }
+.object-operation__result { min-width:0; padding-block:var(--space-3); border-top:1px solid var(--line); }
+.object-operation__result h4 { margin:0 0 var(--space-3); font-size:var(--fs-14); font-weight:500; }
+.object-operation__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--space-2); padding-top:var(--space-3); border-top:1px solid var(--line); }
 </style>

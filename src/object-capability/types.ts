@@ -34,6 +34,12 @@ export interface ObjectValueType {
   elementType?: ObjectValueType
   [key: string]: unknown
 }
+export interface ObjectValueContext {
+  object?: ObjectReference
+  member?: ObjectMember
+  field?: ObjectPropertyMetadata | ObjectFunctionMetadata
+  path?: ReadonlyArray<string | number>
+}
 export interface ObjectPropertyMetadata {
   id: string
   name?: string
