@@ -65,6 +65,8 @@ const controlProps = computed(() => {
   const options = { ...props.componentProps }
   delete options.value
   delete options['onUpdate:value']
+  delete options.onDropdownVisibleChange
+  delete options.onOpenChange
   return options
 })
 
@@ -242,7 +244,12 @@ const getEventHandlers = () => {
     return {
       change: (value: unknown) => { _value.value = copy(value); if (!multiple.value) onValueChange() },
       ...(creatable.value ? { search: (value: string) => { searchValue.value = value } } : {}),
-      [props.type === 'select' ? 'dropdownVisibleChange' : 'openChange']: (open: boolean) => { popupOpen.value = open; if (!open) searchValue.value = '' },
+      [props.type === 'select' ? 'dropdownVisibleChange' : 'openChange']: (open: boolean) => {
+        popupOpen.value = open
+        if (!open) searchValue.value = ''
+        const listener = props.componentProps[props.type === 'select' ? 'onDropdownVisibleChange' : 'onOpenChange']
+        if (typeof listener === 'function') listener(open)
+      },
     }
   } else {
     return {}
