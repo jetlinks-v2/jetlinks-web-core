@@ -6,7 +6,7 @@ import ObjectContentGroup, { type ObjectContentEntry } from './ObjectContentGrou
 import { objectOverviewMessages } from './messages'
 import { objectMemberContentGroup, type ObjectContentGroupKind } from '../../object-capability/content'
 import type { DataCapabilityRuntime, OperationEvent } from '../../data-capability/types'
-import type { ObjectReference } from '../../object-capability/types'
+import type { ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
 
 const props = defineProps<{
   entries: ObjectContentEntry[]
@@ -15,7 +15,7 @@ const props = defineProps<{
   runtime: () => DataCapabilityRuntime | undefined
   layout?: ObjectReadingLayout
 }>()
-const emit = defineEmits<{ open: [object: ObjectReference]; retry: []; operation: [event: OperationEvent]; 'update:layout': [layout: ObjectReadingLayout] }>()
+const emit = defineEmits<{ open: [object: ObjectReference]; retry: []; operation: [event: OperationEvent]; 'update:layout': [layout: ObjectReadingLayout]; visible: [key: string, selections: ObjectMemberSelection[]] }>()
 function position(key: string, value: ObjectReadingPosition) {
   emit('update:layout', { ...props.layout, positions: { ...props.layout?.positions, [key]: value } })
 }
@@ -40,10 +40,12 @@ const context = computed(() => (['status', 'data', 'references', 'related', 'act
   <div class="object-reading">
     <div class="object-reading__columns" :class="{ 'object-reading__columns--single': !context.length }">
       <ObjectContentGroup v-if="primary" class="object-reading__primary" :title="labels[primary]" :entries="groups.get(primary)!" appearance="section"
+        @visible="emit('visible', primary, $event)"
         :position="layout?.positions?.[primary]" @position="position(primary, $event)"
         :preview="preview" :runtime="runtime" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
       <aside v-if="context.length" class="object-reading__context">
         <ObjectContentGroup v-for="kind in context" :key="kind" :title="labels[kind]" :entries="groups.get(kind)!" appearance="section"
+          @visible="emit('visible', kind, $event)"
           :position="layout?.positions?.[kind]" @position="position(kind, $event)"
           :preview="preview" :runtime="runtime" @retry="$emit('retry')" @operation="$emit('operation', $event)" @open="$emit('open', $event)" />
       </aside>

@@ -42,6 +42,8 @@ export interface ObjectPropertyMetadata {
 }
 /** References to read-only commands in the same logical source; relation owns the wire contract. */
 export interface ObjectDataAccess {
+  /** Same-source query for interactive acquisition; discovery and metric reads never execute it. */
+  prepare?: string
   history?: string
   aggregate?: string
   operations: Array<{ id: string; name: string; valueType: ObjectValueType }>
