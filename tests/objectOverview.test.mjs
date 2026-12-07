@@ -18,6 +18,7 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('/useObjectPresentationRegistry')) return { useObjectPresentationRegistry: () => vue.shallowRef(new Map()) }
     if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key, locale: vue.ref('zh') }) }
     if (id.endsWith('/operationInputMemory')) return { operationInputMemory: () => ({ key: '', read: () => ({}), remember() {}, forget() {} }) }

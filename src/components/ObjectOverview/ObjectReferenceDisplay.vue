@@ -3,18 +3,25 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
 import ObjectDataView from './ObjectDataView.vue'
+import ObjectLinkView from './ObjectLinkView.vue'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
 import { objectOverviewMessages } from './messages'
 import type { ObjectReference, ObjectReferenceValue } from '../../object-capability/types'
 
 // Presentation only: the host owns navigation and the source owns target access.
 const props = defineProps<{ value: ObjectReferenceValue; disabled?: boolean }>()
+useObjectPresentationRegistry()
 defineEmits<{ open: [object: ObjectReference] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const visible = computed(() => props.value.items.slice(0, 3))
 const remaining = computed(() => props.value.items.slice(3))
 </script>
 <template>
-  <div class="object-references">
+  <div v-if="value.links?.length" class="object-references object-references--roles">
+    <ObjectLinkView v-for="(link, index) in value.links" :key="index" :link="link" :role-label="value.roleLabel" :disabled="disabled" @open="$emit('open', $event)" />
+    <small v-if="value.limited" class="object-references__muted">{{ t('limited') }}</small>
+  </div>
+  <div v-else class="object-references">
     <span
       v-if="!value.items.length"
       class="object-references__muted"
@@ -35,7 +42,7 @@ const remaining = computed(() => props.value.items.slice(3))
         @click="$emit('open', item)"
       >
         <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
-        <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" compact /><template v-else>{{ item.name || item.id }}</template></span>
+        <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" :context="{ object: item, field: item.display.metadata }" compact /><template v-else>{{ item.name || item.id }}</template></span>
       </a-button>
     </a-tooltip>
     <a-popover
@@ -66,7 +73,7 @@ const remaining = computed(() => props.value.items.slice(3))
               @click="$emit('open', item)"
             >
               <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
-              <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" compact /><template v-else>{{ item.name || item.id }}</template></span>
+              <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" :context="{ object: item, field: item.display.metadata }" compact /><template v-else>{{ item.name || item.id }}</template></span>
             </a-button>
           </a-tooltip>
         </div>
@@ -124,4 +131,5 @@ const remaining = computed(() => props.value.items.slice(3))
   color: var(--ant-color-text-tertiary);
   overflow-wrap: anywhere;
 }
+.object-references--roles { display:grid;gap:8px; }
 </style>

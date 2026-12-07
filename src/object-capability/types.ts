@@ -8,6 +8,28 @@ export interface ObjectReference {
   name?: string
 }
 
+/** 原来源的可选上下文角色投影；不表示已执行或获得权限。 */
+export interface ObjectLink {
+  relationId: string
+  semantic?: string
+  related: ObjectReference
+  reverse?: boolean
+  context?: ObjectReference
+  role?: string
+  slotId?: string
+  record?: ObjectReference
+  evidence?: ObjectReference[]
+  occurredAt?: number
+  validity?: { from: number; to?: number | null; openEnd?: boolean }
+  attributes?: Record<string, unknown>
+}
+export interface ObjectAssociationEndpoint { usageId: string; ownerType: string; query?: ObjectFunctionMetadata }
+export interface ObjectAssociationReference {
+  id: string; usageId: string; owner: ObjectReference; target: ObjectReference
+  businessTypeId?: string; name?: string; historical: boolean; link?: ObjectLink
+}
+export interface ObjectAssociationPage { data: ObjectAssociationReference[]; nextCursor?: string }
+
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
   targetType: string
@@ -21,6 +43,8 @@ export interface ObjectReferenceValue {
   items: Array<ObjectReference & { unavailable?: boolean; display?: { value: unknown; metadata: ObjectPropertyMetadata }; displayUnavailable?: boolean }>
   limited: boolean
   displayProperty?: PropertyReferenceMapping['displayProperty']
+  links?: ObjectLink[]
+  roleLabel?: string
 }
 
 /** An explicit original action and segmented input path; a declaration never grants write permission. */

@@ -20,3 +20,6 @@ export { default as ObjectModelView } from './ObjectModelView.vue'
 
 export { default as ObjectParameters } from './ObjectParameters.vue'
 export { default as ObjectOperationDialog } from './ObjectOperationDialog.vue'
+export { default as ObjectLinkView } from './ObjectLinkView.vue'
+export { default as ObjectAssociationBrowser } from './ObjectAssociationBrowser.vue'
+export type { ObjectLink, ObjectAssociationEndpoint, ObjectAssociationReference, ObjectAssociationPage } from '../../object-capability/types'
