@@ -2,7 +2,11 @@ import type { Component } from 'vue'
 import type { CapabilitySchema, PersistedDataBinding, PersistedOperationBinding } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
 
-export interface ObjectReference { type: string; id: string; name?: string }
+export interface ObjectReference {
+  type: string
+  id: string
+  name?: string
+}
 
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
@@ -49,6 +53,8 @@ export interface ObjectPropertyMetadata {
 }
 /** References to read-only commands in the same logical source; relation owns the wire contract. */
 export interface ObjectDataAccess {
+  /** Same-source query for interactive acquisition; discovery and metric reads never execute it. */
+  prepare?: string
   history?: string
   aggregate?: string
   operations: Array<{ id: string; name: string; valueType: ObjectValueType }>
@@ -87,8 +93,19 @@ export interface ObjectModel {
   modules?: ObjectModel[]
   [key: string]: unknown
 }
-export interface ObjectProviderModel { providerId: string; name: string; identity: boolean; metadata: ObjectModel }
-export interface ObjectMemberRef { type: string; providerId: string; kind: 'property' | 'query' | 'action'; id: string }
+export interface ObjectProviderModel {
+  providerId: string
+  name: string
+  identity: boolean
+  status?: 'available' | 'unavailable'
+  metadata: ObjectModel
+}
+export interface ObjectMemberRef {
+  type: string
+  providerId: string
+  kind: 'property' | 'query' | 'action'
+  id: string
+}
 export interface ObjectMember {
   ref: ObjectMemberRef
   name: string
@@ -115,6 +132,8 @@ export interface ObjectMemberSelection {
   binding: PersistedDataBinding | PersistedOperationBinding
 }
 export interface ObjectCapabilityValue {
+  /** Available only for one resolved object; multi-object reads retain values without scalar coercion. */
+  value?: unknown
   values: Array<{ object: ObjectReference; value: unknown; metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata }>
   limited: boolean
 }

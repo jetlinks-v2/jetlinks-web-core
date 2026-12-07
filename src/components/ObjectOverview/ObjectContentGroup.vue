@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onErrorCaptured, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import type { ObjectReadingPosition } from './readingLayout'
 import { useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -24,9 +24,11 @@ export interface ObjectContentEntry {
   related?: boolean
 }
 const props = defineProps<{ object?: ObjectReference; title?: string; entries: ObjectContentEntry[]; openOperation?: (entry: ObjectContentEntry) => void; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
-const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition] }>()
+const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition]; visible: [selections: ObjectMemberSelection[]] }>()
 const body = ref<HTMLElement>()
 const actionGroup = computed(() => props.entries.length > 0 && props.entries.every(entry => entry.selection.member.kind === 'action'))
+const intersecting = ref(false)
+useIntersectionObserver(body, ([entry]) => { intersecting.value = !!entry?.isIntersecting })
 // Natural content excludes the assigned card height, avoiding a resize feedback loop.
 useResizeObserver(body, ([entry]) => { if (entry && (actionGroup.value || props.collapsible || props.appearance !== 'section')) emit('content-height', entry.contentRect.height + (props.collapsible || actionGroup.value && props.appearance === 'section' ? 2 : 34)) })
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
@@ -45,7 +47,7 @@ const visibleCount = ref(Math.max(READING_BATCH_SIZE, props.position?.visible ||
 let desiredPosition = props.position, restoring = !!desiredPosition, scrolled = false
 async function restorePosition() {
   const element = viewport.value
-  if (!restoring || !element || props.entries.some(entry => entry.state.status === 'loading')) return
+  if (!restoring || !element || displayed.value.some(entry => entry.state.status === 'loading')) return
   visibleCount.value = Math.max(READING_BATCH_SIZE, desiredPosition?.visible || READING_BATCH_SIZE)
   await nextTick()
   if (!element.clientHeight) return
@@ -61,6 +63,11 @@ const filtered = computed(() => {
     .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(keyword))) : entries
 })
 const displayed = computed(() => props.appearance === 'section' && !actionGroup.value ? filtered.value.slice(0, visibleCount.value) : filtered.value)
+watch([intersecting, displayed, references, () => props.preview], () => {
+  const entries = props.collapsible && !expanded.value ? references.value : displayed.value
+  emit('visible', !props.preview && intersecting.value ? entries.map(entry => entry.selection) : [])
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => emit('visible', []))
 const hasMore = computed(() => displayed.value.length < filtered.value.length)
 watch(search, (value, previous) => {
   if (!previous.trim()) beforeSearch = { top: viewport.value?.scrollTop || 0, visible: visibleCount.value }
@@ -81,7 +88,7 @@ watch(() => props.entries.map(entry => selectionKey(entry.selection)).sort().joi
 watch(() => props.position, value => {
   if (!scrolled && value) { desiredPosition = value; restoring = true; void restorePosition() }
 })
-watch([viewport, () => props.entries.some(entry => entry.state.status === 'loading'), () => props.preview], restorePosition, { flush: 'post' })
+watch([viewport, () => displayed.value.some(entry => entry.state.status === 'loading'), () => props.preview], restorePosition, { flush: 'post' })
 watch(visibleCount, () => { void nextTick(rememberPosition) })
 function rememberPosition() {
   if (!search.value.trim() && !restoring && viewport.value?.clientHeight) {

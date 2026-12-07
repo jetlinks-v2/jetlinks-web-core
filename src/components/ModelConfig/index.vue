@@ -78,24 +78,28 @@
         </a-space>
       </template>
     </a-modal>
-    <AddFileModal
-      :open="workspace.addFileVisible"
-      :available-formats="availableFormats"
-      :selected-owner="workspace.selectedOwner"
-      :existing-files="workspace.files"
-      :editable-extensions="workspace.editableExtensions"
-      :locale="workspace.text"
-      :show-batch-upload="workspace.showBatchUpload"
-      :show-custom-create="workspace.showCustomCreate"
-      @update:open="workspace.handleAddFileVisibleChange"
-      @confirm="workspace.addFile"
-      @batch-confirm="workspace.batchAddFile"
-    >
-      <template #custom-create-option><slot name="add-file-custom-create-option" /></template>
-      <template #custom-create-content="slotProps">
-        <slot name="add-file-custom-create-content" v-bind="slotProps" />
-      </template>
-    </AddFileModal>
+    <slot :name="workspace.selectedOwner === 'models' || workspace.selectedOwner?.startsWith('models/') ? 'model-add-file-dialog' : 'add-file-dialog'" :open="workspace.addFileVisible" :path="workspace.selectedOwner"
+      :locale="workspace.text" :show-batch-upload="workspace.showBatchUpload" :set-open="workspace.handleAddFileVisibleChange"
+      :submit="workspace.addFile" :submit-batch="workspace.batchAddFile" :complete="workspace.completeFileCreate">
+      <AddFileModal
+        :open="workspace.addFileVisible"
+        :available-formats="availableFormats"
+        :selected-owner="workspace.selectedOwner"
+        :existing-files="workspace.files"
+        :editable-extensions="workspace.editableExtensions"
+        :locale="workspace.text"
+        :show-batch-upload="workspace.showBatchUpload"
+        :show-custom-create="workspace.showCustomCreate"
+        @update:open="workspace.handleAddFileVisibleChange"
+        @confirm="workspace.addFile"
+        @batch-confirm="workspace.batchAddFile"
+      >
+        <template #custom-create-option><slot name="add-file-custom-create-option" /></template>
+        <template #custom-create-content="slotProps">
+          <slot name="add-file-custom-create-content" v-bind="slotProps" />
+        </template>
+      </AddFileModal>
+    </slot>
   </div>
 </template>
 

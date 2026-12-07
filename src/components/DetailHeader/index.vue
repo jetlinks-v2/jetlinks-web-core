@@ -21,6 +21,12 @@
           <AIcon type='LeftOutlined' />
         </a-button>
 
+        <div
+          v-if='slots.icon'
+          class='cloud-detail-header__icon'
+        >
+          <slot name='icon' />
+        </div>
         <div class='cloud-detail-header__title-wrap'>
           <div class='cloud-detail-header__title-main'>
             <h1 class='cloud-detail-header__title' :class="{ 'cloud-detail-header__title--custom': !!slots.title }" :title="variant === 'summary' ? title : undefined">
@@ -222,6 +228,11 @@ const handleBack = () => {
   height: 2rem;
   padding: 0;
   color: var(--jet-theme-text);
+}
+
+.cloud-detail-header__icon {
+  flex: none;
+  align-self: center;
 }
 
 .cloud-detail-header__title-wrap {

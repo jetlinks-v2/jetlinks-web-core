@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Empty } from 'ant-design-vue'
+import CloudEmpty from '../CloudEmpty/index.vue'
 import ObjectSelectOption from '../ObjectOverview/ObjectSelectOption.vue'
 import VirtualScroll from '../VirtualScroll/index.vue'
 import type { ObjectRelationContext } from '../../types/object-relation'
@@ -97,9 +97,9 @@ function search(value: string) {
         </div>
       </template>
     </VirtualScroll>
-    <a-empty
+    <CloudEmpty
       v-else-if="!loading && !error"
-      :image="Empty.PRESENTED_IMAGE_SIMPLE"
+      :image-style="{ height: '40px' }"
       :description="t(key + 'noObjects')"
     />
     <a-button
