@@ -1,4 +1,4 @@
-import { parseJsonWithPrecision } from './index'
+import { parseJsonWithPrecision } from '../../utils/json'
 
 interface SocketMessage {
   type: string
