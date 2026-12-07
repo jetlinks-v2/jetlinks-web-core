@@ -1,7 +1,6 @@
 {
-  "ProjectExpansion.contactTitle": "联系管理员",
+  "ProjectExpansion.contactTitle": "联系客服",
   "ProjectExpansion.officialContact": "官方联系方式",
-  "ProjectExpansion.confirm": "知道了",
   "Error403.noMenus": "当前账号暂无可访问的菜单，请联系管理员分配菜单权限。",
   "DetailMetaItem.copyTooltip": "点击复制：{id}",
   "DetailMetaItem.mergedTooltip": "{label}：{value}",

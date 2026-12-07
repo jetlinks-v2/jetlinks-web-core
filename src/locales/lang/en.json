@@ -1,7 +1,6 @@
 {
-  "ProjectExpansion.contactTitle": "Contact your administrator",
+  "ProjectExpansion.contactTitle": "Contact support",
   "ProjectExpansion.officialContact": "Official contact information",
-  "ProjectExpansion.confirm": "Got it",
   "Error403.noMenus": "No menus are available for your account. Please contact your administrator to request menu access.",
   "DetailMetaItem.copyTooltip": "Click to copy: {id}",
   "DetailMetaItem.mergedTooltip": "{label}: {value}",
