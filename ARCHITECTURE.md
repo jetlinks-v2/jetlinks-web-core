@@ -28,6 +28,10 @@ Metric templates, configuration, source discovery, results, history, aggregation
 - 只在私有化形态下存在的入口必须在 core 内部自行门控，例如 `src/views/relogin/`（会话失效后的就地重登录弹窗）只服务私有化部署，开关点是 `src/package.ts` 里对 `settings.isCreateTokenRefresh` 的最终赋值，见下节。
 - SaaS 通过 `createHiddenBasisFormFields()`（`modules/saas-runtime-ui/index.ts`）隐藏的「基础配置」字段代表该能力在 SaaS 不开放，典型是 `RECORD_NUMBER`、`BACKGROUND`、`ICO`、`BASE_PATH`。注意隐藏只作用于表单 UI：`useBasisForm` 的 `submit()` 提交的是整个表单模型，被隐藏字段的值仍会写回后端，因此不能假设被隐藏字段在后端为空。
 
+### SaaS 项目扩容跳转
+
+`src/hooks/useProjectExpansionNavigation.ts` 使用部署设置 `VITE_APP_SAAS_CONSOLE_URL` 确定工作台地址。未配置有效地址时使用运行端当前源，本地开发端口 `9200` 回退到同主机的 `9100`。工作台跨源部署须在运行端构建时指定地址，登录来源参数 `pFrom` 不参与扩容跳转。
+
 ## 会话失效处理与重登录弹窗
 
 入口链路：

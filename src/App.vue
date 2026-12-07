@@ -252,7 +252,6 @@ watch(() => JSON.stringify(route.query || {}), () => {
       name: query.pNmae as string,
       runtime: query.pRuntime as string,
       id: query.pId as string,
-      consoleOrigin: typeof query.pFrom === 'string' ? query.pFrom : undefined,
       organizationId: typeof query.pOrg === 'string' ? query.pOrg : undefined,
     })
   }

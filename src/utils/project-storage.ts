@@ -9,7 +9,6 @@ export interface ProjectStorageInfo {
   scope?: string
   runtime?: string
   id?: string
-  consoleOrigin?: string
   organizationId?: string
 }
 

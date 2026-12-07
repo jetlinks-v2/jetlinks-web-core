@@ -19,14 +19,14 @@ interface ProjectIdentityResponse {
   result?: { id?: unknown }
 }
 
-function consoleOrigin(source?: string) {
-  for (const candidate of [import.meta.env.VITE_APP_SAAS_CONSOLE_URL, source]) {
-    if (!candidate) continue
+function consoleOrigin() {
+  const configuredUrl = import.meta.env.VITE_APP_SAAS_CONSOLE_URL
+  if (configuredUrl) {
     try {
-      const url = new URL(candidate)
+      const url = new URL(configuredUrl)
       if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.origin
     } catch {
-      // 当前入口没有可用的来源地址时，采用平台默认地址。
+      // 配置无效时使用当前源。
     }
   }
   const url = new URL(window.location.origin)
@@ -75,7 +75,7 @@ export function useProjectExpansionNavigation() {
       params.set('resourceId', target.resourceId)
       params.set('metricId', target.metricId)
     }
-    const url = new URL('/#/console/index?' + params, consoleOrigin(context?.consoleOrigin))
+    const url = new URL('/#/console/index?' + params, consoleOrigin())
     if (!await openSaasConsoleProject(url)) onlyMessage(t('ProjectUsage.expansionWindowUnavailable'), 'warning')
   }
 
