@@ -40,7 +40,7 @@ import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
 import { computed, inject, ref, watch, useAttrs } from 'vue'
 import {useI18n} from 'vue-i18n'
 import { selectProps } from 'ant-design-vue/lib/select';
-import defaultOptions,{getTypeMap} from './data';
+import defaultOptions,{getTypeMap,getTypeLabel} from './data';
 import { getMetadataTypeIcon } from '../../presentation';
 import {useTableWrapper} from "../../context";
 import { METADATA_HELP_CODE } from '../../consts'
@@ -78,7 +78,7 @@ const myValue = ref(props.value.type ?? (props.emptyLabel ? '' : undefined))
 const options = computed(() => {
   const names=getTypeMap(t)
   const types=defaultOptions.filter(item => !props.filter.includes(item.value)).map(item=>({...item,label:names[item.value]||item.label}))
-  return (props.emptyLabel ? [{value:'',label:props.emptyLabel},...types] : types).map(option=>({...option,title:option.label,displayLabel:option.value===''?option.label:option.value}))
+  return (props.emptyLabel ? [{value:'',label:props.emptyLabel},...types] : types).map(option=>({...option,title:option.label,displayLabel:option.value===''?option.label:getTypeLabel(option.value,t)}))
 })
 
 const tableWrapperRef = useTableWrapper()

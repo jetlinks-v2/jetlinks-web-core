@@ -14,6 +14,8 @@
 
 `ObjectModelView` 接收原 `ObjectProviderModel[]`，按来源呈现属性、明确查询、明确动作、事件及未分类功能，复用只读 MetadataSectionEditor。事件仅描述类型与载荷，不加入值轮询或动作执行。组件不发请求、不维护另一份模型；宿主可复用 `useObjectCapabilities.models` 的既有模型读取。概况中的值性质只显示原声明的 valueKind，不推断实测、有效或业务完成。
 
+`context` 和 `actions` 插槽将宿主的查看范围、资源选择和刷新放入同一工具区；默认插槽可承载原加载、错误或空态，未提供时保留模型成员正文。单来源直接显示名称，多来源才显示选择器。模型语义使用公共 `MetadataSemantics` 的只读 `compact` 摘要，按需展开原声明，不改变模型或来源选择。
+
 公共入口：`@jetlinks-web-core/components/ObjectOverview`。对象身份、模型、数据和动作沿 `src/object-capability/` 消费原业务来源；展示组件不创建 HTTP 请求或第二份数据权限。
 
 对象引用使用对象图标与名称链接呈现，按原 `open` 事件交给宿主导航，不在字段值末尾混入方向箭头。可访问名称仅为对象名称／标识；悬停和聚焦提示保留完整名称及标识。不可用目标和编辑预览保持禁用，不改变来源授权。`ObjectDataTools.compact` 同时收紧图标入口与控件间距，停靠判断继续按实际宽度进行。

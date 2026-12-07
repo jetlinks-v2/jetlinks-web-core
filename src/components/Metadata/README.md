@@ -2,6 +2,10 @@
 
 编辑 JetLinks 原始 metadata 定义，复用卡片、公共原位输入、字段树和逐层返回的编辑浮层。组件不发请求，不读取业务 store；保存、权限、继承、协议扩展及业务默认值由使用方提供。实际业务值的录入和展示继续使用 `FormRenderer / createMetadataForm` 或 `MetadataValueItem`。
 
+语义分类、执行类别、值性质及数据类型在阅读态显示已知词汇的当前语言名称，编辑与保存仍使用原标识。数据类型名称复用既有类型词典，技术编辑候选保留类型代码；未知扩展标识原样显示，不据名称猜测语义。
+
+`MetadataSemantics` 的 `compact` 仅在只读时将语义呈现为可展开摘要，展开后仍显示同一份完整声明；编辑态保持原有字段与提交范围。
+
 从 `@jetlinks-web-core/components/Metadata` 按需导入；五个组合组件也由 `@jetlinks-web-core/components` 具名导出。宿主沿应用入口安装 Ant Design Vue、JetLinks 基础组件及 core locale，使用既有样式与主题。
 
 | 组件 | 输入 | 职责 |
@@ -42,6 +46,8 @@ async function save() {
   editor.value.accept(snapshot)
 }
 ```
+
+`snapshot()` 接受当前原位字段并返回结构可用的草稿，允许同模型语义引用暂时不完整，供宿主逐个导入或补充成员；不保存、不推进基线。`validate()` 在同一会话快照上追加映射依赖诊断，核对观测时间、质量、有效期、引用名称与参与上下文等明确字段映射，错误包含字段和映射路径。宿主在最终保存前调用 `validate()`；不得在每次补充导入前要求完整模型，否则用户无法补齐依赖。`metadataMappingErrors(model)` 提供同规则的草稿诊断，不替代完整后端语义校验；编辑器与诊断共用 `semanticFieldPaths` 定义的映射位置。声明缺项不代表运行数据无效或没有权限。实际服务器保存仍由原 core/relation 校验兜底，运行时裁剪后的模型不调用该作者检查。
 
 失败不调用 `accept`，保留草稿及错误。保存期间继续编辑时，旧快照只推进保存基线，不清除后续修改；切换对象后拒绝旧作用域的校验回执。`dirty` 暴露是否有未保存修改。`replace(metadata)` 将开启的可编辑分区替换为待保存草稿；`discard()` 放弃修改。同一作用域的新外部数据不会覆盖脏草稿，会提示重新加载。
 

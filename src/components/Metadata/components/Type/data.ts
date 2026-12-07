@@ -25,4 +25,9 @@ export const getTypeMap = (t:(key:string)=>string=i18n.global.t) => {
     }, {})
 }
 
+export const getTypeLabel = (value: string | undefined, t:(key:string)=>string=i18n.global.t) => {
+    const entry = entries.find(([type]) => type === value)
+    return entry ? t(entry[1]) : value
+}
+
 export default type

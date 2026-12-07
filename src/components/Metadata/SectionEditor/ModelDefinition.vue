@@ -1,6 +1,6 @@
 <template>
   <div class="model-definition">
-    <p v-if="!detailsOnly || summary"><template v-if="!detailsOnly">{{ typeNames[value?.type] || value?.type || t('ThingModelEditor.typeUnset') }}</template><span v-if="summary">{{ detailsOnly?'':' · ' }}{{ summary }}</span></p>
+    <p v-if="!detailsOnly || summary"><template v-if="!detailsOnly">{{ getTypeLabel(value?.type, t) || t('ThingModelEditor.typeUnset') }}</template><span v-if="summary">{{ detailsOnly?'':' · ' }}{{ summary }}</span></p>
     <dl v-if="value?.type==='boolean'"><dt>{{ value.trueText }}</dt><dd>{{ String(value.trueValue ?? '—') }}</dd><dt>{{ value.falseText }}</dt><dd>{{ String(value.falseValue ?? '—') }}</dd></dl>
     <dl v-else-if="value?.type==='enum'"><template v-for="(element,index) in value.elements" :key="index"><dt>{{ element.text || '—' }}</dt><dd>{{ String(element.value ?? '—') }}</dd></template></dl>
     <FieldTree v-else-if="value?.type==='object'" :value="value.properties||[]" kind="properties" readonly><template #details="{record}"><MetadataSemantics :record="record" kind="field" readonly /><ModelDefinition v-if="!fieldObjectType(record)" :value="record.valueType" :unit-options="unitOptions" details-only /></template></FieldTree>
@@ -13,12 +13,11 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FieldTree from '../components/Object/FieldTree.vue'
 import { fieldObjectType } from '../components/Object/useFieldTree'
-import { getTypeMap } from '../components/Type/data'
+import { getTypeLabel } from '../components/Type/data'
 import { modelTypeSummary } from './model'
 import type { ThingModelContext } from './types'
 const props = defineProps<{ value?: Record<string, any>; unitOptions?: ThingModelContext['unitOptions']; detailsOnly?:boolean }>()
-const { t } = useI18n(),
-  typeNames = computed(()=>getTypeMap(t))
+const { t } = useI18n()
 const summary = computed(() =>
   [...modelTypeSummary(props.value, t, props.unitOptions), props.value?.format, props.value?.bodyType]
     .filter((value) => value !== undefined && value !== '')
