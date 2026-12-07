@@ -1,7 +1,6 @@
 {
-  "ProjectExpansion.contactTitle": "Contact your administrator",
+  "ProjectExpansion.contactTitle": "Contact support",
   "ProjectExpansion.officialContact": "Official contact information",
-  "ProjectExpansion.confirm": "Got it",
   "BatchImport.index.fileQuotaExceeded": "Upload failed because the file storage quota was exceeded",
   "BatchImport.index.requestFailed": "Import failed. Please try again later.",
   "components.ConditionFilter.fieldHelp": "View details",

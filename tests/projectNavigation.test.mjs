@@ -38,50 +38,28 @@ const runtimeStubs = {
   '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
 }
 
-const expansionOrigins = [
-  ['falls back to the current origin', {}, 'https://runtime.example.test', 'https://runtime.example.test'],
-  ['uses the configured console origin', { VITE_APP_SAAS_CONSOLE_URL: 'https://console.example.test/' },
-    'https://runtime.example.test', 'https://console.example.test'],
-  ['falls back when the console URL is invalid', { VITE_APP_SAAS_CONSOLE_URL: '/console' },
-    'https://runtime.example.test', 'https://runtime.example.test'],
-  ['uses the local console port in development', { DEV: true }, 'http://localhost:9200', 'http://localhost:9100'],
-]
-
-for (const [name, env, origin, expectedOrigin] of expansionOrigins) {
-  test(`project expansion ${name}`, async t => {
-    const scope = vue.effectScope()
-    const previousWindow = globalThis.window
-    globalThis.window = { location: { origin } }
-    t.after(() => {
-      scope.stop()
-      if (previousWindow === undefined) delete globalThis.window
-      else globalThis.window = previousWindow
-    })
-    const destinations = []
-    const load = createLoader({
-      '@jetlinks-web/core': { request: {} },
-      '@jetlinks-web/utils': { onlyMessage: assert.fail },
-      'vue-i18n': { useI18n: () => ({ t: key => key }) },
-      'vue-router': { useRoute: () => ({ path: '/' }) },
-      '../store/user': { useUserStore: () => ({ userInfo: { id: 'owner', type: { id: 'projectOwner' } } }) },
-      '../utils/consts': { isSaaS: true },
-      '../utils/project-runtime': { getProjectCodeFromLocation: () => 'project', isApplicationRuntime: () => false },
-      '../utils/project-storage': {
-        getProjectStorage: () => ({ id: 'project-id', organizationId: 'org-id', consoleOrigin: 'https://entry.example.test' }),
-      },
-      '../utils/saas-console-window': { openSaasConsoleProject: async url => { destinations.push(url); return true } },
-    }, env)
-    const { useProjectExpansionNavigation } = load(resolve(src, 'hooks/useProjectExpansionNavigation.ts'))
-    const { expand } = scope.run(useProjectExpansionNavigation)
-
-    await expand({ resourceId: 'file', metricId: 'distUsage' })
-
-    assert.equal(destinations.length, 1)
-    assert.equal(destinations[0].origin, expectedOrigin)
-    assert.equal(destinations[0].hash,
-      '#/console/index?projectId=project-id&tab=service&accessSource=project-expansion&organizationId=org-id&resourceId=file&metricId=distUsage')
+test('project expansion contact is available only to SaaS project owners and managers', t => {
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const userInfo = vue.reactive({ type: { id: 'projectOwner' } })
+  const runtime = vue.ref(false)
+  const load = createLoader({
+    'vue-router': { useRoute: () => ({ path: '/system/project-usage' }) },
+    '../store/user': { useUserStore: () => ({ userInfo }) },
+    '../utils/consts': { isSaaS: true },
+    '../utils/project-runtime': { getProjectCodeFromLocation: () => 'project', isApplicationRuntime: () => runtime.value },
   })
-}
+  const { useProjectExpansionContact } = load(resolve(src, 'hooks/useProjectExpansionContact.ts'))
+  const { canExpand } = scope.run(useProjectExpansionContact)
+  assert.equal(canExpand.value, true)
+  userInfo.type.id = 'projectManager'
+  assert.equal(canExpand.value, true)
+  userInfo.type.id = 'projectMember'
+  assert.equal(canExpand.value, false)
+  userInfo.type.id = 'projectOwner'
+  runtime.value = true
+  assert.equal(canExpand.value, false)
+})
 
 const menuTree = () => [{ path: '/a', name: 'a', children: [
   { path: '/a/list', name: 'list', children: [
