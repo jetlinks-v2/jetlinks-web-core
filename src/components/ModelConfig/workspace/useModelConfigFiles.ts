@@ -231,5 +231,5 @@ export function useModelConfigFiles(
     return !file.format?.length
   }
 
-  return { showCustomCreate, showBatchUpload, onTreeSelect, openAddFile, handleAddFileVisibleChange, addFile, batchAddFile, replaceFile, previewFile, toggleProperty, copyPath, downloadSelectedFile, openDeleteFileConfirm }
+  return { showCustomCreate, showBatchUpload, onTreeSelect, openAddFile, handleAddFileVisibleChange, addFile, batchAddFile, completeFileCreate, replaceFile, previewFile, toggleProperty, copyPath, downloadSelectedFile, openDeleteFileConfirm }
 }
