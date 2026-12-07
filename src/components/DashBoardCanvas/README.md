@@ -145,6 +145,8 @@ const dashboard = ref<DashboardValue>({ canvas: {}, components: [] })
 
 `DashboardComponentDefinition.dataEditor` 可注入处理完整 widget 的标准数据编辑器；它接收 `widget`、`context`、`active` 并通过 `update:widget` 回传抽屉草稿，根级 `dataBinding/dataSourceProps` 沿原配置合并规则保存。Canvas 的 `dataContext` 只传递当前宿主能力上下文，不写入持久化配置。原 `inspector.dataComponent` 继续用于组件自己的 `componentProps[entry.name].data`。
 
+对象概览宿主可通过 `object-context.ts` 的 `provideDashboardObject` 传入响应式对象，业务组件通过 `useDashboardObject` 读取，用于可随资源切换的上下文。对象快照保留 `values` 集合，并在仅解析出一个对象且结果未截断时提供根级 `value` 供标准映射使用，数值零按原值返回。
+
 ## 配置协议
 
 | 能力 | 输入 / 回传 |
