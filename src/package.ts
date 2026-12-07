@@ -30,7 +30,7 @@ import {
     applyApplicationScopeHeaders,
     type MenuApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import { getApplicationRuntimeEntry, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import microApp from '@micro-zoe/micro-app'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { useVerifyStore } from '@jetlinks-web-core/store/verify'
@@ -285,12 +285,12 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
               const token = getToken();
               const requestToken = err?.config?.headers.get(TOKEN_KEY)
               // 退出或重新登录后，旧凭证请求的迟到 401 不能再次打断当前会话。
-              if (isCreateTokenRefresh && requestToken && requestToken !== token) {
+              if (requestToken && requestToken !== token && (isCreateTokenRefresh || isCloudTenantRuntime())) {
                   throw new CanceledError('session_changed')
               }
               if(!token || !isCreateTokenRefresh){
                   clearVerifyCache()
-                  jumpLogin()
+                  jumpLogin({ expiredToken: typeof requestToken === 'string' ? requestToken : undefined })
               }
           },
           handleReconnect: host.handleReconnect,

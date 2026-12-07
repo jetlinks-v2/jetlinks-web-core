@@ -15,7 +15,7 @@ import { getExtraRouters } from '@jetlinks-web-core/router/extraMenu'
 import i18n from '@jetlinks-web-core/locales'
 import { getMenuSourceTexts } from '@jetlinks-web-core/utils/menuLocale'
 import { builtInLanguage, DEFAULT_LANGUAGE } from '@jetlinks-web-core/locales/translation/languages'
-import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectIdFromLocation, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import {
   resolveMenuApplicationScope,
   type MenuApplicationScope,
@@ -33,6 +33,7 @@ import {
 import { useApplication } from './application'
 import { OWNER_KEY } from '@/utils/consts'
 import { forbiddenLocation } from '@jetlinks-web-core/router/forbidden'
+import { RouteSecurityLevel } from '@jetlinks-web-core/router/types'
 
 type OptionsType = {
   params?: Record<string, any>
@@ -231,7 +232,15 @@ export const useMenuStore = defineStore('menu', () => {
   })
 
   const firstMenuPath = computed(() => getFirstMenuPath(runtime.menu.value))
-  const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !firstMenuPath.value)
+  // 默认导航独立于服务端业务菜单，不能改变应用切换使用的 firstMenuPath 语义。
+  const defaultEntryPath = computed(() => {
+    if (!runtime.initialized.value || !isCloudTenantRuntime()) return
+    const workbench = router.getRoutes().find(route => route.name === 'saas-console/index')
+    if (workbench?.meta.security === RouteSecurityLevel.AUTHENTICATED) return workbench.path
+  })
+  const hasNoAccessibleMenu = computed(() => (
+    runtime.initialized.value && !firstMenuPath.value && !defaultEntryPath.value
+  ))
 
   let menuRequestId = 0
 
@@ -341,6 +350,7 @@ export const useMenuStore = defineStore('menu', () => {
     loading: runtime.loading,
     initialized: runtime.initialized,
     firstMenuPath,
+    defaultEntryPath,
     hasNoAccessibleMenu,
     menuResultCache: runtime.menuResultCache,
     hasResponeMenu: runtime.hasResponeMenu,

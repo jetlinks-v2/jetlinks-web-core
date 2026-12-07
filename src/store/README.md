@@ -29,6 +29,7 @@
 - 弹窗开关、临时输入、一次性表单草稿优先留在组件或 composable；跨页面共享、路由守卫依赖、全局配置和权限上下文才进入 Store。
 - 通过 `storeToRefs` 消费响应式 state，动作从 Store 实例调用；不要在页面复制同一请求或直接改动 Store 内部状态。
 - 服务端数据由 Store action 统一拉取时，说明缓存、刷新和错误策略；涉及项目/业务应用 Scope 时同时核验对应 utils 与请求拦截器。
+- `useMenuStore.firstMenuPath` 仍只表示服务端可打开的首个业务菜单；`defaultEntryPath` 在菜单初始化成功、当前为云运营端主入口且已注册工作台时提供默认首页。`hasNoAccessibleMenu` 同时核验两者，默认导航不新增按钮权限、不持久化，也不改变运行端无菜单 403。
 - `useSystemStore` 的主题读取直接使用 `api/account/theme.ts`，共用登录页不因此引入通知注册和平台模块发现；账号 API `api/account/center.ts` 保留相同主题接口导出及请求 Scope。
 - `useSystemStore` 统一提供 `languageOptions` 和 `selectLanguage`，实际请求语言与手动偏好分别缓存。普通项目读取 `front.languages`；业务应用仅在登录后的项目配置批量读取中应用该列表，登录页公共配置、分享页配置和嵌入式微应用不覆盖业务应用的语言策略。
 - 菜单 `code`/`url` 标识路由，`meta.componentCode` 或 `options.meta.componentCode` 定位复用的页面组件。项目端规范化保留组件定位，只清理废弃的 `authCode`/`authCodes`；`handleMenus` 对一级页面也按同一组件定位规则包裹布局。发布菜单无需新增公开路由或修改权限映射。

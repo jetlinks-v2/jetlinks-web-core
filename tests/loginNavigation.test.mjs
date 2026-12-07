@@ -36,7 +36,7 @@ const unauthorized = config => new axios.AxiosError('Unauthorized', 'ERR_BAD_REQ
 })
 
 // 执行生产 router、退出 API、存储和 Axios 拦截器；仅隔离无关模块、浏览器与网络。
-const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false } = {}) => {
+const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false, coldStart = false } = {}) => {
   let location
   const navigations = []
   const tokensAtNavigation = []
@@ -89,7 +89,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
       createWebHashHistory: VueRouter.createMemoryHistory,
       createRouter(options) {
         router = VueRouter.createRouter(options)
-        router.currentRoute.value = router.resolve('/overview?view=all')
+        if (!coldStart) router.currentRoute.value = router.resolve('/overview?view=all')
         return router
       },
     },
@@ -98,7 +98,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@micro-zoe/micro-app': { router: { setBaseAppRouter() {} } },
     'ant-design-vue': { notification: { error() {} } },
     '@jetlinks-web-core/views/verify/index.vue': {},
-    '@jetlinks-web-core/utils/consts': { isSubApp: subApp, langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
+    '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
     '@jetlinks-web-core/utils/request-context': {
       getRequestTenantDomain: flag => flag === false ? '' : projectCode,
       getBaseApi: () => '/api', isFromCloud: () => false, stripEdgeRequestHeaders() {},
@@ -189,6 +189,75 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     setLocation,
   }
 }
+
+for (const failure of ['user', 'menu', 'forbidden']) {
+  test(`cold tenant navigation with ${failure} failure`, async t => {
+    const f = fixture(t, { href: 'http://localhost:9201/#/overview?tab=gateways', environment: 'cloud', coldStart: true })
+    f.utils.setToken('expired-session')
+    const requests = []
+    const startup = f.load('router/startup')
+    startup.bootstrapSession = async () => { await f.client.get('/user/detail'); return false }
+    startup.ensureMenuRoutes = async () => { await f.client.post('/menu/user-own/tree'); return false }
+    f.client.defaults.adapter = async config => {
+      requests.push(config.url)
+      if (config.url === (failure === 'menu' ? '/menu/user-own/tree' : '/user/detail')) {
+        const error = unauthorized(config)
+        if (failure === 'forbidden') error.response.status = 403
+        throw error
+      }
+      return success(config)
+    }
+    const committed = []
+    f.router.afterEach((to, _from, failure) => { if (!failure) committed.push(to.name) })
+    await f.router.push('/overview?tab=gateways')
+    await delay(10) // 也检查旧的异步 jumpLogin 没有再发起导航。
+    assert.deepEqual(requests, failure === 'user' ? ['/user/detail'] : ['/user/detail', '/menu/user-own/tree'])
+    assert.deepEqual(f.navigations, [])
+    if (failure === 'forbidden') {
+      assert.deepEqual(committed, ['Overview'])
+      assert.equal(f.utils.getToken(), 'expired-session')
+      assert.equal(f.resets, 0)
+    } else {
+      assert.deepEqual(committed, ['Login'])
+      assert.equal(f.router.currentRoute.value.query.redirect, '/overview?tab=gateways')
+      assert.equal(f.utils.getToken(), null)
+      assert.equal(f.resets, 1)
+    }
+  })
+}
+
+test('a tenant 401 during lazy route loading redirects before the first page commits', async t => {
+  const f = fixture(t, { href: 'http://localhost:9201/#/lazy', environment: 'cloud', coldStart: true })
+  f.utils.setToken('current-session')
+  const loading = deferred()
+  const component = deferred()
+  f.router.addRoute({ path: '/lazy', component: () => { loading.resolve(); return component.promise } })
+  const navigation = f.router.push('/lazy?tab=1')
+  await loading.promise
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  await assert.rejects(f.client.get('/user/detail'), error => error.response?.status === 401)
+  component.resolve({})
+  await navigation
+  assert.equal(f.router.currentRoute.value.name, 'Login')
+  assert.equal(f.router.currentRoute.value.query.redirect, '/lazy?tab=1')
+  assert.equal(f.resets, 1)
+})
+
+test('a late tenant 401 belonging to a previous token preserves the new account', async t => {
+  const f = fixture(t, { href: 'http://localhost:9201/#/overview', environment: 'cloud' })
+  f.utils.setToken('old-session')
+  const sent = deferred()
+  const result = deferred()
+  f.client.defaults.adapter = config => { sent.resolve(config); return result.promise }
+  const request = f.client.get('/user/detail')
+  const config = await sent.promise
+  f.utils.setToken('new-session')
+  result.reject(unauthorized(config))
+  await assert.rejects(request, error => axios.isCancel(error))
+  await delay(10)
+  assert.equal(f.utils.getToken(), 'new-session')
+  assert.deepEqual(f.navigations, [])
+})
 
 test('an account document commits the share URL then reloads without switching the live socket', async t => {
   const f = fixture(t)

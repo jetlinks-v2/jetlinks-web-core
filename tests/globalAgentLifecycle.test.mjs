@@ -473,24 +473,35 @@ test('unmount during capability loading cannot create a late runtime or deployme
   assert.equal(h.counts().creations, 0)
 })
 
-test('launcher and lazy drawer stay mounted across visibility and owner transitions', async t => {
+function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
   const h = storeHarness(t)
+  const authStore = createLoader({
+    pinia,
+    '@jetlinks-web-core/api/auth': {},
+  })(resolve(src, 'store/auth.ts')).useAuthStore()
+  if (granted) authStore.setPermission('account-center', ['access-ai-agent-code'])
   let bubbleMounts = 0
   let drawerMounts = 0
   let drawerUnmounts = 0
   const load = createLoader({
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({}) },
-    '@jetlinks-web-core/store': { useAIStore: () => h.store },
+    '@jetlinks-web-core/store': { useAIStore: () => h.store, useAuthStore: () => authStore },
+    '@jetlinks-web-core/utils/consts': {
+      USER_CENTER_MENU_CODE: 'account-center', ACCESS_AI_AGENT_CODE: 'access-ai-agent-code',
+    },
     '@ant-design/icons-vue': { RobotOutlined: () => null },
     './agentHandoff': {
-      hasPendingAiAgentHandoff: () => false,
+      hasPendingAiAgentHandoff: () => pendingHandoff,
       resolveAiAgentHandoffTarget: value => value,
       resolveAiAgentConversationHandoffKey: () => 'stable',
     },
     './useFloatingBubble': { useFloatingBubble() {
       bubbleMounts += 1
-      return { bubbleRef: vue.ref(), bubbleStyle: vue.ref({}), isBubbleReady: vue.ref(true) }
+      return {
+        bubbleRef: vue.ref(), bubbleStyle: vue.ref({}), isBubbleReady: vue.ref(true),
+        consumeBubbleDragClick: () => false,
+      }
     } },
     './AiChatDrawer.vue': { __esModule: true, default: vue.defineComponent({
       setup() {
@@ -503,21 +514,104 @@ test('launcher and lazy drawer stay mounted across visibility and owner transiti
   const app = renderer().createApp(load(resolve(src, 'layout/components/AiChat/index.vue')).default)
   app.component('a-badge', { setup: (props, { slots }) => () => vue.h('span', slots.default?.()) })
   app.component('AIcon', () => null)
-  app.mount({ children: [] })
+  const root = { children: [] }
+  app.mount(root)
   h.flush.onCleanup(() => app.unmount())
-  assert.equal(drawerMounts, 0)
+  const findLauncher = (node = root) => node.class?.includes('ai-float-btn-wrapper')
+    ? node : node.children?.map(child => findLauncher(child)).find(Boolean)
+  return {
+    ...h, authStore, findLauncher,
+    counts: () => ({ bubbleMounts, drawerMounts, drawerUnmounts }),
+  }
+}
+
+test('launcher and lazy drawer stay mounted across visibility and owner transitions', async t => {
+  const h = launcherHarness(t)
+  assert.equal(h.counts().drawerMounts, 0)
   await h.store.queryAgent('global', { subjectId: 'project' })
   h.store.setDrawer(true)
   await vue.nextTick()
-  assert.equal(drawerMounts, 1)
+  assert.equal(h.counts().drawerMounts, 1)
+  h.store.setDrawer(false)
+  await vue.nextTick()
+  assert.equal(h.counts().drawerUnmounts, 0, 'ordinary close retains the conversation')
+  h.store.setDrawer(true)
   h.store.releaseAgentConversation('global')
   await vue.nextTick()
   await h.store.queryAgent('page', { subjectId: 'device' })
   h.store.setDrawer(true)
   await vue.nextTick()
-  assert.equal(bubbleMounts, 1)
-  assert.equal(drawerMounts, 1)
-  assert.equal(drawerUnmounts, 0)
+  assert.deepEqual(h.counts(), { bubbleMounts: 1, drawerMounts: 1, drawerUnmounts: 0 })
+})
+
+test('personal center button permission gates the launcher and programmatic drawer opening', async t => {
+  const h = launcherHarness(t, { granted: false })
+  await h.store.queryAgent('global')
+  h.authStore.setPermission('device/Instance', ['access-ai-agent-code'])
+  h.authStore.setPermission('account-center', ['view'])
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerMounts, 0)
+  assert.equal(h.store.showAiDrawer, false)
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.ok(h.findLauncher(), 'late menu authorization creates the launcher')
+  assert.equal(h.counts().drawerMounts, 0, 'authorization alone does not open the drawer')
+  h.findLauncher().onClick({})
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, true)
+  assert.equal(h.counts().drawerMounts, 1)
+})
+
+test('revoking the personal center button unmounts the drawer and regranting waits for a new click', async t => {
+  const h = launcherHarness(t)
+  await h.store.queryAgent('page', { subjectId: 'device' })
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(h.counts().drawerMounts, 1)
+
+  h.authStore.setPermission('account-center', ['view'])
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerUnmounts, 1)
+  assert.equal(h.store.showAiDrawer, false)
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false, 'page code cannot reopen an unauthorized drawer')
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.ok(h.findLauncher())
+  assert.equal(h.counts().drawerMounts, 1)
+  assert.equal(h.store.showAiDrawer, false)
+  h.findLauncher().onClick({})
+  await vue.nextTick()
+  assert.equal(h.counts().drawerMounts, 2, 'reopening creates a fresh conversation host')
+
+  h.authStore.cleanPermission()
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerUnmounts, 2)
+  assert.equal(h.store.showAiDrawer, false)
+})
+
+test('pending page handoff observes the same personal center button permission', async t => {
+  const h = launcherHarness(t, { granted: false, pendingHandoff: true })
+  await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false)
+  assert.equal(h.counts().drawerMounts, 0)
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, true, 'an authorized pending handoff may open the drawer')
+  assert.equal(h.counts().drawerMounts, 1)
+  h.authStore.cleanPermission()
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false)
+  assert.equal(h.counts().drawerUnmounts, 1)
 })
 
 test('home and project runtimes refresh route-specific capabilities without freezing live getters', t => {
