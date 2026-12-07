@@ -21,6 +21,7 @@
             v-if="entry.direct"
             :is="entry.component"
             :active-component="draft"
+            :config-data="draft"
             @change="(value: unknown, key: string) => change(entry, value, key)"
           />
           <a-collapse
@@ -34,6 +35,7 @@
               <component
                 :is="entry.component"
                 :active-component="draft"
+                :config-data="draft"
                 @change="(value: unknown, key: string) => change(entry, value, key)"
               />
             </a-collapse-panel>

@@ -2,6 +2,8 @@
 
 新增带 `dataEditor` 的组件后直接打开数据设置。外部数据编辑器可接收 `showActions=false`，公开 `apply()`、`canApply`、`applying`，由配置抽屉统一提交校验。普通 `update:widget` 仍只回填草稿；可选 `preview` 事件仅替换正在配置的组件显示，取消、关闭或切换组件即清理，临时预览值不进入持久化配置。宿主的作品保存继续使用 `update:modelValue`。
 
+普通配置表单以 `activeComponent` 和兼容的 `configData` 接收同一份组件草稿，复用设备和视频仪表盘现有表单。
+
 隔离 Chrome 验证新增文本后打开数据页、选择测试来源、画布预览及一次应用保存。标准数据编辑器定向测试验证零值、关联资源、预览清理及旧事件和扩展字段保留。4 项网格状态用例、Vue 脚本/模板/样式解析通过；完整类型检查与构建待验，命令为 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 与 runtime-ui 的模块构建入口。
 
 独立仪表盘画布，从 `ui/modules/visualization-dashboard-ui/components/LoadingBoard/index.vue` 抽离。core 负责网格渲染、组件注入和配置面板承载；调用方负责提供业务组件和保存配置。
@@ -80,7 +82,9 @@ const { catalog, loading, errors, reload } = useDashboardCatalog(dashboardSource
 
 来源支持 `ReadonlyMap<string, DashboardSources>`、ref 或 getter；条件支持普通对象、ref 或 getter。共享来源按只读方式使用；需自定义来源时可用 `collectDashboardSources({ manifests, entries })` 整理自己的 glob 结果，该函数不再接收启用模块列表。自定义 `DashboardSource.entries` 的键即入口筛选 ID。普通 Map 是静态来源，动态替换可用 `shallowRef`，需跟踪原地增删时使用响应式 Map；hook 只订阅所选模块来源。
 
-多个调用方共享加载器及成功加载的代码缓存，并发加载同一入口复用 Promise，失败可重试。每次生成独立 catalog；画布沿用实例内配置和状态，不共享组件实例、租户数据或业务请求结果。组件导出定义按只读方式消费，画布编辑时复制默认配置。组件导出描述可提供 thumbnail 图片地址，目录面板用它展示缩略图。宿主可对目录定义设置 addable: false，使已有组件继续渲染，并从搜索、点击添加和拖入入口中隐藏。历史组件自身若存在模块级可变业务状态，仍由组件所属模块治理。
+多个调用方共享加载器及成功加载的代码缓存，并发加载同一入口复用 Promise，失败可重试。每次生成独立 catalog；画布沿用实例内配置和状态，不共享组件实例、租户数据或业务请求结果。组件导出定义按只读方式消费，画布编辑时复制默认配置。宿主可对目录定义设置 addable: false，使已有组件继续渲染，并从搜索、点击添加和拖入入口中隐藏。历史组件自身若存在模块级可变业务状态，仍由组件所属模块治理。
+
+组件目录依次使用导出描述的 `thumbnail`、兼容字段 `icon`、`index.ts` 同目录的 `thumbnail.*` 或同名图。显式字段支持 URL 或返回 URL 的加载函数。目录匹配忽略文件名大小写，支持 SVG、PNG、WebP、JPG 和 JPEG。缺图、加载器失败或图片失效时显示通用组件图标。`ComponentPalette.vue` 与大屏组件库共用 `ComponentLibraryCard.vue`，宿主通过分组、添加和拖放入口接入自己的目录与操作。
 
 加载失败与重复 type 返回带来源的 `errors`；重复 type 不静默覆盖。范围改变立即撤销旧 catalog、丢弃迟到结果，不覆盖已保存仪表盘配置，缺失类型由画布占位显示。`reload()` 重新装配当前范围并重试失败入口，不重新下载已成功加载的入口。
 

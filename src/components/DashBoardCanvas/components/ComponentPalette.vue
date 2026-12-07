@@ -19,28 +19,16 @@
         :header="group.name"
       >
         <div class="card-container">
-          <button
+          <ComponentLibraryCard
             v-for="[type, definition] in group.widgets"
             :key="type"
-            type="button"
-            class="card-item"
-            draggable="true"
-            @click="$emit('add', type)"
+            :name="definition.defaultConfig.name || t('dashboardCanvas.component')"
+            :thumbnail="definition.thumbnail"
+            clickable
+            @pick="emit('add', type)"
             @dragstart="startDrag($event, type)"
-            @dragend="$emit('drag-end')"
-          >
-            <img
-              v-if="definition.thumbnail"
-              :src="definition.thumbnail"
-              alt=""
-              draggable="false"
-            />
-            <AppstoreOutlined
-              v-else
-              class="card-icon"
-            />
-            <span>{{ definition.defaultConfig.name || t('dashboardCanvas.component') }}</span>
-          </button>
+            @dragend="emit('drag-end')"
+          />
         </div>
       </a-collapse-panel>
     </a-collapse>
@@ -55,7 +43,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AppstoreOutlined } from '@ant-design/icons-vue'
+import ComponentLibraryCard from '../../ComponentLibrary/ComponentLibraryCard.vue'
 import { Collapse as ACollapse, CollapsePanel as ACollapsePanel, InputSearch as AInputSearch } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import CloudEmpty from '../../CloudEmpty/index.vue'
@@ -92,46 +80,13 @@ function startDrag(event: DragEvent, type: string) {
 }
 </script>
 
-<style scoped lang="less">
-// Preserve LeftSiderCollapse's grouped thumbnail grid, without its designer store and resource APIs.
+<style scoped>
 .dashboard-palette {
   color: var(--ink-2);
 }
 .card-container {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.card-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2);
-  background: var(--bg);
-  border: 0;
-  color: var(--ink-2);
-  cursor: grab;
-  img {
-    width: 78px;
-    max-width: 100%;
-    height: 78px;
-    object-fit: contain;
-  }
-  span {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  &:hover {
-    background: var(--bg-sunken);
-  }
-}
-.card-icon {
-  display: grid;
-  place-items: center;
-  height: 78px;
-  font-size: 32px;
-  color: var(--ink-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 88px), 1fr));
+  gap: var(--space-2, 8px);
 }
 </style>

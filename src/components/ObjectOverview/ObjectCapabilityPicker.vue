@@ -6,18 +6,21 @@ import RelationSelector from '../RelationSelector/index.vue'
 import MetadataValueItem from '../MetadataValueItem/index.vue'
 import type { RelationSelectorOptions, VariableObjectSpec } from '../RelationSelector/types'
 import { useObjectCapabilityPicker } from '../../object-capability/useObjectCapabilityPicker'
-import type { ObjectMember, ObjectFunctionMetadata, ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
+import type { ObjectMember, ObjectMemberRef, ObjectFunctionMetadata, ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
 import { objectCapabilityId } from '../../object-capability/metadata'
 import { objectOverviewMessages } from './messages'
 
-const props = defineProps<{ object?: VariableObjectSpec; contextObject?: ObjectReference; options: RelationSelectorOptions }>()
+const props = defineProps<{ object?: VariableObjectSpec; contextObject?: ObjectReference; options: RelationSelectorOptions; kinds?: readonly ObjectMemberRef['kind'][] }>()
 const emit = defineEmits<{ 'update:object': [value?: VariableObjectSpec]; select: [selection: ObjectMemberSelection] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const keyword = ref('')
 const pending = ref<ObjectMember>(), input = ref<Record<string, unknown>>({})
 watch(() => JSON.stringify(props.object), () => { pending.value = undefined; input.value = {} })
 const { members, loading, failed, load, selection } = useObjectCapabilityPicker(toRef(props, 'object'), toRef(props, 'contextObject'))
-const visible = computed(() => members.value.filter(member => `${member.name} ${member.sourceName}`.toLocaleLowerCase().includes(keyword.value.toLocaleLowerCase())))
+const visible = computed(() => members.value.filter(member =>
+  (!props.kinds || props.kinds.includes(member.ref.kind)) &&
+  `${member.name} ${member.sourceName}`.toLocaleLowerCase().includes(keyword.value.toLocaleLowerCase())
+))
 const fields = computed(() => (pending.value?.metadata as ObjectFunctionMetadata | undefined)?.inputs || [])
 type InputValue = string | number | boolean | Record<string, unknown> | unknown[] | undefined
 const fieldValue = (id: string) => input.value[id] as InputValue
