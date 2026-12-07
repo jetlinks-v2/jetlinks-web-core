@@ -12,21 +12,21 @@ const src = fileURLToPath(new URL('../src/', import.meta.url))
 const require = createRequire(import.meta.url)
 
 // 运行实际 TS 模块；仅隔离浏览器环境、后台服务和与导航无关的布局扩展。
-function createLoader(stubs = {}) {
+function createLoader(stubs = {}, env = {}) {
   const cache = new Map()
   const load = filename => {
     if (cache.has(filename)) return cache.get(filename)
     const exports = {}
     cache.set(filename, exports)
-    const code = ts.transpileModule(readFileSync(filename, 'utf8').replaceAll('import.meta.env', '({})'), {
+    const code = ts.transpileModule(readFileSync(filename, 'utf8').replaceAll('import.meta.env', 'env'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText
-    new Function('require', 'exports', code)(id => {
+    new Function('require', 'exports', 'env', code)(id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
       if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(src, id.slice('@jetlinks-web-core/'.length))
       return load(existsSync(`${base}.ts`) ? `${base}.ts` : resolve(base, 'index.ts'))
-    }, exports)
+    }, exports, env)
     return exports
   }
   return load
@@ -36,6 +36,52 @@ const runtimeStubs = {
   './project-storage': {}, './request-context': {}, './deployment': {},
   '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
 }
+
+const expansionOrigins = [
+  ['falls back to the current origin', {}, 'https://runtime.example.test', 'https://runtime.example.test'],
+  ['uses the configured console origin', { VITE_APP_SAAS_CONSOLE_URL: 'https://console.example.test/' },
+    'https://runtime.example.test', 'https://console.example.test'],
+  ['falls back when the console URL is invalid', { VITE_APP_SAAS_CONSOLE_URL: '/console' },
+    'https://runtime.example.test', 'https://runtime.example.test'],
+  ['uses the local console port in development', { DEV: true }, 'http://localhost:9200', 'http://localhost:9100'],
+]
+
+for (const [name, env, origin, expectedOrigin] of expansionOrigins) {
+  test(`project expansion ${name}`, async t => {
+    const scope = vue.effectScope()
+    const previousWindow = globalThis.window
+    globalThis.window = { location: { origin } }
+    t.after(() => {
+      scope.stop()
+      if (previousWindow === undefined) delete globalThis.window
+      else globalThis.window = previousWindow
+    })
+    const destinations = []
+    const load = createLoader({
+      '@jetlinks-web/core': { request: {} },
+      '@jetlinks-web/utils': { onlyMessage: assert.fail },
+      'vue-i18n': { useI18n: () => ({ t: key => key }) },
+      'vue-router': { useRoute: () => ({ path: '/' }) },
+      '../store/user': { useUserStore: () => ({ userInfo: { id: 'owner', type: { id: 'projectOwner' } } }) },
+      '../utils/consts': { isSaaS: true },
+      '../utils/project-runtime': { getProjectCodeFromLocation: () => 'project', isApplicationRuntime: () => false },
+      '../utils/project-storage': {
+        getProjectStorage: () => ({ id: 'project-id', organizationId: 'org-id', consoleOrigin: 'https://entry.example.test' }),
+      },
+      '../utils/saas-console-window': { openSaasConsoleProject: async url => { destinations.push(url); return true } },
+    }, env)
+    const { useProjectExpansionNavigation } = load(resolve(src, 'hooks/useProjectExpansionNavigation.ts'))
+    const { expand } = scope.run(useProjectExpansionNavigation)
+
+    await expand({ resourceId: 'file', metricId: 'distUsage' })
+
+    assert.equal(destinations.length, 1)
+    assert.equal(destinations[0].origin, expectedOrigin)
+    assert.equal(destinations[0].hash,
+      '#/console/index?projectId=project-id&tab=service&accessSource=project-expansion&organizationId=org-id&resourceId=file&metricId=distUsage')
+  })
+}
+
 const menuTree = () => [{ path: '/a', name: 'a', children: [
   { path: '/a/list', name: 'list', children: [
     { path: '/a/list/first', name: 'first' }, { path: '/a/list/second', name: 'second' },
