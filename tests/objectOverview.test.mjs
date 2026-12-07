@@ -18,6 +18,7 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('.svg')) return { __esModule: true, default: id }
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
     if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }

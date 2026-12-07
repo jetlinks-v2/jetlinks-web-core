@@ -17,7 +17,7 @@ function setInput(id: string, value: unknown) { input.value = { ...input.value, 
 </script>
 <template>
   <section class="object-operation">
-    <p v-if="member.description" class="object-operation__description">{{ member.description }}</p>
+    <p v-if="member.description && member.description !== member.ref.id" class="object-operation__description">{{ member.description }}</p>
     <a-form v-if="!prepared" layout="vertical">
       <a-form-item v-for="field in fields" :key="field.id" :label="field.name || field.id">
         <ObjectInputValue :field="field" :model-value="input[field.id]" @update:model-value="setInput(field.id, $event)" />
