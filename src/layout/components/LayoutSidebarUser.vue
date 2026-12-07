@@ -53,20 +53,19 @@
           </div>
           <div class="layout-sidebar-user__divider" />
           <div class="layout-sidebar-user__menu-content">
-            <a-button
-              v-for="entry in menuEntries"
-              :key="entry.key"
-              class="layout-sidebar-user__menu-item"
-              type="text"
-              @click="goAccountCenter(entry.key)"
-            >
-              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" />
-              <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
-              <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
-            </a-button>
-          </div>
-          <div class="layout-sidebar-user__extensions">
-            <RegistryComponent pageCode="layout" code="sidebarUserMenu" @click="open = false" />
+            <RegistryComponent pageCode="layout" code="sidebarUserMenu" @click="open = false">
+              <a-button
+                v-for="entry in menuEntries"
+                :key="entry.key"
+                class="layout-sidebar-user__menu-item"
+                type="text"
+                @click="goAccountCenter(entry.key)"
+              >
+                <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" />
+                <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
+                <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
+              </a-button>
+            </RegistryComponent>
           </div>
           <div class="layout-sidebar-user__divider" />
           <div class="layout-sidebar-user__footer">

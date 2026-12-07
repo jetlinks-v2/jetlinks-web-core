@@ -1,4 +1,9 @@
 {
+  "ProjectExpansion.contactTitle": "联系管理员",
+  "ProjectExpansion.officialContact": "官方联系方式",
+  "ProjectExpansion.confirm": "知道了",
+  "BatchImport.index.fileQuotaExceeded": "文件容量已达上限，上传失败",
+  "BatchImport.index.requestFailed": "导入失败，请稍后重试",
   "components.ConditionFilter.fieldHelp": "查看说明",
   "components.SearchFilter.multiValue.item": "第 {index} 个值",
   "components.SearchFilter.multiValue.remove": "删除第 {index} 个值",

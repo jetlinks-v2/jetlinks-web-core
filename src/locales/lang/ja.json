@@ -1,4 +1,9 @@
 {
+  "ProjectExpansion.contactTitle": "管理者に連絡",
+  "ProjectExpansion.officialContact": "公式お問い合わせ窓口",
+  "ProjectExpansion.confirm": "確認",
+  "BatchImport.index.fileQuotaExceeded": "ファイル容量の上限を超えたため、アップロードに失敗しました",
+  "BatchImport.index.requestFailed": "インポートに失敗しました。時間をおいて再試行してください。",
   "components.ConditionFilter.fieldHelp": "説明を表示",
   "components.SearchFilter.multiValue.item": "{index} 番目の値",
   "components.SearchFilter.multiValue.remove": "{index} 番目の値を削除",
