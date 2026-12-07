@@ -5,6 +5,7 @@ import { useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { InfoCircleOutlined, HistoryOutlined, DownOutlined } from '@ant-design/icons-vue'
 import ObjectContentValue from './ObjectContentValue.vue'
+import ObjectActions from './ObjectActions.vue'
 import ObjectOperationDialog from './ObjectOperationDialog.vue'
 import ObjectDataExplorer from './ObjectDataExplorer.vue'
 import { objectDataAccess } from '../../object-capability/dataAccess'
@@ -25,8 +26,9 @@ export interface ObjectContentEntry {
 const props = defineProps<{ object?: ObjectReference; title?: string; entries: ObjectContentEntry[]; openOperation?: (entry: ObjectContentEntry) => void; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
 const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition] }>()
 const body = ref<HTMLElement>()
+const actionGroup = computed(() => props.entries.length > 0 && props.entries.every(entry => entry.selection.member.kind === 'action'))
 // Natural content excludes the assigned card height, avoiding a resize feedback loop.
-useResizeObserver(body, ([entry]) => { if (entry && (props.collapsible || props.appearance !== 'section')) emit('content-height', entry.contentRect.height + (props.collapsible ? 2 : 34)) })
+useResizeObserver(body, ([entry]) => { if (entry && (actionGroup.value || props.collapsible || props.appearance !== 'section')) emit('content-height', entry.contentRect.height + (props.collapsible || actionGroup.value && props.appearance === 'section' ? 2 : 34)) })
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const active = ref<string>()
 const selectedDataKey = ref<string>()
@@ -58,7 +60,7 @@ const filtered = computed(() => {
     (entry.member?.metadata as import('../../object-capability/types').ObjectPropertyMetadata)?.valueType?.unit]
     .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(keyword))) : entries
 })
-const displayed = computed(() => props.appearance === 'section' ? filtered.value.slice(0, visibleCount.value) : filtered.value)
+const displayed = computed(() => props.appearance === 'section' && !actionGroup.value ? filtered.value.slice(0, visibleCount.value) : filtered.value)
 const hasMore = computed(() => displayed.value.length < filtered.value.length)
 watch(search, (value, previous) => {
   if (!previous.trim()) beforeSearch = { top: viewport.value?.scrollTop || 0, visible: visibleCount.value }
@@ -122,7 +124,7 @@ const valueKind = (entry: ObjectContentEntry) => {
 const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, entry.member?.sourceName ? t('source', { name: entry.member.sourceName }) : undefined].filter(Boolean).join('\n')
 </script>
 <template>
-  <section class="object-content-group" :class="{ 'object-content-group--section': appearance === 'section', 'object-content-group--embedded': appearance === 'embedded', 'object-content-group--observations': observations, 'object-content-group--collapsible': collapsible, 'is-expanded': expanded }">
+  <section class="object-content-group" :class="{ 'object-content-group--section': appearance === 'section', 'object-content-group--embedded': appearance === 'embedded', 'object-content-group--observations': observations, 'object-content-group--actions': actionGroup, 'object-content-group--collapsible': collapsible, 'is-expanded': expanded }">
     <div ref="body" class="object-content-group__body">
     <header v-if="appearance !== 'embedded'">
       <strong>{{ title }}</strong>
@@ -138,6 +140,7 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
     </header>
     <a-alert v-if="renderFailed" type="warning" :message="t('unavailable')"><template #action><a-button @click="renderFailed = false">{{ t('retry') }}</a-button></template></a-alert>
     <a-empty v-else-if="!entries.length" :description="t('empty')" :image="undefined"><a-button v-if="preview" type="link" @click="$emit('add')">{{ t('add') }}</a-button></a-empty>
+    <ObjectActions v-else-if="actionGroup && (!collapsible || expanded)" :key="object?.type + ':' + object?.id" :entries="entries" :disabled="preview" @choose="entry => invoke(entry.selection)" />
     <div v-else-if="displayed.length || !collapsible" ref="viewport" class="object-content-group__viewport" @scroll="rememberPosition" :role="appearance === 'section' ? 'region' : undefined" :tabindex="appearance === 'section' ? 0 : undefined" :aria-label="title">
     <a-empty v-if="search.trim() && !filtered.length" :description="t('noMatches')" />
     <template v-else>
@@ -184,6 +187,11 @@ const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, ent
 .object-content-group__source { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 12px; font-size: var(--ant-font-size-sm, 12px); color: var(--ant-color-text-secondary, var(--ink-2)); }
 .object-content-group--section { min-height: 0; overflow: hidden; padding: 0; }
 .object-content-group--section .object-content-group__body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.object-content-group--actions .object-content-group__body { height:auto; display:flex; flex-direction:row; align-items:center; gap:16px; }
+.object-content-group--actions .object-content-group__body > header { flex:none; max-width:30%; min-width:0; padding:0; margin:0; border:0; }
+.object-content-group--actions .object-content-group__body > header > strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.object-content-group--actions .object-actions { flex:1; padding:0; }
+.object-content-group--actions.object-content-group--section { padding:16px; }
 .object-content-group--section .object-content-group__body > header { flex: none; padding: 12px 16px; margin: 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .object-content-group--section .object-content-group__viewport { flex: 1; min-height: 0; padding: 12px 16px; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .object-content-group--section .object-content-group__evidence { flex: none; margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }

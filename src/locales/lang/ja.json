@@ -1,4 +1,10 @@
 {
+  "ObjectNavigator": {
+    "search": "オブジェクトを検索",
+    "selectionUnavailable": "現在の範囲では選択したオブジェクトを確認できません",
+    "failed": "オブジェクトを読み込めません",
+    "retry": "再試行"
+  },
   "MetadataSemantics": {"title":"セマンティクス","semanticId":"概念識別子","semanticTypes":"意味分類","semanticRole":"フィールドの役割","valueKind":"値の性質","functionKind":"実行種別","observedAt":"採取時刻フィールド","quality":"品質フィールド","samplePath":"元のレコード内のパス。未宣言の場合は不明のままです。","unset":"未宣言","query":"読み取り専用クエリ","action":"アクション","model":"機能モデル","source":"機能の提供元","memberKind":"メンバー種別","noMembers":"この提供元にはモデルメンバーの宣言がありません","types":{"resource":"リソース","record":"レコード","observation":"観測","result":"結果","event":"イベント"},"sections":{"properties":"プロパティ","query":"クエリ","action":"アクション","events":"イベント","functions":"その他の機能"},"cancel":"キャンセル","valueKinds":{"observed":"実測値","calculated":"計算値","forecast":"予測値","nominal":"定格値","setpoint":"設定値"}},
   "components.ConditionFilter.fieldHelp": "説明を表示",
   "components.SearchFilter.multiValue.item": "{index} 番目の値",

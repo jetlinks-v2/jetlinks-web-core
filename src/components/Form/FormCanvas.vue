@@ -1,7 +1,7 @@
 <template>
   <div class="fw-canvas" :class="{ 'fw-design-canvas': design }">
     <section v-for="section in sections" :key="section.id" class="fw-section" :data-section-id="section.id">
-      <header class="fw-section-head">
+      <header v-if="text(section) || $slots['section-title'] || $slots['section-actions']" class="fw-section-head">
         <slot name="section-title" :section="section"><h3>{{ text(section) }}</h3></slot>
         <slot name="section-actions" :section="section" />
       </header>

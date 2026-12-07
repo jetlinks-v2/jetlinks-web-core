@@ -18,9 +18,11 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
-    if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
+    if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
+    if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key, locale: vue.ref('zh') }) }
+    if (id.endsWith('/operationInputMemory')) return { operationInputMemory: () => ({ key: '', read: () => ({}), remember() {}, forget() {} }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue', '../Form/FormRenderer.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
     return require(id)
   }, module, module.exports)
@@ -68,6 +70,18 @@ test('shared overview messages switch languages without missing keys or losing i
     }
   }
 })
+test('structured field names follow metadata translations when language changes without rewriting field identity', async t => {
+  const locale = vue.ref('zh')
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { 'vue-i18n': { useI18n: () => ({ t: key => key, locale }) } }).default
+  const field = { id: 'representedAt', name: 'Source time', description: 'Keep the source time unchanged',
+    valueType: { type: 'string' }, expands: { i18nMessages: { name: { zh: '来源时刻', en: 'Source time', ja: '対象時刻' } } } }
+  const h = render(t, () => () => vue.h(Data, { value: { representedAt: '2026-12-06' }, metadata: { type: 'object', properties: [field] }, defaultExpanded: true }))
+  assert.match(h.text(), /来源时刻/); assert.doesNotMatch(h.text(), /Keep the source/)
+  locale.value = 'ja'; await flush(); assert.match(h.text(), /対象時刻/)
+  locale.value = 'en'; await flush(); assert.match(h.text(), /Source time/)
+  assert.equal(field.id, 'representedAt')
+})
+
 test('value nature uses explicit member and array declarations without classifying undeclared values', async t => {
   const entries = [
     { id: 'forecast', name: 'Forecast', valueType: { type: 'array', elementType: { type: 'double', expands: { valueKind: 'forecast' } } }, value: [0] },
@@ -563,6 +577,7 @@ test('history defaults to a chart, switches to the same raw rows and uses a tabl
 
 test('native query options show their own loading and retry without querying data', async t => {
   let catalogRetries = 0, queries = 0
+  let valid = true
   const refs = { access: vue.ref(), analysis: vue.ref({ objectTypes: ['category'] }),
     fields: vue.ref([{ id: 'category', name: 'Category', valueType: { type: 'string' } }]), objectTypes: vue.ref([]),
     typesBusy: vue.ref(true), typesFailed: vue.ref(false), valueType: vue.ref(), range: vue.ref(),
@@ -573,7 +588,7 @@ test('native query options show their own loading and retry without querying dat
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
     '../RuntimeDiagnostics': { HistoryMetricCharts: () => null, HistoryRangeControl: () => vue.h('range-control') },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
-    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => props.modelValue }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
+    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => valid ? props.modelValue : undefined }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Scope' } }, runtime: () => undefined }))
   assert.equal(h.all().filter(node => node.type === 'range-control').length, 1)
@@ -584,6 +599,8 @@ test('native query options show their own loading and retry without querying dat
   h.button('retry').props.onClick(); assert.equal(catalogRetries, 1); assert.equal(queries, 0)
   h.button('queryData').props.onClick(); assert.equal(queries, 1,
     'option lookup does not invent required-input rules; the source still validates native query parameters')
+  valid = false; h.button('queryData').props.onClick()
+  assert.equal(queries, 1, 'invalid parameter drafts do not fall back to an old input and start a query')
   refs.typesFailed.value = false; await flush()
   assert.notEqual(h.button('queryData').props.disabled, true)
 })
@@ -716,7 +733,7 @@ function render(t, setup) {
   app.mount(target); t.after(() => app.unmount())
   const all = (root = target) => [root, ...root.children.flatMap(all)]
   const text = (root = target) => root.type === '#comment' ? '' : root.text + root.children.map(text).join('')
-  const button = label => all().find(item => item.type === 'AButton' && text(item) === label)
+  const button = label => all().find(item => (item.type === 'AButton' || item.type === 'button') && text(item) === label)
   return { all, text, button }
 }
 function harness(t) {
@@ -744,6 +761,21 @@ test('a page host owns the original action intent without opening a card-local o
   assert.equal(opened.member.ref.id, 'start')
   assert.deepEqual(opened.selection.binding, binding)
   assert.equal(h.all().some(node => node.type === 'dialog'), false)
+})
+
+test('an action beyond the reading batch reaches the host with its original binding', async t => {
+  const entries = Array.from({ length: 27 }, (_, id) => {
+    const member = { type: 'device', providerId: 'native', kind: 'action', id: String(id) }
+    return { selection: { member, binding: { version: 1, operation: { capabilityId: 'action.' + id, version: 1 } } }, member: { ref: member, name: 'Action ' + id }, state: { status: 'ready' } }
+  })
+  let choose, opened
+  const Group = load(resolve(root, 'ObjectContentGroup.vue'), {
+    './ObjectActions.vue': { __esModule: true, default: vue.defineComponent({ emits: ['choose'], setup: (_props, { emit }) => { choose = entry => emit('choose', entry); return () => null } }) }
+  }).default
+  render(t, () => () => vue.h(Group, { object: { type: 'device', id: 'D1' }, entries, appearance: 'section', runtime: () => undefined, openOperation: entry => { opened = entry } }))
+  choose(entries[26]); await flush()
+  assert.equal(opened.selection.member.id, '26')
+  assert.deepEqual(opened.selection.binding, entries[26].selection.binding)
 })
 
 test('actual content group opens stable action selection and actual panel prepares, confirms and displays the original receipt', async t => {

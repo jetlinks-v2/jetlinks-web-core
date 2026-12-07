@@ -115,5 +115,7 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   function restoreAll() { active.value = undefined; session.restore() }
   async function save() { if (confirm()) await session.save() }
 
-  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, save }
+  function collect() { return confirm() ? session.collect() : undefined }
+
+  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save }
 }

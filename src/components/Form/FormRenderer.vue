@@ -1,13 +1,13 @@
 <template>
   <div ref="root" class="fw-renderer">
     <slot name="header" />
-    <div v-if="!readonly || session.failure.value || errorCount" class="fw-actions" aria-live="polite">
+    <div v-if="showActions && !readonly || session.failure.value || errorCount" class="fw-actions" aria-live="polite">
       <div class="fw-feedback" role="status">
         <Alert v-if="session.failure.value" type="error" :message="session.failure.value" :title="session.failure.value" show-icon />
         <span v-else-if="errorCount" role="alert" :title="firstError">{{ firstError }}</span>
-        <span v-else-if="dirtyCount && !$slots.actions" class="fw-dirty">{{ t('dirty', { count: dirtyCount }) }}</span>
+        <span v-else-if="showActions && dirtyCount && !$slots.actions" class="fw-dirty">{{ t('dirty', { count: dirtyCount }) }}</span>
       </div>
-      <slot v-if="!readonly" name="actions" :changes="session.changes.value" :dirty="dirtyCount" :saving="session.saving.value" :save="save" :restore="restoreAll">
+      <slot v-if="showActions && !readonly" name="actions" :changes="session.changes.value" :dirty="dirtyCount" :saving="session.saving.value" :save="save" :restore="restoreAll">
         <Button type="text" :disabled="!dirtyCount || session.saving.value" @click="restoreAll">{{ t('undo') }}</Button>
         <Button v-if="submit" type="primary" :loading="session.saving.value" :disabled="!session.dirty.value && !active" @click="save">{{ t('save') }}</Button>
       </slot>
@@ -52,6 +52,7 @@ const props = defineProps({
   values: { type: Object as PropType<FormValues>, required: true },
   access: Object as PropType<FormAccess>,
   readonly: Boolean,
+  showActions: { type: Boolean, default: true },
   submit: Function as PropType<FormSubmit>,
   validate: Function as PropType<FormValidate>,
   submission: { type: String as PropType<'full' | 'patch'>, default: 'full' },
@@ -61,10 +62,10 @@ const emit = defineEmits<{
   (event: 'dirty-change', dirty: boolean): void
   (event: 'external-change', keys: string[]): void
 }>()
-const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, save } = useFormRenderer(props, useSlots(), {
+const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save } = useFormRenderer(props, useSlots(), {
   change: values => emit('change', values), saved: values => emit('saved', values), dirty: dirty => emit('dirty-change', dirty), externalChange: keys => emit('external-change', keys),
 })
-defineExpose({ save, restore: restoreAll })
+defineExpose({ collect, save, restore: restoreAll })
 </script>
 
 <style scoped>

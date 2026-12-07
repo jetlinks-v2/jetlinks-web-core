@@ -2,11 +2,13 @@
 
 ## 对象操作与本次参数
 
-`ObjectParameters` 接收原字段模型和本次 `modelValue`，默认显示可读值，点击后沿公共原位编辑进入当前项。局部完成通过 `update:modelValue` 接受草稿，取消恢复该项基线；`accept()` 接受尚在编辑的草稿，供显式查询或准备操作使用。组件不执行业务写入。数字保留单位，少量枚举/布尔直接选择，明确引用使用原对象选择器，数组复用 ObjectArrayInput；未声明结构/引用时不猜测。来源可通过 `options/optionsLoading` 提供已授权的候选，不改变原字段或参数模型。
+`ObjectParameters` 接收原字段模型和本次 `modelValue`，直接使用 FormRenderer 的阅读、原位编辑及整组校验。普通文本和数字沿 Enter/失焦接受、Esc 取消，不铺整行输入及取消/完成；日期和枚举使用标准选择器。只有引用、数组/结构和密码等真实差异使用原扩展。局部完成通过 `update:modelValue` 接受本次参数；`accept()` 调用公共 collect 接受尚在编辑的值，成功返回原协议参数，失败返回 undefined 并保留错误，宿主必须停止查询或 prepare。组件不执行业务写入。布尔原始值、枚举翻译、时间及高精度数值通过原元数据适配保留；已授权候选仍由来源提供。
 
 `ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；整项自定义交互仍沿原 `presentation.editor`。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
 
 `ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；completed 只表示原操作流结束。关闭释放 UI 观察，不承诺撤销已下发动作。
+
+操作宿主仅在明确确认提交后保存未配置绑定的普通 JSON 参数，按用户、项目/部署、对象和动作隔离。配置或输入模型变化使旧偏好失效；密码及包含密码的结构、只读字段和未声明值不保存。恢复只形成可见草稿，保留原核对流程；支持清除，缺少身份或存储失败不影响原操作。每个作用域至多 32 项、单项 32KiB，无全局内存缓存；查询宿主不自动获得操作记忆。
 
 ## 模型查看
 

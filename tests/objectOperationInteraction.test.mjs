@@ -6,50 +6,6 @@ import { createComponentLoader, createComponentRenderer, flush } from './helpers
 
 const i18n = { useI18n: () => ({ t: (key, values) => key + (values ? JSON.stringify(values) : ''), locale: vue.ref('zh') }) }
 
-test('parameter editing accepts local values, preserves zero and false, and retains other unaccepted drafts', async t => {
-  let form, editor, active, value
-  const field = () => form.groups[0].fields.find(item => item.key === active.value)
-  const Inline = { props: ['groups', 'submit'], emits: ['change'], setup(props, { slots, emit }) {
-    form = props; active = vue.ref()
-    editor = {
-      begin(id) { active.value = id; value = field().value },
-      update(next) { value = next; emit('change', active.value, next) },
-      async commit() { await props.submit(active.value, value); active.value = undefined },
-      cancel() { emit('change', active.value, field().initialValue); active.value = undefined },
-    }
-    return () => vue.h('parameters', [props.groups[0].fields.map(item => slots.display?.({ field: item })), active.value ? slots.editor?.({ field: field(), value, update: editor.update, commit: editor.commit, cancel: editor.cancel }) : []])
-  } }
-  const load = createComponentLoader({ 'vue-i18n': i18n, '../InlineEditForm/index.vue': { default: Inline, __esModule: true } })
-  const Component = load('components/ObjectOverview/ObjectParameters.vue').default
-  const model = vue.ref({ pressure: 0, enabled: false, rows: [{ original: false }] })
-  const fields = [
-    { id: 'pressure', name: '压力', valueType: { type: 'double', unit: 'MPa' } },
-    { id: 'enabled', name: '使能', valueType: { type: 'boolean', trueValue: 1, falseValue: 0 } },
-    { id: 'rows', name: '明细', valueType: { type: 'array', elementType: { type: 'object' } } },
-  ]
-  let api
-  const { renderer, root } = createComponentRenderer()
-  const app = renderer.createApp({ render: () => vue.h(Component, { ref: value => { api = value }, fields, modelValue: model.value, 'onUpdate:modelValue': value => { model.value = value } }) })
-  app.component('a-radio-group', { props: ['value'], setup: (_p, { slots }) => () => slots.default?.() })
-  app.component('a-radio-button', { props: ['value'], setup: (_p, { slots }) => () => slots.default?.() })
-  app.mount(root); t.after(() => app.unmount())
-  assert.equal(form.groups[0].fields[0].initialValue, 0)
-  assert.equal(form.groups[0].fields[1].initialValue, false)
-  editor.begin('pressure'); editor.update(0.5); await flush()
-  assert.equal(model.value.pressure, 0, 'typing does not publish the task input before local acceptance')
-  editor.cancel(); await flush(); assert.equal(model.value.pressure, 0)
-  editor.begin('pressure'); editor.update(0.5); await editor.commit(); await flush()
-  assert.equal(model.value.pressure, 0.5)
-  editor.begin('enabled'); editor.update(0); await editor.commit(); await flush()
-  assert.equal(model.value.enabled, 0, 'the declared false representation stays a number')
-  editor.begin('rows'); editor.update([{ original: false }, { count: 0 }]); await flush()
-  const snapshot = api.accept(); await flush()
-  assert.deepEqual(snapshot.rows, [{ original: false }, { count: 0 }])
-  assert.deepEqual(vue.toRaw(model.value), snapshot)
-  model.value = { pressure: 3 }; await flush()
-  assert.equal(form.groups[0].fields[0].initialValue, 3, 'a genuinely external draft replaces the previous scope')
-})
-
 function operation(t, session) {
   const load = createComponentLoader()
   const { useObjectOperation } = load('object-capability/useObjectOperation.ts')

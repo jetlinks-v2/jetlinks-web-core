@@ -8,7 +8,7 @@ import type { ObjectValueType } from '../../object-capability/types'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
 import { i18nText } from '../I18n/text'
 import { formatCompactNumber } from '../../utils/numberFormat'
-import { booleanValue } from '../../object-capability/valueDisplay'
+import { booleanValue, valueFieldName } from '../../object-capability/valueDisplay'
 
 const props = defineProps<{ value?: unknown; metadata?: ObjectValueType; state?: ObjectMemberState['status']; compact?: boolean; emptyText?: string; defaultExpanded?: boolean }>()
 defineEmits<{ retry: [] }>()
@@ -64,7 +64,7 @@ const text = computed(() => {
       </div>
       <dl v-else class="object-value__fields">
         <div v-for="[key, item] in entries.slice(0, visibleCount)" :key="key">
-          <dt>{{ metadata?.properties?.find(field => field.id === key)?.name || key }}</dt>
+          <dt>{{ valueFieldName(metadata?.properties?.find(field => field.id === key), locale, key) }}</dt>
           <dd><ObjectDataView :value="item" :metadata="metadata?.properties?.find(field => field.id === key)?.valueType" compact /></dd>
         </div>
       </dl>

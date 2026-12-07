@@ -78,7 +78,7 @@ export interface ObjectPresentation {
   >
   /** Secondary directory text from the authorized row; an empty result hides the subtitle. */
   directorySubtitle?: (object: { id: string; [key: string]: unknown }) => string | undefined
-  directory?: { mode: 'tree'; load: () => Promise<ObjectDirectoryNode[]> }
+  directory?: { mode: 'tree'; load: (signal?: AbortSignal) => Promise<ObjectDirectoryNode[]> }
   detail?: {
     component: Component<ObjectDetailPresentationProps>
     available?: (object: { id: string; [key: string]: unknown }) => boolean

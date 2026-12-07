@@ -56,10 +56,10 @@ export function useFormSession(options: SessionOptions) {
   watch(changes, patch => options.change(cloneDeep(patch)))
   onScopeDispose(() => { alive = false })
 
-  function validate(key: string, next: unknown, snapshot = values.value) {
+  function validate(key: string, next: unknown, snapshot = values.value, partial = false) {
     const field = writable.value.get(key)
     if (!field) return undefined
-    return field.required && isEmpty(next) ? options.requiredMessage() : options.validate()?.(next, field, snapshot)
+    return !partial && field.required && isEmpty(next) ? options.requiredMessage() : options.validate()?.(next, field, snapshot)
   }
 
   /** 单项确认只写入本地草稿，不触发宿主保存。 */
@@ -86,16 +86,23 @@ export function useFormSession(options: SessionOptions) {
     failure.value = ''
   }
 
-  /** 只提交当前可写差异；失败保留草稿，卸载后的响应不再回写状态或发事件。 */
-  async function save() {
-    const submit = options.submit()
-    if (saving.value || !dirty.value || !submit) return
+  /** Collect validated values for an explicit host action, including an active editor's snapshot. */
+  function collect(partial = false, snapshot: FormValues = values.value): FormValues | undefined {
+    if (saving.value) return
     const keys = options.submission?.() === 'patch' ? Object.keys(changes.value) : [...writable.value.keys()]
     errors.value = Object.fromEntries(keys.flatMap(key => {
-      const error = validate(key, value(key))
+      const error = validate(key, snapshot[key], snapshot, partial)
       return error ? [[key, error]] : []
     }))
     if (Object.keys(errors.value).length) return
+    const readable = new Set(entries.value.filter(entry => entry.access === 'write' || entry.access === 'read').map(entry => entry.field.key))
+    return cloneDeep(Object.fromEntries(Object.entries(snapshot).filter(([key]) => readable.has(key))))
+  }
+
+  /** 只提交当前可写差异；失败保留草稿，卸载后的响应不再回写状态或发事件。 */
+  async function save() {
+    const submit = options.submit()
+    if (saving.value || !dirty.value || !submit || !collect()) return
     const patch = cloneDeep(changes.value)
     saving.value = true
     failure.value = ''
@@ -121,5 +128,5 @@ export function useFormSession(options: SessionOptions) {
     }
   }
 
-  return { values, changes, errors, failure, saving, dirty, value, canWrite, commit, restore, save }
+  return { values, changes, errors, failure, saving, dirty, value, canWrite, commit, collect, restore, save }
 }

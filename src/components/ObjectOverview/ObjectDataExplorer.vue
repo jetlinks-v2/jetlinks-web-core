@@ -20,7 +20,14 @@ const { access, analysis, fields, objectTypes, typesBusy, typesFailed, valueType
 } = useObjectDataQuery(toRef(props, 'entry'), props.runtime)
 const parameters = ref<InstanceType<typeof ObjectParameters>>()
 const parameterOptions = computed(() => Object.fromEntries((analysis.value?.objectTypes || []).map(id => [id, objectTypes.value])))
-function queryParameters() { input.value = parameters.value?.accept() || input.value; void query(false) }
+function queryParameters() {
+  if (parameters.value) {
+    const values = parameters.value.accept()
+    if (!values) return
+    input.value = values
+  }
+  void query(false)
+}
 const display = ref<'chart' | 'table'>('chart')
 const host = ref<HTMLElement>()
 const tourSteps = computed(() => ['mode', 'range', 'operation', 'interval', 'query', 'display'].map(id => ({

@@ -37,7 +37,7 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
   }
   function execute() {
     const value = prepared.value, session = runtime()
-    if (!value || !session || busy.value) return
+    if (!value || !session || busy.value) return false
     const current = generation
     busy.value = true; failed.value = false; failure.value = ''
     try {
@@ -53,7 +53,11 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
         error(error) { if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined } },
         complete() { if (current === generation) { busy.value = false; prepared.value = undefined } },
       })
-    } catch (error) { if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined } }
+      return true
+    } catch (error) {
+      if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined }
+      return false
+    }
   }
   watch(() => JSON.stringify(binding.value), reset, { immediate: true })
   watch(input, () => { if (prepared.value && !busy.value) revise() }, { deep: true, flush: 'sync' })
