@@ -2,10 +2,12 @@
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConditionOptionPanel from './ConditionOptionPanel.vue'
+import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import ValueItem from '../Search/Filter/ValueItem.vue'
 import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
 import { isConditionFieldArrayTermType } from './schema'
+import { isSetTermType } from '../Search/Filter/setting'
 
 const props = defineProps({
   column: {
@@ -20,6 +22,7 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  seedValue: { default: undefined },
 })
 
 const emit = defineEmits<{
@@ -81,7 +84,7 @@ const initDraft = () => {
     return
   }
 
-  draftValue.value = cloneValue(props.term?.value ?? search.defaultValue)
+  draftValue.value = cloneValue(props.seedValue ?? props.term?.value ?? search.defaultValue)
 
   if (draftValue.value === undefined && isConditionFieldArrayTermType(search, termType.value)) {
     draftValue.value = ['btw', 'nbtw'].includes(termType.value || '') ? [undefined, undefined] : []
@@ -98,14 +101,14 @@ const canApply = computed(() => {
   }
 
   if (isConditionFieldArrayTermType(currentColumn.value?.search, termType.value)) {
-    return Array.isArray(draftValue.value) && draftValue.value.some(item => item !== undefined && item !== null && item !== '')
+    return Array.isArray(draftValue.value) && draftValue.value.length > 0 && draftValue.value.every(item => item !== undefined && item !== null && item !== '' && (typeof item !== 'number' || Number.isFinite(item)))
   }
 
   return draftValue.value !== undefined && draftValue.value !== null && draftValue.value !== ''
 })
 
 const shouldCloseOnValueUpdate = computed(() =>
-  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || ''),
+  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || '') && !isSetTermType(termType.value),
 )
 
 const setDraftValue = (value: any) => {
@@ -150,7 +153,7 @@ const onConfirmKeydown = (event: KeyboardEvent) => {
 }
 
 watch(
-  () => [props.column, props.term?.termType, props.term?.value],
+  () => [props.column, props.term?.termType, props.term?.value, props.seedValue],
   () => {
     initDraft()
   },
@@ -160,7 +163,12 @@ watch(
 
 <template>
   <div class="condition-editor-panel" :class="{ 'condition-editor-panel--compact': hideTitle }" :style="{ width: panelWidth }" @keydown="onConfirmKeydown">
-    <div v-if="!hideTitle" class="condition-editor-panel__title">{{ $t('components.ConditionFilter.editor.title', { title }) }}</div>
+    <div v-if="!hideTitle" class="condition-editor-panel__title" :class="{ 'condition-editor-panel__title--help': currentColumn?.help }">
+      <span>{{ $t('components.ConditionFilter.editor.title', { title }) }}</span>
+      <ConditionFieldHelp v-if="currentColumn?.help" :field="currentColumn" v-slot="{ onKeydown, setTrigger }">
+        <button :ref="setTrigger" type="button" class="condition-editor-panel__help" :aria-label="$t('components.ConditionFilter.fieldHelp')" @click.stop @keydown="onKeydown"><AIcon type="QuestionCircleOutlined" /></button>
+      </ConditionFieldHelp>
+    </div>
     <div class="condition-editor-panel__body">
       <slot
         name="value"
@@ -214,7 +222,16 @@ watch(
     font-size: var(--fs-14);
     font-weight: 600;
     line-height: 1.375rem;
+
+    &--help {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
   }
+
+  &__help { display: inline-flex; align-items: center; flex: none; padding: 0; border: 0; background: transparent; color: var(--color-jet-text-secondary); cursor: help; line-height: inherit; }
 
   &__body {
     display: flex;

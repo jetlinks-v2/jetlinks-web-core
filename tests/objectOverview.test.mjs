@@ -18,9 +18,10 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('.svg')) return { __esModule: true, default: id }
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
     return require(id)
   }, module, module.exports)
@@ -235,8 +236,10 @@ test('reading keeps declaration order while values become available or fail', as
   assert.equal(h.button('showAll'), undefined)
   assert.ok(h.text().indexOf('Missing') < h.text().indexOf('Zero'))
   assert.ok(h.text().indexOf('Zero') < h.text().indexOf('False'))
-  assert.match(h.text(), /unknown/); assert.match(h.text(), /Unavailable source/)
-  assert.match(h.text(), /Live source/)
+  assert.match(h.text(), /unknown/)
+  const help = h.all().filter(node => node.type === 'ATooltip').map(node => node.props.title).join('\n')
+  assert.match(help, /Unavailable source/); assert.match(help, /Live source/)
+  assert.equal(h.all().some(node => node.props.class === 'object-content-group__evidence'), false, 'field sources stay in help without squeezing the values into a separate footer')
   assert.equal(h.all().filter(node => node.type === 'article').length, 3)
   assert.equal(entries[0].member.name, 'Missing', 'display ordering must not mutate the source model')
   current.value = entries.map((entry, index) => ({ ...entry, state: index === 0 ? { status: 'ready', value: 7 } : { status: 'failed' } }))
@@ -378,6 +381,113 @@ test('reading search reaches unrendered entries and clearing restores the origin
   search.props['onUpdate:value'](''); await flush()
   assert.match(h.text(), /Level 0:/)
   assert.doesNotMatch(h.text(), /Level 44:/)
+})
+
+test('visible properties prepare once per source after activation and propagate preparation failures', async t => {
+  const calls = [], active = vue.ref(false), selected = vue.ref([])
+  let capability, fail = false
+  const { objectCapabilityId } = load(resolve(root, '../../object-capability/metadata.ts'))
+  const { useObjectCapabilities } = load(resolve(root, '../../object-capability/useObjectCapabilities.ts'), {
+    '../data-capability/registry': { dataCapabilityRegistry: { createRuntime: () => ({ dispose() {} }) } },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    './api': { objectCapabilitiesApi: () => ({
+      models: async () => [{ providerId: 'source', name: 'Source', metadata: {
+        properties: ['one', 'two'].map(id => ({ id, valueType: { type: 'double' }, expands: { dataAccess: { prepare: 'prepare' } } })),
+        functions: [{ id: 'prepare', expands: { functionKind: 'query' } }],
+      } }],
+      command: async (object, provider, command, input, query) => {
+        calls.push(['prepare', object.id, provider, command, input, query]); if (fail) throw Error('unavailable'); return []
+      },
+      properties: async (_object, _provider, keys) => { calls.push(['read', keys]); return keys.map(property => ({ property, value: 0 })) },
+    }) },
+  })
+  render(t, () => { capability = useObjectCapabilities(vue.ref({ type: 'sample', id: 'A' }), { active, selected }); return () => null })
+  await flush(); await flush(); assert.equal(capability.members.value.length, 3); assert.deepEqual(calls, [])
+  selected.value = ['one', 'two'].map(id => objectCapabilityId({ type: 'sample', providerId: 'source', kind: 'property', id }))
+  await flush(); assert.deepEqual(calls, [])
+  active.value = true; await flush(); await flush()
+  assert.deepEqual(calls, [['prepare', 'A', 'source', 'prepare', {}, true], ['read', ['one', 'two']]])
+  assert.ok(Object.values(capability.values.value).every(value => value.value === 0 && value.status === 'ready'))
+  fail = true; await capability.read()
+  assert.equal(calls.filter(call => call[0] === 'read').length, 1)
+  assert.ok(Object.values(capability.values.value).every(value => value.status === 'failed'))
+  selected.value = []; await flush(); const count = calls.length
+  await capability.read(); assert.equal(calls.length, count)
+})
+
+test('preparation is grouped by product and a failed preparation does not fail another product from the same source', async t => {
+  const calls = []
+  let capability
+  const { useObjectCapabilities } = load(resolve(root, '../../object-capability/useObjectCapabilities.ts'), {
+    '../data-capability/registry': { dataCapabilityRegistry: { createRuntime: () => ({ dispose() {} }) } },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    './api': { objectCapabilitiesApi: () => ({
+      models: async () => [{ providerId: 'source', name: 'Source', metadata: {
+        properties: ['current', 'forecast'].map(id => ({ id, valueType: { type: 'double' }, expands: { dataAccess: { prepare: `prepare-${id}` } } })),
+        functions: ['current', 'forecast'].map(id => ({ id: `prepare-${id}`, expands: { functionKind: 'query' } })),
+      } }],
+      command: async (_object, _provider, command) => { calls.push(command); if (command === 'prepare-forecast') throw Error('forecast unavailable'); return [] },
+      properties: async (_object, _provider, keys) => keys.map(property => ({ property, value: 17 })),
+    }) },
+  })
+  render(t, () => { capability = useObjectCapabilities(vue.ref({ type: 'sample', id: 'A' })); return () => null })
+  await flush(); await flush()
+  assert.deepEqual(calls.sort(), ['prepare-current', 'prepare-forecast'])
+  const values = Object.entries(capability.values.value)
+  assert.equal(values.filter(([, value]) => value.status === 'ready' && value.value === 17).length, 1)
+  assert.equal(values.filter(([, value]) => value.status === 'failed').length, 1)
+})
+
+test('object changes abort preparation and an old response cannot start a property read', async t => {
+  const reads = [], pending = [], object = vue.ref({ type: 'sample', id: 'A' })
+  const { useObjectCapabilities } = load(resolve(root, '../../object-capability/useObjectCapabilities.ts'), {
+    '../data-capability/registry': { dataCapabilityRegistry: { createRuntime: () => ({ dispose() {} }) } },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    './api': { objectCapabilitiesApi: () => ({
+      models: async () => [{ providerId: 'source', name: 'Source', metadata: {
+        properties: [{ id: 'one', valueType: { type: 'double' }, expands: { dataAccess: { prepare: 'prepare' } } }],
+        functions: [{ id: 'prepare', expands: { functionKind: 'query' } }],
+      } }],
+      command: (target, _provider, _command, _input, _query, signal) => new Promise(resolve => pending.push({ id: target.id, signal, resolve })),
+      properties: async target => { reads.push(target.id); return [{ property: 'one', value: target.id }] },
+    }) },
+  })
+  render(t, () => { useObjectCapabilities(object); return () => null })
+  await flush(); await flush(); assert.equal(pending[0].id, 'A')
+  object.value = { type: 'sample', id: 'B' }; await flush(); await flush()
+  assert.equal(pending[0].signal.aborted, true); assert.equal(pending[1].id, 'B')
+  pending[0].resolve([]); await flush(); assert.deepEqual(reads, [])
+  pending[1].resolve([]); await flush(); await flush(); assert.deepEqual(reads, ['B'])
+})
+
+test('reading demand excludes collapsed, offscreen and preview entries and limits the first batch', async t => {
+  let intersection
+  const events = [], preview = vue.ref(false), collapsed = vue.ref(false)
+  const Reading = load(resolve(root, 'ObjectContentGroup.vue'), {
+    '@vueuse/core': { useResizeObserver: () => {}, useIntersectionObserver: (_target, callback) => { intersection ||= callback } },
+  }).default
+  const entries = Array.from({ length: 30 }, (_, id) => ({ selection: { member: { kind: 'property', id: String(id) } },
+    member: { ref: { kind: 'property' }, name: String(id), metadata: {} }, state: { status: 'loading' } }))
+  const h = render(t, () => () => vue.h(Reading, { appearance: 'section', entries, collapsible: collapsed.value, preview: preview.value,
+    runtime: () => undefined, onVisible: values => events.push(values) }))
+  await flush(); assert.equal(events.at(-1).length, 0)
+  intersection([{ isIntersecting: true }]); await flush(); assert.equal(events.at(-1).length, 20)
+  collapsed.value = true; await flush(); assert.equal(events.at(-1).length, 0)
+  h.button('expandDetails').props.onClick(); await flush(); assert.equal(events.at(-1).length, 20)
+  preview.value = true; await flush(); assert.equal(events.at(-1).length, 0)
+  preview.value = false; await flush(); assert.equal(events.at(-1).length, 20)
+  intersection([{ isIntersecting: false }]); await flush(); assert.equal(events.at(-1).length, 0)
+})
+
+test('reading demand drops removed bindings and previous object visibility', async t => {
+  const { useObjectReadDemand } = load(resolve(root, '../../object-capability/useObjectReadDemand.ts'))
+  const selection = id => ({ member: { id }, binding: { source: { capabilityId: id } } })
+  const first = selection('one'), second = selection('two'), available = vue.ref([first, second]), object = vue.ref({ type: 'sample', id: 'A' })
+  let demand
+  render(t, () => { demand = useObjectReadDemand(available, object); return () => null })
+  demand.show('first', [first]); demand.show('second', [first, second]); assert.equal(demand.selections.value.length, 2)
+  available.value = [second]; assert.equal(demand.selections.value.length, 1)
+  object.value = { type: 'sample', id: 'B' }; await flush(); assert.equal(demand.selections.value.length, 0)
 })
 
 test('automatic updates stay batched, retain old values on failure and stop while hidden or disposed', async t => {
@@ -631,6 +741,36 @@ test('saved and editing dashboards use the same container-driven narrow projecti
 })
 
 const flush = async () => { await vue.nextTick(); await Promise.resolve(); await vue.nextTick() }
+test('member picker retains the declared catalog and returns its original binding', async t => {
+  const property = { ref: { type: 'user', providerId: 'owner', kind: 'property', id: 'name' }, name: 'Name', sourceName: 'owner', metadata: {} }
+  const query = { ...property, ref: { ...property.ref, kind: 'query', id: 'summary' }, name: 'Summary', metadata: { inputs: [] } }
+  const binding = { member: property.ref, object: { related: { objectType: 'user', relation: 'owner' } }, binding: { source: { capabilityId: 'original' } } }
+  const picker = load(resolve(root, 'ObjectCapabilityPicker.vue'), {
+    '../RelationSelector/index.vue': { __esModule: true, default: () => null },
+    '../MetadataValueItem/index.vue': { __esModule: true, default: () => null },
+    '../../object-capability/useObjectCapabilityPicker': { useObjectCapabilityPicker: () => ({ members: vue.ref([property, query]), loading: vue.ref(false), failed: vue.ref(false), load() {}, selection: () => binding }) }
+  }).default
+  const events = [], props = vue.reactive({ options: { origins: [] } })
+  const h = render(t, () => () => vue.h(picker, { ...props, onSelect: (...values) => events.push(values) }))
+  assert.ok(h.button('Name'))
+  assert.ok(h.button('Summary'))
+  h.button('Name').props.onClick()
+  assert.deepEqual(events[0], [binding])
+})
+
+test('related value names navigate the authorized object and previews retain static names', async t => {
+  const opened = [], preview = vue.ref(false)
+  const object = { type: 'user', id: 'U1', name: 'Owner' }
+  const entry = { related: true, selection: {}, state: { status: 'ready', value: { values: [{ object, value: 0 }], limited: false } } }
+  const value = load(resolve(root, 'ObjectContentValue.vue'), { './ObjectMemberValue.vue': { __esModule: true, default: () => null } }).default
+  const h = render(t, () => () => vue.h(value, { entry, preview: preview.value, onOpen: target => opened.push(target) }))
+  h.all().find(node => node.type === 'button').props.onClick()
+  assert.deepEqual(opened, [object])
+  preview.value = true; await flush()
+  assert.equal(h.all().some(node => node.type === 'button'), false)
+  assert.ok(h.text().includes('Owner'))
+})
+
 function render(t, setup) {
   const node = (type, text = '') => ({ type, text, props: {}, children: [], parent: null, clientHeight: 100, scrollTop: 0 })
   const renderer = vue.createRenderer({
@@ -715,6 +855,10 @@ function overview(t, store) {
     refresh: () => { capability.loading.value = true }, getRuntime: () => undefined }
   const Canvas = vue.defineComponent({ props: ['modelValue'], setup: () => () => vue.h('dashboard') })
   const Overview = load(resolve(root, 'ObjectOverview.vue'), {
+    '@vueuse/core': { ...require('@vueuse/core'), useIntersectionObserver: (_target, callback) => {
+      vue.onMounted(() => callback([{ isIntersecting: true }]))
+      return { stop() {} }
+    } },
     '../DashBoardCanvas': { DashBoardCanvas: Canvas },
     './ObjectCapabilityPicker.vue': { __esModule: true, default: () => null },
     '../../object-capability/useObjectCapabilities': { useObjectCapabilities: (_object, options) => { capability.selected = options.selected; return capability } },

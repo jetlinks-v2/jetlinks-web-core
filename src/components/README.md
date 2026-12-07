@@ -65,6 +65,8 @@ import {
 
 ## 场景映射
 
+[`Metadata`](Metadata/README.md) 提供 `MetadataEditor`、`MetadataSectionEditor`、`MetadataFieldsEditor`、`MetadataTypeEditor` 和 `MetadataTypeView`：按需启用属性、功能、事件和标签，或单独编辑/展示对象字段与类型。复用原 metadata 结构、原位组件和嵌套字段树；保存、权限、继承及业务扩展由宿主持有。五个组合组件提供根入口具名导出及目录按需入口，不全局注册。实际业务值继续使用 `FormRenderer / createMetadataForm` 或 `MetadataValueItem`。
+
 `ResponsiveSplitter` 与 `useResponsivePanel` 从根入口具名导出，前者组合原位分区、临时抽屉、边缘点击／拖动和内容保留；后者供已有布局组合适配与手动折叠偏好，使用契约见 [响应式收放](Splitter/README.md#响应式收放)。两者不全局注册、不读取或持久化业务偏好。
 
 ### 已选名称摘要
@@ -89,6 +91,8 @@ import type { I18nMessages } from '@jetlinks-web-core/components'
 ```
 
 `I18nTextField` 同时绑定 `v-model:value` 和 `v-model:i18nMessages`，通过 `field` 指定字段键、`label` 设置弹窗标题；`i18nMessages` 的结构为 `{ [field]: { [language]: text } }`。直接输入会同步当前语言翻译，清空时删除该语言值；弹窗确认后回写当前语言的主输入框值，保留其他字段。`textarea` 切换文本域，`i18nMaxLength` 默认 200，其余输入控件属性透传。
+
+`disabled` 和 `readonly` 同时约束主输入与翻译入口；变为禁用、只读或切换 `field` 时关闭当前翻译会话，迟到的输入及确认回调不会更新调用方。
 
 `I18nInputTrigger` 为可聚焦按钮，发出 `configure` 事件，触屏扩展到44px触达。独立使用 `I18nTextDialog` 时绑定 `v-model:visible`，提供 `title`、`data` 和可选的 `displayValue`、`maxLength`、`textarea`，通过 `confirm` 接收单字段语言映射。桌面紧凑弹窗、手机底部面板，以语言页签切换当前译文并即时预览；提供中英文、保留已有额外语言，区域语言优先匹配。切语言保留草稿，校验失败定位超长语言且不关闭，取消不提交，关闭后焦点返回触发入口。缺少翻译时保留以当前显示值初始化当前语言的行为；传入可选`fallbackMessages`时，默认翻译只作占位与预览，不复制为覆盖值，清空后可继承默认。组件不发起请求、不修改全局状态；文案由 core 的 `I18n.*` 翻译键提供。
 

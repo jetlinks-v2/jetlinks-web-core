@@ -1,4 +1,4 @@
-import type { Component, Ref, VNode } from 'vue'
+import type { Component, Ref, VNode, VNodeChild } from 'vue'
 
 export type ConditionLogicType = 'and' | 'or'
 
@@ -62,7 +62,24 @@ export interface ConditionFieldQuickSuggestion {
   value?: any
   description?: string
   panelKeyword?: string
+  /** 值编辑器的初始草稿；确认前不进入查询和路由。 */
+  draftValue?: any
 }
+
+export type ConditionFieldSuggestion = Omit<ConditionFieldQuickSuggestion, 'score'> & {
+  key: string
+  title: string
+  score?: number
+  /** 候选可提供自己的标准字段，复用现有操作符和值编辑器。 */
+  field?: ConditionFieldSchema
+}
+
+export interface ConditionFieldSuggestionPage {
+  items: ConditionFieldSuggestion[]
+  hasMore: boolean
+}
+
+export type ConditionFieldResolver = (columns: string[], context: { signal: AbortSignal }) => Promise<ConditionFieldSchema[]>
 
 export type ConditionFilterRouteVersion = 'v1' | 'v2' | 'v3'
 
@@ -100,6 +117,11 @@ export interface ConditionFieldSchema {
   dataIndex: string
   title: string
   description?: string
+  icon?: string
+  /** 仅作选择提示，不作为条件值提交。 */
+  example?: string
+  /** 按需展示的字段说明；来源读取与导航由字段提供方负责。 */
+  help?: () => VNodeChild
   search?: ConditionFieldSearchConfig
   [key: string]: any
 }
@@ -141,6 +163,14 @@ export interface ConditionFieldSearchConfig {
       options: ConditionTermOption[]
     },
   ) => ConditionFieldQuickSuggestion | undefined
+  /** 空关键词用于浏览首批；分页从 0 开始。返回数组表示一次性候选。 */
+  loadSuggestions?: (keyword: string, context: {
+    field: ConditionFieldSchema
+    terms: ConditionTerm[]
+    signal: AbortSignal
+    pageIndex: number
+  }) => Promise<ConditionFieldSuggestion[] | ConditionFieldSuggestionPage>
+  resolveFields?: ConditionFieldResolver
   handleValue?: (value: any, term: ConditionTerm) => any
   handleTerms?: (term: ConditionTerm) => ConditionTerm | undefined
   handleParamsItem?: (record: Record<string, any>, params: ConditionTerm[]) => ConditionTerm

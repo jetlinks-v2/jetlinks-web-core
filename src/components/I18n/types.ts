@@ -9,6 +9,8 @@ export interface I18nTextFieldProps {
   label: string
   i18nMaxLength?: number
   textarea?: boolean
+  disabled?: boolean
+  readonly?: boolean
 }
 
 export interface I18nTextFieldEmits {

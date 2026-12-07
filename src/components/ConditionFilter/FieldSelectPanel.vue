@@ -5,6 +5,12 @@ import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField } from './types'
 import { resolveConditionFields } from './schema'
 import { ConditionMatchRank, getConditionMatchRank } from './matching'
+import SelectOption from '../SelectOption/index.vue'
+
+const typeIcons: Record<string, string> = {
+  string: 'FontSizeOutlined', number: 'NumberOutlined', date: 'CalendarOutlined',
+  select: 'UnorderedListOutlined', treeSelect: 'ApartmentOutlined',
+}
 
 const props = defineProps({
   fields: {
@@ -27,17 +33,26 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  loading: Boolean,
+  error: Boolean,
+  hasMore: Boolean,
 })
 
 const emit = defineEmits<{
   (e: 'select', value: string): void
   (e: 'hover', value: string): void
+  (e: 'load-more'): void
 }>()
 
 const { t: $t } = useI18n()
 const keyword = ref('')
 const listRef = ref<HTMLElement>()
 const resolvedFields = computed(() => resolveConditionFields(props.fields, props.columns))
+const loadNearBottom = () => {
+  const list = listRef.value
+  if (list && list.scrollHeight - list.scrollTop - list.clientHeight <= list.clientHeight / 2
+    && props.hasMore && !props.loading && !props.error) emit('load-more')
+}
 
 const filteredColumns = computed(() => {
   if (props.keyword !== undefined) {
@@ -63,7 +78,8 @@ const syncActiveIntoView = () => {
   }
 
   nextTick(() => {
-    const activeItem = listRef.value?.querySelector<HTMLElement>(`[data-field-key="${props.activeKey}"]`)
+    const activeItem = Array.from(listRef.value?.querySelectorAll<HTMLElement>('[data-field-key]') || [])
+      .find(item => item.dataset.fieldKey === props.activeKey)
     activeItem?.scrollIntoView?.({
       block: 'nearest',
     })
@@ -71,7 +87,12 @@ const syncActiveIntoView = () => {
 }
 
 watch(() => props.activeKey, syncActiveIntoView)
-watch(filteredColumns, syncActiveIntoView)
+watch(filteredColumns, (_, previous) => {
+  if (!previous.length) syncActiveIntoView()
+})
+watch(() => props.keyword ?? keyword.value, () => {
+  if (listRef.value) listRef.value.scrollTop = 0
+})
 </script>
 
 <template>
@@ -88,26 +109,33 @@ watch(filteredColumns, syncActiveIntoView)
         <AIcon type="SearchOutlined" />
       </template>
     </a-input>
-    <div ref="listRef" class="condition-field-panel__list">
+    <div ref="listRef" class="condition-field-panel__list" @scroll.passive="loadNearBottom">
       <button
         v-for="column in filteredColumns"
-        :key="column.dataIndex"
+        :key="column.optionKey || column.dataIndex"
         class="condition-field-panel__item"
-        :class="{ 'condition-field-panel__item--active': activeKey === column.dataIndex }"
-        :data-field-key="column.dataIndex"
+        :class="{ 'condition-field-panel__item--active': activeKey === (column.optionKey || column.dataIndex) }"
+        :data-field-key="column.optionKey || column.dataIndex"
+        :title="column.description"
         type="button"
         @mousedown.prevent
-        @mouseenter="emit('hover', column.dataIndex)"
-        @click="emit('select', column.dataIndex)"
+        @mouseenter="emit('hover', column.optionKey || column.dataIndex)"
+        @click="emit('select', column.optionKey || column.dataIndex)"
       >
-        <span class="condition-field-panel__content">
-          <span class="condition-field-panel__label">{{ column.title }}</span>
-          <span v-if="column.description" class="condition-field-panel__description">
-            {{ column.description }}
-          </span>
-        </span>
+        <SelectOption class="condition-field-panel__content" :label="column.title"
+          :icon="column.icon || typeIcons[column.search?.type || ''] || 'FilterOutlined'" :description="column.description">
+          <template v-if="column.example && activeKey === (column.optionKey || column.dataIndex)" #description>
+            <span v-if="column.description">{{ column.description }}</span>
+            <span class="condition-field-panel__example">{{ column.example }}</span>
+          </template>
+        </SelectOption>
       </button>
-      <div v-if="!filteredColumns.length" class="condition-field-panel__empty">
+      <div v-if="loading" class="condition-field-panel__empty"><a-spin size="small" /> {{ $t('components.ConditionFilter.fieldSelect.loading') }}</div>
+      <button v-else-if="error || hasMore" type="button" class="condition-field-panel__more"
+        @mousedown.prevent @click="emit('load-more')">
+        {{ $t(error ? 'components.ConditionFilter.fieldSelect.loadFailed' : 'components.ConditionFilter.fieldSelect.loadMore') }}
+      </button>
+      <div v-else-if="!filteredColumns.length" class="condition-field-panel__empty">
         {{ $t('components.ConditionFilter.fieldSelect.empty') }}
       </div>
     </div>
@@ -116,7 +144,9 @@ watch(filteredColumns, syncActiveIntoView)
 
 <style scoped>
 .condition-field-panel {
-  width: 13.75rem;
+  width: max-content;
+  min-width: 13.75rem;
+  max-width: min(28rem, calc(100vw - 2rem));
   padding: var(--space-1);
   background: var(--color-jet-bg-elevated);
   border: 1px solid var(--color-jet-border);
@@ -142,6 +172,7 @@ watch(filteredColumns, syncActiveIntoView)
 }
 .condition-field-panel__item {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -160,32 +191,35 @@ watch(filteredColumns, syncActiveIntoView)
 .condition-field-panel__item--active {
   background: var(--color-jet-primary-soft);
 }
-.condition-field-panel__item--active .condition-field-panel__label {
+.condition-field-panel__item--active .condition-field-panel__content {
   color: var(--color-jet-primary);
   font-weight: 600;
 }
-.condition-field-panel__label {
-  color: var(--color-jet-text);
-  font-size: var(--fs-12);
-  line-height: 1.125rem;
-}
 .condition-field-panel__content {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-width: 0;
+  max-width: 100%;
+  padding: 0;
 }
-.condition-field-panel__description {
-  overflow: hidden;
+.condition-field-panel__example {
+  display: block;
+  margin-top: 0.125rem;
   color: var(--color-jet-text-secondary);
   font-size: var(--fs-12);
   line-height: 1rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .condition-field-panel__empty {
   padding: 1.25rem 0;
   color: var(--color-jet-text-disabled);
   font-size: var(--fs-12);
   text-align: center;
-}</style>
+}
+.condition-field-panel__more {
+  flex-shrink: 0;
+  padding: var(--space-2);
+  color: var(--color-jet-primary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+</style>

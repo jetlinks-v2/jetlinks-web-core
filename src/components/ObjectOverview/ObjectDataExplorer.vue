@@ -2,6 +2,7 @@
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import JlDrawerShell from '../JlDrawerShell/index.vue'
+import FeatureTour from '../FeatureTour/index.vue'
 import { HistoryMetricCharts, HistoryRangeControl } from '../RuntimeDiagnostics'
 import ObjectInputValue from './ObjectInputValue.vue'
 import ObjectDataView from './ObjectDataView.vue'
@@ -19,6 +20,10 @@ const { access, analysis, fields, objectTypes, typesBusy, typesFailed, valueType
 } = useObjectDataQuery(toRef(props, 'entry'), props.runtime)
 const objectTypeValue = (id: string) => typeof input.value[id] === 'string' ? input.value[id] as string : undefined
 const display = ref<'chart' | 'table'>('chart')
+const host = ref<HTMLElement>()
+const tourSteps = computed(() => ['mode', 'range', 'operation', 'interval', 'query', 'display'].map(id => ({
+  target: `[data-explorer-tour="${id}"]`, title: t(`tourexplorer_${id}Title`), description: t(`tourexplorer_${id}Description`)
+})))
 const showChart = computed(() => display.value === 'chart' && charts.value.length > 0)
 const displays = computed(() => [
   { value: 'chart', label: t('chartView'), disabled: !charts.value.length },
@@ -40,23 +45,24 @@ const modes = computed(() => {
 </script>
 <template>
   <JlDrawerShell :open="!!entry" :title="entry?.member?.name" :width="760" destroy-on-close @update:open="!$event && emit('close')">
-    <section class="object-data-explorer">
+    <section ref="host" class="object-data-explorer">
       <div v-if="access || analysis" class="object-data-explorer__tools">
-        <a-radio-group v-if="access" :value="mode" :options="modes" option-type="button" @change="changeMode($event.target.value)" />
-        <HistoryRangeControl :range="range" @change="changeRange" />
-        <a-select v-if="access && mode === 'aggregate'" :value="operation" :aria-label="t('aggregation')"
-          :options="access.operations.map(item => ({ value: item.id, label: item.name }))" @change="changeOperation" />
-        <label v-if="analysis || mode === 'aggregate'">
+        <FeatureTour :key="JSON.stringify([entry?.selection, mode])" :scope="host" :steps="tourSteps" />
+        <a-radio-group v-if="access" data-explorer-tour="mode" :value="mode" :options="modes" option-type="button" @change="changeMode($event.target.value)" />
+        <div data-explorer-tour="range"><HistoryRangeControl :range="range" @change="changeRange" /></div>
+        <div v-if="access && mode === 'aggregate'" data-explorer-tour="operation"><a-select :value="operation" :aria-label="t('aggregation')"
+          :options="access.operations.map(item => ({ value: item.id, label: item.name }))" @change="changeOperation" /></div>
+        <label v-if="analysis || mode === 'aggregate'" data-explorer-tour="interval">
           {{ t('bucketInterval') }}
           <a-input-number v-model:value="intervalSeconds" :min="1" :precision="0" />
           {{ t('seconds') }}
         </label>
         <small v-if="mode === 'aggregate' && access?.groupByTime">{{ t('aggregationTimeZone', { zone: access.groupByTime.timeZone }) }}</small>
-        <a-button v-if="access" :loading="busy" @click="query(false)">{{ t('queryData') }}</a-button>
+        <a-button v-if="access" data-explorer-tour="query" :loading="busy" @click="query(false)">{{ t('queryData') }}</a-button>
       </div>
       <template v-if="access">
         <template v-if="samples.length">
-          <a-segmented :value="showChart ? 'chart' : 'table'" :options="displays" :aria-label="t('dataDisplay')" @change="changeDisplay" />
+          <a-segmented data-explorer-tour="display" :value="showChart ? 'chart' : 'table'" :options="displays" :aria-label="t('dataDisplay')" @change="changeDisplay" />
           <HistoryMetricCharts v-if="showChart" :charts="charts" :range="range" compact @range-change="changeRange" />
           <a-table v-else :columns="columns" :data-source="samples" :row-key="sampleKey" :pagination="false" size="small">
             <template #bodyCell="{ column, record }">

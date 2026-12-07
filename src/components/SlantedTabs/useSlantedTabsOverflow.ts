@@ -195,7 +195,7 @@ export function useSlantedTabsOverflow(
   watch([selectedKey, () => props.options.map(option => [option.key, option.label, option.count, option.disabled])],
     () => scheduleMeasure(true), { immediate: true, flush: 'post' })
   watch([containerRef, scrollRef, listRef], () => scheduleMeasure(true), { flush: 'post' })
-  useResizeObserver([containerRef, scrollRef, listRef], () => scheduleMeasure())
+  useResizeObserver([containerRef, scrollRef, listRef], () => scheduleMeasure(true))
   // 自定义标题插槽也可能独立改变文字或节点，不能只观察 options。
   useMutationObserver(listRef, () => scheduleMeasure(), { childList: true, subtree: true, characterData: true })
   onScopeDispose(() => {

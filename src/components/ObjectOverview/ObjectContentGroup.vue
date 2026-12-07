@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onErrorCaptured, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import type { ObjectReadingPosition } from './readingLayout'
 import { useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
@@ -23,8 +23,10 @@ export interface ObjectContentEntry {
   related?: boolean
 }
 const props = defineProps<{ title?: string; entries: ObjectContentEntry[]; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
-const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition] }>()
+const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition]; visible: [selections: ObjectMemberSelection[]] }>()
 const body = ref<HTMLElement>()
+const intersecting = ref(false)
+useIntersectionObserver(body, ([entry]) => { intersecting.value = !!entry?.isIntersecting })
 // Natural content excludes the assigned card height, avoiding a resize feedback loop.
 useResizeObserver(body, ([entry]) => { if (entry && (props.collapsible || props.appearance !== 'section')) emit('content-height', entry.contentRect.height + (props.collapsible ? 2 : 34)) })
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
@@ -43,7 +45,7 @@ const visibleCount = ref(Math.max(READING_BATCH_SIZE, props.position?.visible ||
 let desiredPosition = props.position, restoring = !!desiredPosition, scrolled = false
 async function restorePosition() {
   const element = viewport.value
-  if (!restoring || !element || props.entries.some(entry => entry.state.status === 'loading')) return
+  if (!restoring || !element || displayed.value.some(entry => entry.state.status === 'loading')) return
   visibleCount.value = Math.max(READING_BATCH_SIZE, desiredPosition?.visible || READING_BATCH_SIZE)
   await nextTick()
   if (!element.clientHeight) return
@@ -59,6 +61,11 @@ const filtered = computed(() => {
     .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(keyword))) : entries
 })
 const displayed = computed(() => props.appearance === 'section' ? filtered.value.slice(0, visibleCount.value) : filtered.value)
+watch([intersecting, displayed, references, () => props.preview], () => {
+  const entries = props.collapsible && !expanded.value ? references.value : displayed.value
+  emit('visible', !props.preview && intersecting.value ? entries.map(entry => entry.selection) : [])
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => emit('visible', []))
 const hasMore = computed(() => displayed.value.length < filtered.value.length)
 watch(search, (value, previous) => {
   if (!previous.trim()) beforeSearch = { top: viewport.value?.scrollTop || 0, visible: visibleCount.value }
@@ -79,7 +86,7 @@ watch(() => props.entries.map(entry => selectionKey(entry.selection)).sort().joi
 watch(() => props.position, value => {
   if (!scrolled && value) { desiredPosition = value; restoring = true; void restorePosition() }
 })
-watch([viewport, () => props.entries.some(entry => entry.state.status === 'loading'), () => props.preview], restorePosition, { flush: 'post' })
+watch([viewport, () => displayed.value.some(entry => entry.state.status === 'loading'), () => props.preview], restorePosition, { flush: 'post' })
 watch(visibleCount, () => { void nextTick(rememberPosition) })
 function rememberPosition() {
   if (!search.value.trim() && !restoring && viewport.value?.clientHeight) {
@@ -103,6 +110,7 @@ const observations = computed(() => props.appearance === 'section' && props.entr
 const sourceNames = computed(() => [...new Set(props.entries.map(entry => entry.member?.sourceName).filter(Boolean))].join(' / '))
 const rowKey = (entry: ObjectContentEntry) => selectionKey(entry.selection)
 const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() || entry.member?.name || entry.selection.member.id
+const entryHelp = (entry: ObjectContentEntry) => [entry.member?.description, entry.member?.sourceName ? t('source', { name: entry.member.sourceName }) : undefined].filter(Boolean).join('\n')
 </script>
 <template>
   <section class="object-content-group" :class="{ 'object-content-group--section': appearance === 'section', 'object-content-group--embedded': appearance === 'embedded', 'object-content-group--observations': observations, 'object-content-group--collapsible': collapsible, 'is-expanded': expanded }">
@@ -128,7 +136,7 @@ const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() 
       <template #renderItem="{ item: entry, index }">
         <a-list-item>
           <a-list-item-meta>
-            <template #title><div class="object-content-group__observation-name"><span>{{ entryLabel(entry) }}</span><a-tooltip v-if="entry.member" :title="entry.member.description || t('source', { name: entry.member.sourceName })"><InfoCircleOutlined /></a-tooltip></div></template>
+            <template #title><div class="object-content-group__observation-name"><span>{{ entryLabel(entry) }}</span><a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip></div></template>
             <template v-if="showSource(entry)" #description><small class="object-content-group__source">{{ entry.member?.sourceName }}</small></template>
           </a-list-item-meta>
           <template #extra><div class="object-content-group__reading-tools"><ObjectContentValue class="object-content-group__reading-value" :entry="displayed[index]" :preview="preview" compact @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" /><a-tooltip :title="t('historyAndStats')"><a-button v-if="objectDataAccess(entry.member)" type="text" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)"><HistoryOutlined /></a-button></a-tooltip></div></template>
@@ -139,7 +147,7 @@ const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() 
       <article v-for="entry in displayed" :key="selectionKey(entry.selection)" class="object-content-group__item">
         <div class="object-content-group__label">
           <span>{{ entryLabel(entry) }}</span>
-          <a-tooltip v-if="entry.member" :title="entry.member.description || t('source', { name: entry.member.sourceName })"><InfoCircleOutlined /></a-tooltip>
+          <a-tooltip v-if="entryHelp(entry)" :title="entryHelp(entry)" :trigger="['hover', 'focus']"><InfoCircleOutlined tabindex="0" :aria-label="entryHelp(entry)" /></a-tooltip>
         </div>
         <ObjectContentValue :entry="entry" :preview="preview" :compact="appearance === 'section' || objectMemberContentGroup(entry.member) !== 'observations'" @action="active = selectionKey(entry.selection)" @retry="$emit('retry')" @open="$emit('open', $event)" />
         <a-button v-if="objectDataAccess(entry.member)" type="link" size="small" :disabled="preview" :aria-label="t('inspectReading', { name: entry.member?.name })" @click="selectedDataKey = selectionKey(entry.selection)">{{ t('historyAndStats') }}</a-button>
@@ -149,7 +157,7 @@ const entryLabel = (entry: ObjectContentEntry) => entry.presentation?.label?.() 
     </template>
     <div v-if="hasMore" ref="tail" class="object-content-group__tail" role="status">{{ t('loading') }}</div>
     </div>
-    <p v-if="observations || (appearance === 'section' && multipleSources && (!collapsible || expanded))" class="object-content-group__evidence"><span v-if="sourceNames">{{ t('source', { name: sourceNames }) }}</span><span v-if="observations">{{ t('timeUnavailable') }}</span></p>
+    <p v-if="observations" class="object-content-group__evidence"><span v-if="sourceNames">{{ t('source', { name: sourceNames }) }}</span><span>{{ t('timeUnavailable') }}</span></p>
     <slot name="footer" />
     <a-modal :open="Boolean(activeEntry) && !preview && !renderFailed" :title="activeEntry?.member?.name" :footer="null" destroy-on-close @cancel="active = undefined">
       <component v-if="activeEntry?.member" :is="activeEntry.presentation?.editor || ObjectOperationPanel" :member="activeEntry.member" :binding="activeEntry.selection.binding as PersistedOperationBinding" :runtime="runtime" @operation="emit('operation', $event)" />

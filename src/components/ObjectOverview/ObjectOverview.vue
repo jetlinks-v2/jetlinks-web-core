@@ -14,6 +14,7 @@ import { objectOverviewMessages } from './messages'
 import { useObjectDashboardLayout } from '../../object-capability/useObjectDashboardLayout'
 import { useObjectCapabilities } from '../../object-capability/useObjectCapabilities'
 import { useObjectRelatedData } from '../../object-capability/useObjectRelatedData'
+import { useObjectReadDemand } from '../../object-capability/useObjectReadDemand'
 import { useObjectViews, type ObjectViewStore } from '../../object-capability/views'
 import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
 import { objectMemberPresentation } from '../../object-capability/presentations'
@@ -41,13 +42,14 @@ const standard = computed(() => !view.currentId.value && !view.editing.value)
 const selections = computed(() => standard.value
   ? objectReadingSelections(capability.members.value)
   : dashboardSelections(view.value.value, capability.members.value, groupPages.value))
-watch(selections, items => { selected.value = [...new Set(items.filter(item => isCurrentSelection(item) && item.member.kind !== 'action').map(item => objectCapabilityId(item.member)))] }, { immediate: true })
+const demand = useObjectReadDemand(selections, toRef(props, 'object'))
+watch(demand.selections, items => { selected.value = [...new Set(items.filter(item => isCurrentSelection(item) && item.member.kind !== 'action').map(item => objectCapabilityId(item.member)))] }, { immediate: true })
 const ready = computed(() => !capability.loading.value && !capability.failed.value && Boolean(props.object))
 const { container, displayed, measure } = useObjectDashboardLayout(view.value, view.editing, view.currentId)
 const canvasHeight = computed(() => objectDashboardHeight(displayed.value))
 const loading = computed(() => capability.loading.value || (view.busy.value && !view.loaded.value))
 const canCustomize = computed(() => ready.value && Boolean(props.store) && view.loaded.value)
-const related = useObjectRelatedData(selections, ready, capability.getRuntime, { active: pollingActive, interval: refreshInterval })
+const related = useObjectRelatedData(demand.selections, ready, capability.getRuntime, { active: pollingActive, interval: refreshInterval })
 const presentations = useObjectPresentationRegistry()
 const catalog = computed<DashboardCatalog>(() => ({ groups: [{ id: 'object', name: t('add') }], components: Object.fromEntries([
   ['object-data', t('data')], ['object-actions', t('operations')],
@@ -141,13 +143,14 @@ function removeSelection(widget: ObjectContentWidget, selection: ObjectMemberSel
     </a-alert>
     <template v-else-if="ready">
       <ObjectReadingView v-if="standard" :key="JSON.stringify([object?.type, object?.id])" :entries="selections.map(entry)" :preview="!active" :runtime="capability.getRuntime"
+        @visible="demand.show"
         @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @open="$emit('open', $event)">
         <template v-if="$slots.default" #context><slot /></template>
       </ObjectReadingView>
       <div v-else-if="canvasHeight || view.editing.value" ref="container" class="object-overview__canvas" :class="{ 'object-overview__canvas--editing': view.editing.value }" :style="{ minHeight: `${canvasHeight}px` }">
         <DashBoardCanvas scroll-mode="page" :model-value="displayed" :catalog="catalog" :editable="view.editing.value" :layout-editable="view.editing.value" :preview-mode="view.editing.value" @update:model-value="update">
           <template #widget="{ widget }">
-            <ObjectContentGroup v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
+            <ObjectContentGroup v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @visible="demand.show(widget.id, $event)" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
               <template v-if="!view.editing.value" #footer><a-pagination :total="groupCount(widget)" :page-size="groupSize(widget)" :current="(groupPages[widget.id] || 0) + 1" simple hide-on-single-page :show-size-changer="false" @change="groupPages[widget.id] = $event - 1" /></template>
             </ObjectContentGroup>
             <a-alert v-else type="warning" :message="t('unavailable')" />

@@ -9,9 +9,12 @@ import { compileScript, parse } from 'vue/compiler-sfc'
 
 const root = resolve(import.meta.dirname, '../src/components/ConditionFilter')
 const require = createRequire(import.meta.url)
+const operatorMessages = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/locales/lang/zh.json'), 'utf8'))
 let nextKey = 0
 const dependencies = {
-  'vue-i18n': { useI18n: () => ({ t: key => key }) },
+  'vue-i18n': { useI18n: () => ({ t: (key, values = {}) => key.includes('.operatorExample.')
+    ? Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), operatorMessages[key] || key) : key,
+    te: key => Object.hasOwn(operatorMessages, key) }) },
   '@jetlinks-web/utils': { randomString: () => `key-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected remote request') } } },
   '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key, te: () => false } } },
@@ -66,7 +69,7 @@ const fields = [
   { title: 'Status', dataIndex: 'status', search: { type: 'select', options: [{ label: 'OK', value: 0 }] } },
 ]
 
-const mountFilter = (initialProps = {}) => {
+const mountFilter = (initialProps = {}, storage = new Map()) => {
   const timers = new Map()
   let timerKey = 0
   const previousWindow = globalThis.window
@@ -74,6 +77,10 @@ const mountFilter = (initialProps = {}) => {
   globalThis.window = {
     setTimeout: (fn, delay) => { const id = ++timerKey; timers.set(id, { fn, delay }); return id },
     clearTimeout: id => timers.delete(id),
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
   }
   globalThis.document = { activeElement: null }
   const changes = []
@@ -104,6 +111,418 @@ const mountFilter = (initialProps = {}) => {
 }
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
+
+test('new conditions recommend operators by value semantics and preserve saved comparisons', async () => {
+  const cases = [
+    ['duration', 'number', 'gt', {}],
+    ['temperature', 'number', 'gt', {}],
+    ['id', 'number', 'gt', {}],
+    ['code', 'string', 'like', {}],
+    ['identifier', 'string', 'eq', { defaultTermType: 'eq' }],
+    ['createdAt', 'date', 'btw', {}],
+    ['enabled', 'select', 'eq', { options: [{ value: false, label: 'No' }] }],
+    ['status', 'select', 'eq', {}],
+    ['products', 'select', 'in', { optionPanel: { multiple: true } }],
+    ['name', 'string', 'like', {}],
+    ['configured', 'number', 'eq', { defaultTermType: 'eq' }],
+    ['custom', 'number', 'lte', { recommendTermType: () => 'lte' }],
+    ['restricted', 'number', 'eq', { termTypeOptions: ['eq', 'not'] }],
+  ]
+  const schema = cases.map(([dataIndex, type, , config]) => ({ dataIndex, title: dataIndex, search: { type, ...config } }))
+  const h = mountFilter({ fields: schema, modelValue: [{ column: 'duration', termType: 'eq', value: 0 }] })
+  try {
+    await vue.nextTick()
+    for (const [column, , expected] of cases) {
+      await h.state.onSelectField(column)
+      await vue.nextTick()
+      assert.equal(h.state.termsModel.at(-1).termType, expected, column)
+    }
+    assert.equal(h.api.getTerms()[0].termType, 'eq')
+    assert.equal(h.api.getTerms()[0].value, 0)
+  } finally { h.stop() }
+
+  const component = loadComponent('ConditionInlineComposer.vue')
+  const props = vue.reactive({ fields: schema, term: { column: 'duration', termType: 'eq', value: 0 } })
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', Object.fromEntries(schema.map(field => [field.dataIndex, field])))
+    return () => vue.h(component, props)
+  } })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    assert.equal(state.draftTermType, 'eq')
+    assert.equal(state.draftValue, 0)
+    for (const [column, , expected] of cases) {
+      state.onColumnSelect(column)
+      assert.equal(state.draftTermType, expected, column)
+    }
+    props.term = { column: 'createdAt' }
+    await vue.nextTick()
+    assert.equal(state.draftTermType, 'btw')
+    assert.deepEqual(state.draftValue, [undefined, undefined])
+  } finally { app.unmount() }
+})
+
+test('keyword shortcuts follow field declarations without name guesses and keep range drafts incomplete', async () => {
+  const h = mountFilter({ fields: [
+    { dataIndex: 'duration', title: 'ID', search: { type: 'number' } },
+    { dataIndex: 'id', title: 'Duration', search: { type: 'number' } },
+    { dataIndex: 'code', title: 'Code', search: { type: 'string' } },
+    { dataIndex: 'exact', title: 'Exact', search: { type: 'string', defaultTermType: 'eq' } },
+    { dataIndex: 'window', title: 'Window', search: { type: 'number', defaultTermType: 'btw', termTypeOptions: ['eq', 'btw'] } },
+  ] })
+  try {
+    h.state.fieldKeyword = '12'
+    await vue.nextTick()
+    const suggestion = column => h.state.fieldOptions.find(field => field.dataIndex === column).quickSuggestion
+    assert.equal(suggestion('duration').termType, 'gt')
+    assert.equal(suggestion('id').termType, 'gt')
+    assert.equal(suggestion('code').termType, 'like')
+    assert.equal(suggestion('exact').termType, 'eq')
+    assert.deepEqual(suggestion('window').value, [12, undefined])
+    await h.state.onSelectField('window')
+    assert.deepEqual(h.api.getTerms(), [], 'a range still requires its second endpoint')
+  } finally { h.stop() }
+})
+
+test('remote fields use their own schema and standard terms without a wrapper value', async () => {
+  const field = { dataIndex: 'semantic.temperature', title: 'Temperature (Product A)', icon: 'DashboardOutlined', example: 'Temperature > 40 ℃', search: { type: 'number', defaultTermType: 'gt' } }
+  const h = mountFilter({ fields: [{ dataIndex: 'catalog', title: 'Catalog', search: { type: 'string',
+    loadSuggestions: async () => [{ key: field.dataIndex, title: 'Temperature', field }],
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true; h.state.fieldKeyword = 'temp'
+    await vue.nextTick(); h.drain(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    await h.state.onSelectField(h.state.fieldOptions[0].optionKey)
+    await vue.nextTick()
+    const term = h.state.termsModel[0]
+    assert.equal(term.column, field.dataIndex)
+    assert.equal(h.state.columnsMap[field.dataIndex].search.type, 'number')
+    assert.equal(h.state.columnsMap[field.dataIndex].title, 'Temperature (Product A)')
+    assert.deepEqual(h.api.getTerms(), [], 'an example must not become a submitted value')
+    h.state.onApplyPanelValue(term.key, { column: field.dataIndex, termType: 'gt', value: 40 })
+    await vue.nextTick()
+    assert.equal(h.api.getFilter().terms[0].column, field.dataIndex)
+    assert.equal(h.api.getFilter().terms[0].termType, 'gt')
+    assert.equal(h.api.getFilter().terms[0].value, 40)
+    h.state.fieldPanelOpen = true; h.state.fieldKeyword = 'temp'
+    await vue.nextTick(); h.drain(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    assert.equal(h.state.fieldOptions.filter(option => option.dataIndex === field.dataIndex).length, 1, 'a resolved field must not duplicate its remote candidate')
+  } finally { h.stop() }
+})
+
+test('field restoration leaves provider-specific request budgets to the resolver', async () => {
+  const terms = Array.from({ length: 130 }, (_, index) => ({ column: `external.${index}`, termType: 'eq', value: index }))
+  let resolved = []
+  const h = mountFilter({ fields: [], modelValue: terms, resolveFields: async columns => {
+    resolved = columns
+    return columns.map(column => ({ dataIndex: column, title: column, search: { type: 'number' } }))
+  } })
+  try {
+    await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+    assert.equal(resolved.length, 130)
+    assert.equal(h.state.fieldSchemasError, false)
+    assert.equal(h.state.columnsMap['external.129'].dataIndex, 'external.129')
+    assert.equal(h.api.getTerms().length, 130)
+  } finally { h.stop() }
+})
+
+test('saved unknown fields survive schema loading, failures and a changed authorization context', async () => {
+  const requests = []
+  const column = 'semantic.saved'
+  const h = mountFilter({ fields: [], modelValue: [{ column, termType: 'eq', value: false }],
+    resolveFields: (columns, context) => new Promise(resolve => requests.push({ columns, context, resolve })),
+  })
+  const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
+  try {
+    await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].column, column)
+    assert.equal(h.api.getTerms()[0].value, false)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    h.props.fieldContext = 'another-user'; await vue.nextTick()
+    assert.equal(requests[0].context.signal.aborted, true)
+    requests[0].resolve([{ dataIndex: column, title: 'Private field', search: { type: 'number' } }]); await settle()
+    assert.equal(h.state.columnsMap[column], undefined)
+    requests[1].resolve([]); await settle()
+    assert.equal(h.state.fieldSchemasError, true)
+    assert.equal(h.api.getTerms()[0].value, false)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    const reload = h.state.reloadFields()
+    requests[2].resolve([{ dataIndex: column, title: 'Ready', search: { type: 'select', options: [{ value: false, label: 'No' }] } }])
+    await reload; await settle()
+    h.state.triggerSearch()
+    assert.equal(h.changes.at(-1).filter.terms[0].value, false)
+    const encoded = h.api.getTerms()
+    h.props.modelValue = [{ column, termType: 'missing' }]; await settle()
+    assert.equal(h.api.getFilter().terms[0].termType, 'missing')
+    assert.equal(encoded[0].column, column)
+  } finally { h.stop() }
+})
+
+test('refreshing selected fields keeps their labels until the resolver confirms availability', async () => {
+  const requests = []
+  const column = 'semantic.saved'
+  const resolveFields = () => new Promise(resolve => requests.push(resolve))
+  const h = mountFilter({ fields: [], modelValue: [{ column, termType: 'gt', value: 30 }], resolveFields })
+  const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
+  const field = title => ({ dataIndex: column, title, search: { type: 'number' } })
+  try {
+    requests[0]([field('Energy')]); await settle()
+    h.props.resolveFields = () => resolveFields(); await vue.nextTick()
+    assert.equal(h.state.fieldSchemasLoading, true)
+    assert.equal(h.state.columnsMap[column].title, 'Energy')
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+    requests[1]([field('Updated energy')]); await settle()
+    assert.equal(h.state.columnsMap[column].title, 'Updated energy')
+    assert.equal(h.state.fieldSchemasLoading, false)
+    const reload = h.state.reloadFields()
+    assert.equal(h.state.columnsMap[column].title, 'Updated energy')
+    requests[2]([]); await reload; await settle()
+    assert.equal(h.state.columnsMap[column], undefined)
+    assert.equal(h.state.fieldSchemasError, true)
+    assert.equal(h.api.getTerms()[0].value, 30)
+    h.state.triggerSearch(); assert.equal(h.changes.length, 0)
+  } finally { h.stop() }
+})
+
+test('remote candidates keep one query field, ignore stale responses and commit only complete values', async () => {
+  const requests=[]
+  const h=mountFilter({fields:[{title:'Measurement',dataIndex:'measurement',search:{type:'component',
+    loadSuggestions:(keyword,context)=>new Promise(resolve=>requests.push({keyword,context,resolve})),
+  }}]})
+  const settle=async()=>{await new Promise(resolve=>setImmediate(resolve));await vue.nextTick()}
+  try {
+    h.state.fieldPanelOpen=true
+    h.state.fieldKeyword='温度'
+    await vue.nextTick();h.drain()
+    assert.equal(requests.length,1)
+    h.state.fieldKeyword='压力'
+    await vue.nextTick();h.drain()
+    assert.equal(requests[0].context.signal.aborted,true)
+    requests[0].resolve([{key:'stale',title:'Old temperature',draftValue:{source:'old'}}])
+    requests[1].resolve([
+      {key:'A',title:'压力',description:'Product A',draftValue:{source:'A'}},
+      {key:'B',title:'压力',description:'Product B',draftValue:{source:'B'}},
+    ])
+    await settle()
+    assert.deepEqual(h.state.fieldOptions.map(option=>option.description),['Product A','Product B'])
+    assert.equal(h.state.fieldSuggestionsLoading,false)
+    assert.equal(h.changes.length,0)
+    h.state.fieldPanelActiveIndex=1
+    h.state.selectActiveFieldOption()
+    await vue.nextTick()
+    const term=h.state.termsModel[0]
+    assert.equal(term.column,'measurement')
+    assert.equal(h.state.valueEditorSeedMap[term.key].source,'B')
+    assert.deepEqual(h.api.getTerms(),[])
+    assert.equal(h.changes.length,0)
+    h.state.onApplyPanelValue(term.key,{column:'measurement',termType:'eq',value:{source:'B',operator:'gt',value:40}},{close:true,source:'commit'})
+    await vue.nextTick();h.drain();await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].value.source,'B')
+    assert.equal(h.api.getTerms()[0].value.value,40)
+    assert.equal(h.state.valueEditorSeedMap[term.key],undefined)
+
+    h.state.startFieldEdit(term.key)
+    h.state.fieldKeyword='压力'
+    await vue.nextTick();h.drain()
+    requests.at(-1).resolve([{key:'A',title:'压力',draftValue:{source:'A'}}])
+    await settle()
+    h.state.selectActiveFieldOption()
+    await vue.nextTick()
+    assert.equal(h.state.valueEditorSeedMap[term.key].source,'A')
+    assert.equal(h.api.getTerms()[0].value.source,'B','replacing a source stays a draft until confirmation')
+    h.state.onValuePanelOpenChange(term.key,false)
+    await vue.nextTick()
+    assert.equal(h.api.getTerms()[0].value.source,'B','cancelling keeps the previous condition')
+    assert.equal(h.state.valueEditorSeedMap[term.key],undefined)
+  } finally {h.stop()}
+})
+
+test('remote candidates wait for composition and expose failures without losing local suggestions', async () => {
+  let calls=0
+  const h=mountFilter({fields:[{title:'Name',dataIndex:'name',search:{type:'string'}},
+    {title:'Measurement',dataIndex:'measurement',search:{type:'component',loadSuggestions:async()=>{calls++;throw new Error('unavailable')}}}]})
+  try {
+    h.state.fieldPanelOpen=true;h.state.fieldComposing=true;h.state.fieldKeyword='温度'
+    await vue.nextTick();h.drain();assert.equal(calls,0)
+    h.state.onTailKeydown({key:'Enter',isComposing:true,preventDefault:()=>{}})
+    h.state.onFieldKeydown({key:'Enter',isComposing:true,preventDefault:()=>{}})
+    assert.equal(h.state.termsModel.length,0,'composition Enter must not accept a local fallback')
+    h.state.fieldComposing=false
+    await vue.nextTick();h.drain()
+    await new Promise(resolve=>setImmediate(resolve));await vue.nextTick()
+    assert.equal(calls,1)
+    assert.equal(h.state.fieldSuggestionsError,true)
+    assert.deepEqual(h.state.fieldOptions.map(option=>option.dataIndex),['name'])
+  } finally {h.stop()}
+})
+
+const remoteCandidate = index => {
+  const field = { dataIndex: `remote.${index}`, title: `Reading ${index}`, search: { type: 'number' } }
+  return { key: field.dataIndex, title: field.title, field }
+}
+const settleSuggestions = async h => {
+  await vue.nextTick(); h.drain()
+  await new Promise(resolve => setImmediate(resolve)); await vue.nextTick()
+}
+
+test('empty input browses remote pages without truncation, duplicate entries or resetting keyboard position', async () => {
+  const pages = []
+  const h = mountFilter({ fields: [fields[1], { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async (keyword, { pageIndex }) => {
+      pages.push([keyword, pageIndex])
+      return { items: Array.from({ length: 20 }, (_, index) => remoteCandidate(index + pageIndex * 19)), hasMore: pageIndex === 0 }
+    },
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.deepEqual(pages, [['', 0]])
+    assert.equal(h.state.fieldOptions.length, 21)
+    h.state.fieldPanelActiveIndex = 18
+    await h.state.loadMoreFields(); await vue.nextTick()
+    assert.deepEqual(pages, [['', 0], ['', 1]])
+    assert.equal(h.state.fieldOptions.length, 40)
+    assert.equal(h.state.fieldPanelActiveIndex, 18)
+    assert.equal(h.state.fieldSuggestionsHasMore, false)
+    await h.state.loadMoreFields()
+    assert.equal(pages.length, 2)
+  } finally { h.stop() }
+})
+
+test('recent dynamic fields retain only ten references, move repeated selections first and resolve fresh visible labels', async () => {
+  const storage = new Map()
+  const candidates = Array.from({ length: 11 }, (_, index) => remoteCandidate(index))
+  let hidden = -1
+  let language = 'Reading'
+  const catalog = { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async () => candidates.filter(item => item.key !== `remote.${hidden}`),
+    resolveFields: async columns => columns.filter(column => column !== `remote.${hidden}`).map(column => ({
+      dataIndex: column, title: `${language} ${column}`, search: { type: 'number' },
+    })),
+  } }
+  const schema = [fields[1], catalog]
+  let h = mountFilter({ fields: schema }, storage)
+  const select = async index => {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    await h.state.onSelectField(h.state.fieldOptions.find(field => field.dataIndex === `remote.${index}`).optionKey)
+    await vue.nextTick(); h.api.clear(); await vue.nextTick()
+  }
+  try {
+    for (let i = 0; i < 11; i++) await select(i)
+    const key = 'condition-filter:recent:catalog'
+    assert.deepEqual(JSON.parse(storage.get(key)), Array.from({ length: 10 }, (_, i) => `remote.${10 - i}`))
+    await select(5)
+    const saved = JSON.parse(storage.get(key))
+    assert.equal(saved[0], 'remote.5'); assert.equal(new Set(saved).size, 10)
+    h.stop()
+    hidden = 5; language = '当前名称'
+    h = mountFilter({ fields: schema }, storage)
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.equal(h.state.fieldOptions[0].dataIndex, 'remote.10')
+    assert.equal(h.state.fieldOptions[0].title, '当前名称 remote.10')
+    assert.equal(h.state.fieldOptions[9].dataIndex, 'url', 'ordinary fields follow the nine visible recent entries')
+    assert.equal(h.state.fieldOptions.some(field => field.dataIndex === 'remote.5'), false)
+    assert.equal(h.state.fieldOptions.filter(field => field.dataIndex === 'remote.10').length, 1)
+    h.stop()
+    h = mountFilter({ fields: schema, modelValue: [{ column: 'remote.1', termType: 'gt', value: 99 }] }, storage)
+    await settleSuggestions(h)
+    assert.deepEqual(JSON.parse(storage.get(key)), saved, 'route restoration does not count as use or persist values')
+  } finally { h.stop() }
+})
+
+test('changing a search cancels an in-flight next page and prevents overlapping page requests', async () => {
+  const requests = []
+  const h = mountFilter({ fields: [{ dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: (keyword, context) => new Promise(resolve => requests.push({ keyword, context, resolve })),
+  } }] })
+  try {
+    h.state.fieldPanelOpen = true
+    await vue.nextTick(); h.drain()
+    requests[0].resolve({ items: [remoteCandidate(0)], hasMore: true })
+    await settleSuggestions(h)
+    const pending = h.state.loadMoreFields()
+    void h.state.loadMoreFields()
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].context.pageIndex, 1)
+    h.state.fieldKeyword = 'pressure'
+    await vue.nextTick(); h.drain()
+    assert.equal(requests[1].context.signal.aborted, true)
+    requests[1].resolve({ items: [remoteCandidate(1)], hasMore: false })
+    requests[2].resolve({ items: [remoteCandidate(2)], hasMore: false })
+    await pending; await settleSuggestions(h)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['remote.2'])
+  } finally { h.stop() }
+})
+
+test('history lookup failure keeps browsing available and retries without refetching a completed page', async () => {
+  const storage = new Map([['condition-filter:recent:catalog', JSON.stringify(['remote.1'])]])
+  let reads = 0
+  let attempts = 0
+  const h = mountFilter({ fields: [fields[1], { dataIndex: 'catalog', title: 'Catalog', search: {
+    type: 'string', loadSuggestions: async () => { reads++; return [remoteCandidate(0)] },
+    resolveFields: async () => {
+      if (++attempts === 1) throw new Error('unavailable')
+      return [remoteCandidate(1).field]
+    },
+  } }] }, storage)
+  try {
+    h.state.fieldPanelOpen = true
+    await settleSuggestions(h)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['url', 'remote.0'])
+    assert.equal(h.state.fieldSuggestionsError, true)
+    await h.state.loadMoreFields(); await vue.nextTick()
+    assert.equal(reads, 1)
+    assert.equal(h.state.fieldSuggestionsError, false)
+    assert.deepEqual(h.state.fieldOptions.map(field => field.dataIndex), ['remote.1', 'url', 'remote.0'])
+    window.localStorage.setItem = () => { throw new Error('storage disabled') }
+    await h.state.onSelectField(h.state.fieldOptions[0].optionKey)
+    assert.equal(h.state.termsModel[0].column, 'remote.1')
+  } finally { h.stop() }
+})
+
+test('the field menu requests another page near its bottom and pauses automatic retries after errors', async () => {
+  let requests = 0
+  const props = vue.reactive({ hasMore: true, loading: false, error: false })
+  const app = renderer.createApp({ setup: () => () => vue.h(loadComponent('FieldSelectPanel.vue'), {
+    ...props, onLoadMore: () => requests++,
+  }) })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    state.listRef = { scrollHeight: 600, scrollTop: 0, clientHeight: 200 }
+    state.loadNearBottom(); assert.equal(requests, 0)
+    state.listRef.scrollTop = 300
+    state.loadNearBottom(); assert.equal(requests, 1)
+    props.loading = true; await vue.nextTick()
+    state.loadNearBottom(); assert.equal(requests, 1)
+    props.loading = false; props.error = true; await vue.nextTick()
+    state.loadNearBottom(); assert.equal(requests, 1)
+  } finally { app.unmount() }
+})
+
+test('appending candidates does not scroll an earlier active row back into view', async () => {
+  let scrolls = 0
+  const props = vue.reactive({ fields: [remoteCandidate(0).field], activeKey: 'remote.0', keyword: '' })
+  const component = loadComponent('FieldSelectPanel.vue')
+  const app = renderer.createApp({ setup: () => () => vue.h(component, props) })
+  app.mount({ children: [] })
+  try {
+    const state = app._instance.subTree.component.setupState
+    state.listRef = { scrollTop: 200, querySelectorAll: () => [
+      { dataset: { fieldKey: 'remote.0' }, scrollIntoView: () => scrolls++ },
+    ] }
+    props.fields = [...props.fields, remoteCandidate(1).field]
+    await vue.nextTick(); await vue.nextTick()
+    assert.equal(state.listRef.scrollTop, 200)
+    assert.equal(scrolls, 0)
+    props.keyword = 'changed'
+    await vue.nextTick()
+    assert.equal(state.listRef.scrollTop, 0)
+  } finally { app.unmount() }
+})
 
 test('typed field candidates rank exact, prefix and contained matches before literal fallbacks, with stable ties', async () => {
   const h = mountFilter({ fields: [
@@ -242,20 +661,20 @@ test('finishing overflow editing does not repeat a settled query', async () => {
 })
 
 for (const prop of ['fields', 'columns']) {
-  test(`${prop}: only an unrenamed primary key omits null operators by default`, async () => {
+  test(`${prop}: supported operators follow type and declarations regardless of field name`, async () => {
     const field = (dataIndex, search = {}) => ({ title: dataIndex, dataIndex, search: { type: 'string', ...search } })
     const h = mountFilter({ fields: [], [prop]: [field('id'), field('parentId'), field('alias', { rename: 'id' })] })
     const options = key => h.state.getTermTypeOptions(h.state.columnsMap[key]).map(option => option.value)
     const textOps = ['like', 'nlike', 'eq', 'not']
     const allTextOps = [...textOps, 'isnull', 'notnull']
     try {
-      assert.deepEqual(options('id'), textOps)
+      assert.deepEqual(options('id'), allTextOps)
       assert.deepEqual(options('parentId'), allTextOps)
       assert.deepEqual(options('alias'), allTextOps)
       for (const [search, expected] of [
-        [{ rename: 'id', termFilter: ['nlike'] }, ['like', 'eq', 'not']],
-        [{ type: 'number' }, ['eq', 'not', 'gt', 'gte', 'lt', 'lte']],
-        [{ type: 'select' }, ['in', 'nin', 'eq', 'not']],
+        [{ rename: 'id', termFilter: ['nlike'] }, ['like', 'eq', 'not', 'isnull', 'notnull']],
+        [{ type: 'number' }, ['eq', 'not', 'gt', 'gte', 'lt', 'lte', 'isnull', 'notnull']],
+        [{ type: 'select' }, ['in', 'nin', 'eq', 'not', 'isnull', 'notnull']],
         [{ rename: 'parentId' }, allTextOps],
         [{ termTypeOptions: ['eq', 'isnull'] }, ['eq', 'isnull']],
         [{ type: 'select', termOptions: [{ value: 'knowledge-tag-bind', label: '任意标签' }] }, ['knowledge-tag-bind']],
@@ -268,9 +687,9 @@ for (const prop of ['fields', 'columns']) {
   })
 }
 
-test('restored ID null checks still execute, but switching from a nullable field cannot create one', async () => {
+test('declared operators preserve saved null checks and exclude unsupported options on field switch', async () => {
   const h = mountFilter({ fields: [
-    { dataIndex: 'id', title: 'ID', search: { type: 'string' } },
+    { dataIndex: 'id', title: 'ID', search: { type: 'string', defaultTermType: 'eq', termTypeOptions: ['like', 'nlike', 'eq', 'not'] } },
     { dataIndex: 'remark', title: '备注', search: { type: 'string' } },
   ] })
   try {
@@ -387,6 +806,28 @@ test('same-turn external changes coalesce, incomplete edits stay quiet and manua
     h.state.triggerSearch()
     assert.equal(h.changes.length, 3)
     assert.equal(h.timers.size, 0)
+  } finally { h.stop() }
+})
+
+test('switching a nullary condition to a comparison retains the draft until its value is complete', async () => {
+  const h = mountFilter({ modelValue: [{ column: 'count', termType: 'isnull' }] })
+  try {
+    await vue.nextTick()
+    const term = h.state.termsModel[0]
+    h.state.onTermTypeChange(term.key, 'gt')
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0, 'an incomplete comparison must not publish an empty route query')
+    assert.equal(h.timers.size, 0)
+    assert.equal(h.state.termsModel[0].termType, 'gt')
+    assert.equal(h.state.valuePanelTermKey, term.key)
+    h.state.onApplyPanelValue(term.key, { column: 'count', termType: 'gt', value: 40 })
+    await vue.nextTick()
+    assert.equal(h.changes.length, 1)
+    assert.equal(h.changes[0].terms[0].value, 40)
+    assert.equal(h.changes[0].terms[0].termType, 'gt')
+    h.state.onRemoveTerm(term.key)
+    await vue.nextTick()
+    assert.deepEqual(h.changes.at(-1).terms, [], 'explicit removal still updates the query')
   } finally { h.stop() }
 })
 
@@ -539,6 +980,17 @@ test('value panel marks continuous edits as input and leaves date/option selecti
     state.onConfirmKeydown({ key: 'Enter', isComposing: false })
     assert.equal(applies.length, 2)
     assert.equal(applies.at(-1).options, undefined)
+    props.term = { column: 'count', termType: 'in', value: [32, 21] }
+    await vue.nextTick()
+    const beforeIncomplete = applies.length
+    for (const incomplete of [[32, 21, undefined], [32, null], [32, ''], [32, NaN], [Infinity], []]) {
+      state.onValueItemUpdate(incomplete)
+      state.onConfirmKeydown({ key: 'Enter', isComposing: false })
+    }
+    assert.equal(applies.length, beforeIncomplete, 'an unfinished third value must not submit the first two')
+    state.onValueItemSubmit([32, 21, 0])
+    assert.deepEqual(applies.at(-1).value.value, [32, 21, 0])
+    assert.equal(applies.at(-1).options.close, true)
     props.column = 'requestTime'
     props.term = { column: 'requestTime', termType: 'btw', value: [1000, 2000] }
     await vue.nextTick()
@@ -547,6 +999,11 @@ test('value panel marks continuous edits as input and leaves date/option selecti
     const count = applies.length
     state.onConfirmKeydown({ key: 'Enter', isComposing: false })
     assert.equal(applies.length, count)
+    props.term = { column: 'requestTime', termType: 'in', value: [1000, 2000] }
+    await vue.nextTick()
+    state.onValueItemUpdate([3000, 4000, 5000])
+    assert.equal(applies.at(-1).options.close, false, 'date sets stay open for more values')
+    assert.equal(applies.at(-1).options.source, 'input')
     props.column = 'status'
     props.term = { column: 'status', termType: 'eq', value: 0 }
     await vue.nextTick()
@@ -645,4 +1102,122 @@ test('a rendered custom editor confirms its latest value, closes the panel and s
     await vue.nextTick()
     assert.equal(h.changes.length, 2)
   } finally { app.unmount(); h.stop() }
+})
+
+test('operator examples follow field types, preserve custom options and exist in all locales', () => {
+  const component = loadComponent('OperatorSelectPanel.vue')
+  const props = vue.reactive({ options: [], field: { title: '温度', dataIndex: 'temperature', search: { type: 'number', componentProps: { addonAfter: '℃' } } } })
+  const app = renderer.createApp({ setup: () => () => vue.h(component, props) })
+  app.mount({ children: [] })
+  const state = app._instance.subTree.component.setupState
+  try {
+    assert.equal(state.example({ value: 'gt' }), '例：温度 > 40 ℃')
+    assert.equal(state.example({ value: 'custom', shortDescription: 'Custom meaning' }), 'Custom meaning')
+    for (const locale of ['en', 'ja']) {
+      const messages = JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/locales/lang/${locale}.json`), 'utf8'))
+      for (const key of Object.keys(operatorMessages).filter(key => key.includes('.operatorExample.') || key.includes('.multiValue.'))) assert.ok(messages[key], `${locale}: ${key}`)
+    }
+  } finally { app.unmount() }
+})
+
+const mountValueEditor = (name, initialProps) => {
+  const props = vue.reactive(initialProps)
+  const updates = [], submissions = [], changes = []
+  const component = loadComponent(name)
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', Object.fromEntries(fields.map(field => [field.dataIndex, field])))
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props,
+      'onUpdate:value': value => { updates.push(value); props.value = value },
+      onSubmit: value => submissions.push(value), onChange: value => changes.push(value),
+    })
+  } })
+  app.mount({ children: [] })
+  return { props, updates, submissions, changes, state: app._instance.subTree.component.setupState, stop: () => app.unmount() }
+}
+
+test('sets use a variable-length editor while between retains two endpoints', async () => {
+  const h = mountValueEditor('../Search/Filter/ValueItem.vue', { column: 'count', termType: 'in', value: [32, 21, 0] })
+  try {
+    for (const termType of ['in', 'nin']) {
+      h.props.termType = termType; await vue.nextTick()
+      assert.equal(h.state.isScalarSetMode, true)
+      assert.equal(h.state.isNumberRangeMode, false)
+    }
+    h.state.onSetValueChange(2, -2.5)
+    h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), [32, 21, -2.5], 'legacy Search still receives confirmation')
+    for (const termType of ['btw', 'nbtw']) {
+      h.props.termType = termType; await vue.nextTick()
+      assert.equal(h.state.isScalarSetMode, false)
+      assert.equal(h.state.isNumberRangeMode, true)
+    }
+    h.props.column = 'requestTime'; h.props.termType = 'in'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, true); assert.equal(h.state.isRangeMode, false)
+    h.props.termType = 'btw'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, false); assert.equal(h.state.isRangeMode, true)
+    h.props.column = 'url'; h.props.termType = 'nin'; await vue.nextTick()
+    assert.equal(h.state.isScalarSetMode, true)
+  } finally { h.stop() }
+})
+
+test('set edits use the shared value model and preserve zero, negative decimals and remaining values', async () => {
+  const h = mountValueEditor('../Search/Filter/ValueItem.vue', { column: 'count', termType: 'in', value: [32, 21] })
+  try {
+    h.state.addSetValue(); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [32, 21, undefined])
+    h.state.onSetValueChange(2, 0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [32, 21, 0])
+    h.state.removeSetValue(0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [21, 0])
+    h.state.onSetValueChange(0, -2.5); h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), [-2.5, 0])
+    h.state.removeSetValue(0); h.state.removeSetValue(0); await vue.nextTick()
+    assert.deepEqual(h.updates.at(-1), [])
+    assert.deepEqual(h.state.setValues, [undefined], 'an empty set retains a normal value input')
+    h.props.value = [1, 2, 3, 4, 5]; await vue.nextTick()
+    assert.equal(h.state.setValues.length, 5)
+    h.props.column = 'url'; await vue.nextTick()
+    h.props.value = ['001', '0', 'a b']; await vue.nextTick()
+    h.state.onSetValueChange(1, '002'); h.state.onSubmit()
+    assert.deepEqual(h.changes.at(-1), ['001', '002', 'a b'])
+  } finally { h.stop() }
+})
+
+test('set rows render the existing scalar editor with its field props and never a range', async () => {
+  const component = loadComponent('../Search/Filter/ValueItem.vue', true)
+  const props = vue.reactive({ column: 'count', termType: 'in', value: [32, 21, 0] })
+  const componentProps = { addonAfter: '℃', precision: 2 }
+  const map = Object.fromEntries(fields.map(field => [field.dataIndex, field]))
+  map.count = { ...map.count, search: { type: 'number', componentProps } }
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', map)
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props, 'onUpdate:value': value => { props.value = value } })
+  } })
+  app.config.warnHandler = () => {}
+  app.mount({ children: [] })
+  const inputs = vnode => {
+    if (!vnode || typeof vnode !== 'object') return []
+    if (vnode.type === 'a-input-number' || vnode.type === 'a-input') return [vnode]
+    return [vnode.component?.subTree, ...(Array.isArray(vnode.children) ? vnode.children : [])].flatMap(inputs)
+  }
+  try {
+    let controls = inputs(app._instance.subTree)
+    assert.equal(controls.length, 3)
+    for (const control of controls) {
+      assert.equal(control.type, 'a-input-number')
+      assert.equal(control.props.addonAfter, '℃')
+      assert.equal(control.props.precision, 2)
+    }
+    controls[2].props.onChange(-2.5)
+    await vue.nextTick()
+    assert.deepEqual(props.value, [32, 21, -2.5])
+    props.termType = 'btw'; props.value = [21, 32]; await vue.nextTick()
+    assert.equal(inputs(app._instance.subTree).length, 2)
+    props.column = 'url'; props.termType = 'in'; props.value = ['001', 'a b', '0']; await vue.nextTick()
+    controls = inputs(app._instance.subTree)
+    assert.deepEqual(controls.map(control => control.props.value), ['001', 'a b', '0'])
+    assert.ok(controls.every(control => control.type === 'a-input'))
+  } finally { app.unmount() }
 })

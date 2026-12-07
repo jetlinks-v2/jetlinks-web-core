@@ -9,7 +9,7 @@ type Token = {
 
 const logicTypes = new Set(['and', 'or'])
 
-const nullaryTermTypes = new Set(['isnull', 'notnull'])
+const nullaryTermTypes = new Set(['isnull', 'notnull', 'exists', 'missing'])
 
 const termTypeOperatorMap: Record<string, string> = {
   eq: '=',
@@ -26,6 +26,8 @@ const termTypeOperatorMap: Record<string, string> = {
   nbtw: 'not between',
   isnull: 'is null',
   notnull: 'is not null',
+  exists: 'exists',
+  missing: 'missing',
 }
 
 const operatorTermTypeMap = Object.entries(termTypeOperatorMap).reduce<Record<string, string>>((acc, [key, value]) => {
@@ -124,7 +126,7 @@ export const isConditionClause = (
   return !isConditionGroup(item) && !!item?.column && !!item?.termType
 }
 
-const toComparableTerms = (terms: ConditionTerm[] = []) => {
+const toComparableTerms = (terms: ConditionTerm[] = []): ConditionTerm[] => {
   return terms.map((item, index) => ({
     ...(isConditionGroup(item)
       ? {
@@ -199,7 +201,8 @@ const resolveColumnKey = (column: string | undefined, aliasMap: Map<string, stri
     return undefined
   }
 
-  return aliasMap.get(column) || aliasMap.get(String(column).trim()) || undefined
+  // 保存引用可能先于远程 schema 到达，保留条件以免恢复时漏筛选。
+  return aliasMap.get(column) || aliasMap.get(String(column).trim()) || String(column).trim() || undefined
 }
 
 const ensureTermKey = (item: ConditionTerm) => {
@@ -214,7 +217,7 @@ const hasArrayValue = (value: any) => {
   return Array.isArray(value) && value.some(item => !isNullishValue(item))
 }
 
-const hasTermValue = (item: ConditionTerm) => {
+const hasTermValue = (item: ConditionTerm): boolean => {
   if (isConditionGroup(item)) {
     return Array.isArray(item.terms) && item.terms.some(child => hasTermValue(child))
   }
@@ -505,7 +508,7 @@ export const isSameTerms = (source: ConditionTerm[] = [], target: ConditionTerm[
   return JSON.stringify(toComparableTerms(source)) === JSON.stringify(toComparableTerms(target))
 }
 
-export const normalizeInputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
+export const normalizeInputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []): ConditionTerm[] => {
   const { aliasMap } = getColumnsMeta(columns)
 
   return terms
@@ -543,7 +546,7 @@ export const normalizeInputTerms = (terms: ConditionTerm[] = [], columns: Condit
     .filter(Boolean) as ConditionTerm[]
 }
 
-const hasConditionGroups = (terms: ConditionTerm[] = []) => {
+const hasConditionGroups = (terms: ConditionTerm[] = []): boolean => {
   return terms.some(item => isConditionGroup(item) || hasConditionGroups(item.terms || []))
 }
 
@@ -929,7 +932,7 @@ export const decodeLegacySearchQuery = (value: unknown, columns: ConditionFieldS
   return normalizeInputTerms(terms, columns)
 }
 
-export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
+export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []): ConditionTerm[] => {
   const { columnsMap } = getColumnsMeta(columns)
   const normalizedTerms = normalizeInputTerms(terms, columns)
 
@@ -1012,7 +1015,7 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
     }
 
     return normalizedItem
-  }).filter((item) => {
+  }).filter((item): item is ConditionTerm => {
     if (!item) {
       return false
     }

@@ -10,6 +10,33 @@ import {
   resolveWorkflowGuideToolResult,
 } from '../src/layout/components/AiChat/workflowGuides'
 
+test('typed output purpose survives compilation and session projection without changing legacy ports', () => {
+  const tool = defineClientTool({
+    id: 'anonymous_output_use',
+    description: { text: 'Read records with an optional display', capabilities: ['anonymous.read'] },
+    effect: { kind: 'READ' },
+    inputs: [{ id: 'purpose', defaultValue: 'export', valueType: {
+      type: 'enum', valueType: { type: 'string' },
+      elements: [{ value: 'export' }, { value: 'intermediate' }],
+    } }],
+    output: clientToolOutput.detail({ name: 'view', type: 'presentation', shape: 'anonymous.view',
+      mediaType: 'application/vnd.anonymous+json', defaultPurpose: 'export', purposeArgument: 'purpose' }),
+    execute: () => ({ rows: [] }),
+  })
+  const session = toAiClientToolSessionDefinition(tool) as any
+  const routing = session.expands['x-ai-routing']
+  assert.equal(routing.producerPorts[0].defaultPurpose, 'export')
+  assert.equal(routing.producerPorts[0].purposeArgument, 'purpose')
+  assert.equal(session.inputs[0].expands.default, 'export')
+  assert.equal(validateAiClientToolRoutingMetadata(session).status, 'valid')
+  for (const invalid of [{ purposeArgument: '' }, { defaultPurpose: 'unknown' }, { type: 'structured-data' }]) {
+    const broken = { ...session, expands: { ...session.expands, 'x-ai-routing': { ...routing,
+      producerPorts: [{ ...routing.producerPorts[0], ...invalid }],
+    } } }
+    assert.equal(validateAiClientToolRoutingMetadata(broken).status, 'malformed')
+  }
+})
+
 test('workflow discovery exposes every declared guide through bounded pages without domain-specific ranking', () => {
   const guides = Array.from({ length: 19 }, (_, index) => ({
     id: `guide-${String(index).padStart(2, '0')}`, title: `Guide ${index}`, priority: 100 - index,
@@ -177,6 +204,31 @@ test('explicit string bounds survive serialization without requiring optional in
       output: clientToolOutput.detail({ name: 'resource-detail', shape: 'resource.detail', select: value => value }),
     }), /invalid string bounds/)
   }
+})
+
+test('max-only string bounds survive nested serialization and reject malformed declarations', () => {
+  const create = (valueType: ClientToolInput['valueType']) => defineClientTool({
+    id: 'max_only_input', description: { text: 'Read bounded input', capabilities: ['input.read'] },
+    inputs: [{ id: 'text', valueType }], effect: { kind: 'READ' }, execute: async () => ({}),
+    output: clientToolOutput.detail({ name: 'input-detail', shape: 'input.detail', select: value => value }),
+  })
+  for (const maxLength of [0, 12]) {
+    for (const [valueType, expected] of [
+      [{ type: 'string', maxLength }, { type: 'string', maxLength }],
+      [{ type: 'array', elementType: { type: 'string', maxLength } },
+        { type: 'array', items: { type: 'string', maxLength } }],
+      [{ type: 'object', properties: [{ id: 'nested', valueType: { type: 'string', maxLength } }] },
+        { type: 'object', properties: { nested: { type: 'string', maxLength } } }],
+    ] as const) {
+      const wire = toAiClientToolSessionDefinition(create(valueType)) as Record<string, any>
+      assert.deepEqual(wire.expands._schema.allOf, [{ properties: { text: expected } }])
+      assert.equal(wire.inputs[0].expands?.required, undefined)
+    }
+  }
+  for (const valueType of [
+    { type: 'integer', maxLength: 1 },
+    ...[-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(maxLength => ({ type: 'string', maxLength })),
+  ]) assert.throws(() => create(valueType), /invalid string bounds/)
 })
 
 const createSeriesContract = () => defineAiClientToolContract({
