@@ -1,5 +1,11 @@
 # 对象概览与连续阅读
 
+## 模块扩展消费
+
+业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册 component/editor，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约，编辑器沿原 runtime 执行并转发 close/operation。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
+
+整页扩展沿 `@jetlinks-web-core/components/ObjectPage` 的注册与生命周期契约，不替代数据能力和原操作协议。
+
 ## 对象操作与本次参数
 
 `ObjectParameters` 接收原字段模型和本次 `modelValue`，直接使用 FormRenderer 的阅读、原位编辑及整组校验。普通文本和数字沿 Enter/失焦接受、Esc 取消，不铺整行输入及取消/完成；日期和枚举使用标准选择器。只有引用、数组/结构和密码等真实差异使用原扩展。局部完成通过 `update:modelValue` 接受本次参数；`accept()` 调用公共 collect 接受尚在编辑的值，成功返回原协议参数，失败返回 undefined 并保留错误，宿主必须停止查询或 prepare。组件不执行业务写入。布尔原始值、枚举翻译、时间及高精度数值通过原元数据适配保留；已授权候选仍由来源提供。

@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { CapabilitySchema, PersistedDataBinding, PersistedOperationBinding } from '../data-capability/types'
+import type { CapabilitySchema, DataCapabilityRuntime, PersistedDataBinding, PersistedOperationBinding } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
 
 export interface ObjectReference {
@@ -141,14 +141,26 @@ export interface ObjectMember {
   metadata: ObjectPropertyMetadata | ObjectFunctionMetadata
   schema?: CapabilitySchema
 }
+export interface ObjectOperationViewProps {
+  member: ObjectMember
+  object?: ObjectReference
+  binding?: PersistedOperationBinding
+  runtime: () => DataCapabilityRuntime | undefined
+}
+export interface ObjectMemberViewProps {
+  member?: ObjectMember
+  value: unknown
+  live?: boolean
+}
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
-  /** Receives { member, value }: one target's raw output, including arrays; the host owns read state. */
-  component?: Component
+  /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */
+  component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */
   isEmpty?: (value: unknown) => boolean
-  editor?: Component
+  /** Emits close/operation; execution and authorization use the supplied original runtime. */
+  editor?: Component<ObjectOperationViewProps>
 }
 export interface ObjectMemberSelection {
   object?: VariableObjectSpec

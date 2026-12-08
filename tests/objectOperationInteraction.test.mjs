@@ -77,7 +77,7 @@ test('changing accepted input invalidates a prepared command and an absent runti
 })
 
 test('the operation dialog closes on a different object and keeps an equivalent metadata refresh', async t => {
-  const load = createComponentLoader()
+  const load = createComponentLoader({ '../utils/module-registry': { moduleRegistry: { getAllModules: () => new Map(), onChange: () => () => {} } } })
   const Dialog = load('components/ObjectOverview/ObjectOperationDialog.vue').default
   const object = vue.ref({ type: 'device', id: 'pump-1' })
   const entry = vue.ref({ selection: { member: { type: 'device', providerId: 'control', kind: 'action', id: 'start' } }, member: { ref: { type: 'device', providerId: 'control', kind: 'action', id: 'start' }, metadata: { inputs: [] } } })

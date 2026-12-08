@@ -3,14 +3,14 @@ import { computed, onMounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ObjectParameters from './ObjectParameters.vue'
 import ObjectMemberValue from './ObjectMemberValue.vue'
-import type { ObjectFunctionMetadata, ObjectMember, ObjectReference } from '../../object-capability/types'
-import type { DataCapabilityRuntime, PersistedOperationBinding, OperationEvent } from '../../data-capability/types'
+import type { ObjectFunctionMetadata, ObjectOperationViewProps } from '../../object-capability/types'
+import type { OperationEvent } from '../../data-capability/types'
 import { useObjectOperation } from '../../object-capability/useObjectOperation'
 import { objectOverviewMessages } from './messages'
 import { isValueBinding } from '../../data-capability/utils'
 import { operationInputMemory } from '../../object-capability/operationInputMemory'
 
-const props = defineProps<{ member: ObjectMember; object?: ObjectReference; binding?: PersistedOperationBinding; runtime: () => DataCapabilityRuntime | undefined }>()
+const props = defineProps<ObjectOperationViewProps>()
 const emit = defineEmits<{ operation: [event: OperationEvent]; close: [] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { input, prepared, resolvedInput, impacts, busy, failed, failure, warning, warningMessage, result, completed, prepare, execute, revise, reset } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
