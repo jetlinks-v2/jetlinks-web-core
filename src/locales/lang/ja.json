@@ -1,4 +1,6 @@
 {
+  "MetadataValueItem.true": "はい",
+  "MetadataValueItem.false": "いいえ",
   "MetadataSemantics.contextProperty": "コンテキスト参照フィールド",
   "MetadataSemantics.validFrom": "有効期間の開始フィールド",
   "MetadataSemantics.validTo": "有効期間の終了フィールド",

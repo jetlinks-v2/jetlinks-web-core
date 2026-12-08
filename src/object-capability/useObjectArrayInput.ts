@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { i18nText } from '../components/I18n/text'
 import type { I18nMessages } from '../components/I18n/types'
 import type { ObjectPropertyMetadata } from './types'
+import { isFileValueType } from './fileValue'
 
 export function useObjectArrayInput(
   field: Readonly<Ref<ObjectPropertyMetadata>>,
@@ -17,7 +18,7 @@ export function useObjectArrayInput(
   const compact = computed(() => width.value > 0 && width.value < 600)
   const element = computed(() => field.value.valueType.elementType || { type: 'string' })
   const rows = computed(() => (Array.isArray(value.value) ? value.value : []))
-  const properties = computed(() => element.value.properties || [])
+  const properties = computed(() => isFileValueType(element.value) ? [] : element.value.properties || [])
   const columns = computed(() => [
     ...properties.value.map((field, index) => ({
       key: index,

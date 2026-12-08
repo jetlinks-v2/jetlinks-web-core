@@ -1,4 +1,6 @@
 {
+  "MetadataValueItem.true": "Yes",
+  "MetadataValueItem.false": "No",
   "MetadataSemantics.contextProperty": "Context reference field",
   "MetadataSemantics.validFrom": "Validity start field",
   "MetadataSemantics.validTo": "Validity end field",

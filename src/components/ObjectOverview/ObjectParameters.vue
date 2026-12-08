@@ -76,7 +76,7 @@ defineExpose({ accept })
     <template v-for="item in customFields" :key="item.key" #[`editor-${item.renderer}`]="scope">
       <ObjectReferenceSelect v-if="reference(item.key)" :reference="reference(item.key)!" :value="referenceValue(scope.value)" :label="item.label" :disabled="disabled" :required="item.required" @update:value="scope.update" @select="value => { if (value) names[item.key] = value }" @confirm="scope.confirm()" @cancel="scope.cancel" />
       <template v-else>
-        <ObjectInputValue :field="field(item.key)" :model-value="scope.value" :aria-label="item.label" v-bind="{ context: { object, member, field: field(item.key) } }" @update:model-value="scope.update" />
+        <ObjectInputValue :field="field(item.key)" :model-value="scope.value" :aria-label="item.label" v-bind="{ context: { object, member, field: field(item.key) } }" @update:model-value="scope.update" @validation="scope.setError" />
         <div class="object-parameters__editing-actions"><a-button type="text" size="small" @click="scope.cancel">{{ t('cancel') }}</a-button><a-button type="text" size="small" @click="scope.confirm()">{{ t('parameterDone') }}</a-button></div>
       </template>
     </template>

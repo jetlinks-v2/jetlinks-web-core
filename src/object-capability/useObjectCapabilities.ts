@@ -63,7 +63,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
             throw new Error('Unavailable source preparation query')
           await api.command(target, provider, command, {}, true, signal)
         }
-        const keys = [...new Set(entries.flatMap(referencePropertyKeys))]
+        const keys = [...new Set(entries.flatMap(member => referencePropertyKeys(member, members.value)))]
         for (let offset = 0; offset < keys.length; offset += 128) {
           if (stale()) return
           data.push(...await api.properties(target, provider, keys.slice(offset, offset + 128), signal))
@@ -73,7 +73,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
         const properties = new Map(data.map(row => [row.property, row.value]))
         for (const member of entries) {
           const key = objectCapabilityId(member.ref), value = properties.get(member.ref.id)
-          const reference = referenceValue(member, value, properties)
+          const reference = referenceValue(member, value, properties, target, members.value)
           result[key] = { status: reference ? 'loading' : 'ready', value }
           if (reference) references.push({ key, value: reference })
         }

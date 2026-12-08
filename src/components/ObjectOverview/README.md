@@ -6,6 +6,14 @@
 
 整页扩展沿 `@jetlinks-web-core/components/ObjectPage` 的注册与生命周期契约，不替代数据能力和原操作协议。
 
+嵌套字段复用 `objectPresentations.values`：按字段或值类型明确声明的 `semanticTypes` 匹配 `{ semanticType, component, editor? }`，传递原对象、成员、字段和分段路径；多个匹配冲突时回退通用组件。`sections.layout` 可选 auto/fields/readings/table，`sections.component` 只替换正文，外壳、授权读取、失败状态及操作仍由宿主负责。自定义组件收到的值先按原 schema 递归脱敏，未知字段保留在通用详情中。
+
+操作配置沿成员的 `configuration` 声明可选组件、输入及 `describe`；`describeObjectOperation` 只细化已选原成员的结果模型，不执行动作、不修改原 Provider 或成员身份。业务模块只注册自己的配置与展示，消费者引用公共对象能力。
+
+文件值沿平台 FileInfo 的 ID、名称和公开元信息保存，以普通 object 的 `semanticTypes: ['file']` 声明；查看时解析授权地址，不持久化访问凭证。公共文件输入复用原上传组件，上传中或失败沿 FormRenderer 自定义编辑槽的 `setError(message?)` 阻止确认，失败替换保留原值；错误不进入数据草稿。
+
+默认结构展示按 schema 保留字段顺序和原始标识；布尔数组用有索引的状态矩阵，对象数组仅在声明公共元素 schema 时用表格，其他集合有界逐批展开。`Presentation` 的 primary/icon/hideWhenZero/attention 沿公共元数据解释，完整详情保留原值；观测时间和质量仅沿已声明字段路径读取，不用刷新时间代替采样时间。
+
 ## 对象操作与本次参数
 
 `ObjectParameters` 接收原字段模型和本次 `modelValue`，直接使用 FormRenderer 的阅读、原位编辑及整组校验。普通文本和数字沿 Enter/失焦接受、Esc 取消，不铺整行输入及取消/完成；日期和枚举使用标准选择器。只有引用、数组/结构和密码等真实差异使用原扩展。局部完成通过 `update:modelValue` 接受本次参数；`accept()` 调用公共 collect 接受尚在编辑的值，成功返回原协议参数，失败返回 undefined 并保留错误，宿主必须停止查询或 prepare。组件不执行业务写入。布尔原始值、枚举翻译、时间及高精度数值通过原元数据适配保留；已授权候选仍由来源提供。

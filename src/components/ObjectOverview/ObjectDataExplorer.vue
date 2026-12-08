@@ -9,10 +9,11 @@ import ObjectDataView from './ObjectDataView.vue'
 import ObjectMemberValue from './ObjectMemberValue.vue'
 import type { ObjectContentEntry } from './ObjectContentGroup.vue'
 import type { DataCapabilityRuntime } from '../../data-capability/types'
+import type { ObjectReference } from '../../object-capability/types'
 import { useObjectDataQuery } from '../../object-capability/useObjectDataQuery'
 import { objectOverviewMessages } from './messages'
 
-const props = defineProps<{ entry?: ObjectContentEntry; runtime: () => DataCapabilityRuntime | undefined }>()
+const props = defineProps<{ entry?: ObjectContentEntry; object?: ObjectReference; runtime: () => DataCapabilityRuntime | undefined }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { access, analysis, fields, objectTypes, typesBusy, typesFailed, valueType, range, mode, operation, intervalSeconds, input,
@@ -77,7 +78,7 @@ const modes = computed(() => {
             <template #bodyCell="{ column, record }">
               <time v-if="column.key === 'timestamp'">{{ new Date(record.timestamp).toLocaleString() }}</time>
               <span v-else-if="column.key === 'object'">{{ record.object.name || record.object.id }}</span>
-              <ObjectDataView v-else :value="record.value" :metadata="valueType" compact />
+              <ObjectDataView v-else :value="record.value" :metadata="valueType" :context="{ object: record.object || object, member: entry?.member, field: mode === 'history' ? entry?.member?.metadata : undefined }" compact />
             </template>
           </a-table>
         </template>
@@ -87,12 +88,12 @@ const modes = computed(() => {
         <a-alert v-if="typesFailed" type="warning" show-icon :message="t('queryOptionsFailed')">
           <template #action><a-button type="link" @click="retryTypes">{{ t('retry') }}</a-button></template>
         </a-alert>
-        <ObjectParameters ref="parameters" v-model="input" :fields="fields" :member="entry?.member" :options="parameterOptions" :options-loading="typesBusy" :disabled="busy" />
+        <ObjectParameters ref="parameters" v-model="input" :fields="fields" :object="object" :member="entry?.member" :options="parameterOptions" :options-loading="typesBusy" :disabled="busy" />
         <a-button type="primary" :loading="busy" @click="queryParameters">{{ t('queryData') }}</a-button>
         <template v-if="result">
           <div v-for="value in result.values" :key="JSON.stringify(value.object)">
             <small v-if="result.values.length > 1">{{ value.object.name || value.object.id }}</small>
-            <ObjectMemberValue :value="value.value" :metadata="value.metadata" :member="entry?.member" :presentation="entry?.presentation" default-expanded />
+            <ObjectMemberValue :value="value.value" :object="value.object" :metadata="value.metadata" :member="entry?.member" :presentation="entry?.presentation" default-expanded />
           </div>
         </template>
       </template>

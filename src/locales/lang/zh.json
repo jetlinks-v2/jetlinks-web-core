@@ -1,4 +1,6 @@
 {
+  "MetadataValueItem.true": "是",
+  "MetadataValueItem.false": "否",
   "MetadataSemantics.contextProperty": "上下文引用字段",
   "MetadataSemantics.validFrom": "有效期开始字段",
   "MetadataSemantics.validTo": "有效期结束字段",

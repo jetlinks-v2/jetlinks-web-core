@@ -50,14 +50,25 @@ export interface ObjectReferenceValue {
 /** An explicit original action and segmented input path; a declaration never grants write permission. */
 export interface PropertyEditMapping { providerId: string; command: string; inputPath: string[] }
 
+/** Wire hints from core @Presentation and @Observation, under expands.presentation. */
+export interface ObjectPresentationHints {
+  primary?: boolean
+  icon?: string
+  hideWhenZero?: boolean
+  attention?: string
+  observedAt?: string
+  quality?: string
+}
 /** Original metadata projection. Execution Schema is derived once, never used to replace it. */
 export interface ObjectValueType {
   type: string
   expands?: Record<string, unknown> & { semanticTypes?: string[] }
   unit?: string
-  elements?: Array<{ value: unknown; text: string; textI18n?: Record<string, string> }>
+  elements?: Array<{ value: unknown; text?: string; textI18n?: Record<string, string> }>
   trueText?: string
   falseText?: string
+  trueValue?: string | number | boolean
+  falseValue?: string | number | boolean
   properties?: ObjectPropertyMetadata[]
   elementType?: ObjectValueType
   [key: string]: unknown
@@ -68,12 +79,23 @@ export interface ObjectValueContext {
   field?: ObjectPropertyMetadata | ObjectFunctionMetadata
   path?: ReadonlyArray<string | number>
 }
+export interface ObjectValuePresentation {
+  semanticType: string
+  component: Component<{ value: unknown; metadata?: ObjectValueType; context: ObjectValueContext; compact?: boolean }>
+  /** Edits only the host's draft; business execution stays with the member operation runtime. */
+  editor?: Component<ObjectValueEditorProps>
+}
+export interface ObjectValueEditorProps {
+  field: ObjectPropertyMetadata
+  modelValue?: unknown
+  context?: ObjectValueContext
+}
 export interface ObjectPropertyMetadata {
   id: string
   name?: string
   description?: string
   valueType: ObjectValueType
-  expands?: Record<string, unknown> & { semanticRole?: string; semanticTypes?: string[]; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
+  expands?: Record<string, unknown> & { semanticRole?: string; semanticTypes?: string[]; presentation?: ObjectPresentationHints; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
 }
 /** References to read-only commands in the same logical source; relation owns the wire contract. */
 export interface ObjectDataAccess {
@@ -161,6 +183,18 @@ export interface ObjectMemberPresentation {
   isEmpty?: (value: unknown) => boolean
   /** Emits close/operation; execution and authorization use the supplied original runtime. */
   editor?: Component<ObjectOperationViewProps>
+  /** Configuration contributes arguments and their declared result model; it never executes the operation. */
+  configuration?: {
+    component?: Component<ObjectOperationConfigurationProps>
+    inputs?: string[]
+    describe?: (context: ObjectOperationConfigurationProps, signal?: AbortSignal) => Promise<ObjectFunctionMetadata | undefined>
+  }
+}
+export interface ObjectOperationConfigurationProps {
+  object: { type: string; id?: string }
+  metadata: ObjectFunctionMetadata
+  /** Only literal arguments are available to a configuration-time description. */
+  parameters: Record<string, unknown>
 }
 export interface ObjectMemberSelection {
   object?: VariableObjectSpec

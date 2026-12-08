@@ -2,9 +2,8 @@
 import { computed, h, ref, shallowRef, toRef, watch } from 'vue'
 import { Modal } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { PlusOutlined, EditOutlined, ReloadOutlined, MoreOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, EditOutlined, ReloadOutlined, MoreOutlined, ExportOutlined } from '@ant-design/icons-vue'
 import { DashBoardCanvas } from '../DashBoardCanvas'
-import CloudEmpty from '../CloudEmpty/index.vue'
 import type { DashboardCatalog, DashboardValue } from '../DashBoardCanvas/types'
 import ObjectContentGroup, { type ObjectContentEntry } from './ObjectContentGroup.vue'
 import ObjectReadingView from './ObjectReadingView.vue'
@@ -18,7 +17,8 @@ import { useObjectRelatedData } from '../../object-capability/useObjectRelatedDa
 import { useObjectReadDemand } from '../../object-capability/useObjectReadDemand'
 import { useObjectViews, type ObjectViewStore } from '../../object-capability/views'
 import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
-import { objectMemberPresentation } from '../../object-capability/presentations'
+import { objectMemberPresentation, objectPresentation } from '../../object-capability/presentations'
+import { objectWidgetSection } from '../../object-capability/dashboard'
 import { objectCapabilityId, sameObjectMember } from '../../object-capability/metadata'
 import { currentObjectSelection, objectReadingSelections, addObjectDashboardSelection, dashboardSelections, objectWidgetSelections, objectWidgetGroups, objectGroupMembers, isCurrentSelection, objectDashboardHeight, objectDefaultDashboard, selectionKey, type ObjectContentWidget } from '../../object-capability/dashboard'
 import type { ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
@@ -33,7 +33,11 @@ const pollingActive = ref(false)
 const capability = useObjectCapabilities(toRef(props, 'object'), { selected, active: pollingActive, interval: refreshInterval })
 const groupLabels = computed(() => ({ data: t('basicInfo'), actions: t('operations'), status: t('currentStatus'),
   references: t('references'), observations: t('readings'), related: t('relatedData') }))
-const defaults = computed(() => objectDefaultDashboard(capability.members.value, groupLabels.value))
+const presentations = useObjectPresentationRegistry()
+const businessPage = computed(() => objectPresentation(props.object?.type, presentations.value)?.open)
+function openBusinessPage() { if (props.object) businessPage.value?.({ ...props.object }) }
+const sections = computed(() => objectPresentation(props.object?.type, presentations.value)?.sections || [])
+const defaults = computed(() => objectDefaultDashboard(capability.members.value, groupLabels.value, sections.value))
 const view = useObjectViews(toRef(props, 'object'), defaults, toRef(props, 'store'), toRef(props, 'viewId'))
 watch([() => props.active, view.editing], ([active, editing]) => { pollingActive.value = active && !editing }, { immediate: true })
 watch(view.editing, editing => { if (editing && !view.name.value) view.name.value = t('newView') })
@@ -42,7 +46,7 @@ watch(() => [props.object?.type, props.object?.id, view.currentId.value], () => 
 const standard = computed(() => !view.currentId.value && !view.editing.value)
 const selections = computed(() => standard.value
   ? objectReadingSelections(capability.members.value)
-  : dashboardSelections(view.value.value, capability.members.value, groupPages.value))
+  : dashboardSelections(view.value.value, capability.members.value, groupPages.value, sections.value))
 const demand = useObjectReadDemand(selections, toRef(props, 'object'))
 watch(demand.selections, items => { selected.value = [...new Set(items.filter(item => isCurrentSelection(item) && item.member.kind !== 'action').map(item => objectCapabilityId(item.member)))] }, { immediate: true })
 const ready = computed(() => !capability.loading.value && !capability.failed.value && Boolean(props.object))
@@ -51,7 +55,6 @@ const canvasHeight = computed(() => objectDashboardHeight(displayed.value))
 const loading = computed(() => capability.loading.value || (view.busy.value && !view.loaded.value))
 const canCustomize = computed(() => ready.value && Boolean(props.store) && view.loaded.value)
 const related = useObjectRelatedData(demand.selections, ready, capability.getRuntime, { active: pollingActive, interval: refreshInterval })
-const presentations = useObjectPresentationRegistry()
 const catalog = computed<DashboardCatalog>(() => ({ groups: [{ id: 'object', name: t('add') }], components: Object.fromEntries([
   ['object-data', t('data')], ['object-actions', t('operations')],
 ].map(([type, name]) => [type, { component: ObjectContentGroup, configs: [], groupId: 'object', defaultConfig: {
@@ -76,7 +79,7 @@ function entry(selection: ObjectMemberSelection): ObjectContentEntry {
 }
 function entries(widget: ObjectContentWidget) {
   if (Array.isArray(widget.componentProps.contentGroups) && objectWidgetGroups(widget).length) return objectWidgetGroups(widget).flatMap(group => objectGroupMembers(capability.members.value, group)).map(currentObjectSelection).map(entry)
-  return objectWidgetSelections(widget, capability.members.value, groupPages.value[widget.id]).map(entry)
+  return objectWidgetSelections(widget, capability.members.value, groupPages.value[widget.id], sections.value).map(entry)
 }
 function groupCount(widget: ObjectContentWidget) { return widget.componentProps.contentGroups ? 0 : objectWidgetGroups(widget).reduce((count, group) => count + objectGroupMembers(capability.members.value, group).length, 0) }
 function groupSize(widget: ObjectContentWidget) { return widget.componentProps.contentGroup === 'actions' ? 4 : 6 }
@@ -127,6 +130,7 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
         <a-button :disabled="view.busy.value" @click="view.cancel">{{ t('cancel') }}</a-button>
       </a-space>
       <a-space v-else :size="4">
+        <a-button v-if="businessPage" type="text" @click="openBusinessPage"><ExportOutlined />{{ t('openBusinessPage') }}</a-button>
         <ObjectDataTools v-model:interval="refreshInterval" :members="capability.members.value" :disabled="!active || !ready" :runtime="capability.getRuntime" />
         <slot name="actions" />
         <a-tooltip :title="t('retry')"><a-button type="text" :disabled="loading || view.busy.value" :aria-label="t('retry')" @click="refresh"><ReloadOutlined /></a-button></a-tooltip>
@@ -146,7 +150,7 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
       <template #action><a-button type="link" size="small" @click="capability.refresh">{{ t('retry') }}</a-button></template>
     </a-alert>
     <template v-else-if="ready">
-      <ObjectReadingView :open-operation="openOperation" v-if="standard" :key="JSON.stringify([object?.type, object?.id])" :entries="selections.map(entry)" :preview="!active" :runtime="capability.getRuntime"
+      <ObjectReadingView :open-operation="openOperation" v-if="standard" :key="JSON.stringify([object?.type, object?.id])" :object="object" :sections="sections" :entries="selections.map(entry)" :preview="!active" :runtime="capability.getRuntime"
         @visible="demand.show"
         @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @open="$emit('open', $event)">
         <template v-if="$slots.default" #context><slot /></template>
@@ -154,7 +158,7 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
       <div v-else-if="canvasHeight || view.editing.value" ref="container" class="object-overview__canvas" :class="{ 'object-overview__canvas--editing': view.editing.value }" :style="{ minHeight: `${canvasHeight}px` }">
         <DashBoardCanvas scroll-mode="page" :model-value="displayed" :catalog="catalog" :editable="view.editing.value" :layout-editable="view.editing.value" :preview-mode="view.editing.value" @update:model-value="update">
           <template #widget="{ widget }">
-            <ObjectContentGroup :open-operation="openOperation" :object="object" v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @visible="demand.show(widget.id, $event)" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
+            <ObjectContentGroup :open-operation="openOperation" v-if="catalog.components[widget.type]" :key="JSON.stringify([object?.type, object?.id, widget.id])" :object="object" :section="objectWidgetSection(widget, sections)" :title="widget.name" :entries="entries(widget)" :collapsible="!!widget.componentProps.collapsible" :appearance="widget.componentProps.collapsible ? 'section' : 'card'" :preview="view.editing.value || !active" :runtime="capability.getRuntime" @visible="demand.show(widget.id, $event)" @content-height="measure(widget.id, $event)" @retry="capability.refresh" @operation="$event.type === 'completed' && capability.read()" @add="openPicker" @open="$emit('open', $event)">
               <template v-if="!view.editing.value" #footer><a-pagination :total="groupCount(widget)" :page-size="groupSize(widget)" :current="(groupPages[widget.id] || 0) + 1" simple hide-on-single-page :show-size-changer="false" @change="groupPages[widget.id] = $event - 1" /></template>
             </ObjectContentGroup>
             <a-alert v-else type="warning" :message="t('unavailable')" />
@@ -162,7 +166,7 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
           </template>
         </DashBoardCanvas>
       </div>
-      <CloudEmpty v-else :description="t('empty')" role="status" />
+      <p v-else class="object-overview__empty" role="status">{{ t('empty') }}</p>
     </template>
     <slot v-if="!standard || !ready || loading" />
     <a-modal v-model:open="pickerOpen" :title="t('add')" :footer="null" :width="640" destroy-on-close>
@@ -175,6 +179,7 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
 .object-overview { display: grid; gap: 12px; min-width: 0; }.object-overview__toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .object-overview__views { min-width: 120px; max-width: 220px; }.object-overview__name { width: 150px; }.object-overview__editing { display: flex; gap: 8px; }
 .object-overview__canvas { min-width: 0; }.object-overview__canvas--editing { min-height: 360px; }
+.object-overview__empty { margin: 0; padding: 12px 0; color: var(--ant-color-text-secondary); }
 .object-overview__selection-tools { position: absolute; bottom: 4px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 4px; }
 .object-overview :deep(.dashboard-setting-dock) { display: none; }
 @media (max-width: 600px) { .object-overview__toolbar { align-items: flex-start; } }

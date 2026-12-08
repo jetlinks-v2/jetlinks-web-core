@@ -170,7 +170,7 @@ test('hidden reference recovery waits for the resumed page instead of issuing a 
 
 test('the actual content component keeps scrolling with core, selects only on click, and retries append locally', async t => {
   let list, retries = 0
-  const List = defineComponent({ props: ['data', 'loading', 'error', 'hasMore'], emits: ['loadMore', 'retry'], setup(props, { slots, emit }) {
+  const List = defineComponent({ props: ['data', 'loading', 'error', 'hasMore', 'itemHeight'], emits: ['loadMore', 'retry'], setup(props, { slots, emit }) {
     list = { props, emit }; return () => h('section', props.data.map(row => slots.renderItem(row)))
   } })
   const load = createDashboardLoader({
@@ -184,6 +184,7 @@ test('the actual content component keeps scrolling with core, selects only on cl
   const app = renderer.createApp(load('components/ObjectNavigator/ObjectNavigatorContent.vue').default, { state, type: 'device', value: { type: 'device', id: 'pump' }, onSelect: value => events.push(value) })
   app.mount(root); t.after(() => app.unmount())
   assert.equal(events.length, 0)
+  assert.equal(list.props.itemHeight, 76)
   const button = walk(root, node => node.type === 'button')[0]
   assert.equal(button.props['aria-pressed'], true)
   button.props.onClick()

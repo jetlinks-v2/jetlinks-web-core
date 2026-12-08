@@ -74,4 +74,6 @@ export interface FormEditorSlot extends FormValueSlot {
   update: (value: unknown) => void
   confirm: () => void
   cancel: () => void
+  /** Pending or failed input acquisition blocks confirmation without persisting transient state. */
+  setError: (message?: string) => void
 }

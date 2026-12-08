@@ -63,9 +63,9 @@ export function useFormSession(options: SessionOptions) {
   }
 
   /** 单项确认只写入本地草稿，不触发宿主保存。 */
-  function commit(key: string, next: unknown) {
+  function commit(key: string, next: unknown, partial = false) {
     if (!canWrite(key) || saving.value) return false
-    const error = validate(key, next, { ...values.value, [key]: next })
+    const error = validate(key, next, { ...values.value, [key]: next }, partial)
     errors.value = { ...errors.value, [key]: error ?? '' }
     if (error) return false
     const patch = { ...changes.value }

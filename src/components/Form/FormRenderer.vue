@@ -19,7 +19,7 @@
       </template>
       <template #value="{ field, item, access: capability, value }">
         <div v-if="active === field.key" class="fw-active" :data-editor="field.key" @keydown="activeKeydown">
-          <slot v-if="field.type === 'custom'" :name="`editor-${field.renderer || field.key}`" :field="field" :item="item" :value="draft" :update="updateDraft" :confirm="confirm" :cancel="cancel" />
+          <slot v-if="field.type === 'custom'" :name="`editor-${field.renderer || field.key}`" :field="field" :item="item" :value="draft" :update="updateDraft" :confirm="confirm" :cancel="cancel" :set-error="setEditorError" />
           <FormValueEditor v-else :key="field.key" :field="field" :item="item" :value="draft" :original-value="value" :min-height="editorHeight" @update="updateDraft" @confirm="confirmEditor" @cancel="cancel" @navigate="navigate" />
         </div>
         <template v-else-if="capability === 'denied'"><FormValue :field="field" :item="item" denied /></template>
@@ -62,7 +62,7 @@ const emit = defineEmits<{
   (event: 'dirty-change', dirty: boolean): void
   (event: 'external-change', keys: string[]): void
 }>()
-const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save } = useFormRenderer(props, useSlots(), {
+const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, setEditorError, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save } = useFormRenderer(props, useSlots(), {
   change: values => emit('change', values), saved: values => emit('saved', values), dirty: dirty => emit('dirty-change', dirty), externalChange: keys => emit('external-change', keys),
 })
 defineExpose({ collect, save, restore: restoreAll })

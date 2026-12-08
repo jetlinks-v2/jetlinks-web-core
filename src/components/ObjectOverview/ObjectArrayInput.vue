@@ -98,6 +98,7 @@
         :context="childValueContext(context, editing)"
         :model-value="draft"
         @update:model-value="updateDraft"
+        @validation="validation('row', $event)"
       />
       <div class="object-array-input__actions">
         <Button
@@ -108,6 +109,7 @@
         </Button>
         <Button
           type="primary"
+          :disabled="!!error"
           @click="confirm"
         >
           {{ t('confirmRow') }}
@@ -133,9 +135,11 @@ import ObjectDataView from './ObjectDataView.vue'
 import { objectOverviewMessages } from './messages'
 import { childValueContext } from '../../object-capability/valueDisplay'
 import { useObjectArrayInput } from '../../object-capability/useObjectArrayInput'
+import { useObjectInputValidation } from '../../object-capability/useObjectInputValidation'
 import type { ObjectPropertyMetadata, ObjectValueContext } from '../../object-capability/types'
 const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext }>()
-const emit = defineEmits<{ 'update:modelValue': [value: unknown[]] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: unknown[]]; validation: [error: string | undefined] }>()
+const { error, validation } = useObjectInputValidation(message => emit('validation', message))
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const {
   container,

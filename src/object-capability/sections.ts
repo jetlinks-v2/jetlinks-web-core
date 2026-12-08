@@ -1,5 +1,5 @@
 import type { ObjectPresentation, ObjectSectionPresentation, ObjectSectionRelation } from '../types/object-presentation'
-import type { ObjectMember, ObjectMemberPresentation } from './types'
+import type { ObjectMember, ObjectMemberPresentation, ObjectValuePresentation } from './types'
 
 /** Equal-specificity collisions fall back to the generic view, regardless of module loading order. */
 function uniqueByScope<T>(type: string | undefined, presentations: ObjectPresentation[], items: (entry: ObjectPresentation) => T[], key: (item: T) => string): T[] {
@@ -21,6 +21,9 @@ export function objectSectionPresentations(type: string | undefined, entries: Ob
 }
 export function objectMemberPresentations(type: string | undefined, entries: ObjectPresentation[]): ObjectMemberPresentation[] {
   return uniqueByScope(type, entries, entry => entry.members || [], member => JSON.stringify([member.ref.providerId, member.ref.kind, member.ref.id]))
+}
+export function objectValuePresentations(type: string | undefined, entries: ObjectPresentation[]): ObjectValuePresentation[] {
+  return uniqueByScope(type, entries, entry => entry.values || [], value => value.semanticType)
 }
 export function objectMemberSection(member: ObjectMember, sections: ObjectSectionPresentation[]): ObjectSectionPresentation | undefined {
   const matches = sections.flatMap(section => {
