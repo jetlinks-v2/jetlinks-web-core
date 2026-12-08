@@ -2581,5 +2581,8 @@
   "components.DocumentHelp.loading": "正在加载文档",
   "components.DocumentHelp.failed": "文档加载失败",
   "components.DocumentHelp.unconfigured": "暂未配置帮助说明",
-  "components.DocumentHelp.retry": "重试"
+  "components.DocumentHelp.retry": "重试",
+  "components.data.091431-20": "设备告警解除",
+  "components.data.091431-21": "合规告警",
+  "components.data.091431-22": "安全告警"
 }

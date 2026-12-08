@@ -25,6 +25,9 @@ interface LanguageMenuOption {
 const languageOptions = [...builtInLanguageOptions, ...machineLanguageOptions]
 const languageLabel = (value: string) => languageOptions.find(option => option.value === value)?.label ?? value
 
+const BUILT_IN_STALL_TIMEOUT_MS = 5_000
+const BUILT_IN_PROGRESS_STALL_MS = 15_000
+
 /** 切换内置词库时保留语言包的下载进度，额外语种使用已准备的翻译路径。 */
 export function useRuntimeLanguageMenu() {
   const { locale, t } = useI18n({ useScope: 'global' })
@@ -40,6 +43,33 @@ export function useRuntimeLanguageMenu() {
   const selected = runtime.language
   const sourceLabel = computed(() => languageLabel(selected.value))
   const supplementTarget = computed(() => pendingLocale.value ?? (selected.value === base.value ? base.value : undefined))
+
+  function waitBuiltInPreparation(preparing: Promise<unknown>, target: BuiltInLanguage): Promise<void> {
+    return new Promise(resolve => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const finish = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        stopWatch()
+        resolve()
+      }
+      const arm = (delay: number) => {
+        clearTimeout(timer)
+        timer = setTimeout(finish, delay)
+      }
+      const stopWatch = watch(
+        () => runtime.supplementModels(target).map(({ state }) => (state.phase === 'downloading' ? state.percent : state.phase)).join('|'),
+        () => {
+          const hasProgress = runtime.supplementModels(target).some(({ state }) => state.phase === 'downloading' && state.percent !== undefined)
+          if (hasProgress) arm(BUILT_IN_PROGRESS_STALL_MS)
+        },
+      )
+      arm(BUILT_IN_STALL_TIMEOUT_MS)
+      void preparing.finally(finish)
+    })
+  }
 
   function modelStatus(state: ModelState, language: string, automatic = false): NonNullable<LanguageMenuOption['model']> {
     const percent = state.phase === 'downloading' ? state.percent : undefined
@@ -95,12 +125,15 @@ export function useRuntimeLanguageMenu() {
       return
     }
     const request = ++selection
-    const preparing = runtime.prepareBuiltIn(native.value)
-    if (preparing) {
-      pendingLocale.value = native.value
-      await preparing
-      // 另一次语言选择或菜单卸载应使旧下载的切换请求失效。
-      if (request !== selection) return
+    // 二次点击同一待切换语种时跳过模型下载等待，立即切换内置词库。
+    if (pendingLocale.value !== native.value) {
+      const preparing = runtime.prepareBuiltIn(native.value)
+      if (preparing) {
+        pendingLocale.value = native.value
+        await waitBuiltInPreparation(preparing, native.value)
+        // 另一次语言选择或菜单卸载应使旧下载的切换请求失效。
+        if (request !== selection) return
+      }
     }
     pendingLocale.value = undefined
     // 下载期间保存的平台配置也需要约束这次切换。

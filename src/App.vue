@@ -2,6 +2,7 @@
   <ConfigProvider
     :locale="language[componentLanguage]"
     :componentsLocale="componentsLocale[componentLanguage]"
+    :auto-insert-space-in-button="componentLanguage === 'zh'"
     :IconConfig="iconConfig"
     :TableConfig="runtimeTableConfig"
     :theme="themeConfig"
@@ -88,7 +89,16 @@ const language = {
 }
 
 const componentsLocale = {
-  en: componentsEnUS,
+  en: {
+    ...componentsEnUS,
+    ProTable: {
+      ...componentsEnUS.ProTable,
+      pagination: {
+        ...componentsEnUS.ProTable?.pagination,
+        page: 'Items {0} - {1} / Total ',
+      },
+    },
+  },
   zh: componentsZhCN,
   ja: componentsJa
 }
