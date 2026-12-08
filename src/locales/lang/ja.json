@@ -2532,5 +2532,9 @@
   "components.DocumentHelp.loading": "ドキュメントを読み込み中",
   "components.DocumentHelp.failed": "ドキュメントを読み込めませんでした",
   "components.DocumentHelp.unconfigured": "ヘルプの説明は未設定です",
-  "components.DocumentHelp.retry": "再試行"
+  "components.DocumentHelp.retry": "再試行",
+  "applicationEntry.loading": "アプリを開いています…",
+  "applicationEntry.failed": "アプリを開けません",
+  "applicationEntry.invalidTarget": "アプリのアクセス先が無効です。認証リンクを開き直してください。",
+  "applicationEntry.unavailable": "アプリの接続情報を取得できません。管理者にお問い合わせください。"
 }

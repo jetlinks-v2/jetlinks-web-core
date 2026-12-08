@@ -237,6 +237,35 @@ const clearBootstrapQuery = (
   history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
+/** 在首次路由守卫前承接项目凭据，随后清理地址中的 token。 */
+export const consumeProjectApplicationEntry = (
+  location: ApplicationBootstrapLocation = window.location,
+  history: ApplicationBootstrapHistory = window.history,
+  dependencies: ApplicationAccessDependencies = defaultDependencies,
+): ProjectStorageInfo | undefined => {
+  if (!dependencies.isProjectStorageEnabled()) return
+  const url = new URL(location.href)
+  const route = url.hash.split('?')[0]
+  const projectHome = route === '#/' && getRouteQueryParam(url, 'projectEntry') === 'true'
+  if (route !== '#/application-entry' && !projectHome) return
+  const token = getRouteQueryParam(url, 'token')
+  if (!token) return
+  deleteRouteQueryParam(url, 'token')
+  if (projectHome) deleteRouteQueryParam(url, 'projectEntry')
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  const code = getRouteQueryParam(url, 'pCode')
+  if (!code || url.pathname !== `/${encodeURIComponent(code)}/`) return
+  const project = {
+    domain: code,
+    token,
+    name: getRouteQueryParam(url, 'pName') || undefined,
+    runtime: getRouteQueryParam(url, 'pRuntime') || undefined,
+    id: getRouteQueryParam(url, 'pId') || undefined,
+  }
+  dependencies.setProjectStorage(code, project)
+  return project
+}
+
 const parseBootstrapPayload = (value: string): ApplicationAccessBootstrapPayload | undefined => {
   try {
     const payload = JSON.parse(value) as unknown

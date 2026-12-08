@@ -51,6 +51,8 @@ declare module 'vue-router' {
     shareSession?: boolean
     /** Preserve the original route when redirecting unauthenticated users to login. */
     preserveLoginRedirect?: boolean
+    /** Public authorization pages check the browser session on their own. */
+    deferSessionBootstrap?: boolean
     /** Legacy compatibility: skip menu permission check */
     skipMenuFetch?: boolean
     /** Page title */

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY,
   consumeApplicationAccessBootstrap,
+  consumeProjectApplicationEntry,
   createApplicationAccessDisplayUrl,
   prepareApplicationAccess,
 } from '../src/utils/application-access.ts'
@@ -364,6 +365,37 @@ for (const storedDomain of [undefined, '', '   ']) {
   assert.deepEqual(consumed, { status: 'invalid', reason: 'application-code-mismatch' })
   assert.equal(target.writes.length, 0)
   assert.equal(cleanedUrl, '/another-application/?applicationScope=application-a#/')
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/application-entry?token=project-token&pCode=project-code&pName=Project&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash.includes('token='), false)
+  assert.equal(location.hash.includes('applicationId=application-a'), true)
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+}
+
+{
+  const { dependencies, writes } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-a/#/application-entry?token=project-token&pCode=project-b&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+  assert.equal(writes.length, 0)
+  assert.equal(location.hash.includes('token='), false)
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/?projectEntry=true&token=project-token&pCode=project-code&pId=project-id')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash, '#/?pCode=project-code&pId=project-id')
 }
 
 console.log('application access tests passed')

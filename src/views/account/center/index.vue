@@ -3,9 +3,10 @@ import { defineAsyncComponent } from 'vue'
 import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ProjectSecondaryMenu from '@jetlinks-web-core/layout/components/ProjectSecondaryMenu.vue'
 import BasicInfo from './components/BasicInfo.vue'
-import { useCenter } from './useCenter'
+import { useCenter, type AccountCenterTab } from './useCenter'
 
 defineOptions({ name: 'Center' })
+const props = defineProps<{ extensionTab?: AccountCenterTab }>()
 
 const StationMessage = defineAsyncComponent(() => import('./components/StationMessage/index.vue'))
 const Subscribe = defineAsyncComponent(() => import('./components/Subscribe/index.vue'))
@@ -19,7 +20,7 @@ const {
   profile, loading, loadError, contactVerificationState, contactTarget, confirmedContactValue,
   accountInfoVisible, homeViewVisible, editPasswordVisible,
   selectContent, loadAccount, openAccountInfo, closeAccountInfo,
-} = useCenter()
+} = useCenter(() => props.extensionTab)
 
 </script>
 
@@ -56,6 +57,9 @@ const {
         <PersonalToken v-else-if="activeKey === 'PersonalToken'" />
         <StationMessage v-else-if="activeKey === 'StationMessage'" @notification-settings="selectContent('Subscribe')" />
         <Subscribe v-else-if="activeKey === 'Subscribe'" :can-edit-profile="profile.canEdit" @edit-contact="openAccountInfo" />
+        <template v-else-if="extensionTab && activeKey === extensionTab.key">
+          <slot name="extension-tab" />
+        </template>
       </div>
     </FullPage>
     <ContactDialog

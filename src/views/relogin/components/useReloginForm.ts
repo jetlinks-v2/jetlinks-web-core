@@ -6,6 +6,7 @@ import { useUserStore } from '@jetlinks-web-core/store'
 import { initPackages } from '@jetlinks-web-core/package'
 import i18n from '@jetlinks-web-core/locales'
 import { resetSessionStores } from '@jetlinks-web-core/router/startup'
+import { getApplicationSsoLoginUrl } from '@jetlinks-web-core/utils/application-sso'
 
 type CaptchaSettings = { enabled?: boolean; loginWithVerify?: boolean; type?: string }
 type EncryptionSettings = { encrypt?: { enabled: boolean; publicKey: string; id: string } }
@@ -135,7 +136,7 @@ export function useReloginForm(props: { type: string }, emit: ReloginEvents) {
 
   const handleClickOther = (item: { id: string }) => {
     LocalStore.set("onLogin", "no");
-    window.open(`${BASE_API_PATH}/application/sso/${item.id}/login`);
+    window.open(getApplicationSsoLoginUrl(BASE_API_PATH, item.id));
     window.onstorage = (e) => {
       if (e.newValue) {
         window.location.href = "/";

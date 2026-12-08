@@ -18,7 +18,7 @@ import 'dayjs/locale/ja'
 import microApp from '@micro-zoe/micro-app'
 import { registerModule, getPackageConfig } from '@jetlinks-web-core/utils/modules'
 import { openRelogin } from './views/relogin'
-import { consumeApplicationAccessBootstrap } from '@jetlinks-web-core/utils/application-access'
+import { consumeApplicationAccessBootstrap, consumeProjectApplicationEntry } from '@jetlinks-web-core/utils/application-access'
 import { setToken } from '@jetlinks-web/utils'
 import { consumeLogoutLoginEntry } from '@jetlinks-web-core/router/login-session'
 
@@ -33,6 +33,8 @@ if (applicationBootstrap.status === 'applied' && applicationBootstrap.projectSto
   // Cross-Origin tabs have no tenant session yet; router startup still needs the copied project token.
   setToken(applicationBootstrap.projectStorage.token)
 }
+const projectEntry = consumeProjectApplicationEntry()
+if (projectEntry?.token) setToken(projectEntry.token)
 
 // 模块扫描会加载各业务模块入口；必须在 package 初始化完成后执行，避免模块入口回引 package 时产生循环初始化。
 registerModule()

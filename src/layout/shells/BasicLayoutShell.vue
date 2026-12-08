@@ -51,7 +51,7 @@
       <template #rightContentRender>
         <div class="right-content">
           <RegistryComponent pageCode="layout" code="headerRight">
-            <MenuSource />
+            <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
               <Language key="Language" />
