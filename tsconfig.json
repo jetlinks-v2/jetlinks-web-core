@@ -6,6 +6,7 @@
       "paths": {
         "@jetlinks-web-core/*": ["./src/*"],
         "@/*": ["./src/*"],
+        "@theme-config": ["../configs/theme/index.ts", "./configs/theme/index.ts"],
       }
   },
 }

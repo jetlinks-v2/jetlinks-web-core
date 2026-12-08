@@ -1,9 +1,4 @@
 import globalI18n from '@jetlinks-web-core/locales'
-import type {
-  ProjectOverviewActivityItem,
-  ProjectOverviewServiceCard,
-  ProjectOverviewStat,
-} from '../types'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
@@ -12,7 +7,7 @@ export const getText = (...values: unknown[]) => {
   return value === undefined ? globalI18n.global.t('comm.table.empty') : String(value)
 }
 
-export const createServiceCards = (t: Translate): ProjectOverviewServiceCard[] => [
+export const createServiceCards = (t: Translate) => [
   {
     id: 'device-access',
     name: t('Project.overview.mockServiceDevice'),
@@ -42,7 +37,7 @@ export const createServiceCards = (t: Translate): ProjectOverviewServiceCard[] =
   },
 ]
 
-export const createOverviewStats = (t: Translate): ProjectOverviewStat[] => [
+export const createOverviewStats = (t: Translate) => [
   {
     key: 'state',
     label: t('Project.overview.statProjectState'),
@@ -76,7 +71,7 @@ export const createOverviewStats = (t: Translate): ProjectOverviewStat[] => [
 export const createActivities = (
   projectName: string,
   t: Translate,
-): ProjectOverviewActivityItem[] => [
+) => [
   {
     key: 'project-ready',
     title: t('Project.overview.activityReadyTitle'),
