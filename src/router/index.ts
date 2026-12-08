@@ -364,6 +364,11 @@ router.beforeEach((to, from, next) => {
   }
 
   const token = getToken()
+  if (isPublicRoute(to) && to.meta.deferSessionBootstrap) {
+    routeLoading.finish()
+    next()
+    return
+  }
   if (token && from === START_LOCATION && isCloudTenantRuntime() && !isPublicRoute(to)) {
     initialTenantSession = { to, token, expired: false }
   }

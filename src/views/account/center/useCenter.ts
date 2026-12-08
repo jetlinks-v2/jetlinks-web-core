@@ -34,8 +34,13 @@ type CenterUserInfo = Partial<UserInfo> & {
   email?: string
 }
 
-/** 四个可见入口使用稳定 key，安全设置与第三方登录的旧链接统一回到基本信息。 */
-const isContentKey = (key: unknown): key is CenterContentKey =>
+export interface AccountCenterTab {
+  key: string
+  label: string
+}
+
+/** 内置入口使用稳定 key，安全设置与第三方登录的旧链接统一回到基本信息。 */
+const isBuiltInContentKey = (key: unknown): key is CenterContentKey =>
   key === 'BasicInfo' || key === 'StationMessage' || key === 'Subscribe' || key === 'PersonalToken'
 
 /** 展示值统一脱敏；缺失联系方式沿用未绑定占位。 */
@@ -44,13 +49,16 @@ const maskIdentity = (value: string | undefined, provider: 'mobile' | 'email'): 
 }
 
 /** Core 个人中心的数据加载、弹窗及通知/历史页签联动；不依赖项目覆盖模块。 */
-export const useCenter = () => {
+export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () => undefined) => {
   const user = useUserStore()
   const routerParams = useRouterParams()
   const route = useRoute()
   const router = useRouter()
+  const centerRoute = route.name
   const initialTab = route.query.tab || routerParams.params.value?.tabKey || user.tabKey
-  const activeKey = ref<CenterContentKey>('BasicInfo')
+  const isContentKey = (key: unknown): key is string =>
+    isBuiltInContentKey(key) || (typeof key === 'string' && extensionTab()?.key === key)
+  const activeKey = ref('BasicInfo')
   const contactTarget = ref<AccountEditTarget>('email-section')
   // 只在当前页面内保留已验证但资料未保存的新值，关闭重开弹窗也能补存；不写入浏览器存储。
   const pendingContactConfirmations = ref<Partial<Record<AccountEditTarget, string>>>({})
@@ -94,12 +102,16 @@ export const useCenter = () => {
     return prefixes
   })
 
-  const segments = computed(() => [
-    { label: i18n.global.t('PersonalCenter.basic'), value: 'BasicInfo', icon: 'icon-yuandian', group: 'account' },
-    { label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken', icon: 'icon-yuandian', group: 'account' },
-    { label: i18n.global.t('AccountCenter.messageCenter'), value: 'StationMessage', icon: 'icon-yuandian', group: 'messages' },
-    { label: i18n.global.t('PersonalCenter.notifications'), value: 'Subscribe', icon: 'icon-yuandian', group: 'messages' },
-  ])
+  const segments = computed(() => {
+    const tab = extensionTab()
+    return [
+      { label: i18n.global.t('PersonalCenter.basic'), value: 'BasicInfo', icon: 'icon-yuandian', group: 'account' },
+      { label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken', icon: 'icon-yuandian', group: 'account' },
+      ...(tab ? [{ label: tab.label, value: tab.key, icon: 'icon-yuandian', group: 'account' }] : []),
+      { label: i18n.global.t('AccountCenter.messageCenter'), value: 'StationMessage', icon: 'icon-yuandian', group: 'messages' },
+      { label: i18n.global.t('PersonalCenter.notifications'), value: 'Subscribe', icon: 'icon-yuandian', group: 'messages' },
+    ]
+  })
   const navigationGroups = computed(() => [
     { key: 'account', icon: 'UserOutlined', label: i18n.global.t('components.LayoutSidebarUser.accountCenter'), items: segments.value.filter(item => item.group === 'account') },
     { key: 'messages', icon: 'MessageOutlined', label: i18n.global.t('PersonalCenter.messagesGroup'), items: segments.value.filter(item => item.group === 'messages') },
@@ -229,10 +241,11 @@ export const useCenter = () => {
 
   /** 切换主功能时同步旧 Store 页签，通知入口继续使用原大写 key。 */
   const selectContent = (key: unknown) => {
+    if (route.name !== centerRoute) return
     activeKey.value = isContentKey(key) ? key : 'BasicInfo'
     accountInfoVisible.value = false
     homeViewVisible.value = false
-    user.tabKey = activeKey.value
+    if (isBuiltInContentKey(activeKey.value)) user.tabKey = activeKey.value
     if (route.query.tab !== activeKey.value) {
       void router.replace({ query: { ...route.query, tab: activeKey.value } })
     }
@@ -281,9 +294,12 @@ export const useCenter = () => {
   watch(() => route.query.tab, key => {
     if (key && key !== activeKey.value) applyLegacyTab(key)
   })
-  watch(() => route.query.anchor, anchor => {
+  const openContactAnchor = (anchor: unknown) => {
+    const tab = extensionTab()
+    if (tab && route.query.tab === tab.key) return
     if (anchor === 'email-section' || anchor === 'phone-section') openAccountInfo(anchor)
-  }, { immediate: true })
+  }
+  watch(() => route.query.anchor, openContactAnchor, { immediate: true })
 
   // 仅在收到新通知上下文时切换，避免旧消息持续把手动选择的订阅/令牌页切回。
   watch([() => user.messageInfo, () => routerParams.params.value?.row], ([message, row]) => {
@@ -297,7 +313,7 @@ export const useCenter = () => {
     const requestedKey = initialTab
     if (requestedKey) applyLegacyTab(requestedKey)
     else selectContent(isContentKey(user.tabKey) ? user.tabKey : 'BasicInfo')
-    if (route.query.anchor === 'email-section' || route.query.anchor === 'phone-section') openAccountInfo(route.query.anchor)
+    openContactAnchor(route.query.anchor)
     if (user.messageInfo?.topicProvider || routerParams.params.value?.row?.topicProvider) selectContent('StationMessage')
     void loadAccount()
   })

@@ -2581,5 +2581,9 @@
   "components.DocumentHelp.loading": "正在加载文档",
   "components.DocumentHelp.failed": "文档加载失败",
   "components.DocumentHelp.unconfigured": "暂未配置帮助说明",
-  "components.DocumentHelp.retry": "重试"
+  "components.DocumentHelp.retry": "重试",
+  "applicationEntry.loading": "正在进入应用…",
+  "applicationEntry.failed": "无法进入应用",
+  "applicationEntry.invalidTarget": "应用访问地址无效，请重新打开授权地址。",
+  "applicationEntry.unavailable": "当前服务未提供应用接入信息，请联系管理员。"
 }

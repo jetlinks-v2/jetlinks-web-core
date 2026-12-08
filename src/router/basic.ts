@@ -110,6 +110,19 @@ export const INIT_HOME: RouteRecordRaw = {
   }
 }
 
+export const APPLICATION_ENTRY_ROUTE: RouteRecordRaw = {
+  path: '/application-entry',
+  name: 'ApplicationEntry',
+  component: () => import('@jetlinks-web-core/views/application-entry/index.vue'),
+  meta: {
+    title: 'applicationEntry.loading',
+    security: RouteSecurityLevel.AUTHENTICATED,
+    preserveLoginRedirect: true,
+    skipMenuFetch: true,
+    hideInMenu: true
+  }
+}
+
 export const FORBIDDEN_ROUTE: RouteRecordRaw = {
   path: '/403',
   name: 'Forbidden',

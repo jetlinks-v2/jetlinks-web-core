@@ -2581,5 +2581,9 @@
   "components.DocumentHelp.loading": "Loading documentation",
   "components.DocumentHelp.failed": "Unable to load documentation",
   "components.DocumentHelp.unconfigured": "Help content is not configured",
-  "components.DocumentHelp.retry": "Retry"
+  "components.DocumentHelp.retry": "Retry",
+  "applicationEntry.loading": "Opening application…",
+  "applicationEntry.failed": "Unable to open application",
+  "applicationEntry.invalidTarget": "The application address is invalid. Open the authorization link again.",
+  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator."
 }
