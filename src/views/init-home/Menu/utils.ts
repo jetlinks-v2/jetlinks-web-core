@@ -14,6 +14,9 @@ export type MenuItem = {
   id?: string
   code?: string
   name?: string
+  url?: string
+  sortIndex?: number
+  describe?: string
   i18nName?: string
   i18nMessages?: MenuI18nMessages
   showPage?: string[]
@@ -34,6 +37,128 @@ export type MenuTreeNode = {
 
 export type MenuFilter = (menus: MenuItem[]) => MenuItem[] | Promise<MenuItem[]>
 
+export const BASE_MENU_OWNER = 'iot'
+export const APP_MENU_OWNER = 'app'
+
+export interface MenuOwnerGroup {
+  owner: string
+  menus: MenuItem[]
+  count: number
+}
+
+export const normalizeMenuOwner = (owner?: string | null, defaultOwner = BASE_MENU_OWNER): string => {
+  const normalized = typeof owner === 'string' ? owner.trim() : ''
+  return normalized || defaultOwner
+}
+
+/** 统计菜单树中的叶子菜单数量，与初始化菜单摘要口径保持一致。 */
+export const countLeafMenus = (menus: MenuItem[]): number => (
+  menus.reduce((total, item) => (
+    total + (item.children?.length ? countLeafMenus(item.children) : 1)
+  ), 0)
+)
+
+/**
+ * 按顶层 owner 分组展示菜单，与 initMenu 的分批写入归属保持一致。
+ * 固定优先展示基础菜单（iot / 默认 owner）与应用菜单（app），其余非空 owner 按出现顺序追加。
+ */
+export const groupMenusByOwner = (
+  menus: MenuItem[],
+  defaultOwner = BASE_MENU_OWNER,
+): MenuOwnerGroup[] => {
+  const fallbackOwner = normalizeMenuOwner(defaultOwner, BASE_MENU_OWNER)
+  const grouped = new Map<string, MenuItem[]>()
+
+  for (const menu of menus) {
+    const owner = normalizeMenuOwner(menu.owner, fallbackOwner)
+    const items = grouped.get(owner) || []
+    items.push(menu)
+    grouped.set(owner, items)
+  }
+
+  const priorityOwners = Array.from(new Set([fallbackOwner, BASE_MENU_OWNER, APP_MENU_OWNER]))
+  const orderedOwners = [
+    ...priorityOwners.filter(owner => grouped.has(owner)),
+    ...[...grouped.keys()].filter(owner => !priorityOwners.includes(owner)),
+  ]
+
+  return orderedOwners.map(owner => {
+    const items = grouped.get(owner) || []
+    return { owner, menus: items, count: countLeafMenus(items) }
+  })
+}
+
+export const resolveActiveMenuOwner = (
+  groups: MenuOwnerGroup[],
+  currentOwner?: string,
+): string => {
+  if (!groups.length) return ''
+  return groups.some(group => group.owner === currentOwner)
+    ? currentOwner!
+    : groups[0].owner
+}
+
+const getLocaleCandidates = (locale: string): readonly string[] => {
+  const normalized = String(locale || '').toLowerCase()
+  if (normalized.startsWith('en')) return ['en', 'en_US', 'en-US']
+  if (normalized.startsWith('ja')) return ['ja', 'ja_JP', 'ja-JP']
+  return ['zh_CN', 'zh', 'zh-CN']
+}
+
+const pickLocaleMessage = (
+  messages: Record<string, unknown> | undefined,
+  keys: readonly string[],
+): string | undefined => {
+  if (!messages) return undefined
+  for (const key of keys) {
+    const value = messages[key]
+    if (typeof value === 'string' && value.trim()) return value
+  }
+  return undefined
+}
+
+export const resolveMenuDisplayName = (menu: MenuItem, locale: string): string => {
+  const candidates = getLocaleCandidates(locale)
+  const fromNameMap = pickLocaleMessage(menu.i18nMessages?.name, candidates)
+  if (fromNameMap) return fromNameMap
+  const fromFlat = pickLocaleMessage(menu.i18nMessages, candidates)
+  if (fromFlat) return fromFlat
+  return menu.i18nName || menu.name || menu.code || ''
+}
+
+export const getMenuRowKey = (record: MenuItem, defaultOwner = BASE_MENU_OWNER): string => (
+  record.id || `${normalizeMenuOwner(record.owner, defaultOwner)}:${record.code || record.name || ''}`
+)
+
+export const applyMenuDefaults = (data: MenuItem[], defaultOwner = BASE_MENU_OWNER) => {
+  const fallbackOwner = normalizeMenuOwner(defaultOwner, BASE_MENU_OWNER)
+  data.forEach((item) => {
+    item.options = Object.assign({ show: true }, item?.options || {})
+    item.owner = normalizeMenuOwner(item.owner, fallbackOwner)
+    if (item.children) applyMenuDefaults(item.children, fallbackOwner)
+  })
+}
+
+/** 按顶层 owner 组装初始化菜单提交载荷，并将个人中心菜单归入其所属 owner。 */
+export const buildInitMenuPayloads = (
+  menus: MenuItem[],
+  userCenterMenu: MenuItem,
+  defaultOwner = BASE_MENU_OWNER,
+): Map<string, MenuItem[]> => {
+  const fallbackOwner = normalizeMenuOwner(defaultOwner, BASE_MENU_OWNER)
+  const menusByOwner = menus.reduce<Map<string, MenuItem[]>>((groups, menu) => {
+    const owner = normalizeMenuOwner(menu.owner, fallbackOwner)
+    const ownerMenus = groups.get(owner) || []
+    ownerMenus.push(menu)
+    groups.set(owner, ownerMenus)
+    return groups
+  }, new Map())
+
+  const userCenterOwner = normalizeMenuOwner(userCenterMenu.owner, fallbackOwner)
+  const userCenterMenus = menusByOwner.get(userCenterOwner) || []
+  menusByOwner.set(userCenterOwner, [...userCenterMenus, userCenterMenu])
+  return menusByOwner
+}
 
 export const collectExpandedKeys = (tree: MenuTreeNode[], level = 1): string[] => {
   return tree.reduce<string[]>((keys, item) => {

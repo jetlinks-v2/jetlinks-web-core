@@ -2,133 +2,129 @@
   <div class="menu-panel">
     <div class="menu-style">
       <div class="menu-img">
-        <img :src="Menu" />
+        <img :src="Menu" alt="" aria-hidden="true" />
       </div>
       <div class="menu-info">
-        <b>{{ $t("Menu.index.459633-0", [menusData.count]) }}</b>
-        <div>{{ $t("Menu.index.459633-2") }}</div>
+        <b class="menu-info__title">{{ $t("Menu.index.459633-0", [menusData.count]) }}</b>
+        <div class="menu-info__desc">{{ $t("Menu.index.459633-2") }}</div>
       </div>
     </div>
 
-    <div v-if="menusData.current.length" class="menu-tree-panel">
-      <a-table
-        :data-source="menusData.current"
-        :columns="columns"
-        :pagination="false"
-        rowKey="id"
-        :scroll="{y: '35rem'}"
-      ></a-table>
-    </div>
-    <CloudEmpty
-      v-else
-      class="menu-tree-empty"
-      :description="$t('Menu.index.459633-4')"
-    />
+    <a-alert v-if="loadError" type="error" show-icon :message="$t('InitMenu.loadFailed')">
+      <template #action>
+        <a-button size="small" :loading="loading" @click="getCloudMenu">{{ $t('PlatformSettings.retry') }}</a-button>
+      </template>
+    </a-alert>
+
+    <a-spin :spinning="loading">
+      <div v-if="ownerGroups.length" class="menu-tree-panel">
+        <a-tabs v-model:activeKey="activeOwner" class="menu-owner-tabs">
+          <a-tab-pane v-for="group in ownerGroups" :key="group.owner">
+            <template #tab>
+              <span class="menu-owner-tab">
+                <span>{{ getOwnerLabel(group.owner) }}</span>
+                <span class="menu-owner-tab__count">{{ group.count }}</span>
+              </span>
+            </template>
+          </a-tab-pane>
+        </a-tabs>
+        <a-table
+          :key="activeOwner"
+          :data-source="activeMenus"
+          :columns="columns"
+          :pagination="false"
+          :row-key="rowKey"
+          :scroll="{ x: 640, y: '35rem' }"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.dataIndex === 'name'">
+              {{ getMenuDisplayName(record) }}
+            </template>
+          </template>
+        </a-table>
+      </div>
+      <CloudEmpty
+        v-else-if="!loading && !loadError"
+        class="menu-tree-empty"
+        :description="$t('Menu.index.459633-4')"
+      />
+    </a-spin>
   </div>
 </template>
 
 <script lang="ts" setup>
-import {ACCESS_AI_AGENT_CODE_DATA, USER_CENTER_MENU_DATA} from "../data/baseMenu";
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ACCESS_AI_AGENT_CODE_DATA, USER_CENTER_MENU_DATA } from '../data/baseMenu'
 import BaseMenuData, { mergeTrees, handleMenuOptions } from '../data'
-import {
-  updateMenus,
-  systemVersion,
-  queryModule,
-  getSystemPermission,
-} from "@jetlinks-web-core/api/initHome";
+import { updateMenus, systemVersion, queryModule, getSystemPermission } from '@jetlinks-web-core/api/initHome'
 import { OpenMicroApp, OWNER_KEY } from '@jetlinks-web-core/utils/consts'
 import { BASE_API } from '@jetlinks-web/constants'
 import { useApplication } from '@jetlinks-web-core/store'
-import {saveAgentList} from "@jetlinks-web-core/api/comm";
-import {getAgentPagePointDeclarations} from '@jetlinks-web-core/utils/agent-page-points';
+import { saveAgentList } from '@jetlinks-web-core/api/comm'
+import { getAgentPagePointDeclarations } from '@jetlinks-web-core/utils/agent-page-points'
 import { Menu } from '@jetlinks-web-core/assets/init-home'
-import { useI18n } from 'vue-i18n';
-import { collectExpandedKeys, type MenuFilter, type MenuItem } from './utils'
+import {
+  APP_MENU_OWNER, BASE_MENU_OWNER, applyMenuDefaults, buildInitMenuPayloads, countLeafMenus,
+  getMenuRowKey, groupMenusByOwner, normalizeMenuOwner, resolveActiveMenuOwner, resolveMenuDisplayName,
+  type MenuFilter, type MenuItem,
+} from './utils'
 
-const props = defineProps<{
-  filterMenu?: MenuFilter
-  queryProtocol?: boolean
-}>()
-
-const { t: $t, locale } = useI18n();
-
+const props = defineProps<{ filterMenu?: MenuFilter; queryProtocol?: boolean }>()
+const { t: $t, locale } = useI18n()
 const app = useApplication()
-/**
- * 获取菜单数据
- */
-const menusData = reactive({
-  count: 0,
-  current: [] as MenuItem[],
-});
+const defaultOwner = normalizeMenuOwner(OWNER_KEY, BASE_MENU_OWNER)
+
+const menusData = reactive({ count: 0, current: [] as MenuItem[] })
+const loading = ref(true)
+const loadError = ref(false)
 const hasAgentPermission = ref(false)
-const expandedKeys = ref<string[]>([])
-const columns = [
-  {
-    dataIndex: 'code',
-    title: 'code',
-    ellipsis: true,
-    fixed: 'left',
-  },
-  {
-    dataIndex: 'name',
-    title: 'name',
-    ellipsis: true,
-    fixed: 'left',
-  },
-  {
-    dataIndex: 'url',
-    title: 'url',
-    ellipsis: true,
-  },
-  {
-    dataIndex: 'sortIndex',
-    title: 'sortIndex'
-  }
-]
+const activeOwner = ref('')
 
-/**
- * 查询支持的协议
- */
+const ownerGroups = computed(() => groupMenusByOwner(menusData.current, defaultOwner))
+const activeMenus = computed(() => ownerGroups.value.find(group => group.owner === activeOwner.value)?.menus || [])
+watch(ownerGroups, groups => { activeOwner.value = resolveActiveMenuOwner(groups, activeOwner.value) }, { immediate: true })
+
+const columns = computed(() => [
+  { dataIndex: 'code', title: $t('InitMenu.column.code'), ellipsis: true, fixed: 'left' as const },
+  { dataIndex: 'name', title: $t('InitMenu.column.name'), ellipsis: true, fixed: 'left' as const },
+  { dataIndex: 'url', title: $t('InitMenu.column.url'), ellipsis: true },
+  { dataIndex: 'sortIndex', title: $t('InitMenu.column.sortIndex'), width: 100 },
+])
+
+const getOwnerLabel = (owner: string) => {
+  if (owner === defaultOwner || owner === BASE_MENU_OWNER) return $t('InitMenu.owner.iot')
+  if (owner === APP_MENU_OWNER) return $t('InitMenu.owner.app')
+  return owner
+}
+const getMenuDisplayName = (record: MenuItem) => resolveMenuDisplayName(record, String(locale.value || ''))
+const rowKey = (record: MenuItem) => getMenuRowKey(record, defaultOwner)
+
 const getProvidersFn = async () => {
-  let version = "";
-  const req: any = await systemVersion();
-  if (req.success && req.result) {
-    version = req.result.edition;
-  }
-
-  if (version === "community") {
-    return false;
-  }
-
+  const req: any = await systemVersion()
+  if (req.success && req.result?.edition === 'community') return false
   try {
-    const res = await queryModule();
+    const res = await queryModule()
     return res.success && res.result.length
-  } catch (error) {
-    return false;
+  } catch {
+    return false
   }
-};
+}
 
-/**
- * 获取当前系统权限信息
- */
-const getSystemPermissionData = async ( BaseMenu: MenuItem[] ) => {
-  const hasProtocol = props.queryProtocol === false ? true : await getProvidersFn();
-  const resp = await getSystemPermission();
-  if (resp.success) {
-    const _permission = resp.result.map((item: any) => JSON.parse(item).id)
-    const permissionTree = filterMenuByPermission(_permission,
-      BaseMenu,
-      hasProtocol,
-    );
-
-    const newTree = props.filterMenu ? await props.filterMenu(permissionTree) : permissionTree
-    const _count = menuCount(newTree);
-    menusData.current = newTree;
-    menusData.count = _count;
-    expandedKeys.value = collectExpandedKeys(newTree)
-    hasAgentPermission.value = _permission.includes('ai-agent-deploy')
+const getSystemPermissionData = async (BaseMenu: MenuItem[]) => {
+  const hasProtocol = props.queryProtocol === false ? true : await getProvidersFn()
+  const resp = await getSystemPermission()
+  if (!resp.success) {
+    loadError.value = true
+    return
   }
-};
+  const _permission = resp.result.map((item: any) => JSON.parse(item).id)
+  const permissionTree = filterMenuByPermission(_permission, BaseMenu, hasProtocol)
+  const newTree = props.filterMenu ? await props.filterMenu(permissionTree) : permissionTree
+  menusData.current = newTree
+  menusData.count = menuCount(newTree)
+  hasAgentPermission.value = _permission.includes('ai-agent-deploy')
+}
 
 /**
  * 过滤菜单
@@ -139,165 +135,89 @@ const filterMenuByPermission = (
   hasProtocol: boolean,
 ): MenuItem[] => {
   return menus.filter((item) => {
-    let isShow = false;
+    let isShow = false
     if (item.showPage && item.showPage.length) {
-      isShow = item.showPage.some((pItem) => {
-        return permissions.includes(pItem);
-      });
+      isShow = item.showPage.some((pItem) => permissions.includes(pItem))
     }
     if (item.buttons?.length) {
-      item.buttons = item.buttons.filter((bItem) => {
-        return bItem.permissions?.some((permission) => {
-          return permissions.includes(permission.permission)
-        })
-      })
+      item.buttons = item.buttons.filter((bItem) =>
+        bItem.permissions?.some((permission) => permissions.includes(permission.permission)),
+      )
     }
     if (item.children && item.children.length) {
-      item.children = filterMenuByPermission(permissions, item.children, hasProtocol);
+      item.children = filterMenuByPermission(permissions, item.children, hasProtocol)
     }
-    if (!hasProtocol && item.options?.hasProtocol) {
-      return false;
-    }
-    return isShow || !!item.children?.length;
-  });
-};
+    if (!hasProtocol && item.options?.hasProtocol) return false
+    return isShow || !!item.children?.length
+  })
+}
 
 /**
  * 计算菜单数量
  */
-const menuCount = (menus: MenuItem[]) => {
-  return menus.reduce((pre, next) => {
-    let _count = 1;
+const menuCount = (menus: MenuItem[]) => countLeafMenus(menus)
 
-    if (next.children?.length) {
-      _count = menuCount(next.children);
-    }
-    return pre + _count;
-  }, 0);
-};
-/**
- * 添加options show用于控制菜单是否显示函数
- */
-const dealMenu = (data: MenuItem[]) => {
-  data.forEach((item) => {
-    item.options = Object.assign(
-      {
-        show: true,
-      },
-      item?.options || {},
-    );
-
-    item.owner = item.owner || OWNER_KEY
-    if (item.children) {
-      dealMenu(item.children);
-    }
-  });
-};
-/**
- * 初始化菜单
- */
 const initMenu = async (): Promise<boolean> => {
+  if (loading.value || loadError.value) return false
   // 菜单接口按顶层 owner 分批写入，保留每个 owner 下的完整子树。
-  dealMenu(menusData.current);
-  if(hasAgentPermission.value){
-    USER_CENTER_MENU_DATA.buttons.push(ACCESS_AI_AGENT_CODE_DATA)
-  }
-
-  const menusByOwner = menusData.current.reduce<Map<string, MenuItem[]>>((groups, menu) => {
-    const owner = menu.owner || OWNER_KEY
-    const ownerMenus = groups.get(owner) || []
-
-    ownerMenus.push(menu)
-    groups.set(owner, ownerMenus)
-    return groups
-  }, new Map())
-
-  const userCenterOwner = USER_CENTER_MENU_DATA.owner || OWNER_KEY
-  const userCenterMenus = menusByOwner.get(userCenterOwner) || []
-  menusByOwner.set(userCenterOwner, [...userCenterMenus, USER_CENTER_MENU_DATA])
+  applyMenuDefaults(menusData.current, defaultOwner)
+  const userCenterMenu = hasAgentPermission.value
+    ? {
+        ...USER_CENTER_MENU_DATA,
+        buttons: USER_CENTER_MENU_DATA.buttons.some(button => button.id === ACCESS_AI_AGENT_CODE_DATA.id)
+          ? USER_CENTER_MENU_DATA.buttons
+          : [...USER_CENTER_MENU_DATA.buttons, ACCESS_AI_AGENT_CODE_DATA],
+      }
+    : USER_CENTER_MENU_DATA
+  const menusByOwner = buildInitMenuPayloads(menusData.current, userCenterMenu, defaultOwner)
 
   try {
     // 并行提交所有 owner 分组，必须全部成功后才能继续保存后续初始化数据。
-    const responses = await Promise.all(
-      [...menusByOwner.entries()].map(([owner, menus]) => updateMenus(menus, owner)),
-    )
-    if (!responses.every((response) => response.success)) {
-      return false
-    }
-
-    if(hasAgentPermission.value){
+    const responses = await Promise.all([...menusByOwner.entries()].map(([owner, menus]) => updateMenus(menus, owner)))
+    if (!responses.every((response) => response.success)) return false
+    if (hasAgentPermission.value) {
       const resp = await saveAgentList(getAgentPagePointDeclarations())
       return resp.success
     }
-
     return true
   } catch {
     return false
   }
-};
+}
 
 const getCloudMenu = async () => {
-  let bseMenus = await BaseMenuData();
-
-  if (app.appList.length > 0 && OpenMicroApp) {
-    const appItems = app.appList.filter(item => !item.path.startsWith('http'))
-
-    for (const item of appItems) {
-      let _path = item.path.startsWith('/') ? item.path : '/' + item.path
-      const url = `${window.location.protocol}//${document.location.host}${BASE_API}${_path}/baseMenu.json`
-      const resp = await fetch(url)
-      if (resp.ok) {
-        const res = await resp.json()
-        bseMenus = mergeTrees(bseMenus, handleMenuOptions(res, item))
+  loading.value = true
+  loadError.value = false
+  try {
+    let bseMenus = await BaseMenuData()
+    if (app.appList.length > 0 && OpenMicroApp) {
+      for (const item of app.appList.filter(entry => !entry.path.startsWith('http'))) {
+        const _path = item.path.startsWith('/') ? item.path : '/' + item.path
+        const resp = await fetch(`${window.location.protocol}//${document.location.host}${BASE_API}${_path}/baseMenu.json`)
+        if (resp.ok) bseMenus = mergeTrees(bseMenus, handleMenuOptions(await resp.json(), item))
       }
     }
+    await getSystemPermissionData(bseMenus)
+  } catch {
+    loadError.value = true
+  } finally {
+    loading.value = false
   }
-  getSystemPermissionData(bseMenus)
 }
 
 getCloudMenu()
 
-
-defineExpose({
-  updateMenu: initMenu,
-});
+defineExpose({ updateMenu: initMenu })
 </script>
 <style lang="less" scoped>
-.menu-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.menu-style {
-  display: flex;
-  align-items: center;
-  .menu-img {
-    margin-right: var(--space-4);
-  }
-}
-
-.menu-tree-panel {
-  overflow: auto;
-  padding: var(--space-3) var(--space-4);
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-1);
-}
-
-.menu-tree-panel__header {
-  margin-bottom: var(--space-2);
-  color: var(--ink-1);
-  font-weight: 500;
-  font-size: var(--fs-14);
-}
-
-.menu-tree-node-title {
-  color: var(--ink-1);
-  cursor: default;
-}
-
-.menu-tree-empty {
-  padding: var(--space-6) 0;
-}
+.menu-panel { display: flex; flex-direction: column; gap: var(--space-4); }
+.menu-style { display: flex; align-items: center; gap: var(--space-4); }
+.menu-info { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.menu-info__title { color: var(--text-color); font-variant-numeric: tabular-nums; }
+.menu-info__desc { color: var(--text-color-secondary); }
+.menu-tree-panel { overflow: hidden; padding: var(--space-3) var(--space-4); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-1); }
+.menu-owner-tabs :deep(.ant-tabs-nav) { margin-bottom: var(--space-3); }
+.menu-owner-tab { display: inline-flex; align-items: center; gap: var(--space-2); }
+.menu-owner-tab__count { padding: 0 var(--space-2); border-radius: var(--r-2); background: var(--jet-theme-bg-layout); color: var(--text-color-secondary); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.menu-tree-empty { padding: var(--space-6) 0; }
 </style>

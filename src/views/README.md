@@ -9,7 +9,7 @@
 | 账号中心 | `account/index.vue`、`account/center/index.vue` | 用户资料、密码、绑定、通知、个人 Token | [四入口个人中心](#账号中心)：复用账号、身份、SSO、令牌与通知能力 |
 | 认证结果 | `account/identity-result/index.vue` | 身份认证结果展示 | 页面级反馈和回跳 |
 | 数据能力实验室 | `data-capability/lab/index.vue` | 数据能力调试和验证 | 使用前核验能力注册中心与请求契约 |
-| 初始化首页 | `init-home/index.vue`、`init-home/Basic/index.vue` | 首次初始化项目、基础信息、菜单和角色 | 具备初始化流程状态，不等同普通管理页 |
+| 初始化首页 | `init-home/index.vue`、`init-home/Basic/index.vue`、`init-home/Menu/index.vue` | 首次初始化基础配置、按归属分组的菜单，以及私有化初始数据 | 具备初始化流程状态，不等同普通管理页 |
 | 登录与重登录 | `login/index.vue`、`relogin/index.vue` | 登录、记住登录和会话恢复 | 登录页支持模块通过 `--jet-login-bg-image` 设置默认背景；私有化基础配置的自定义图优先。依赖认证、验证码和请求重连流程 |
 | 微应用 | `mirco/iframe/index.vue`、`mirco/SubAppRedirect/index.vue` | 微应用 iframe 和跳转 | 核验宿主传参、路由和安全边界 |
 | OAuth | `oauth/index.vue`、`oauth/WeChat.vue` | OAuth 授权与回调 | 依赖授权 API 和回跳参数 |
@@ -30,6 +30,20 @@
 Owning modules：`runtime-ui/jetlinks-web-core` 的 `src/components/PlatformSettings`、`src/hooks/usePlatformSettings.ts`、`src/hooks/useSystemPlatformSettings.ts`、`src/views/init-home`；`runtime-ui/modules/authentication-manager-ui/views/system/Basis`；`runtime-ui/modules/saas-runtime-ui/components/Tenant`。字段注册契约移到 core 公共入口，原入口兼容转导出；core 不导入 SaaS 业务。保存沿用 `front` / `amap` / `paths`，合并当前变更，保留隐藏字段、未知字段、主题和布局；失败保留草稿，成功后回读失败只刷新，不重复写入。
 
 初始化保留 `submitBasic()`，按基础配置 → 菜单 → 角色 → 角色分组 → 初始数据 → 初始化标记顺序执行。`useInitialization.ts` 控制互斥、失败提示和按钮恢复；`Role/useInitializationRoles.ts`、`initData/useInitializationData.ts` 保留原有内容和载荷，修正异常导致 Promise 不结束、中间接口失败仍继续写入的问题。任一步失败停止后续步骤，已完成的接口写入不会回滚。
+
+### 初始化页精简与菜单按归属展示
+
+- **结论与目标**：`ui/jetlinks-web-core` 初始化页不再引入或执行「角色初始化」（原有 `src/views/init-home/Role/`、`data/RoleData.ts`、角色图片与接口代码保留不删）；所有非私有化部署（`!isPrivateDeployment()`，即 `VITE_APP_ENVIRONMENT` 非空）同步隐藏「初始化数据」并不挂载 `<InitData>`、跳过 `data` 提交步骤，仅私有化部署保留；菜单初始化预览按顶层 `owner` 使用页签区分「基础菜单」（`iot` / 默认 `OWNER_KEY`）与「应用菜单」（`app`），保留后端分批提交契约。
+- **影响范围与 owning module**：仅 `ui/jetlinks-web-core`；不修改 `ui/modules/saas-manager-ui`、`runtime-ui/` 或后端接口。
+- **关键代码落点**：
+  - `src/views/init-home/index.vue`、`src/views/init-home/useInitialization.ts#createInitializationSteps`：移除 `Role` 引用与 `role`/`roleGroup` 步骤；依据 `src/utils/deployment.ts#isPrivateDeployment` 控制 `<InitData>` 挂载、提交步骤（私有化 `basic → menu → data → finish`，非私有化 `basic → menu → finish`）及顶部提示文案（`PlatformSettings.initHint` / `PlatformSettings.initHintWithoutData`）。
+  - `src/views/init-home/Menu/utils.ts`、`src/views/init-home/Menu/index.vue`：新增 `groupMenusByOwner`、`countLeafMenus`、`resolveActiveMenuOwner`、`resolveMenuDisplayName`、`applyMenuDefaults`、`buildInitMenuPayloads`；仅展示非空 `owner` 分组页签及各组叶子数量（顺序固定 `iot` → `app` → 其余非空 `owner`），补齐 `a-spin` 加载态、加载失败重试（阻断空菜单提交）、三语列头与多语言菜单名展示；`initMenu` 继续按顶层 `owner` 并行调用 `updateMenus(menus, owner)`，且不原地修改 `USER_CENTER_MENU_DATA.buttons`。
+  - `src/locales/lang/{zh,en,ja}.json`：更新 `PlatformSettings.initHint`，新增 `PlatformSettings.initHintWithoutData` 与 `InitMenu.*` 词条。
+  - `tests/initHome.test.mjs`：覆盖 SFC/样式/三语编译校验、私有化与非私有化挂载及提交流程、`owner` 分组排序与计数、单组隐藏空页签、空态、加载失败重试与按 `owner` 批量提交。
+- **验证结果与剩余风险**：
+  - `node --test ui/jetlinks-web-core/tests/initHome.test.mjs` 8/8 通过；跨模块兼容回归 `tests/agentPagePoints.test.mjs`（菜单采集用例）与 `ui/modules/authentication-manager-ui/tests/systemBulletinRuntimeManagement.test.mjs`（权限过滤提取用例）通过；`node scripts/check-ui-style.mjs --files jetlinks-web-core/src/views/init-home/index.vue jetlinks-web-core/src/views/init-home/Menu/index.vue` 通过；`vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 中改动文件无诊断（`Basic/components/upload/` 保留 4 条既有诊断）；定向生产构建 `node --max_old_space_size=8192 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-init-home-build -- --module-name authentication-manager-ui` 通过（23.95s）；`git diff --check` 通过。工作区无独立 lint 脚本。
+  - 待验证风险：单测使用模拟接口与组件替身，未连接真实后端提交初始化，亦未在真实浏览器复核私有化 / 非私有化打包页面；另外 `ui/` 下当前仍由 `modules/saas-manager-ui/index.ts` 覆盖 `/init-home` 路由，联调核心初始化页时需确认对应装配入口。
+- **Git commit / PR**：`pending`。
 
 SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `basic` 之后，以摘要卡片和 `JlDrawerShell` 呈现。`useTenantDomain.ts` 与 `TenantDomainWizard.vue` 复用于摘要抽屉和旧域名页面，保留 `system/Domain` 别名。解析校验、证书上传、生效检测仍使用既有分步保存接口；关闭抽屉清除本地文件选择并刷新摘要，重新打开恢复服务器进度。删除二次确认；写入后刷新失败仅提供状态刷新。初始化不追加域名步骤。
 
