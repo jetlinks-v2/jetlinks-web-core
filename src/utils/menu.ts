@@ -88,6 +88,10 @@ const mergeMenusByCode = (data: MenuItem[] = []): MenuItem[] => {
       ...(existing.children || []),
       ...(menu.children || []),
     ])
+    // 隐藏副本不能遮住同一路由的可见授权入口；按钮沿用所选定义，不跨副本合并。
+    if (handleMeta(existing, !!existing.appId).hideInMenu && !handleMeta(menu, !!menu.appId).hideInMenu) {
+      Object.assign(existing, menu)
+    }
     existing.children = mergedChildren.length ? mergedChildren : undefined
   })
 

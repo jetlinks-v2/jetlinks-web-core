@@ -8,7 +8,7 @@ import { objectDataPreparation } from './dataAccess'
 import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './references'
 import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
-import type { ObjectCapabilityValue, ObjectMember, ObjectReference, ObjectReferenceValue } from './types'
+import type { ObjectCapabilityValue, ObjectMember, ObjectReference, ObjectReferenceValue, ObjectProviderModel } from './types'
 
 export interface ObjectMemberState { status: 'loading' | 'ready' | 'failed'; value?: unknown; references?: ObjectReferenceValue; refreshError?: boolean }
 
@@ -19,6 +19,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
 } & ObjectAutoRefreshOptions = {}) {
   const request = options.request ?? useDataCapabilityRequest()
   const members = shallowRef<ObjectMember[]>([])
+  const models = shallowRef<ObjectProviderModel[]>([])
   const values = shallowRef<Record<string, ObjectMemberState>>({})
   const loading = shallowRef(false), failed = shallowRef(false)
   const runtime = shallowRef<DataCapabilityRuntime>()
@@ -62,7 +63,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
             throw new Error('Unavailable source preparation query')
           await api.command(target, provider, command, {}, true, signal)
         }
-        const keys = [...new Set(entries.flatMap(referencePropertyKeys))]
+        const keys = [...new Set(entries.flatMap(member => referencePropertyKeys(member, members.value)))]
         for (let offset = 0; offset < keys.length; offset += 128) {
           if (stale()) return
           data.push(...await api.properties(target, provider, keys.slice(offset, offset + 128), signal))
@@ -72,7 +73,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
         const properties = new Map(data.map(row => [row.property, row.value]))
         for (const member of entries) {
           const key = objectCapabilityId(member.ref), value = properties.get(member.ref.id)
-          const reference = referenceValue(member, value, properties)
+          const reference = referenceValue(member, value, properties, target, members.value)
           result[key] = { status: reference ? 'loading' : 'ready', value }
           if (reference) references.push({ key, value: reference })
         }
@@ -109,13 +110,14 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     controller.abort(); controller = new AbortController()
     readRevision++; readController.abort(); reading = false
     void runtime.value?.dispose(); runtime.value = undefined
-    members.value = []; values.value = {}; failed.value = false
+    members.value = []; models.value = []; values.value = {}; failed.value = false
     if (!object.value) { loading.value = false; return }
     loading.value = true
     runtime.value = dataCapabilityRegistry.createRuntime({ ...context(), runtimeId: `object:${current}:${crypto.randomUUID()}` })
     try {
       const data = await objectCapabilitiesApi(context()).models(object.value.type, object.value.id, controller.signal)
       if (current !== generation) return
+      models.value = data
       members.value = objectMembers(object.value.type, data)
     } catch { if (current === generation) failed.value = true }
     finally { if (current === generation) loading.value = false }
@@ -128,5 +130,5 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     () => { if (!reading) void read(undefined, true) },
     () => { if (backgroundRead) { readRevision++; readController.abort(); reading = false } })
   onBeforeUnmount(() => { generation++; controller.abort(); readController.abort(); void runtime.value?.dispose() })
-  return { members, visible, values, loading, failed, refresh: load, read, getRuntime: () => runtime.value }
+  return { members, models, visible, values, loading, failed, refresh: load, read, getRuntime: () => runtime.value }
 }

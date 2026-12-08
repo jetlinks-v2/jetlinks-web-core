@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { CapabilitySchema, PersistedDataBinding, PersistedOperationBinding } from '../data-capability/types'
+import type { CapabilitySchema, DataCapabilityRuntime, PersistedDataBinding, PersistedOperationBinding } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
 
 export interface ObjectReference {
@@ -7,6 +7,28 @@ export interface ObjectReference {
   id: string
   name?: string
 }
+
+/** 原来源的可选上下文角色投影；不表示已执行或获得权限。 */
+export interface ObjectLink {
+  relationId: string
+  semantic?: string
+  related: ObjectReference
+  reverse?: boolean
+  context?: ObjectReference
+  role?: string
+  slotId?: string
+  record?: ObjectReference
+  evidence?: ObjectReference[]
+  occurredAt?: number
+  validity?: { from: number; to?: number | null; openEnd?: boolean }
+  attributes?: Record<string, unknown>
+}
+export interface ObjectAssociationEndpoint { usageId: string; ownerType: string; query?: ObjectFunctionMetadata }
+export interface ObjectAssociationReference {
+  id: string; usageId: string; owner: ObjectReference; target: ObjectReference
+  businessTypeId?: string; name?: string; historical: boolean; link?: ObjectLink
+}
+export interface ObjectAssociationPage { data: ObjectAssociationReference[]; nextCursor?: string }
 
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
@@ -21,28 +43,59 @@ export interface ObjectReferenceValue {
   items: Array<ObjectReference & { unavailable?: boolean; display?: { value: unknown; metadata: ObjectPropertyMetadata }; displayUnavailable?: boolean }>
   limited: boolean
   displayProperty?: PropertyReferenceMapping['displayProperty']
+  links?: ObjectLink[]
+  roleLabel?: string
 }
 
 /** An explicit original action and segmented input path; a declaration never grants write permission. */
 export interface PropertyEditMapping { providerId: string; command: string; inputPath: string[] }
 
+/** Wire hints from core @Presentation and @Observation, under expands.presentation. */
+export interface ObjectPresentationHints {
+  primary?: boolean
+  icon?: string
+  hideWhenZero?: boolean
+  attention?: string
+  observedAt?: string
+  quality?: string
+}
 /** Original metadata projection. Execution Schema is derived once, never used to replace it. */
 export interface ObjectValueType {
   type: string
+  expands?: Record<string, unknown> & { semanticTypes?: string[] }
   unit?: string
-  elements?: Array<{ value: unknown; text: string; textI18n?: Record<string, string> }>
+  elements?: Array<{ value: unknown; text?: string; textI18n?: Record<string, string> }>
   trueText?: string
   falseText?: string
+  trueValue?: string | number | boolean
+  falseValue?: string | number | boolean
   properties?: ObjectPropertyMetadata[]
   elementType?: ObjectValueType
   [key: string]: unknown
+}
+export interface ObjectValueContext {
+  object?: ObjectReference
+  member?: ObjectMember
+  field?: ObjectPropertyMetadata | ObjectFunctionMetadata
+  path?: ReadonlyArray<string | number>
+}
+export interface ObjectValuePresentation {
+  semanticType: string
+  component: Component<{ value: unknown; metadata?: ObjectValueType; context: ObjectValueContext; compact?: boolean }>
+  /** Edits only the host's draft; business execution stays with the member operation runtime. */
+  editor?: Component<ObjectValueEditorProps>
+}
+export interface ObjectValueEditorProps {
+  field: ObjectPropertyMetadata
+  modelValue?: unknown
+  context?: ObjectValueContext
 }
 export interface ObjectPropertyMetadata {
   id: string
   name?: string
   description?: string
   valueType: ObjectValueType
-  expands?: Record<string, unknown> & { semanticRole?: string; semanticTypes?: string[]; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
+  expands?: Record<string, unknown> & { semanticRole?: string; semanticTypes?: string[]; presentation?: ObjectPresentationHints; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
 }
 /** References to read-only commands in the same logical source; relation owns the wire contract. */
 export interface ObjectDataAccess {
@@ -71,11 +124,18 @@ export interface ObjectFunctionMetadata {
   output?: ObjectValueType
   expands?: Record<string, unknown>
 }
+export interface ObjectEventMetadata {
+  id: string
+  name?: string
+  description?: string
+  valueType?: ObjectValueType
+  expands?: Record<string, unknown>
+}
 export interface ObjectModel {
   expands?: Record<string, unknown> & { semanticTypes?: string[] }
   properties?: ObjectPropertyMetadata[]
   functions?: ObjectFunctionMetadata[]
-  events?: unknown[]
+  events?: ObjectEventMetadata[]
   modules?: ObjectModel[]
   [key: string]: unknown
 }
@@ -103,14 +163,38 @@ export interface ObjectMember {
   metadata: ObjectPropertyMetadata | ObjectFunctionMetadata
   schema?: CapabilitySchema
 }
+export interface ObjectOperationViewProps {
+  member: ObjectMember
+  object?: ObjectReference
+  binding?: PersistedOperationBinding
+  runtime: () => DataCapabilityRuntime | undefined
+}
+export interface ObjectMemberViewProps {
+  member?: ObjectMember
+  value: unknown
+  live?: boolean
+}
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
-  /** Receives { member, value }: one target's raw output, including arrays; the host owns read state. */
-  component?: Component
+  /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */
+  component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */
   isEmpty?: (value: unknown) => boolean
-  editor?: Component
+  /** Emits close/operation; execution and authorization use the supplied original runtime. */
+  editor?: Component<ObjectOperationViewProps>
+  /** Configuration contributes arguments and their declared result model; it never executes the operation. */
+  configuration?: {
+    component?: Component<ObjectOperationConfigurationProps>
+    inputs?: string[]
+    describe?: (context: ObjectOperationConfigurationProps, signal?: AbortSignal) => Promise<ObjectFunctionMetadata | undefined>
+  }
+}
+export interface ObjectOperationConfigurationProps {
+  object: { type: string; id?: string }
+  metadata: ObjectFunctionMetadata
+  /** Only literal arguments are available to a configuration-time description. */
+  parameters: Record<string, unknown>
 }
 export interface ObjectMemberSelection {
   object?: VariableObjectSpec

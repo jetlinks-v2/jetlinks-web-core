@@ -23,6 +23,7 @@ export interface RelationObjectType {
   name: string
   i18nName?: string
   description?: string
+  expands?: { catalogVisible?: boolean; [key: string]: unknown }
 }
 
 export interface RelationInfo {

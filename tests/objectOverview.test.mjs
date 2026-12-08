@@ -11,21 +11,26 @@ import { Subject } from 'rxjs'
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../src/components/ObjectOverview')
 function load(filename, overrides = {}, cache = new Map()) {
-  if (cache.has(filename)) return cache.get(filename)
+  if (cache.has(filename)) return cache.get(filename).exports
   let source = readFileSync(filename, 'utf8')
   if (filename.endsWith('.vue')) source = compileScript(parse(source, { filename }).descriptor, { id: filename, inlineTemplate: true }).content
   const module = { exports: {} }
+  cache.set(filename, module)
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
-    if (id.endsWith('.svg')) return { __esModule: true, default: id }
-    if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key }) }
+    if (id === '../../api/comm') return { getFileUrlById: id => `/file/${id}` }
+    if (id === '../Upload/File/useFileDownload') return { useFileDownload: () => ({ isDownloading: () => false, handleDownload() {} }) }
+    if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
+    if (id.endsWith('/useObjectPresentationRegistry')) return { useObjectPresentationRegistry: () => vue.computed(() => new Map()) }
+    if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key, locale: vue.ref('zh') }) }
+    if (id.endsWith('/operationInputMemory')) return { operationInputMemory: () => ({ key: '', read: () => ({}), remember() {}, forget() {} }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue', '../Form/FormRenderer.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
     return require(id)
   }, module, module.exports)
-  cache.set(filename, module.exports); return module.exports
+  return module.exports
 }
 const Content = load(resolve(root, 'ObjectContentGroup.vue')).default
 test('unnamed identity sources use localized type declarations without changing provider routing or declared names', async () => {
@@ -63,12 +68,50 @@ test('shared overview messages switch languages without missing keys or losing i
     assert.equal(i18n.global.t('falseValue'), falseValue)
     assert.match(i18n.global.t('source', { name: 'Source-A' }), /Source-A/)
     for (const key of Object.keys(messages[locale])) {
-      const translated = i18n.global.t(key, { name: 'Source-A', id: 'A-1', count: 2 })
+      const translated = i18n.global.t(key, { name: 'Source-A', id: 'A-1', count: 2, shown: 1 })
       assert.equal(i18n.global.te(key, locale), true, `${locale}.${key}`)
-      assert.doesNotMatch(translated, /\{(?:name|id|count)\}/, `${locale}.${key}`)
+      assert.doesNotMatch(translated, /\{(?:name|id|count|shown)\}/, `${locale}.${key}`)
     }
   }
 })
+test('structured field names follow metadata translations when language changes without rewriting field identity', async t => {
+  const locale = vue.ref('zh')
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { 'vue-i18n': { useI18n: () => ({ t: key => key, locale }) } }).default
+  const field = { id: 'representedAt', name: 'Source time', description: 'Keep the source time unchanged',
+    valueType: { type: 'string' }, expands: { i18nMessages: { name: { zh: '来源时刻', en: 'Source time', ja: '対象時刻' } } } }
+  const h = render(t, () => () => vue.h(Data, { value: { representedAt: '2026-12-06' }, metadata: { type: 'object', properties: [field] }, defaultExpanded: true }))
+  assert.match(h.text(), /来源时刻/); assert.doesNotMatch(h.text(), /Keep the source/)
+  locale.value = 'ja'; await flush(); assert.match(h.text(), /対象時刻/)
+  locale.value = 'en'; await flush(); assert.match(h.text(), /Source time/)
+  assert.equal(field.id, 'representedAt')
+})
+
+test('value nature uses explicit member and array declarations without classifying undeclared values', async t => {
+  const entries = [
+    { id: 'forecast', name: 'Forecast', valueType: { type: 'array', elementType: { type: 'double', expands: { valueKind: 'forecast' } } }, value: [0] },
+    { id: 'reviewed', name: 'Reviewed', valueType: { type: 'double' }, expands: { valueKind: 'domain:reviewed' }, value: 7 },
+    { id: 'unknown', name: 'Unknown', valueType: { type: 'double' }, value: 0 }
+  ].map(item => {
+    const ref = { type: 'sample', providerId: 'source', kind: 'property', id: item.id }
+    return { selection: { member: ref }, member: { ref, name: item.name, metadata: { id: item.id, valueType: item.valueType, expands: item.expands } }, state: { status: 'ready', value: item.value } }
+  })
+  const h = render(t, () => () => vue.h(Content, { entries, runtime: () => undefined }))
+  const meanings = h.all().filter(node => node.props.class === 'object-content-group__meaning')
+  assert.equal(meanings.length, 2)
+  assert.match(h.text(), /MetadataSemantics.valueKinds.forecast/)
+  assert.match(h.text(), /domain:reviewed/)
+  assert.doesNotMatch(h.text(), /MetadataSemantics.valueKinds.observed/)
+})
+
+test('boolean parameter readings use declared zero representations and keep unknown values', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const value = vue.ref(0)
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata: { type: 'boolean', trueValue: 1, falseValue: 0, trueText: '运行', falseText: '停止' } }))
+  assert.match(h.text(), /停止/)
+  value.value = '0'; await flush(); assert.match(h.text(), /停止/)
+  value.value = 2; await flush(); assert.match(h.text(), /2/); assert.doesNotMatch(h.text(), /运行|停止/)
+})
+
 test('enum labels accept serialized numeric keys while retaining zero, false and wrapped values', async t => {
   const Data = load(resolve(root, 'ObjectDataView.vue')).default
   const value = vue.ref(0)
@@ -149,13 +192,26 @@ test('compact numbers keep tiny nonzero values and enum text follows declared la
 test('structured values disclose large collections progressively instead of silently truncating them', async t => {
   const Data = load(resolve(root, 'ObjectDataView.vue')).default
   const h = render(t, () => () => vue.h(Data, { value: Array.from({ length: 45 }, (_, index) => `item-${index}`) }))
-  assert.doesNotMatch(h.text(), /item-0/)
+  assert.match(h.text(), /1\s*item-0/)
+  assert.doesNotMatch(h.text(), /item-4/)
   h.all().find(node => node.type === 'details').props.onToggle({ target: { open: true } }); await flush()
   assert.match(h.text(), /item-19/); assert.doesNotMatch(h.text(), /item-20/)
   h.button('showMore').props.onClick(); await flush()
   h.button('showMore').props.onClick(); await flush()
   assert.match(h.text(), /item-44/)
   assert.equal(h.button('showMore'), undefined)
+})
+
+test('file collections show human ordinals and stable file links instead of internal metadata fields', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const { fileValueType } = load(resolve(root, '../../object-capability/fileValue.ts'))
+  const h = render(t, () => () => vue.h(Data, {
+    value: [{ id: 'report-v1', name: 'First report.txt' }],
+    metadata: { type: 'array', elementType: fileValueType() }, defaultExpanded: true
+  }))
+  assert.match(h.text(), /1\s*First report.txt/)
+  assert.equal(h.all().find(node => node.type === 'a').props.href, '/file/report-v1')
+  assert.doesNotMatch(h.text(), /sha256|createTime|\[0\]/)
 })
 
 test('failed source reads cannot be replaced by a ready-only custom presentation', async t => {
@@ -184,13 +240,13 @@ test('standard reading groups by declarations and keeps observation evidence apa
     member: { name: id, sourceName: 'Source', ref: { kind: 'property' }, metadata: { valueType: { type: 'double' }, expands: { semanticRole: role } } }, state: { status: 'ready', value } }))
   const h = render(t, () => () => vue.h(Reading, { entries, runtime: () => undefined }))
   assert.ok(h.text().indexOf('reading') < h.text().indexOf('plain'))
-  assert.match(h.text(), /timeUnavailable/)
+  assert.doesNotMatch(h.text(), /timeUnavailable/)
   assert.match(h.text(), /falseValue/)
   assert.equal(h.all().filter(node => node.type === 'article' || node.type === 'li').length, 3)
   assert.equal(h.all().filter(node => node.type === 'ul').length, 1)
   assert.equal(h.all().some(node => node.props.role === 'columnheader'), false)
   assert.doesNotMatch(h.text(), /currentValue|observation/)
-  assert.equal(h.text().match(/timeUnavailable/g)?.length, 1, 'missing collection time belongs to the observation group')
+  assert.doesNotMatch(h.text(), /recordedAt/, 'refresh time is never presented as collection time')
 })
 
 test('headerless readings preserve units, declared states, dates, missing data and retry', async t => {
@@ -220,6 +276,56 @@ test('continuous defaults preserve explicit query bindings and do not duplicate 
   assert.deepEqual(defaults.map(item => item.member.id).sort(), ['inspect', 'value'])
   const explicit = currentObjectSelection(query)
   assert.equal(dashboardSelections({ components: [{ id: 'configured-query', type: 'object-data', componentProps: { selections: [explicit] } }] })[0].member.id, 'requiresParameters')
+})
+
+test('automatic reading cards retain scalar and collection order while delayed values arrive', async t => {
+  const make = (id, valueType, status = 'ready', value) => ({ selection: { member: { type: 'sample', providerId: 'source', kind: 'property', id }, binding: { source: { capabilityId: id } } },
+    member: { name: id, ref: { kind: 'property' }, metadata: { valueType, expands: { semanticRole: 'result' } } }, state: { status, value } })
+  const entries = vue.ref([make('Pressure', { type: 'double', unit: 'kPa' }, 'loading'), make('Bits', { type: 'array', elementType: { type: 'boolean' } }, 'loading')])
+  const h = render(t, () => () => vue.h(Content, { entries: entries.value, appearance: 'section', runtime: () => undefined }))
+  const bands = () => h.all().filter(node => node.type === 'ul')
+  assert.equal(bands().length, 1)
+  assert.match(String(bands()[0].props.class), /reading-cards/)
+  assert.match(h.text(bands()[0]), /Pressure/)
+  assert.match(h.text(bands()[0]), /Bits/)
+  assert.ok(h.text().indexOf('Pressure') < h.text().indexOf('Bits'))
+  entries.value = [make('Pressure', { type: 'double', unit: 'kPa' }, 'ready', 0), make('Bits', { type: 'array', elementType: { type: 'boolean' } }, 'ready', [false])]; await flush()
+  assert.equal(bands().length, 1)
+  assert.match(String(bands()[0].props.class), /reading-cards/)
+  assert.equal(h.all().filter(node => node.props.role === 'listitem').length, 1)
+  assert.match(h.text(), /0kPa/)
+})
+
+test('large reading directories use bounded cards, prioritize declared primary and preserve explicit layouts', t => {
+  const entries = Array.from({ length: 45 }, (_, index) => ({ selection: { member: { type: 'sample', providerId: 'source', kind: 'property', id: `${index}` }, binding: { source: { capabilityId: `${index}` } } },
+    member: { name: `Point ${index}`, ref: { kind: 'property' }, metadata: { valueType: { type: 'double' }, expands: { semanticRole: 'result', ...(index === 44 ? { presentation: { primary: true } } : {}) } } }, state: { status: 'ready', value: index } }))
+  const h = render(t, () => () => vue.h(Content, { entries, appearance: 'section', runtime: () => undefined }))
+  assert.ok(h.text().indexOf('Point 44') < h.text().indexOf('Point 0'))
+  assert.equal(h.all().filter(node => node.type === 'li').length, 20)
+  assert.match(String(h.all().find(node => node.type === 'ul').props.class), /reading-cards/)
+  const explicit = render(t, () => () => vue.h(Content, { entries, section: { layout: 'readings' }, appearance: 'section', runtime: () => undefined }))
+  assert.equal(explicit.all().some(node => node.type === 'list-meta' && explicit.text(node) === 'Point 44'), false)
+  assert.equal(explicit.all().filter(node => node.type === 'ul').length, 1)
+  const unfeatured = render(t, () => () => vue.h(Content, { entries: entries.slice(0, 44), appearance: 'section', runtime: () => undefined }))
+  assert.equal(unfeatured.all().filter(node => node.type === 'ul').length, 1)
+  assert.match(String(unfeatured.all().find(node => node.type === 'ul').props.class), /reading-cards/)
+  assert.equal(unfeatured.all().filter(node => node.type === 'li').length, 20)
+  let received
+  const component = vue.defineComponent({ props: ['entries'], setup: props => () => { received = props.entries; return vue.h('span', 'CUSTOM') } })
+  const custom = render(t, () => () => vue.h(Content, { entries, section: { component }, appearance: 'section', runtime: () => undefined }))
+  assert.equal(received[0].member.name, 'Point 0', 'business renderers keep their original input order')
+  assert.match(custom.text(), /CUSTOM/)
+})
+
+test('short typed arrays show all values without expanding to a wide detail layout', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const props = { value: [0, -5104, null, 1331], metadata: { type: 'array', elementType: { type: 'int' } } }
+  const h = render(t, () => () => vue.h(Data, props))
+  assert.match(h.text(), /10.*2-5,104.*3unknown.*41,331/)
+  assert.equal(h.all().find(node => node.type === 'details').props.open, true)
+  assert.equal(h.all().some(node => String(node.props.class).includes('structure--wide')), false)
+  const collapsed = render(t, () => () => vue.h(Data, { ...props, defaultExpanded: false }))
+  assert.equal(collapsed.all().find(node => node.type === 'details').props.open, false)
 })
 
 test('reading keeps declaration order while values become available or fail', async t => {
@@ -619,6 +725,7 @@ test('history defaults to a chart, switches to the same raw rows and uses a tabl
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
     '../RuntimeDiagnostics': { HistoryMetricCharts: () => vue.h('history-chart'), HistoryRangeControl: () => null },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
+    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => props.modelValue }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Level' } }, runtime: () => undefined }))
   assert.ok(h.all().some(node => node.type === 'history-chart'))
@@ -644,6 +751,7 @@ test('history defaults to a chart, switches to the same raw rows and uses a tabl
 
 test('native query options show their own loading and retry without querying data', async t => {
   let catalogRetries = 0, queries = 0
+  let valid = true
   const refs = { access: vue.ref(), analysis: vue.ref({ objectTypes: ['category'] }),
     fields: vue.ref([{ id: 'category', name: 'Category', valueType: { type: 'string' } }]), objectTypes: vue.ref([]),
     typesBusy: vue.ref(true), typesFailed: vue.ref(false), valueType: vue.ref(), range: vue.ref(),
@@ -654,16 +762,19 @@ test('native query options show their own loading and retry without querying dat
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
     '../RuntimeDiagnostics': { HistoryMetricCharts: () => null, HistoryRangeControl: () => vue.h('range-control') },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
+    './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => valid ? props.modelValue : undefined }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Scope' } }, runtime: () => undefined }))
   assert.equal(h.all().filter(node => node.type === 'range-control').length, 1)
-  assert.equal(h.all().find(node => node.type === 'ASelect').props.loading, true)
+  assert.equal(h.all().find(node => node.type === 'query-parameters').props.loading, true)
   assert.equal(h.button('queryData').props.loading, false, 'option loading does not become a data request')
   refs.typesBusy.value = false; refs.typesFailed.value = true; await flush()
   assert.equal(h.all().find(node => node.type === 'AAlert').props.message, 'queryOptionsFailed')
   h.button('retry').props.onClick(); assert.equal(catalogRetries, 1); assert.equal(queries, 0)
-  h.all().find(node => node.type === 'AForm').props.onFinish(); assert.equal(queries, 1,
+  h.button('queryData').props.onClick(); assert.equal(queries, 1,
     'option lookup does not invent required-input rules; the source still validates native query parameters')
+  valid = false; h.button('queryData').props.onClick()
+  assert.equal(queries, 1, 'invalid parameter drafts do not fall back to an old input and start a query')
   refs.typesFailed.value = false; await flush()
   assert.notEqual(h.button('queryData').props.disabled, true)
 })
@@ -740,6 +851,28 @@ test('saved and editing dashboards use the same container-driven narrow projecti
   assert.equal(layout.displayed.value, value.value)
 })
 
+test('default reading panels fit their viewport and compact empty sections while saved sizes remain intact', () => {
+  const width = vue.ref(1200), height = vue.ref(640)
+  const { useObjectDashboardLayout } = load(resolve(root, '../../object-capability/useObjectDashboardLayout.ts'), {
+    '@vueuse/core': { useElementSize: () => ({ width, height }) }
+  })
+  const stored = { canvas: { gridLayout: { rowHeight: 32, marginVertical: 12 } }, components: [
+    { id: 'readings', componentProps: { gridItem: { x: 0, y: 0, w: 12, h: 7, minH: 3 } } },
+    { id: 'records', componentProps: { gridItem: { x: 0, y: 7, w: 12, h: 7, minH: 3 } } },
+    { id: 'next', componentProps: { gridItem: { x: 0, y: 14, w: 12, h: 7, minH: 3 } } },
+  ] }
+  const value = vue.ref(structuredClone(stored)), editing = vue.ref(false), saved = vue.ref()
+  const layout = useObjectDashboardLayout(value, editing, saved)
+  layout.measure('readings', 1200); layout.measure('records', 102)
+  const grids = layout.displayed.value.components.map(item => item.componentProps.gridItem)
+  assert.equal(grids[0].h, 15)
+  assert.equal(grids[1].h, 3)
+  assert.equal(grids[2].y, grids[0].h + grids[1].h, 'shrunk sections leave no grid-sized holes')
+  assert.deepEqual(value.value, stored)
+  saved.value = 'shared-page'; assert.equal(layout.displayed.value, value.value)
+  saved.value = undefined; editing.value = true; assert.equal(layout.displayed.value, value.value)
+})
+
 const flush = async () => { await vue.nextTick(); await Promise.resolve(); await vue.nextTick() }
 test('member picker retains the declared catalog and returns its original binding', async t => {
   const property = { ref: { type: 'user', providerId: 'owner', kind: 'property', id: 'name' }, name: 'Name', sourceName: 'owner', metadata: {} }
@@ -771,6 +904,342 @@ test('related value names navigate the authorized object and previews retain sta
   assert.ok(h.text().includes('Owner'))
 })
 
+test('short boolean arrays show every indexed value by default with one neutral legend', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const value = vue.ref(Array.from({ length: 12 }, (_, i) => i % 2 === 0))
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata: { type: 'array', elementType: { type: 'boolean', trueText: 'Closed', falseText: 'Open' } }, compact: true }))
+  const cells = () => h.all().filter(node => node.props.role === 'listitem')
+  assert.equal(cells().length, 12)
+  assert.equal(cells()[11].props['aria-label'], '[11] Open')
+  assert.equal(cells()[0].props['aria-label'], '[0] Closed')
+  assert.equal(h.text().match(/Closed/g)?.length, 1)
+  assert.doesNotMatch(h.text(), /alarm|normal|remainingItems/)
+  h.all().find(node => node.type === 'details').props.onToggle({ target: { open: false } }); await flush()
+  assert.equal(cells().length, 0)
+  value.value = [...value.value]; await flush()
+  assert.equal(cells().length, 0, 'refreshing values preserves a manual collapse')
+})
+
+test('member defaults preserve automatic expansion, explicit collapse and distinct missing boolean values', t => {
+  const Member = load(resolve(root, 'ObjectMemberValue.vue')).default
+  const props = { value: [true, false, null, 2], metadata: { valueType: { type: 'array', elementType: { type: 'boolean' } } } }
+  const h = render(t, () => () => vue.h(Member, props))
+  assert.deepEqual(h.all().filter(node => node.props.role === 'listitem').map(node => node.props['aria-label']), ['[0] trueValue', '[1] falseValue', '[2] unknown', '[3] 2'])
+  const collapsed = render(t, () => () => vue.h(Member, { ...props, defaultExpanded: false }))
+  assert.equal(collapsed.all().filter(node => node.props.role === 'listitem').length, 0)
+})
+
+test('boolean batches stay bounded and preserve enum labels and semantic element extensions', async t => {
+  const reads = new Set()
+  const value = new Proxy(Array.from({ length: 45 }, () => false), { get(target, key) { if (/^\d+$/.test(String(key))) reads.add(Number(key)); return Reflect.get(target, key) } })
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const h = render(t, () => () => vue.h(Data, { value, metadata: { type: 'array', elementType: { type: 'boolean' } } }))
+  assert.equal(h.all().filter(node => node.props.role === 'listitem').length, 20)
+  assert.match(h.text(), /shownItemCount/)
+  assert.equal(Math.max(...reads), 19)
+  h.button('showMore').props.onClick(); await flush()
+  assert.equal(h.all().filter(node => node.props.role === 'listitem').length, 40)
+  h.button('showMore').props.onClick(); await flush()
+  assert.equal(h.all().filter(node => node.props.role === 'listitem').length, 45)
+  assert.equal(h.button('showMore'), undefined)
+  assert.doesNotMatch(h.text(), /shownItemCount/)
+  const mixed = render(t, () => () => vue.h(Data, { value: [...Array(20).fill(false), 'untyped later value'] }))
+  mixed.button('showMore').props.onClick(); await flush()
+  assert.match(mixed.text(), /untyped later value/, 'a later mixed batch does not automatically collapse the opened collection')
+  const enumeration = render(t, () => () => vue.h(Data, { value: [true, false], metadata: { type: 'array', elementType: { type: 'enum', elements: [{ value: true, text: 'Enabled' }, { value: false, text: 'Disabled' }] } } }))
+  assert.match(enumeration.text(), /Enabled.*Disabled/)
+  assert.equal(enumeration.all().some(node => node.props.role === 'listitem'), false)
+  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'switch', component: () => vue.h('span', 'CUSTOM') }] }]])
+  const Custom = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) } }).default
+  const custom = render(t, () => () => vue.h(Custom, { value: [false], metadata: { type: 'array', elementType: { type: 'boolean', expands: { semanticTypes: ['switch'] } } }, context: { object: { type: 'sample', id: 'A' } } }))
+  assert.match(custom.text(), /CUSTOM/)
+  assert.equal(custom.all().some(node => node.props.role === 'listitem'), false)
+})
+
+test('named status fields need no Presentation and nested structures remain progressively disclosed', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const status = { type: 'object', properties: [
+    { id: 'pump', name: 'Pump', valueType: { type: 'boolean', falseText: 'Stopped' }, expands: { semanticRole: 'status' } },
+    { id: 'signal', name: 'Signal', valueType: { type: 'enum', elements: [{ value: 0, text: 'Unavailable' }] }, expands: { semanticRole: 'quality' } }
+  ] }
+  const h = render(t, () => () => vue.h(Data, { value: { pump: false, signal: 0 }, metadata: status }))
+  assert.match(h.text(), /PumpStopped.*SignalUnavailable/)
+  assert.ok(h.all().some(node => String(node.props.class).includes('object-value-fields--states')))
+  const nested = render(t, () => () => vue.h(Data, { value: { pump: false, signal: 0 }, metadata: status, context: { path: ['child'] } }))
+  assert.equal(nested.all().find(node => node.type === 'details').props.open, false)
+  assert.doesNotMatch(nested.text(), /Stopped|Unavailable/)
+})
+
+test('numeric identifiers retain their source spelling while readings keep numeric formatting', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const h = render(t, () => () => vue.h(Data, { value: '0012345', metadata: { type: 'long' }, compact: true, context: { field: { expands: { semanticRole: 'identifier' } } } }))
+  assert.equal(h.text(), '0012345')
+})
+
+test('existing boolean codes use the same labels in scalars and matrices without coercing unknowns', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const metadata = { type: 'boolean', trueValue: '1', falseValue: '0', trueText: 'Running', falseText: 'Stopped' }
+  const value = vue.ref(0)
+  const scalar = render(t, () => () => vue.h(Data, { value: value.value, metadata }))
+  assert.equal(scalar.text(), 'Stopped')
+  value.value = '1'; await flush(); assert.equal(scalar.text(), 'Running')
+  value.value = 2; await flush(); assert.equal(scalar.text(), '2')
+  value.value = null; await flush(); assert.equal(scalar.text(), 'unknown')
+  const matrix = render(t, () => () => vue.h(Data, { value: [1, '0', null, 2], metadata: { type: 'array', elementType: metadata } }))
+  assert.deepEqual(matrix.all().filter(node => node.props.role === 'listitem').map(node => node.props['aria-label']), ['[0] Running', '[1] Stopped', '[2] unknown', '[3] 2'])
+})
+
+test('schema object arrays use named columns, preserve unknown fields and retain segmented semantic paths', t => {
+  const paths = [], values = []
+  const Renderer = vue.defineComponent({ props: ['value', 'context'], setup: props => () => { paths.push(props.context.path); values.push(props.value); return vue.h('span', String(props.value)) } })
+  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', component: Renderer }] }]])
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) } }).default
+  const h = render(t, () => () => vue.h(Data, { value: [{ 'a.b': 0, secret: 'DO-NOT-EXPOSE', unknown: 'Retained' }],
+    metadata: { type: 'array', elementType: { type: 'object', properties: [{ id: 'a.b', name: 'Pressure', valueType: { type: 'double', unit: 'kPa' }, expands: { semanticTypes: ['pressure'] } }, { id: 'secret', name: 'Secret', valueType: { type: 'password' } }] } },
+    context: { object: { type: 'sample', id: 'Pump' } } }))
+  const table = h.all().find(node => node.type === 'data-table')
+  assert.deepEqual(table.props.columns.map(column => column.title), ['arrayIndex', 'Pressure', 'Secret', 'otherFields'])
+  assert.match(h.text(), /Retained|itemCount/)
+  assert.doesNotMatch(h.text(), /DO-NOT-EXPOSE/)
+  assert.deepEqual(paths, [[0, 'a.b']]); assert.deepEqual(values, [0])
+  const other = h.all().find(node => node.type === 'details')
+  assert.ok(other, 'undeclared fields stay available for full expansion')
+})
+
+test('semantic values resolve exact declarations, mask nested secrets and recover after renderer failure or unload', async t => {
+  const { objectPresentationRegistry } = load(resolve(root, '../../object-capability/presentations.ts'))
+  const received = []
+  const Render = vue.defineComponent({ props: ['value', 'context'], setup: props => () => { received.push(props.value); return vue.h('span', 'SPECIAL') } })
+  const entries = [{ typeId: '*', fields: [], values: [{ semanticType: 'measurement', component: () => vue.h('span', 'GENERIC') }] },
+    { typeId: 'sample', fields: [], values: [{ semanticType: 'measurement', component: Render }] }]
+  const registry = vue.shallowRef(objectPresentationRegistry(entries))
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => registry } }).default
+  const value = vue.shallowRef({ value: 0, secret: 'HIDDEN' })
+  const metadata = { type: 'object', properties: [{ id: 'value', valueType: { type: 'double' } }, { id: 'secret', valueType: { type: 'password' } }] }
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata, context: { object: { type: 'sample', id: 'A' }, field: { id: 'result', valueType: metadata, expands: { semanticTypes: ['measurement'] } } } }))
+  assert.equal(h.text(), 'SPECIAL'); assert.deepEqual(received[0], { value: 0, secret: '••••••' })
+  const Broken = () => { throw Error('bad renderer') }
+  registry.value = objectPresentationRegistry([{ typeId: 'sample', fields: [], values: [{ semanticType: 'measurement', component: Broken }] }]); await flush(); await flush()
+  assert.match(h.text(), /itemCount/); assert.doesNotMatch(h.text(), /HIDDEN/)
+  registry.value = objectPresentationRegistry([]); await flush()
+  assert.match(h.text(), /value\s*0/)
+  assert.equal(value.value.secret, 'HIDDEN', 'display masking never changes source data')
+})
+
+test('multiple matching meanings and duplicate registrations return to the generic renderer', () => {
+  const { objectPresentationRegistry, objectValuePresentation } = load(resolve(root, '../../object-capability/presentations.ts'))
+  const entry = { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', component: () => null }, { semanticType: 'voltage', component: () => null }] }
+  assert.equal(objectValuePresentation('sample', ['pressure', 'voltage'], objectPresentationRegistry([entry])), undefined)
+  assert.equal(objectValuePresentation('sample', ['pressure'], objectPresentationRegistry([entry, entry])), undefined)
+})
+
+test('nested fields do not inherit parent semantics and observation mappings follow declared object fields only', async t => {
+  const { childValueContext, observationFields } = load(resolve(root, '../../object-capability/valueDisplay.ts'))
+  const field = { id: 'reading', valueType: { type: 'double' }, expands: { semanticTypes: ['pressure'], presentation: { observedAt: 'timestamp', quality: 'quality' } } }
+  const metadata = { type: 'object', properties: [field, { id: 'timestamp', valueType: { type: 'date' } }, { id: 'quality', valueType: { type: 'enum', elements: [{ value: 0, text: 'Valid' }] } }, { id: 'secret', valueType: { type: 'password' } }] }
+  const value = { reading: 0, timestamp: 0, quality: 0, secret: 'HIDDEN' }
+  assert.equal(childValueContext({ field }, 'x').field, undefined)
+  assert.equal(observationFields(field, value, metadata).observedAt.value, 0)
+  assert.equal(observationFields({ ...field, expands: { presentation: { quality: 'secret' } } }, value, metadata).quality, undefined)
+  assert.equal(observationFields({ ...field, expands: { presentation: { observedAt: 'missing' } } }, value, metadata).observedAt, undefined)
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const h = render(t, () => () => vue.h(Data, { value, metadata, defaultExpanded: true }))
+  assert.match(h.text(), /recordedAt/); assert.match(h.text(), /quality.*Valid/); assert.doesNotMatch(h.text(), /HIDDEN/)
+})
+
+test('member and section extensions receive masked query outputs while property arrays retain their identity', t => {
+  const { memberPresentationValue } = load(resolve(root, '../../object-capability/valueDisplay.ts'))
+  const metadata = { id: 'query', output: { type: 'object', properties: [{ id: 'password', valueType: { type: 'password' } }] } }
+  const member = { ref: { kind: 'query' }, metadata }
+  assert.deepEqual(memberPresentationValue([{ password: 'HIDDEN' }], member), [{ password: '••••••' }])
+  const received = []
+  const Body = load(resolve(root, 'ObjectSectionBody.vue')).default
+  const entry = { selection: { member: member.ref, binding: {} }, member, state: { status: 'ready', value: [{ password: 'HIDDEN' }] } }
+  render(t, () => () => vue.h(Body, { entries: [entry], section: { id: 'safe', label: () => 'Safe', component: props => { received.push(props.entries[0].state.value); return null } } }))
+  assert.deepEqual(received[0], [{ password: '••••••' }])
+})
+
+test('section bodies keep preview navigation disabled and fall back without losing the host content', async t => {
+  const Body = load(resolve(root, 'ObjectSectionBody.vue')).default
+  const opened = [], preview = vue.ref(true)
+  const section = vue.shallowRef({ id: 'water', label: () => 'Water meters', component: vue.defineComponent({ emits: ['open'], setup: (_, { emit }) => () => vue.h('button', { onClick: () => emit('open', { type: 'device', id: 'A' }) }, 'Open meter') }) })
+  const h = render(t, () => () => vue.h(Body, { entries: [], section: section.value, preview: preview.value, onOpen: object => opened.push(object) }, { default: () => vue.h('span', 'ORIGINAL') }))
+  h.all().find(node => node.type === 'button').props.onClick(); assert.deepEqual(opened, [])
+  preview.value = false; await flush(); h.all().find(node => node.type === 'button').props.onClick(); assert.equal(opened.length, 1)
+  section.value = { ...section.value, component: () => { throw Error('broken') } }; await flush(); await flush()
+  assert.match(h.text(), /unavailable.*ORIGINAL/)
+})
+
+test('two source sections share the standard reading host without changing identity or grouping by labels', t => {
+  const Reading = load(resolve(root, 'ObjectReadingView.vue')).default
+  const sections = ['pump', 'meter'].map(id => ({ id, label: () => `Section ${id}`, members: [{ providerId: id, kind: 'property' }], layout: 'fields' }))
+  const entries = sections.map(section => { const ref = { type: 'device', providerId: section.id, kind: 'property', id: 'value' }; return { selection: { member: ref, binding: { source: section.id } }, member: { ref, name: 'Value', metadata: { id: 'value', valueType: { type: 'double' } } }, state: { status: 'ready', value: 0 } } })
+  const h = render(t, () => () => vue.h(Reading, { entries, sections, object: { type: 'device', id: 'gateway' }, runtime: () => undefined }))
+  assert.match(h.text(), /Section pump/); assert.match(h.text(), /Section meter/)
+  assert.equal(h.all().filter(node => node.type === 'article').length, 2)
+})
+
+test('presentation registry is shared across nested values and its listener is disposed on unmount', t => {
+  let listeners = 0, disposed = 0
+  const modules = new Map()
+  const { useObjectPresentationRegistry: useRegistry } = load(resolve(root, '../../object-capability/useObjectPresentationRegistry.ts'), {
+    '../utils/module-registry': { moduleRegistry: { onChange() { listeners++; return () => disposed++ }, getAllModules: () => modules } }
+  })
+  const refs = []
+  const Child = vue.defineComponent({ setup() { refs.push(useRegistry()); return () => null } })
+  render(t, () => { refs.push(useRegistry()); return () => vue.h('div', [vue.h(Child), vue.h(Child)]) })
+  assert.equal(listeners, 1); assert.equal(refs.every(ref => ref === refs[0]), true)
+  t.after(() => assert.equal(disposed, 1))
+})
+
+test('facility-space references and multiple meter projections preserve each target and its own schema', async t => {
+  const open = [], object = { type: 'facility', id: 'pump-room', name: 'Pump room' }
+  const ref = { type: 'facility', providerId: 'business-type:waterMeter', kind: 'property', id: 'reading' }
+  const metadata = { id: 'reading', valueType: { type: 'double', unit: 'm³' } }
+  const selection = { member: ref, binding: { source: { capabilityId: 'readMeters' } } }
+  const entries = [{ selection, related: true, member: { ref, name: 'Meters', sourceName: 'Meters', metadata }, state: { status: 'ready', value: { values: [
+    { object: { type: 'device', id: 'one', name: 'Meter one' }, value: 0, metadata },
+    { object: { type: 'waterMeter', id: 'two', name: 'Meter two' }, value: 123.45, metadata }
+  ], limited: false } } }, { selection: { member: { ...ref, id: 'space' }, binding: { source: { capabilityId: 'space' } } },
+    state: { status: 'ready', references: { items: [{ type: 'space', id: 'B2', name: 'Basement 2' }], limited: false } } }]
+  const h = render(t, () => () => vue.h(Content, { object, entries, appearance: 'section', runtime: () => undefined, onOpen: value => open.push(value) }))
+  assert.match(h.text(), /Meter one0m³/); assert.match(h.text(), /Meter two123\.45m³/)
+  assert.doesNotMatch(h.text(), /123\.450m³/)
+  h.button('Basement 2').props.onClick(); assert.deepEqual(open, [{ type: 'space', id: 'B2', name: 'Basement 2' }])
+})
+
+test('saved section reads and rendering follow the current declaration and fall back to saved source bindings after unload', () => {
+  const { objectWidgetSelections, dashboardSelections } = load(resolve(root, '../../object-capability/dashboard.ts'))
+  const member = id => ({ ref: { type: 'sample', providerId: 'meters', kind: 'property', id }, metadata: { id, valueType: { type: 'double' } } })
+  const members = [member('old'), member('new')]
+  const widget = { id: 'meters', type: 'object-data', componentProps: { sectionId: 'meters', sectionMembers: [{ providerId: 'meters', kind: 'property', id: 'old' }] } }
+  const sections = [{ id: 'meters', label: () => 'Meters', members: [{ providerId: 'meters', kind: 'property', id: 'new' }] }]
+  assert.deepEqual(objectWidgetSelections(widget, members, 0, sections).map(item => item.member.id), ['new'])
+  assert.deepEqual(dashboardSelections({ components: [widget] }, members, {}, sections).map(item => item.member.id), ['new'])
+  assert.deepEqual(objectWidgetSelections(widget, members).map(item => item.member.id), ['old'])
+})
+
+test('a section action intent uses the original prepare and confirmation flow', async t => {
+  const custom = vue.defineComponent({ props: ['entries'], emits: ['invoke'], setup: (props, { emit }) => () => vue.h('button', { onClick: () => emit('invoke', props.entries[0].selection) }, 'Request action') })
+  const h = harness(t, { section: { id: 'actions', label: () => 'Actions', component: custom } })
+  h.all().find(node => node.type === 'button').props.onClick(); await flush()
+  assert.equal(h.preparations(), 1); assert.equal(h.executions(), 0)
+  h.button('confirmOperation').props.onClick(); await flush(); assert.equal(h.executions(), 1)
+})
+
+test('object table inspection stays within the rendered batch instead of scanning hidden records', t => {
+  const inspected = new Set()
+  const values = Array.from({ length: 45 }, (_, index) => new Proxy({ reading: index }, { ownKeys: target => { inspected.add(index); return Reflect.ownKeys(target) } }))
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const h = render(t, () => () => vue.h(Data, { value: values, metadata: { type: 'array', elementType: { type: 'object', properties: [{ id: 'reading', valueType: { type: 'double' } }] } }, defaultExpanded: true }))
+  assert.equal(h.all().find(node => node.type === 'data-table').props.dataSource.length, 20)
+  assert.equal(inspected.size, 20); assert.equal(Math.max(...inspected), 19)
+})
+
+test('backend Presentation JSON keeps multiple primary fields and hides zero only in closed summaries', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const metadata = { type: 'object', properties: [
+    { id: 'id', name: 'Identifier', valueType: { type: 'string' } },
+    { id: 'faults', name: 'Current faults', valueType: { type: 'int' }, expands: { semanticRole: 'result', presentation: { primary: true, hideWhenZero: true, attention: 'error', icon: 'error' } } },
+    { id: 'total', name: 'Historical total', valueType: { type: 'long' }, expands: { presentation: { primary: true } } }
+  ] }
+  const value = vue.ref({ id: 'A', faults: 0, total: 10543 })
+  const h = render(t, () => () => vue.h(Data, { value: value.value, metadata }))
+  assert.match(h.text(), /Historical total10,543/)
+  assert.doesNotMatch(h.text(), /Current faults|Identifier/)
+  h.all().find(node => node.type === 'details').props.onToggle({ target: { open: true } }); await flush()
+  assert.match(h.text(), /Current faults0/); assert.match(h.text(), /IdentifierA/)
+  value.value = { ...value.value, faults: 2 }; await flush()
+  assert.match(h.text(), /Current faults2/); assert.match(h.text(), /Historical total10,543/)
+  const highlighted = h.all().filter(node => Array.isArray(node.props.class) ? node.props.class.includes('object-value--error') : String(node.props.class).includes('object-value--error'))
+  assert.equal(highlighted.length, 1, 'a historical cumulative count does not become a current error')
+  assert.match(highlighted[0].props['aria-label'], /attention_error/)
+  const zero = render(t, () => () => vue.h(Data, { value: { faults: 0 }, metadata: { type: 'object', properties: [metadata.properties[1]] } }))
+  assert.equal(zero.all().find(node => node.type === 'details').props.open, false, 'a hidden primary value must not automatically open its own details')
+  assert.doesNotMatch(zero.text(), /Current faults/)
+})
+
+test('declared status, attention and time semantics do not turn ordinary numbers or booleans into guessed business states', async t => {
+  const { presentationAttention } = load(resolve(root, '../../object-capability/valueDisplay.ts'))
+  const metadata = { id: 'faults', valueType: { type: 'int' }, expands: { presentation: { attention: 'warning' } } }
+  for (const value of [0, false, null, undefined, -1]) assert.equal(presentationAttention(value, metadata), undefined)
+  assert.equal(presentationAttention(1, metadata), 'warning'); assert.equal(presentationAttention(true, metadata), 'warning')
+  assert.equal(presentationAttention(1, { ...metadata, expands: {} }), undefined)
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const field = vue.ref({ id: 'time', valueType: { type: 'long' }, expands: { semanticRole: 'observedAt' } })
+  const h = render(t, () => () => vue.h(Data, { value: 1796313600000, metadata: field.value.valueType, context: { field: field.value }, compact: true }))
+  assert.match(h.text(), /2026-12-/)
+  field.value = { ...field.value, expands: { semanticRole: 'result' } }; await flush()
+  assert.doesNotMatch(h.text(), /2026-12-/)
+})
+
+test('date values use epoch milliseconds for numeric strings while ordinary identifiers and unknown times retain their values', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const show = (value, metadata = { type: 'date' }) => render(t, () => () => vue.h(Data, { value, metadata, compact: true })).text()
+  assert.equal(show('1796313600000'), show(1796313600000))
+  assert.equal(show('0'), show(0))
+  assert.equal(show('1796313600000', { type: 'long' }), '1,796,313,600,000')
+  assert.equal(show(0.5), '0.5')
+  assert.equal(show('unavailable'), 'unavailable')
+})
+
+test('action output streams reuse their declared result model and preserve business arrays and nested password masking', t => {
+  const Member = load(resolve(root, 'ObjectMemberValue.vue')).default
+  const output = { type: 'object', properties: [
+    { id: 'pressure', name: 'Pressure', valueType: { type: 'double', unit: 'bar' } },
+    { id: 'secret', name: 'Credential', valueType: { type: 'password' } },
+  ] }
+  const member = { ref: { type: 'facility', providerId: 'control', kind: 'action', id: 'inspect' }, metadata: { id: 'inspect', output } }
+  const h = render(t, () => () => vue.h(Member, { member, value: [{ pressure: 0, secret: 'HIDDEN-ACTION' }], defaultExpanded: true, compact: true }))
+  assert.match(h.text(), /Pressure.*0.*bar/)
+  assert.match(h.text(), /••••••/)
+  assert.doesNotMatch(h.text(), /HIDDEN-ACTION/)
+  const arrayMember = { ...member, metadata: { id: 'inspect', output: { type: 'array', elementType: output } } }
+  const array = render(t, () => () => vue.h(Member, { member: arrayMember, value: [[{ pressure: 0, secret: 'HIDDEN-ARRAY' }]], defaultExpanded: true }))
+  assert.match(array.text(), /0.*bar/)
+  assert.ok(array.all().find(node => node.type === 'data-table').props.columns.some(column => column.title === 'Pressure'))
+  assert.doesNotMatch(array.text(), /HIDDEN-ARRAY/)
+  const { memberPresentationValue } = load(resolve(root, '../../object-capability/valueDisplay.ts'))
+  assert.deepEqual(memberPresentationValue([{ pressure: 0, secret: 'HIDDEN' }], member), [{ pressure: 0, secret: '••••••' }])
+})
+
+test('execution schemas retain core byte and short members without replacing the original value model', () => {
+  const { objectValueSchema } = load(resolve(root, '../../object-capability/metadata.ts'))
+  for (const type of ['byte', 'short', 'int', 'long']) assert.equal(objectValueSchema({ type }).type, 'integer')
+})
+
+test('nested fact links forward original target identity through record and collection renderers', t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const target = { type: 'space', id: 'north-building', name: 'North building' }
+  const fact = { value: 0, $metadata: { relations: [{ relationId: 'observedIn', related: target, role: 'security:zone' }] } }
+  for (const value of [{ nested: fact }, [fact]]) {
+    const opened = []
+    const h = render(t, () => () => vue.h(Data, { value, defaultExpanded: true, onOpen: object => opened.push(object) }))
+    h.button('North building').props.onClick()
+    assert.deepEqual(opened, [target])
+  }
+})
+
+test('operation panels render the original command stream through the same masked member output and retain request acceptance wording', t => {
+  const member = { ref: { type: 'facility', providerId: 'control', kind: 'action', id: 'inspect' }, metadata: { id: 'inspect', output: { type: 'object', properties: [{ id: 'credential', name: 'Credential', valueType: { type: 'password' } }] } } }
+  const Panel = load(resolve(root, 'ObjectOperationPanel.vue'), {
+    '../../object-capability/useObjectOperation': { useObjectOperation: () => ({ input: vue.ref({}), prepared: vue.ref(), resolvedInput: vue.ref({}), impacts: vue.ref([{ type: 'facility', id: 'pump-room' }]), busy: vue.ref(false), failed: vue.ref(false), warning: vue.ref(false), result: vue.ref([{ credential: 'HIDDEN-COMMAND' }]), completed: vue.ref(true), prepare() {}, execute() {}, revise() {}, reset() {} }) },
+  }).default
+  const h = render(t, () => () => vue.h(Panel, { member, runtime: () => undefined }))
+  assert.match(h.text(), /Credential.*••••••/)
+  assert.doesNotMatch(h.text(), /HIDDEN-COMMAND/)
+  assert.match(h.text(), /operationEnded/)
+})
+
+test('presentation icon overrides use known platform icons and unknown declarations preserve type fallback', () => {
+  const { getPresentationIcon, getObjectMemberIcon } = load(resolve(root, '../IconValue/objectMemberIcons.ts'))
+  assert.equal(getPresentationIcon('error'), 'CloseCircleOutlined')
+  assert.equal(getPresentationIcon('InfoCircleOutlined'), 'InfoCircleOutlined')
+  assert.equal(getPresentationIcon('domain:unrecognized'), undefined)
+  const member = { ref: { kind: 'property' }, metadata: { valueType: { type: 'boolean' }, expands: { presentation: { icon: 'domain:unrecognized' } } } }
+  assert.equal(getObjectMemberIcon(member), 'CheckSquareOutlined')
+})
+
 function render(t, setup) {
   const node = (type, text = '') => ({ type, text, props: {}, children: [], parent: null, clientHeight: 100, scrollTop: 0 })
   const renderer = vue.createRenderer({
@@ -784,8 +1253,8 @@ function render(t, setup) {
   const target = node('root')
   const app = renderer.createApp({ setup })
   const shell = name => vue.defineComponent({ inheritAttrs: true, setup: (_props, { slots }) => () => vue.h(name, Object.values(slots).flatMap(slot => slot?.())) })
-  for (const name of ['ACard', 'AButton', 'ATooltip', 'APopover', 'AIcon', 'AAlert', 'AEmpty', 'ATag', 'ASpace', 'ASpin', 'AForm', 'ASelect', 'ASelectOption', 'ASkeleton', 'AInput', 'ADropdown', 'AMenu', 'AMenuItem', 'ASegmented']) app.component(name, shell(name))
-  app.component('ATable', vue.defineComponent({ props: ['dataSource', 'columns'], setup: (props, { attrs }) => () => vue.h('data-table', { ...attrs, ...props }) }))
+  for (const name of ['ACard', 'AButton', 'ATooltip', 'APopover', 'AIcon', 'AAlert', 'AEmpty', 'ATag', 'ASpace', 'ASpin', 'AForm', 'ASelect', 'ASelectOption', 'ASkeleton', 'AInput', 'AInputSearch', 'ADropdown', 'AMenu', 'AMenuItem', 'ASegmented']) app.component(name, shell(name))
+  app.component('ATable', vue.defineComponent({ props: ['dataSource', 'columns'], setup: (props, { attrs, slots }) => () => vue.h('data-table', { ...attrs, ...props }, props.dataSource?.flatMap((record, index) => props.columns.flatMap(column => slots.bodyCell?.({ record, column, index })))) }))
   app.component('AList', vue.defineComponent({
     props: ['dataSource', 'rowKey', 'size'],
     setup: (props, { slots, attrs }) => () => vue.h('ul', attrs, props.dataSource.flatMap((item, index) => slots.renderItem?.({ item, index })))
@@ -796,10 +1265,10 @@ function render(t, setup) {
   app.mount(target); t.after(() => app.unmount())
   const all = (root = target) => [root, ...root.children.flatMap(all)]
   const text = (root = target) => root.type === '#comment' ? '' : root.text + root.children.map(text).join('')
-  const button = label => all().find(item => item.type === 'AButton' && text(item) === label)
+  const button = label => all().find(item => (item.type === 'AButton' || item.type === 'button') && text(item) === label)
   return { all, text, button }
 }
-function harness(t) {
+function harness(t, props = {}) {
   const stream = new Subject()
   let preparations = 0, executions = 0
   const operationEvents = []
@@ -812,27 +1281,52 @@ function harness(t) {
     confirmOperation(id) { assert.equal(id, 'prepared'); return { id: 'confirmed' } },
     executeOperation() { executions++; return { events$: stream } },
   }
-  return { ...render(t, () => () => vue.h(Content, { title: 'Actions', entries: entries.value, preview: preview.value, runtime: () => runtime, onOperation: event => operationEvents.push(event) })), entries, preview, stream, operationEvents, preparations: () => preparations, executions: () => executions }
+  return { ...render(t, () => () => vue.h(Content, { title: 'Actions', entries: entries.value, preview: preview.value, runtime: () => runtime, onOperation: event => operationEvents.push(event), ...props })), entries, preview, stream, operationEvents, preparations: () => preparations, executions: () => executions }
 }
+
+test('a page host owns the original action intent without opening a card-local operation', async t => {
+  const ref = { type: 'device', providerId: 'native', kind: 'action', id: 'start' }
+  const binding = { version: 1, operation: { capabilityId: 'object.start', version: 1 }, input: { delay: { kind: 'literal', value: 0 } } }
+  let opened
+  const h = render(t, () => () => vue.h(Content, { entries: [{ selection: { member: ref, binding }, member: { ref, name: 'Start', metadata: { inputs: [] } }, state: { status: 'ready' } }], runtime: () => undefined, openOperation: entry => { opened = entry } }))
+  h.button('Start').props.onClick(); await flush()
+  assert.equal(opened.member.ref.id, 'start')
+  assert.deepEqual(opened.selection.binding, binding)
+  assert.equal(h.all().some(node => node.type === 'dialog'), false)
+})
+
+test('an action beyond the reading batch reaches the host with its original binding', async t => {
+  const entries = Array.from({ length: 27 }, (_, id) => {
+    const member = { type: 'device', providerId: 'native', kind: 'action', id: String(id) }
+    return { selection: { member, binding: { version: 1, operation: { capabilityId: 'action.' + id, version: 1 } } }, member: { ref: member, name: 'Action ' + id }, state: { status: 'ready' } }
+  })
+  let choose, opened
+  const Group = load(resolve(root, 'ObjectContentGroup.vue'), {
+    './ObjectActions.vue': { __esModule: true, default: vue.defineComponent({ emits: ['choose'], setup: (_props, { emit }) => { choose = entry => emit('choose', entry); return () => null } }) }
+  }).default
+  render(t, () => () => vue.h(Group, { object: { type: 'device', id: 'D1' }, entries, appearance: 'section', runtime: () => undefined, openOperation: entry => { opened = entry } }))
+  choose(entries[26]); await flush()
+  assert.equal(opened.selection.member.id, '26')
+  assert.deepEqual(opened.selection.binding, entries[26].selection.binding)
+})
 
 test('actual content group opens stable action selection and actual panel prepares, confirms and displays the original receipt', async t => {
   const h = harness(t)
   h.button('Apply').props.onClick(); await flush()
   assert.ok(h.all().some(item => item.type === 'dialog'), 'plain selection survives Vue ref proxying')
-  assert.equal(h.preparations(), 0); assert.equal(h.executions(), 0)
+  assert.equal(h.preparations(), 1); assert.equal(h.executions(), 0)
   h.entries.value = structuredClone(h.entries.value); await flush()
   assert.ok(h.all().some(item => item.type === 'dialog'), 'equivalent bindings keep the selected operation')
-  h.button('run').props.onClick(); await flush()
   assert.match(h.text(), /Pump A/, 'confirmation identifies the frozen target')
   assert.equal(h.executions(), 0)
-  h.button('confirm').props.onClick(); h.button('confirm').props.onClick(); await flush()
+  h.button('confirmOperation').props.onClick(); h.button('confirmOperation').props.onClick(); await flush()
   assert.equal(h.executions(), 1, 'double-click dispatches once')
   h.stream.next({ type: 'result', result: { message: 'device refused' } })
   h.stream.next({ type: 'warning', message: 'Check receipt' }); h.stream.next({ type: 'completed' }); h.stream.complete(); await flush()
   assert.match(h.text(), /device refused/)
   assert.deepEqual(h.operationEvents.map(event => event.type), ['result', 'warning', 'completed'], 'the host receives original receipt and warning before deciding whether to read back')
   assert.ok(h.all().some(item => item.type === 'AAlert' && item.props.message === 'actionWarning'))
-  h.button('run').props.onClick(); await flush()
+  h.button('reviewOperation').props.onClick(); await flush()
   assert.doesNotMatch(h.text(), /device refused/, 'a new attempt clears the old receipt')
   h.preview.value = true; await flush()
   assert.equal(h.all().some(item => item.type === 'dialog'), false)
@@ -843,7 +1337,6 @@ test('actual content group opens stable action selection and actual panel prepar
 test('closing an unconfirmed operation and entering layout preview never execute it', async t => {
   const h = harness(t)
   h.button('Apply').props.onClick(); await flush()
-  h.button('run').props.onClick(); await flush()
   h.all().find(item => item.type === 'dialog').props.onClose(); await flush()
   assert.equal(h.executions(), 0)
   h.preview.value = true; await flush()

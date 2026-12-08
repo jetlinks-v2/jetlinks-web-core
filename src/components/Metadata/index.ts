@@ -11,3 +11,5 @@ export * from './presentation'
 export * from './validation'
 export type * from './types'
 export type {ThingModelContext as MetadataSectionContext,ThingModelColumn as MetadataColumn} from './SectionEditor/types'
+
+export { metadataMappingErrors } from './semanticValidation'
