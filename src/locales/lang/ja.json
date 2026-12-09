@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "継続時間",
+  "components.ConditionFilter.duration.end": "継続時間の上限",
+  "components.ConditionFilter.duration.unit": "時間単位",
+  "components.ConditionFilter.duration.units.day": "日",
+  "components.ConditionFilter.duration.units.hour": "時間",
+  "components.ConditionFilter.duration.units.minute": "分",
+  "components.ConditionFilter.duration.units.second": "秒",
+  "components.ConditionFilter.duration.units.millisecond": "ミリ秒",
   "MetadataValueItem.true": "はい",
   "MetadataValueItem.false": "いいえ",
   "MetadataSemantics.contextProperty": "コンテキスト参照フィールド",

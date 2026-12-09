@@ -5,7 +5,8 @@ export interface ObjectCatalogEntry {
   id: string
   ownerKey: string
   thingType: string
-  thingId: string
+  definitionScope?: 'object' | 'type'
+  thingId: string | null
   memberKey: string
   memberType: string
   semanticKey?: string

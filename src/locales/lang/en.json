@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "Duration",
+  "components.ConditionFilter.duration.end": "Duration upper bound",
+  "components.ConditionFilter.duration.unit": "Duration unit",
+  "components.ConditionFilter.duration.units.day": "day | days",
+  "components.ConditionFilter.duration.units.hour": "hour | hours",
+  "components.ConditionFilter.duration.units.minute": "minute | minutes",
+  "components.ConditionFilter.duration.units.second": "second | seconds",
+  "components.ConditionFilter.duration.units.millisecond": "millisecond | milliseconds",
   "MetadataValueItem.true": "Yes",
   "MetadataValueItem.false": "No",
   "MetadataSemantics.contextProperty": "Context reference field",
