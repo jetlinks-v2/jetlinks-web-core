@@ -713,6 +713,10 @@
           }
         }
 
+        .ant-menu-inline .ant-menu-submenu-title {
+          padding-inline-end: var(--space-8) !important;
+        }
+
         .ant-menu-inline > .ant-menu-submenu > .ant-menu-submenu-title {
           color: var(--layout-menu-item-color);
           font-weight: var(--chrome-nav-font-weight);
@@ -722,11 +726,23 @@
           padding-left: var(--space-6) !important;
 
           a {
-            display: inline-flex;
+            display: flex;
+            width: 100%;
+            min-width: 0;
             align-items: center;
             color: var(--jet-theme-text-secondary) !important;
+
+            .anticon {
+              flex: none;
+            }
+
             .ant-pro-menu-item-title {
+              min-width: 0;
+              flex: 1;
               margin-inline-start: var(--space-1) !important;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
             }
           }
 

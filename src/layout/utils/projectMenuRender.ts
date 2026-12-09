@@ -44,11 +44,12 @@ export const createLayoutMenuItemRenderer = (navigate: (path: string) => void) =
     return undefined
   }
 
+  const title = getMenuTitle(item)
   const children: VNode[] = []
   if (icon) children.push(icon)
   children.push(h('span', {
     class: ['ant-pro-menu-item-title', { 'basic-layout-menu-placeholder__title': comingSoon }],
-  }, getMenuTitle(item)))
+  }, title))
 
   if (comingSoon) {
     const badge = item.meta?.menuBadge
@@ -60,6 +61,7 @@ export const createLayoutMenuItemRenderer = (navigate: (path: string) => void) =
 
   return h(Menu.Item, {
     key: item.key || item.path,
+    title,
     disabled: comingSoon || item.meta?.disabled === true,
     danger: item.meta?.danger,
     class: { 'basic-layout-menu-placeholder': comingSoon },
