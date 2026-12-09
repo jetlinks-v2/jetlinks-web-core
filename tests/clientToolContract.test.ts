@@ -7977,7 +7977,7 @@ test('declared source backing enforces source byte limits and does not grant uns
 test('complete presentation carriers stay deliverable when the underlying evidence remains partial', async () => {
   const shape = 'anonymous.selection-result'
   const mediaType = 'application/vnd.anonymous.selection+json'
-  const source = { results: [], selection: { sourceCount: 4, matchingCount: 0, unknownCount: 4 } }
+  const source = { results: [], selection: { sourceCount: 4, matchingCount: 0, unknownCount: 4, supportsAbsenceClaim: false } }
   const presentation = {
     type: 'anonymous-selection-view', contentType: 'json' as const, mediaType,
     supportsSessionFile: false, maxInlineBytes: 4096, defaultMode: 'preview' as const,
@@ -7986,30 +7986,33 @@ test('complete presentation carriers stay deliverable when the underlying eviden
   const artifact = (overrides: Record<string, unknown> = {}) => createAiClientToolArtifact({
     content: JSON.stringify(source), modelSafeInline: source, preview: { matchingCount: 0, unknownCount: 4 },
     mimeType: mediaType, bindingName: 'selection', outputShape: shape,
-    complete: true, truncated: false, requestSatisfied: false, presentationComplete: true,
+    complete: true, truncated: false, requestSatisfied: true, exhaustive: false,
     ...overrides,
   })
   const deliver = (data: unknown, output = {
     name: 'selection', type: 'presentation' as const, shape, mediaType,
     audience: 'client-presentation' as const, delivery: 'auto' as const,
-  }) => deliverAiClientToolResult({ data }, {
+  }) => deliverAiClientToolResult({ data, evidence: { supportsAbsenceClaim: false } }, {
     call: { id: 'partial-selection', toolName: 'anonymous_selection', presentationCapabilities: [presentation] },
     outputs: [output],
   }) as Promise<any>
 
   const delivered = await deliver(artifact())
-  assert.equal(delivered.complete, false)
-  assert.equal(delivered.requestSatisfied, false)
-  assert.equal(delivered.evidence.complete, false)
-  assert.equal(delivered.evidence.requestSatisfied, false)
+  assert.equal(delivered.complete, true)
+  assert.equal(delivered.requestSatisfied, true)
+  assert.equal(delivered.evidence.complete, true)
+  assert.equal(delivered.evidence.requestSatisfied, true)
+  assert.equal(delivered.evidence.exhaustive, false)
+  assert.equal(delivered.evidence.completeness, 'partial')
+  assert.equal(delivered.evidence.supportsAbsenceClaim, false)
   assert.equal(delivered.outputBindings[0].complete, true)
   assert.equal(delivered.outputBindings[0].requestSatisfied, true)
+  assert.equal(delivered.outputBindings[0].exhaustive, false)
   assert.equal(delivered.outputBindings[0].truncated, false)
 
   for (const value of [
-    artifact({ presentationComplete: false }),
-    artifact({ complete: false }),
-    artifact({ displayTruncated: true }),
+    artifact({ complete: false, requestSatisfied: false }),
+    artifact({ displayTruncated: true, requestSatisfied: false }),
   ]) {
     const rejected = await deliver(value)
     assert.equal(rejected.complete, false)
@@ -8021,16 +8024,16 @@ test('complete presentation carriers stay deliverable when the underlying eviden
     name: 'selection', type: 'structured-data', shape, mediaType,
     audience: 'reusable-source', delivery: 'inline',
   })
-  assert.equal(nonPresentation.complete, false)
-  assert.equal(nonPresentation.outputBindings[0].complete, false)
-  assert.equal(nonPresentation.outputBindings[0].requestSatisfied, false)
+  assert.equal(nonPresentation.complete, true)
+  assert.equal(nonPresentation.outputBindings[0].complete, true)
+  assert.equal(nonPresentation.outputBindings[0].requestSatisfied, true)
 
   const previewOnly = await deliver(createAiClientToolArtifact({
     content: JSON.stringify(source), preview: { matchingCount: 0, unknownCount: 4 },
     mimeType: mediaType, bindingName: 'selection', outputShape: shape,
-    complete: true, requestSatisfied: false, presentationComplete: true,
+    complete: true, requestSatisfied: true,
   }))
-  assert.equal(previewOnly.complete, false)
+  assert.equal(previewOnly.complete, true)
   assert.equal(previewOnly.outputBindings, undefined)
 })
 
