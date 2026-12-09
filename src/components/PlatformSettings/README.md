@@ -2,6 +2,8 @@
 
 运行时 `/system/Basis` 与 `/init-home` 共用的配置区块。提供平台名称、Logo、页签图标、登录背景、备案信息、高德地图和接口基础地址；不承载 SaaS 域名开通流程。
 
+Logo 图片格式限制：`PlatformImageSetting.vue` 的 `logo` 分支在调用 `ImageUpload` 时恢复原 `src/views/init-home/Basic/components/upload/upload.vue` 的图片格式限制，显式传入 `accept=".jpg,.png,.jfif,.pjp,.pjpeg,.jpeg,image/jpeg,image/png"` 与 `types`（`image/jpeg`、`image/png`、`image/jpg`、`image/jfif`、`image/pjp`、`image/pjpeg`），保留 4 MB 上限与 1:1 裁剪；仅影响运行时 `/system/Basis` 与 `/init-home` 的 Logo 上传，不改公共 `ImageUpload` 默认行为、运营端或后端接口。验证：`node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs` 47 项通过（覆盖 `PlatformImageSetting` + 真实 `ImageUpload` 的 `accept`、允许/拒绝格式与 4 MB 校验，及 ICO / 背景规则回归）；`check-ui-style.mjs` 检查通过；`authentication-manager-ui` 定向 Vite 生产构建通过（35.86 秒）；`vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 报告 509 条既有诊断，`PlatformImageSetting.vue` 无诊断；工作区无独立 lint 脚本，真实浏览器文件选择框过滤仍待登录环境复核（commit/PR: pending）。
+
 设置页与初始化页共用的 `PlatformSettingsLayout.vue` 沿用旧表单的字段名 `base-path` 和两行填写提示，地址格式为 `{http/https}://{前端所在服务器IP地址}:{前端暴露的服务端口}/api`。
 
 基础配置详情页首次加载及读取失败重试时，`PlatformSettingsLayout.vue` 先显示平台外观和高德地图卡片，按可见字段及预览区布局展示骨架，配置就绪后再显示真实值和编辑操作。Chromium 组件验收使用模拟配置，覆盖加载、回显与失败重试；1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本；core 全量类型检查（在 runtime-ui 执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`）报告 511 条错误，均在改动文件之外。

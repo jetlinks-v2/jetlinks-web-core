@@ -680,3 +680,118 @@ test('only successful language writes notify the active store, even when the con
   assert.deepEqual(v.appliedLanguages, [['en', 'ja']])
   assert.equal(v.state.warning.value, 'PlatformSettings.refreshFailed')
 })
+
+function loadSfc(file, imports = {}) {
+  const filename = resolve(root, file)
+  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
+  const script = compileScript(descriptor, { id: file, inlineTemplate: true })
+  const module = { exports: {} }
+  const require = name => {
+    if (name === 'vue') return vue
+    if (name === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => params ? `${key}:${params.join(',')}` : key }) }
+    if (name in imports) return imports[name]
+    throw new Error(`Unmocked import ${name}`)
+  }
+  const { reactive, ref, computed, watch, nextTick } = vue
+  new Function('require', 'module', 'exports', 'reactive', 'ref', 'computed', 'watch', 'nextTick', transformSync(script.content, {
+    loader: 'ts', format: 'cjs',
+  }).code)(require, module, module.exports, reactive, ref, computed, watch, nextTick)
+  return module.exports.default
+}
+
+test('logo upload restricts file picker accept and image types to legacy jpg/png formats while keeping ico and background rules', async t => {
+  const errors = []
+  const openedFiles = []
+  let capturedUploadProps = null
+  const ImageUpload = loadSfc('components/Upload/Image/ImageUpload.vue', {
+    '@jetlinks-web/utils': {
+      onlyMessage: (msg, level) => errors.push({ msg, level }),
+      getBase64ByImg: (file, cb) => { openedFiles.push(file.name); cb('data:image/png;base64,AA==') },
+    },
+    './CropperModal': { __esModule: true, default: vue.defineComponent({ render: () => null }) },
+    '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key } } },
+    '../utils': { uploadByRequest: () => {} },
+    '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value || '' },
+  })
+  const capturedFileUploads = {}
+  const FileUploadStub = vue.defineComponent({
+    inheritAttrs: false,
+    props: ['size', 'types', 'accept', 'disabled', 'multiple', 'maxCount', 'beforeUpload', 'customRequest'],
+    emits: ['uploadChange'],
+    setup(props, { slots }) {
+      capturedFileUploads[props.size === 1 ? 'ico' : 'background'] = { ...props }
+      return () => slots.default?.() || null
+    },
+  })
+  const PlatformImageSetting = loadSfc('components/PlatformSettings/PlatformImageSetting.vue', {
+    'ant-design-vue': { Upload: { LIST_IGNORE: 'LIST_IGNORE' } },
+    '../Upload/File/index.vue': { __esModule: true, default: FileUploadStub },
+    '../Upload/Image/ImageUpload.vue': { __esModule: true, default: ImageUpload },
+    '../Upload/utils': { uploadByRequest: () => {} },
+    './PlatformImageTrigger.vue': { __esModule: true, default: vue.defineComponent({ render: () => null }) },
+  })
+  const sfcRenderer = vue.createRenderer({
+    createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+    insert() {}, remove() {}, setText() {}, setElementText() {}, patchProp() {},
+    parentNode: () => null, nextSibling: () => null, querySelector: () => ({}),
+  })
+
+  const mountKind = kind => {
+    const app = sfcRenderer.createApp(PlatformImageSetting, {
+      kind, value: '', src: '', mode: 'form', disabled: false, submit: async () => ({ ok: true }),
+    })
+    app.component('AUpload', vue.defineComponent({
+      inheritAttrs: false,
+      props: ['accept', 'beforeUpload'],
+      emits: ['change'],
+      setup(props, { slots }) {
+        capturedUploadProps = props
+        return () => slots.default?.() || null
+      },
+    }))
+    app.component('AButton', vue.defineComponent({ render: () => null }))
+    app.component('AIcon', vue.defineComponent({ render: () => null }))
+    app.mount({})
+    t.after(() => app.unmount())
+  }
+
+  mountKind('logo')
+  assert.ok(capturedUploadProps)
+  assert.equal(capturedUploadProps.accept, '.jpg,.png,.jfif,.pjp,.pjpeg,.jpeg,image/jpeg,image/png')
+
+  for (const [name, type] of [
+    ['logo.jpg', 'image/jpeg'],
+    ['logo.png', 'image/png'],
+    ['logo.jfif', 'image/jfif'],
+    ['logo.pjp', 'image/pjp'],
+    ['logo.pjpeg', 'image/pjpeg'],
+    ['logo-alt.jpg', 'image/jpg'],
+  ]) {
+    assert.equal(capturedUploadProps.beforeUpload({ name, type, size: 1024 }), false)
+  }
+  assert.deepEqual(openedFiles, ['logo.jpg', 'logo.png', 'logo.jfif', 'logo.pjp', 'logo.pjpeg', 'logo-alt.jpg'])
+  assert.deepEqual(errors, [])
+
+  for (const [name, type] of [
+    ['logo.svg', 'image/svg+xml'],
+    ['logo.gif', 'image/gif'],
+    ['logo.webp', 'image/webp'],
+    ['favicon.ico', 'image/x-icon'],
+    ['doc.pdf', 'application/pdf'],
+  ]) {
+    assert.equal(capturedUploadProps.beforeUpload({ name, type, size: 1024 }), false)
+  }
+  assert.equal(openedFiles.length, 6)
+  assert.equal(errors.length, 5)
+  assert.ok(errors.every(item => item.msg === 'Image.ImageUpload.825077-2' && item.level === 'error'))
+
+  assert.equal(capturedUploadProps.beforeUpload({ name: 'big.png', type: 'image/png', size: 4 * 1024 * 1024 }), false)
+  assert.equal(openedFiles.length, 6)
+  assert.deepEqual(errors.at(-1), { msg: 'Image.ImageUpload.825077-3:4', level: 'error' })
+
+  mountKind('ico')
+  mountKind('background')
+  assert.equal(capturedFileUploads.ico.accept, '.ico,image/x-icon,image/vnd.microsoft.icon')
+  assert.equal(capturedFileUploads.background.accept, 'image/jpeg,image/png')
+  assert.deepEqual(capturedFileUploads.background.types, ['image/jpeg', 'image/png'])
+})
