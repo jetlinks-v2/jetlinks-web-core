@@ -13,9 +13,11 @@ const fixtureKey = '__notificationSettingsViewFixture'
 const bundle = await build({
   entryPoints: [directory + 'components/Subscribe/index.vue'], bundle: true, write: false, platform: 'node', format: 'cjs', external: ['vue'],
   plugins: [{ name: 'notification-view-boundaries', setup(builder) {
+    builder.onResolve({ filter: /^@jetlinks-web-core\/components\/IconValue\/IconValueView.vue$/ }, () => ({ path: 'icon-view', namespace: 'fixture' }))
     builder.onResolve({ filter: /^\.\/useNotificationSettings$/ }, () => ({ path: 'hook', namespace: 'fixture' }))
     builder.onResolve({ filter: /^\.\/components\/Unsubscribe\.vue$/ }, () => ({ path: 'binding', namespace: 'fixture' }))
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: path === 'hook'
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: path === 'icon-view'
+      ? "import {defineComponent,h} from 'vue';export default defineComponent({props:['value','size'],setup:props=>()=>h('icon-boundary',{icon:props.value})})" : path === 'hook'
       ? `export const useNotificationSettings=()=>globalThis.${fixtureKey}`
       : 'export default {}' }))
     builder.onLoad({ filter: /\.vue$/ }, ({ path }) => {

@@ -2977,5 +2977,6 @@
   "Base.columns.448718-42": "结构体",
   "Base.columns.448718-43": "文件",
   "Base.columns.448718-44": "密码",
-  "Base.columns.448718-45": "地理位置"
+  "Base.columns.448718-45": "地理位置",
+  "PersonalCenter.notificationTelegram": "Telegram"
 }

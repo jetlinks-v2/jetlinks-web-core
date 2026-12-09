@@ -2977,5 +2977,6 @@
   "Base.columns.448718-42": "Object",
   "Base.columns.448718-43": "file",
   "Base.columns.448718-44": "password",
-  "Base.columns.448718-45": "geographical position"
+  "Base.columns.448718-45": "geographical position",
+  "PersonalCenter.notificationTelegram": "Telegram"
 }
