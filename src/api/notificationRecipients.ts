@@ -4,9 +4,10 @@ export type NotificationRecipientType = 'org' | 'role'
 export type NotificationRecipient = { type: NotificationRecipientType; id: string }
 export type NotificationRecipientOption = { id: string; name: string }
 
-/** 场景联动与视觉告警共用凭据能力判定，不能仅凭钉钉渠道类型区分机器人和工作通知。 */
+/** 场景联动与视觉告警共用接收策略；固定目标凭据不转换为平台用户通知。 */
 export function notificationRecipientCapabilities(config?: { type?: unknown; provider?: unknown }) {
-  if (config?.type === 'webhook' || (config?.type === 'dingTalk' && config.provider === 'dingTalkRobotWebHook')) {
+  if (config?.type === 'webhook' || (config?.type === 'dingTalk' && config.provider === 'dingTalkRobotWebHook')
+    || (config?.type === 'telegram' && config.provider === 'bot')) {
     return { fixedRecipient: true }
   }
   if (config?.type === 'weixin' && config.provider === 'corpMessage') return { recipientTypes: ['org', 'role'] as NotificationRecipientType[] }

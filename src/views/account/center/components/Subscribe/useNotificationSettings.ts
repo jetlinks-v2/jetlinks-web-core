@@ -13,6 +13,7 @@ import type { MenuPermissionNode } from '@jetlinks-web-core/hooks/menuAssetPermi
 import { getApplicationRuntimeEntry, getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
 import { resolveNotificationProviderName } from '../data'
+import { Telegram } from '@jetlinks-web-core/assets/notice'
 import type { AccountEditTarget } from '../../types'
 import {
   changeSubscriptionState_api, getNoticeList_api, getIsBindThird,
@@ -69,20 +70,23 @@ const contactTargets: Partial<Record<string, AccountEditTarget>> = {
 const templateChannels = [
   dingTalk, 'notifier-weixin', 'notifier-email',
   'notifier-voice', 'notifier-sms', 'notifier-webhook',
+  'notifier-telegram',
 ] as const
 
 const subscriberNotifierProviders: Record<string, string> = {
   'notifier-email': 'embedded', [dingTalk]: dingTalkWorkProvider,
   'notifier-weixin': 'corpMessage', 'notifier-voice': 'aliyun',
   'notifier-sms': 'aliyunSms', 'notifier-webhook': 'http',
+  'notifier-telegram': 'bot',
 }
 
-// 与通知渠道管理页使用相同的渠道图标语义。
 const channelIcons: Record<string, string> = {
   'inside-mail': 'InboxOutlined', 'notifier-email': 'MailOutlined',
   'notifier-dingTalk': 'DingdingOutlined', 'notifier-weixin': 'WechatOutlined',
   'notifier-voice': 'PhoneOutlined', 'notifier-sms': 'MessageOutlined', 'notifier-webhook': 'ApiOutlined',
+  'notifier-telegram': Telegram,
 }
+
 const stateValue = (state?: ChannelState) => typeof state === 'string' ? state : state?.value
 const requiresThirdParty = (channel: DeliveryChannel) => channel.channelProvider === 'notifier-weixin'
 
@@ -177,10 +181,12 @@ export function useNotificationSettings() {
     'inside-mail': 'PersonalCenter.insideMail',
     'notifier-weixin': 'PersonalCenter.wechat', 'notifier-email': 'PersonalCenter.notificationEmail',
     'notifier-voice': 'PersonalCenter.voice', 'notifier-sms': 'PersonalCenter.sms', 'notifier-webhook': 'PersonalCenter.notificationWebhook',
+    'notifier-telegram': 'PersonalCenter.notificationTelegram',
   }
   // 矩阵只适配真实接收渠道；可用性与保存仍由原订阅逻辑决定。
   const displayedTypes = computed(() => [
     'inside-mail', 'notifier-email', 'notifier-dingTalk', 'notifier-weixin', 'notifier-voice', 'notifier-sms', 'notifier-webhook',
+    'notifier-telegram',
   ].filter(type => type === 'inside-mail'
     ? providers.value.some(row => row.channels.some(channel => channel.channelProvider === type))
     : channelTypes.value.some(value => value === type)))
@@ -272,7 +278,7 @@ export function useNotificationSettings() {
       const missing = target === 'email-section' ? 'PersonalCenter.notificationNoEmail' : 'PersonalCenter.notificationNoPhone'
       return receiverFor(channels[0]) || t(missing)
     }
-    if (type === 'notifier-webhook') return t('PersonalCenter.notificationTemplateManaged')
+    if (type === 'notifier-webhook' || type === 'notifier-telegram') return t('PersonalCenter.notificationTemplateManaged')
     const work = workNotifications[type]
     if (work) {
       if (recipientsFailed.value) return t('PersonalCenter.notificationReceiverUnavailable')
