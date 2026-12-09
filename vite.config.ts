@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import * as sfcCompiler from 'vue/compiler-sfc'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import tailwindcss from '@tailwindcss/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -90,7 +91,13 @@ export default defineConfig(async ({ mode, command }) => {
       dedupeWatchPlugin(),
       tailwindcss(),
       hasMenuPlugin(),
-      vue(),
+      vue({
+        // Vue 3.5.25 会原地改写模板 AST。开发模式从源码编译模板，保留原始树供 setup 重编译分析导入。
+        compiler: isDev && sfcCompiler.version === '3.5.25' ? {
+          ...sfcCompiler,
+          compileTemplate: options => sfcCompiler.compileTemplate({ ...options, ast: undefined })
+        } : undefined
+      }),
       svgLoader({
         defaultImport: 'url',
         svgoConfig: {
