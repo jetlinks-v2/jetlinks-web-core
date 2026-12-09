@@ -22,7 +22,7 @@
         </a-button>
 
         <div
-          v-if='slots.icon'
+          v-if="variant !== 'summary' && slots.icon"
           class='cloud-detail-header__icon'
         >
           <slot name='icon' />
