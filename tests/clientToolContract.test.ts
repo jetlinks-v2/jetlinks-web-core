@@ -7974,6 +7974,66 @@ test('declared source backing enforces source byte limits and does not grant uns
   assert.match(file.outputBindings[0].ref, /^fs:\/\//)
 })
 
+test('complete presentation carriers stay deliverable when the underlying evidence remains partial', async () => {
+  const shape = 'anonymous.selection-result'
+  const mediaType = 'application/vnd.anonymous.selection+json'
+  const source = { results: [], selection: { sourceCount: 4, matchingCount: 0, unknownCount: 4 } }
+  const presentation = {
+    type: 'anonymous-selection-view', contentType: 'json' as const, mediaType,
+    supportsSessionFile: false, maxInlineBytes: 4096, defaultMode: 'preview' as const,
+    purpose: 'conversation-preview' as const, preferredInputShapes: [shape], deliveryPolicy: 'required' as const,
+  }
+  const artifact = (overrides: Record<string, unknown> = {}) => createAiClientToolArtifact({
+    content: JSON.stringify(source), modelSafeInline: source, preview: { matchingCount: 0, unknownCount: 4 },
+    mimeType: mediaType, bindingName: 'selection', outputShape: shape,
+    complete: true, truncated: false, requestSatisfied: false, presentationComplete: true,
+    ...overrides,
+  })
+  const deliver = (data: unknown, output = {
+    name: 'selection', type: 'presentation' as const, shape, mediaType,
+    audience: 'client-presentation' as const, delivery: 'auto' as const,
+  }) => deliverAiClientToolResult({ data }, {
+    call: { id: 'partial-selection', toolName: 'anonymous_selection', presentationCapabilities: [presentation] },
+    outputs: [output],
+  }) as Promise<any>
+
+  const delivered = await deliver(artifact())
+  assert.equal(delivered.complete, false)
+  assert.equal(delivered.requestSatisfied, false)
+  assert.equal(delivered.evidence.complete, false)
+  assert.equal(delivered.evidence.requestSatisfied, false)
+  assert.equal(delivered.outputBindings[0].complete, true)
+  assert.equal(delivered.outputBindings[0].requestSatisfied, true)
+  assert.equal(delivered.outputBindings[0].truncated, false)
+
+  for (const value of [
+    artifact({ presentationComplete: false }),
+    artifact({ complete: false }),
+    artifact({ displayTruncated: true }),
+  ]) {
+    const rejected = await deliver(value)
+    assert.equal(rejected.complete, false)
+    assert.equal(rejected.outputBindings[0].complete, false)
+    assert.equal(rejected.outputBindings[0].requestSatisfied, false)
+  }
+
+  const nonPresentation = await deliver(artifact(), {
+    name: 'selection', type: 'structured-data', shape, mediaType,
+    audience: 'reusable-source', delivery: 'inline',
+  })
+  assert.equal(nonPresentation.complete, false)
+  assert.equal(nonPresentation.outputBindings[0].complete, false)
+  assert.equal(nonPresentation.outputBindings[0].requestSatisfied, false)
+
+  const previewOnly = await deliver(createAiClientToolArtifact({
+    content: JSON.stringify(source), preview: { matchingCount: 0, unknownCount: 4 },
+    mimeType: mediaType, bindingName: 'selection', outputShape: shape,
+    complete: true, requestSatisfied: false, presentationComplete: true,
+  }))
+  assert.equal(previewOnly.complete, false)
+  assert.equal(previewOnly.outputBindings, undefined)
+})
+
 
 test('artifact delivery preserves bounded producer claims for inline and file carriers', async () => {
   const claims = [{ id: 'record-count', label: 'Returned records', value: 2,

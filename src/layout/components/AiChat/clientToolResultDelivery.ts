@@ -161,6 +161,8 @@ export interface AiClientToolArtifactOptions<TPreview = unknown> {
   complete?: boolean
   truncated?: boolean
   requestSatisfied?: boolean
+  /** A complete renderer may be delivered despite incomplete business evidence. */
+  presentationComplete?: boolean
   exhaustive?: boolean
   displayTruncated?: boolean
   requestedRange?: JsonRecord
@@ -1313,6 +1315,16 @@ const mergeArtifactResult = <TPreview>(
   const displayTruncated = artifact.displayTruncated ?? artifact.truncated === true
   const complete = requestSatisfied
   const truncated = displayTruncated
+  const presentationComplete = artifact.presentationComplete === true
+    && binding.type === 'presentation'
+    && binding.audience === 'client-presentation'
+    && sourceComplete
+    && !displayTruncated
+    && delivery.satisfied === true
+    && delivery.sourceExact === true
+    && ((delivery.producedFile && !!delivery.fileRef) || bindableInlineSource)
+  const bindingComplete = presentationComplete || complete
+  const bindingRequestSatisfied = presentationComplete || requestSatisfied
   const displayedCount = sourcePreview?.displayedCount
   const returnedCount = recordSet?.returnedCount ?? displayedCount
   const modelSample = artifact.modelSample ?? sourcePreview?.modelSample
@@ -1332,9 +1344,9 @@ const mergeArtifactResult = <TPreview>(
         ...(recordCount === undefined ? {} : { recordCount }),
         ...(totalCount === undefined ? {} : { totalCount }),
         ...(displayedCount === undefined ? {} : { displayedCount }),
-        complete,
+        complete: bindingComplete,
         truncated,
-        requestSatisfied,
+        requestSatisfied: bindingRequestSatisfied,
         exhaustive,
         displayTruncated,
         ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
@@ -1354,9 +1366,9 @@ const mergeArtifactResult = <TPreview>(
           ...(recordCount === undefined ? {} : { recordCount }),
           ...(totalCount === undefined ? {} : { totalCount }),
           ...(displayedCount === undefined ? {} : { displayedCount }),
-          complete,
+          complete: bindingComplete,
           truncated,
-          requestSatisfied,
+          requestSatisfied: bindingRequestSatisfied,
           exhaustive,
           displayTruncated,
           ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
