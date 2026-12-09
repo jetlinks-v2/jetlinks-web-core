@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import { computed, onErrorCaptured, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegistry'
+import { objectPageApplies } from '../../object-capability/pages'
+import type { ObjectReference } from '../../object-capability/types'
+import type { ObjectPageHandle } from '../../types/object-page'
+
+const props = withDefaults(defineProps<{ pageRef: string; object: ObjectReference; businessTypeId?: string; parameters?: Record<string, unknown>; active?: boolean; preview?: boolean }>(), { active: true, preview: false })
+const emit = defineEmits<{ open: [object: ObjectReference]; fallback: [] }>()
+const { t } = useI18n({ useScope: 'local', messages: {
+  zh: { unavailable: '此业务页面当前不可用', failed: '页面加载失败，请重试', retry: '重试', fallback: '使用通用概览' },
+  en: { unavailable: 'This business page is currently unavailable', failed: 'The page could not be loaded', retry: 'Retry', fallback: 'Use generic overview' },
+  ja: { unavailable: 'この業務ページは現在利用できません', failed: 'ページを読み込めませんでした', retry: '再試行', fallback: '標準概要を表示' },
+} })
+const registry = useObjectPageRegistry()
+const page = computed(() => registry.value.get(props.pageRef))
+const available = computed(() => !!page.value && objectPageApplies(page.value, { objectType: props.object.type, businessTypeId: props.businessTypeId }))
+const child = ref<ObjectPageHandle>(), failed = ref(false), attempt = ref(0), refreshKey = ref(0)
+const identity = computed(() => JSON.stringify([props.pageRef, props.object.type, props.object.id, props.businessTypeId]))
+watch([identity, () => page.value?.component], () => { failed.value = false; attempt.value = 0; refreshKey.value = 0 })
+onErrorCaptured(() => { failed.value = true; return false })
+function retry() { failed.value = false; attempt.value++ }
+async function beforeLeave() { return (await child.value?.beforeLeave?.()) !== false }
+function refresh() { if (failed.value) retry(); else refreshKey.value++ }
+defineExpose({ beforeLeave, refresh })
+</script>
+<template>
+  <section class="object-page-host">
+    <a-alert v-if="!available || failed" type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
+      <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="!preview" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
+    </a-alert>
+    <Suspense v-else :key="`${identity}:${attempt}`">
+      <component ref="child" :is="page!.component" :object="object" :business-type-id="businessTypeId" :parameters="parameters || {}" :active="active" :preview="preview" :refresh-key="refreshKey" @open="!preview && emit('open', $event)" />
+      <template #fallback><a-skeleton active :paragraph="{ rows: 4 }" /></template>
+    </Suspense>
+  </section>
+</template>
+<style scoped>
+.object-page-host { min-width:0; min-height:0; height:100%; overflow:auto; overscroll-behavior:contain; }
+</style>

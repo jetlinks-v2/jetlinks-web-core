@@ -52,8 +52,8 @@ export function objectGroupMembers(members: ObjectMember[], group: ObjectContent
   return defaultObjectMembers(members).filter(member => member.ref.kind !== 'query' && objectMemberContentGroup(member) === group &&
     !(member.ref.kind === 'action' && editors.has(JSON.stringify([member.ref.type, member.ref.providerId, member.ref.id]))))
 }
-export function objectWidgetSelections(widget: ObjectContentWidget, members: ObjectMember[] = [], page = 0): ObjectMemberSelection[] {
-  const section = objectWidgetSection(widget)
+export function objectWidgetSelections(widget: ObjectContentWidget, members: ObjectMember[] = [], page = 0, sections: ObjectSectionPresentation[] = []): ObjectMemberSelection[] {
+  const section = objectWidgetSection(widget, sections)
   if (section) {
     return [...new Map([...objectSectionMembers(members, [section], section.id).map(currentObjectSelection), ...(widget.componentProps.selections || [])].map(selection => [selectionKey(selection), selection])).values()]
   }
@@ -66,12 +66,12 @@ export function objectWidgetGroups(widget: ObjectContentWidget): ObjectContentGr
   return Array.isArray(groups) ? [...new Set(groups.filter(group => objectContentGroups.includes(group)))]
     : widget.componentProps.contentGroup && objectContentGroups.includes(widget.componentProps.contentGroup) ? [widget.componentProps.contentGroup] : []
 }
-export function dashboardSelections(value: DashboardValue, members: ObjectMember[] = [], pages: Record<string, number> = {}): ObjectMemberSelection[] {
+export function dashboardSelections(value: DashboardValue, members: ObjectMember[] = [], pages: Record<string, number> = {}, sections: ObjectSectionPresentation[] = []): ObjectMemberSelection[] {
   return (value.components as ObjectContentWidget[])
     .filter((widget) => widget.visible !== false)
     .flatMap((widget) => Array.isArray(widget.componentProps.contentGroups) && objectWidgetGroups(widget).length
       ? objectWidgetGroups(widget).flatMap(group => objectGroupMembers(members, group)).map(currentObjectSelection)
-      : objectWidgetSelections(widget, members, pages[widget.id]))
+      : objectWidgetSelections(widget, members, pages[widget.id], sections))
 }
 /** Continuous reading uses the same default policy without paging; queries still require explicit bindings. */
 export function objectReadingSelections(members: ObjectMember[]): ObjectMemberSelection[] {
@@ -88,7 +88,7 @@ export function objectContentHeight(count: number, columns = 3, actions = false)
   return actions ? Math.max(2, Math.ceil(count / columns) + 1) : Math.max(3, Math.ceil(count / columns) * 2 + 1)
 }
 
-/** Reading projection only: measured content grows default cards without rewriting saved coordinates. */
+/** Natural content determines default reading heights; saved coordinates remain untouched. */
 export function objectReadingDashboard(value: DashboardValue, heights: Readonly<Record<string, number>>, narrow = false): DashboardValue {
   const settings = getGridSettings(value.canvas)
   const placed: Array<{ x: number; y: number; w: number; h: number }> = []
@@ -97,8 +97,8 @@ export function objectReadingDashboard(value: DashboardValue, heights: Readonly<
   for (const item of layout) {
     const x = narrow ? 0 : item.x, w = narrow ? settings.columns : item.w
     const measured = heights[item.i] || 0
-    const h = Math.max(item.h, Math.ceil((measured + settings.margin[1]) / (settings.rowHeight + settings.margin[1])))
-    const y = Math.max(narrow ? 0 : item.y, ...placed.filter(p => p.x < x + w && p.x + p.w > x).map(p => p.y + p.h))
+    const h = measured > 0 ? Math.max(item.minH || 1, Math.ceil((measured + settings.margin[1]) / (settings.rowHeight + settings.margin[1]))) : item.h
+    const y = Math.max(0, ...placed.filter(p => p.x < x + w && p.x + p.w > x).map(p => p.y + p.h))
     const grid = { x, y, w, h }
     placed.push(grid)
     grids.set(item.i, grid)

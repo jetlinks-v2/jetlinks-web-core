@@ -1,54 +1,91 @@
 <template>
-  <template v-if="['int', 'long', 'float', 'double'].includes(_type)">
-    <a-input-number v-bind="componentsProps" v-model:value="_value" style="width: 100%" @change="onChange"/>
+  <template v-if="['byte', 'short', 'int', 'long', 'float', 'double', 'number', 'decimal'].includes(_type)">
+    <a-input-number
+      v-bind="componentsProps"
+      v-model:value="_value"
+      style="width: 100%"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['date'].includes(_type)">
-    <a-date-picker style="width: 100%" v-model:value="_value" v-bind="componentsProps" @change="onChange"/>
+    <a-date-picker
+      style="width: 100%"
+      v-model:value="_value"
+      v-bind="componentsProps"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['time'].includes(_type)">
-    <a-time-picker style="width: 100%" v-model:value="_value" v-bind="componentsProps" @change="onChange"/>
+    <a-time-picker
+      style="width: 100%"
+      v-model:value="_value"
+      v-bind="componentsProps"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['boolean', 'enum'].includes(_type)">
-    <a-select v-model:value="_value" v-bind="componentsProps" @change="onChange"/>
+    <a-select
+      v-model:value="_value"
+      v-bind="componentsProps"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['geoPoint'].includes(_type)">
-    <SelectAMap v-model:point="_value" @change="onChange"/>
+    <SelectAMap
+      v-model:point="_value"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['password'].includes(_type)">
-    <a-input-password v-bind="componentsProps" v-model:value="_value" @change="onChange"/>
+    <a-input-password
+      v-bind="componentsProps"
+      v-model:value="_value"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['array', 'object'].includes(_type)">
-    <InputMonacoEditor v-bind="componentsProps" :type="_type" v-model="_value" @change="onChange"/>
+    <InputMonacoEditor
+      v-bind="componentsProps"
+      :type="_type"
+      v-model="_value"
+      @change="onChange"
+    />
   </template>
   <template v-else-if="['file'].includes(_type)">
     <a-input
-        v-model:value="_value"
-        allowClear
-        v-bind="componentsProps"
-        @change="onChange"
+      v-model:value="_value"
+      allowClear
+      v-bind="componentsProps"
+      @change="onChange"
     >
       <template #addonAfter>
         <a-upload
-            :headers="getUploadHeaders()"
-            :action="FileStaticPath()"
-            :showUploadList="false"
-            name="file"
-            @change="handleFileChange"
+          :headers="getUploadHeaders()"
+          :action="FileStaticPath()"
+          :showUploadList="false"
+          name="file"
+          @change="handleFileChange"
         >
-          <AIcon type="UploadOutlined"/>
+          <AIcon type="UploadOutlined" />
         </a-upload>
       </template>
     </a-input>
   </template>
-  <a-input v-model:value="_value" v-bind="componentsProps" v-else @change="onChange"/>
+  <a-input
+    v-model:value="_value"
+    v-bind="componentsProps"
+    v-else
+    @change="onChange"
+  />
 </template>
 
 <script setup>
-import InputMonacoEditor from './InputMonacoEditor.vue';
-import dayjs from "dayjs";
-import {FileStaticPath} from "@jetlinks-web-core/api/comm";
-import {useI18n} from "vue-i18n";
-import { getUploadHeaders } from '../../utils'
+import InputMonacoEditor from './InputMonacoEditor.vue'
+import dayjs from 'dayjs'
+import { FileStaticPath } from '@jetlinks-web-core/api/comm'
+import { useI18n } from 'vue-i18n'
+import { computed, ref, watch } from 'vue'
+import { getUploadHeaders } from '../../utils/request-context'
 
 const props = defineProps({
   item: {
@@ -56,12 +93,12 @@ const props = defineProps({
     default: () => ({})
   },
   modelValue: {
-    type: [String, Number, Boolean, Object, Array],
-  },
+    type: [String, Number, Boolean, Object, Array]
+  }
 })
 
 const emits = defineEmits(['update:modelValue', 'change'])
-const { t: $t } = useI18n();
+const { t: $t } = useI18n()
 const _value = ref()
 
 const _type = computed(() => {
@@ -88,38 +125,31 @@ const handleFileChange = async (info) => {
 const componentsProps = computed(() => {
   const _valueType = props.item.valueType || {}
   switch (_type.value) {
+    case 'byte':
+    case 'short':
     case 'int':
-      return {
-        precision: 0,
-        min: -2147483647,
-        max: 2147483647,
-        placeholder: $t('MetadataValueItem.index.6754398-1')
-      }
     case 'long':
-      return {
-        precision: 0,
-        min: -999999999999999,
-        max: 999999999999999,
-        placeholder: $t('MetadataValueItem.index.6754398-1')
-      }
     case 'float':
     case 'double':
+    case 'number':
+    case 'decimal':
       return {
-        precision: _valueType.scale || 2,
-        min: -999999999999999,
-        max: 999999999999999,
+        precision: ['byte', 'short', 'int', 'long'].includes(_type.value) ? 0 : _valueType.scale,
+        stringMode: ['long', 'decimal'].includes(_type.value) || typeof props.modelValue === 'string',
+        min: _valueType.min,
+        max: _valueType.max,
         placeholder: $t('MetadataValueItem.index.6754398-1')
       }
     case 'boolean':
       return {
         options: [
           {
-            label: _valueType.trueText || '是',
-            value: _valueType.trueValue || 'true',
+            label: _valueType.trueText || $t('MetadataValueItem.true'),
+            value: 'true'
           },
           {
-            label: _valueType.falseText || '否',
-            value: _valueType.falseValue || 'false',
+            label: _valueType.falseText || $t('MetadataValueItem.false'),
+            value: 'false'
           }
         ],
         placeholder: $t('MetadataValueItem.index.6754398-2')
@@ -127,7 +157,7 @@ const componentsProps = computed(() => {
     case 'date':
       return {
         placeholder: $t('MetadataValueItem.index.6754398-2'),
-        showTime: _valueType.format === 'yyyy-MM-dd HH:mm:ss'
+        showTime: _valueType.format !== 'yyyy-MM-dd' && props.item.expands?.fieldType !== 'DATE'
       }
     case 'string':
       return {
@@ -137,6 +167,8 @@ const componentsProps = computed(() => {
     case 'enum':
       return {
         options: _valueType.elements || [],
+        fieldNames: { label: 'text', value: 'value' },
+        mode: _valueType.multi ? 'multiple' : undefined,
         placeholder: $t('MetadataValueItem.index.6754398-2')
       }
     case 'object':
@@ -148,25 +180,41 @@ const componentsProps = computed(() => {
   }
 })
 
-const onChange = () => {
+const onChange = (value) => {
   let __value = _value.value
+  if (_type.value === 'boolean') {
+    const metadata = props.item.valueType
+    __value =
+      __value === 'true' ? metadata.trueValue ?? true : __value === 'false' ? metadata.falseValue ?? false : null
+  }
   if (_type.value === 'time' || _type.value === 'date') {
-    __value = dayjs(_value.value).valueOf()
+    __value = value == null ? null : dayjs(value).valueOf()
   }
   emits('update:modelValue', __value)
   emits('change', __value)
 }
 
-watch(() => props.modelValue, (val) => {
-  if (_type.value === 'time' || _type.value === 'date') {
-    _value.value = val ? dayjs(val) : undefined
-  } else {
-    _value.value = val
+watch(
+  [() => props.modelValue, () => props.item.valueType],
+  ([val]) => {
+    if (_type.value === 'time' || _type.value === 'date') {
+      _value.value = val != null ? dayjs(val) : undefined
+    } else if (_type.value === 'boolean') {
+      const metadata = props.item.valueType
+      _value.value = Object.is(val, metadata.trueValue ?? true)
+        ? 'true'
+        : Object.is(val, metadata.falseValue ?? false)
+        ? 'false'
+        : undefined
+    } else {
+      _value.value = val
+    }
+  },
+  {
+    immediate: true,
+    deep: true
   }
-}, {
-  immediate: true,
-  deep: true
-})
+)
 </script>
 
 <style scoped></style>

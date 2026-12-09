@@ -9,9 +9,11 @@ const member = { ref: { type: 'target', providerId: 'metrics', kind: 'query', id
 function harness(t, query) {
   const fallbacks = [], received = []
   const stubs = {
+    '../utils/module-registry': { moduleRegistry: { getAllModules: () => new Map(), onChange: () => () => {} } },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     './ObjectDataView.vue': { __esModule: true, default: defineComponent({ props: ['value', 'state', 'metadata'], setup: props => () => { fallbacks.push({ ...props }); return h('span', 'generic') } }) },
     '../RuntimeDiagnostics': {},
+    '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => ref(new Map()) },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => ({
       access: ref(), analysis: ref(), input: ref({}), busy: ref(false), failed: ref(false), result: ref(query), charts: ref([])
     }) }

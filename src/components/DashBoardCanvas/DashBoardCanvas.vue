@@ -8,9 +8,11 @@
         <template #default="{ id }">
           <WidgetFrame v-if="widgetsById[id]" :editable="editable && !widgetsById[id].isLocked"
             :draggable="layoutEditable && !widgetsById[id].isLocked"
-            :configurable="Boolean(catalog.components[widgetsById[id].type]?.configs.length)"
+            :configurable="Boolean(catalog.components[widgetsById[id].type]?.configs.length || catalog.components[widgetsById[id].type]?.dataEditor)"
             @configure="openWidgetConfig(id)" @remove="state.removeWidget(id)">
-            <slot name="widget" :widget="widgetsById[id]" :definition="catalog.components[widgetsById[id].type]" :preview-mode="previewMode">
+            <WidgetRenderer v-if="previewWidget?.id === id" :widget="previewWidget"
+              :definition="catalog.components[widgetsById[id].type]" :preview-mode="false" />
+            <slot v-else name="widget" :widget="widgetsById[id]" :definition="catalog.components[widgetsById[id].type]" :preview-mode="previewMode">
               <WidgetRenderer :widget="widgetsById[id]" :definition="catalog.components[widgetsById[id].type]" :preview-mode="previewMode" />
             </slot>
           </WidgetFrame>
@@ -19,13 +21,11 @@
     </div>
 
     <div v-if="!visibleCount && !drawerVisible" class="dashboard-empty-state">
-      <div class="dashboard-empty-content">
-        <AppstoreAddOutlined class="dashboard-empty-icon" />
-        <div class="dashboard-empty-desc">{{ t(editable ? 'dashboardCanvas.emptyEditable' : 'dashboardCanvas.empty') }}</div>
-        <a-button v-if="editable" type="primary" @click="openDrawer('components')">
+      <CloudEmpty :description="t(editable ? 'dashboardCanvas.emptyEditable' : 'dashboardCanvas.empty')">
+        <a-button v-if="editable" class="dashboard-empty-action" type="primary" @click="openDrawer('components')">
           <PlusOutlined />{{ t('dashboardCanvas.addComponent') }}
         </a-button>
-      </div>
+      </CloudEmpty>
     </div>
 
     <div v-if="editable && showSettings && !drawerVisible" class="dashboard-setting-dock" :class="{ 'is-open': settingMenuVisible }">
@@ -49,9 +49,10 @@
 
     <UnifiedDrawer :open="drawerVisible && editable" :title="drawerTitle" :dragging="isDrawerDragging" @close="closeDrawer">
       <ComponentPalette v-if="drawerVisible && drawerMode === 'components'" :catalog="catalog"
-        @add="state.addWidget" @drag-start="startDrag" @drag-end="endDrag" />
+        @add="addWidget" @drag-start="startDrag" @drag-end="endDrag" />
       <ConfigDrawer v-else-if="drawerVisible && drawerMode === 'component-config' && selected && selectedDefinition"
-        :key="selected.id" :widget="selected" :definition="selectedDefinition"
+        :key="selected.id" :widget="selected" :definition="selectedDefinition" :data-context="dataContext"
+        :initial-tab="configTab" @preview="previewWidget = $event"
         @close="closeDrawer" @apply="applyWidget" />
       <CanvasConfig v-else-if="drawerVisible && drawerMode === 'canvas-config'" :canvas="state.value.value.canvas"
         @close="closeDrawer" @apply="applyCanvas" />
@@ -60,10 +61,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Button as AButton, Dropdown as ADropdown, Menu as AMenu, MenuItem as AMenuItem } from 'ant-design-vue'
-import { AppstoreAddOutlined, LayoutOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons-vue'
+import { LayoutOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
+import CloudEmpty from '../CloudEmpty/index.vue'
 import GridCanvas from './components/GridCanvas.vue'
 import WidgetFrame from './components/WidgetFrame.vue'
 import WidgetRenderer from './components/WidgetRenderer.vue'
@@ -73,11 +75,13 @@ import CanvasConfig from './components/CanvasConfig.vue'
 import UnifiedDrawer from './components/UnifiedDrawer.vue'
 import { useDashboardState } from './composables/useDashboardState'
 import { getCanvasStyle } from './utils/style'
+import type { CapabilityContext } from '../../data-capability/types'
 import type { DashboardCanvasConfig, DashboardCatalog, DashboardLayoutItem, DashboardValue, DashboardWidget } from './types'
 
 /** LoadingBoard's canvas and drawer orchestration, with injected definitions and instance-local state. */
 const props = withDefaults(defineProps<{
   modelValue: DashboardValue
+  dataContext?: CapabilityContext
   catalog: DashboardCatalog
   editable?: boolean
   /** Hosts with their own editing tools can omit the floating canvas settings menu. */
@@ -102,6 +106,8 @@ type DrawerMode = 'components' | 'component-config' | 'canvas-config'
 const drawerVisible = ref(false)
 const drawerMode = ref<DrawerMode>('components')
 const selectedId = ref<string>()
+const configTab = ref<'appearance' | 'data'>('appearance')
+const previewWidget = shallowRef<DashboardWidget>()
 const settingMenuVisible = ref(false)
 const isDrawerDragging = ref(false)
 const draggingType = ref<string>()
@@ -125,18 +131,26 @@ function openDrawer(mode: DrawerMode) {
   drawerMode.value = mode
   drawerVisible.value = true
 }
-function closeDrawer() { drawerVisible.value = false; selectedId.value = undefined; endDrag() }
-function openWidgetConfig(id: string) {
+defineExpose({ openComponents: () => openDrawer('components') })
+function closeDrawer() { drawerVisible.value = false; selectedId.value = undefined; previewWidget.value = undefined; endDrag() }
+function openWidgetConfig(id: string, tab: 'appearance' | 'data' = 'appearance') {
   if (widgetsById.value[id]?.isLocked) return
+  previewWidget.value = undefined
+  configTab.value = tab
   selectedId.value = id
   openDrawer('component-config')
+}
+function addWidget(type: string, position?: { x: number; y: number }, layout?: DashboardLayoutItem[]) {
+  const id = state.addWidget(type, position, layout)
+  const definition = props.catalog.components[type]
+  if (id && definition?.dataEditor) openWidgetConfig(id, 'data')
 }
 function applyWidget(initial: DashboardWidget, draft: DashboardWidget) { state.updateWidget(initial, draft); closeDrawer() }
 function applyCanvas(canvas: DashboardCanvasConfig) { state.updateCanvas(canvas); closeDrawer() }
 function startDrag(type: string) { draggingType.value = type; isDrawerDragging.value = true }
 function endDrag() { draggingType.value = undefined; isDrawerDragging.value = false }
 function onDrop(type: string, position: { x: number; y: number }, layout: DashboardLayoutItem[]) {
-  state.addWidget(type, position, layout)
+  addWidget(type, position, layout)
   endDrag()
 }
 function handleMouseUp() { isDrawerDragging.value = false }

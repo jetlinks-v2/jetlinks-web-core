@@ -1,3 +1,4 @@
+import { selectComponentThumbnail } from '../../ComponentLibrary/thumbnail'
 import { markRaw } from 'vue'
 import type { Component } from 'vue'
 import type { DashboardComponentDefinition, DashboardConfigEntry, DashboardWidgetDefaults } from '../types'
@@ -21,7 +22,7 @@ function loadEntry(loader: DashboardEntryLoader) {
 }
 
 /** 按同一个入口内的 Xxx / XxxConfig / XxxConfigProps 配对，拒绝猜测第一个导出。 */
-function definitions(value: unknown, source: DashboardSource, groupId: string) {
+function definitions(value: unknown, source: DashboardSource, groupId: string, path: string) {
   if (!isRecord(value)) throw new Error('Dashboard entry must export an object')
   const result: Array<[string, DashboardComponentDefinition]> = []
   for (const [key, descriptor] of Object.entries(value)) {
@@ -39,6 +40,7 @@ function definitions(value: unknown, source: DashboardSource, groupId: string) {
       configs: configs as DashboardConfigEntry[],
       defaultConfig: defaults as DashboardWidgetDefaults,
       groupId,
+      thumbnail: selectComponentThumbnail(descriptor.thumbnail, descriptor.icon, source.thumbnails?.[path]),
       defaultGridItem: {
         w: 6, h: 8,
         ...(isRecord(defaults.componentProps.gridItem) ? defaults.componentProps.gridItem : {}),
@@ -94,7 +96,7 @@ export async function loadDashboardCatalog(
     try { value = await loadEntry(task.loader) } catch (error) {
       return { task, error, code: 'load-failed' as const }
     }
-    try { return { task, entries: definitions(value, task.source, task.groupId) } } catch (error) {
+    try { return { task, entries: definitions(value, task.source, task.groupId, task.path) } } catch (error) {
       return { task, error, code: 'invalid-entry' as const }
     }
   }))

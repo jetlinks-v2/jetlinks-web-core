@@ -1,5 +1,35 @@
 # 对象概览与连续阅读
 
+## 模块扩展消费
+
+业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册 component/editor，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约，编辑器沿原 runtime 执行并转发 close/operation。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
+
+整页扩展沿 `@jetlinks-web-core/components/ObjectPage` 的注册与生命周期契约，不替代数据能力和原操作协议。
+
+嵌套字段复用 `objectPresentations.values`：按字段或值类型明确声明的 `semanticTypes` 匹配 `{ semanticType, component, editor? }`，传递原对象、成员、字段和分段路径；多个匹配冲突时回退通用组件。`sections.layout` 可选 auto/fields/readings/table，`sections.component` 只替换正文，外壳、授权读取、失败状态及操作仍由宿主负责。自定义组件收到的值先按原 schema 递归脱敏，未知字段保留在通用详情中。
+
+操作配置沿成员的 `configuration` 声明可选组件、输入及 `describe`；`describeObjectOperation` 只细化已选原成员的结果模型，不执行动作、不修改原 Provider 或成员身份。业务模块只注册自己的配置与展示，消费者引用公共对象能力。
+
+文件值沿平台 FileInfo 的 ID、名称和公开元信息保存，以普通 object 的 `semanticTypes: ['file']` 声明；查看时解析授权地址，不持久化访问凭证。公共文件输入复用原上传组件，上传中或失败沿 FormRenderer 自定义编辑槽的 `setError(message?)` 阻止确认，失败替换保留原值；错误不进入数据草稿。
+
+默认结构展示按 schema 保留字段顺序和原始标识；布尔数组用有索引的状态矩阵，对象数组仅在声明公共元素 schema 时用表格，其他集合有界逐批展开。`Presentation` 的 primary/icon/hideWhenZero/attention 沿公共元数据解释，完整详情保留原值；观测时间和质量仅沿已声明字段路径读取，不用刷新时间代替采样时间。
+
+## 对象操作与本次参数
+
+`ObjectParameters` 接收原字段模型和本次 `modelValue`，直接使用 FormRenderer 的阅读、原位编辑及整组校验。普通文本和数字沿 Enter/失焦接受、Esc 取消，不铺整行输入及取消/完成；日期和枚举使用标准选择器。只有引用、数组/结构和密码等真实差异使用原扩展。局部完成通过 `update:modelValue` 接受本次参数；`accept()` 调用公共 collect 接受尚在编辑的值，成功返回原协议参数，失败返回 undefined 并保留错误，宿主必须停止查询或 prepare。组件不执行业务写入。布尔原始值、枚举翻译、时间及高精度数值通过原元数据适配保留；已授权候选仍由来源提供。
+
+`ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；整项自定义交互仍沿原 `presentation.editor`。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
+
+`ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；completed 只表示原操作流结束。关闭释放 UI 观察，不承诺撤销已下发动作。
+
+操作宿主仅在明确确认提交后保存未配置绑定的普通 JSON 参数，按用户、项目/部署、对象和动作隔离。配置或输入模型变化使旧偏好失效；密码及包含密码的结构、只读字段和未声明值不保存。恢复只形成可见草稿，保留原核对流程；支持清除，缺少身份或存储失败不影响原操作。每个作用域至多 32 项、单项 32KiB，无全局内存缓存；查询宿主不自动获得操作记忆。
+
+## 模型查看
+
+`ObjectModelView` 接收原 `ObjectProviderModel[]`，按来源呈现属性、明确查询、明确动作、事件及未分类功能，复用只读 MetadataSectionEditor。事件仅描述类型与载荷，不加入值轮询或动作执行。组件不发请求、不维护另一份模型；宿主可复用 `useObjectCapabilities.models` 的既有模型读取。概况中的值性质只显示原声明的 valueKind，不推断实测、有效或业务完成。
+
+`context` 和 `actions` 插槽将宿主的查看范围、资源选择和刷新放入同一工具区；默认插槽可承载原加载、错误或空态，未提供时保留模型成员正文。单来源直接显示名称，多来源才显示选择器。模型语义使用公共 `MetadataSemantics` 的只读 `compact` 摘要，按需展开原声明，不改变模型或来源选择。
+
 公共入口：`@jetlinks-web-core/components/ObjectOverview`。对象身份、模型、数据和动作沿 `src/object-capability/` 消费原业务来源；展示组件不创建 HTTP 请求或第二份数据权限。
 
 对象引用使用对象图标与名称链接呈现，按原 `open` 事件交给宿主导航，不在字段值末尾混入方向箭头。可访问名称仅为对象名称／标识；悬停和聚焦提示保留完整名称及标识。不可用目标和编辑预览保持禁用，不改变来源授权。`ObjectDataTools.compact` 同时收紧图标入口与控件间距，停靠判断继续按实际宽度进行。
@@ -44,7 +74,7 @@
 | `ObjectOverview.title` 插槽 | 默认标题的公开替换入口，供当前对象资料等上下文组合复用；不改变数据与动作状态 |
 | `ObjectContentEntry` | 与 `ObjectContentGroup`、`ObjectReadingView` 一同公开，消费者不必深导入组件内部文件取得类型 |
 
-连续阅读依据 `objectMemberContentGroup` 的声明语义，不按业务类型 ID、字段名或数值类型猜测分区。卡片之间使用仪表盘间距，内部不使用 Splitter。双列比例为 1.65:1，侧区至少 224px；容器不超过 620px 时纵向排列。主区内容 480px、侧区各分区 234px，在各自区域内滚动，避免长数据列表挤走其他信息。滚动区可通过键盘访问，名称与读数成对呈现；宿主可通过 `layout.positions`／`update:layout` 保存呈现批次和滚动位置，组件自身不存储数据。自定义展示只接收成功且非空的值；加载、失败与缺值由公共组件保留真实状态，不能被自定义内容掩盖。引用优先显示解析后的对象并转发 `open`，动作仍沿原准备、确认和执行回执链路。
+连续阅读依据 `objectMemberContentGroup` 的声明语义，不按业务类型 ID、字段名或数值类型猜测分区。卡片之间使用仪表盘间距，内部不使用 Splitter。双列比例为 1.65:1，侧区至少 224px；容器不超过 620px 时纵向排列。默认分区按自然内容与可用高度排版，长内容在分区内滚动。滚动区可通过键盘访问，名称与读数成对呈现；宿主可通过 `layout.positions`／`update:layout` 保存呈现批次和滚动位置，组件自身不存储数据。自定义展示只接收成功且非空的值；加载、失败与缺值由公共组件保留真实状态，不能被自定义内容掩盖。引用优先显示解析后的对象并转发 `open`，动作仍沿原准备、确认和执行回执链路。
 
 本体资源浏览的默认概览直接复用 `DashBoardCanvas`，与保存页面和调整模式使用同一栅格和 `ObjectContentGroup` 卡片。默认资料、状态和引用通过 `contentGroups` 合并到上方的可展开资料带，收起时保留原引用入口；数据概况全宽展示，按容器宽度自动排成一列或两列。用户保存的坐标保持原格式，原 `contentGroup` 与显式 `selections` 继续有效。`appearance="section"` 的卡片以分配高度滚动；可展开资料带只回传不依赖分配高度的自然正文尺寸，避免画布高度反馈。
 

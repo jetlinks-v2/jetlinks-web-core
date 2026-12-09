@@ -72,10 +72,10 @@ const dateFormat = computed(() => props.field.type === 'datetime' ? 'YYYY.MM.DD 
 </script>
 
 <style scoped>
-.fw-editor { display: inline-flex; vertical-align: top; align-items: baseline; max-width: 100%; min-height: 26px; font: inherit; line-height: inherit; }
+.fw-editor { display: inline-flex; vertical-align: top; align-items: baseline; min-width: min(4.5rem, 100%); max-width: 100%; min-height: 26px; font: inherit; line-height: inherit; }
 .fw-textarea-editor { display: flex; width: 100%; flex-direction:column; align-items:stretch; }
 .fw-number-editor { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.fw-input-size { display: inline-block; position: relative; min-width: 1ch; max-width: 100%; }
+.fw-input-size { display: inline-block; position: relative; flex: 1; min-width: 0; max-width: 100%; }
 .fw-measure { display: block; visibility: hidden; white-space: pre; padding-right: 3px; overflow: hidden; }
 .fw-input-size :deep(.ant-input) { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; }
 .fw-editor :deep(.ant-input) { padding: 0; border: 0; border-radius: 2px; outline: 0; box-shadow: 0 1px var(--jet-theme-primary, #1677ff); color: inherit; background: var(--bg-sunken, #f5f7fa); font: inherit; line-height: inherit; resize: none; }

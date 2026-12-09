@@ -9,7 +9,7 @@ import { objectMemberContentGroup } from '../../object-capability/content'
 import type { ObjectContentEntry } from './ObjectContentGroup.vue'
 import type { ObjectCapabilityValue, ObjectReference } from '../../object-capability/types'
 
-const props = defineProps<{ entry: ObjectContentEntry; preview?: boolean; compact?: boolean }>()
+const props = defineProps<{ entry: ObjectContentEntry; object?: ObjectReference; preview?: boolean; compact?: boolean }>()
 defineEmits<{ action: []; retry: []; open: [object: ObjectReference] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const values = () => (props.entry.state.value as ObjectCapabilityValue | undefined)?.values || []
@@ -23,11 +23,11 @@ const values = () => (props.entry.state.value as ObjectCapabilityValue | undefin
       <div v-for="(item, row) in values()" :key="row">
         <small v-if="preview">{{ item.object.name || item.object.id }}</small>
         <button v-else type="button" class="object-content-value__object" @click="$emit('open', item.object)">{{ item.object.name || item.object.id }}</button>
-        <ObjectMemberValue :value="item.value" :metadata="item.metadata" :member="entry.member" :presentation="entry.presentation" compact />
+        <ObjectMemberValue :value="item.value" :object="item.object" :metadata="item.metadata" :member="entry.member" :presentation="entry.presentation" compact @open="$emit('open', $event)" />
       </div>
       <small v-if="(entry.state.value as ObjectCapabilityValue)?.limited">{{ t('limited') }}</small>
     </div>
-    <ObjectMemberValue v-else-if="entry.state.status === 'ready'" :value="entry.state.value" :member="entry.member" :presentation="entry.presentation" :compact="compact" :empty-text="objectMemberContentGroup(entry.member) === 'observations' ? t('noReading') : undefined" />
+    <ObjectMemberValue v-else-if="entry.state.status === 'ready'" :value="entry.state.value" :object="object" :member="entry.member" :presentation="entry.presentation" :compact="compact" :empty-text="objectMemberContentGroup(entry.member) === 'observations' ? t('noReading') : undefined" @open="$emit('open', $event)" />
     <ObjectDataView v-else :state="entry.state.status" @retry="$emit('retry')" />
     <a-tooltip v-if="entry.state.refreshError" :title="t('updateFailed')"><a-button type="text" size="small" :aria-label="t('retry')" @click="$emit('retry')"><ReloadOutlined /></a-button></a-tooltip>
   </div>
