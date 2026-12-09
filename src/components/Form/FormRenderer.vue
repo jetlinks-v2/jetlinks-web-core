@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="fw-renderer">
     <slot name="header" />
-    <div v-if="showActions && !readonly || session.failure.value || errorCount" class="fw-actions" aria-live="polite">
+    <div v-if="showActions && !readonly && (hasWritableFields || submit || $slots.actions) || session.failure.value || errorCount" class="fw-actions" aria-live="polite">
       <div class="fw-feedback" role="status">
         <Alert v-if="session.failure.value" type="error" :message="session.failure.value" :title="session.failure.value" show-icon />
         <span v-else-if="errorCount" role="alert" :title="firstError">{{ firstError }}</span>
@@ -9,7 +9,7 @@
       </div>
       <slot v-if="showActions && !readonly" name="actions" :changes="session.changes.value" :dirty="dirtyCount" :saving="session.saving.value" :save="save" :restore="restoreAll">
         <Button type="text" :disabled="!dirtyCount || session.saving.value" @click="restoreAll">{{ t('undo') }}</Button>
-        <Button v-if="submit" type="primary" :loading="session.saving.value" :disabled="!session.dirty.value && !active" @click="save">{{ t('save') }}</Button>
+        <Button v-if="submit" type="primary" :loading="session.saving.value" :disabled="submission !== 'create' && !session.dirty.value && !active" @click="save">{{ t('save') }}</Button>
       </slot>
     </div>
     <FormCanvas :fields="fields" :layout="layout" :values="session.values.value" :access="access">
@@ -18,14 +18,28 @@
         <Button v-if="Object.hasOwn(session.changes.value, field.key)" type="text" size="small" class="fw-change" :disabled="session.saving.value" :aria-label="t('restoreField', { label: label(field, item) })" @pointerdown.prevent @click="restoreField(field.key)"><span class="fw-change-normal">{{ t('changed') }}</span><span class="fw-change-hover">↶ {{ t('restore') }}</span></Button>
       </template>
       <template #value="{ field, item, access: capability, value }">
-        <div v-if="active === field.key" class="fw-active" :data-editor="field.key" @keydown="activeKeydown">
-          <slot v-if="field.type === 'custom'" :name="`editor-${field.renderer || field.key}`" :field="field" :item="item" :value="draft" :update="updateDraft" :confirm="confirm" :cancel="cancel" :set-error="setEditorError" />
+        <FormValue v-if="capability === 'masked'" :field="field" :item="item" :masked="maskedFilled(field) !== false" />
+        <div v-else-if="active === field.key" class="fw-active" :data-editor="field.key" @keydown="activeKeydown">
+          <slot v-if="field.type === 'custom'" :name="`editor-${field.renderer || field.key}`" :field="field" :item="item" :value="draft" :update="updateDraft" :confirm="confirm" :cancel="cancel" :set-error="setEditorError">
+            <template v-if="registered(field)?.editor && field.renderContext">
+              <FieldRendererEditor :definition="registered(field)!" :context="field.renderContext" :model-value="draft" :unavailable-message="t('editorUnavailable')" @update:model-value="updateDraft" @validation="setEditorError" />
+              <div class="fw-inline-actions"><Button type="text" @click="cancel">{{ t('cancel') }}</Button><Button type="text" @click="confirm()">{{ t('confirm') }}</Button></div>
+            </template>
+          </slot>
           <FormValueEditor v-else :key="field.key" :field="field" :item="item" :value="draft" :original-value="value" :min-height="editorHeight" @update="updateDraft" @confirm="confirmEditor" @cancel="cancel" @navigate="navigate" />
         </div>
         <template v-else-if="capability === 'denied'"><FormValue :field="field" :item="item" denied /></template>
+        <div v-else-if="capability === 'replace' && !Object.hasOwn(session.changes.value, field.key)" class="fw-replacement">
+          <FormValue :field="field" :item="item" :masked="maskedFilled(field) !== false" />
+          <Button v-if="editable(field)" type="text" size="small" :aria-label="t(maskedFilled(field) === false ? 'enterField' : 'replaceField', { label: label(field, item) })" @click="begin(field)">{{ t(maskedFilled(field) === false ? 'enter' : 'replace') }}</Button>
+          <Button v-if="editable(field) && !field.required && maskedFilled(field) !== false" type="text" size="small" :aria-label="t('clearField', { label: label(field, item) })" @click="clear(field)">{{ t('clear') }}</Button>
+        </div>
         <div v-else class="fw-value-target" :class="{ 'fw-editable': editable(field) }">
           <div :role="editable(field) && field.type !== 'custom' ? 'button' : undefined" :tabindex="editable(field) && field.type !== 'custom' ? 0 : undefined" :aria-label="editable(field) && field.type !== 'custom' ? t('edit', { label: label(field, item) }) : undefined" @click="activateValue($event, field)" @keydown="activateValue($event, field)">
-            <slot :name="`value-${field.renderer || field.key}`" :field="field" :item="item" :value="value"><FormValue :field="field" :item="item" :value="value" /></slot>
+            <slot :name="`value-${field.renderer || field.key}`" :field="field" :item="item" :value="value">
+              <FieldRendererDisplay v-if="registered(field)?.display && field.renderContext" :definition="registered(field)!" :context="field.renderContext" :value="value"><FormValue :field="field" :item="item" :value="value" /></FieldRendererDisplay>
+              <FormValue v-else :field="field" :item="item" :value="value" />
+            </slot>
           </div>
           <Button v-if="editable(field)" type="text" size="small" class="fw-edit-icon" :aria-label="t('edit', { label: label(field, item) })" @click="begin(field)">✎</Button>
         </div>
@@ -42,8 +56,10 @@ import { Alert, Button } from 'ant-design-vue'
 import FormCanvas from './FormCanvas.vue'
 import FormValue from './FormValue.vue'
 import FormValueEditor from './FormValueEditor.vue'
+import FieldRendererEditor from '../../field-renderers/FieldRendererEditor.vue'
+import FieldRendererDisplay from '../../field-renderers/FieldRendererDisplay.vue'
 import { useFormRenderer } from './useFormRenderer'
-import type { FormAccess, FormField, FormLayout, FormSubmit, FormValidate, FormValues } from './types'
+import type { FormAccess, FormField, FormLayout, FormSubmission, FormSubmit, FormValidate, FormValues } from './types'
 import './form.css'
 
 const props = defineProps({
@@ -55,21 +71,23 @@ const props = defineProps({
   showActions: { type: Boolean, default: true },
   submit: Function as PropType<FormSubmit>,
   validate: Function as PropType<FormValidate>,
-  submission: { type: String as PropType<'full' | 'patch'>, default: 'full' },
+  submission: { type: String as PropType<FormSubmission>, default: 'full' },
 })
 const emit = defineEmits<{
   (event: 'change' | 'saved', values: FormValues): void
   (event: 'dirty-change', dirty: boolean): void
   (event: 'external-change', keys: string[]): void
 }>()
-const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, setEditorError, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save } = useFormRenderer(props, useSlots(), {
+const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, hasWritableFields, registered, editable, maskedFilled, updateDraft, setEditorError, begin, clear, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, collectChanges, save } = useFormRenderer(props, useSlots(), {
   change: values => emit('change', values), saved: values => emit('saved', values), dirty: dirty => emit('dirty-change', dirty), externalChange: keys => emit('external-change', keys),
 })
-defineExpose({ collect, save, restore: restoreAll })
+defineExpose({ collect, collectChanges, save, restore: restoreAll })
 </script>
 
 <style scoped>
 .fw-renderer { min-width: 0; }
+.fw-replacement { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fw-replacement :deep(.ant-btn) { padding: 0 4px; }
 .fw-actions { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; min-height: 36px; background: var(--bg, #fff); z-index: 2; }
 .fw-actions > :deep(.ant-btn) { flex-shrink: 0; }
 .fw-dirty { color: var(--jet-theme-text-secondary, #697586); }

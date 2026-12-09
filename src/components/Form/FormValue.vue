@@ -1,5 +1,6 @@
 <template>
   <span v-if="denied" class="fw-denied">⌑ {{ t('denied') }}</span>
+  <Tag v-else-if="masked" :bordered="false" class="fw-masked" :title="t('maskedHint')"><LockOutlined aria-hidden="true" />{{ t('masked') }}</Tag>
   <span v-else-if="isEmpty(value)" class="fw-empty">{{ t('empty') }}</span>
   <span v-else-if="field.type === 'enum'" class="fw-options">
     <template v-for="(option, index) in selectedOptions(field, value)" :key="index">
@@ -14,6 +15,7 @@
 <script setup lang="ts">
 import { type PropType } from 'vue'
 import { Tag } from 'ant-design-vue'
+import { LockOutlined } from '@ant-design/icons-vue'
 import { displayValue, isEmpty, optionColor, selectedOptions } from './model'
 import { useFormLocale } from './locale'
 import type { FormField, FormLayoutItem } from './types'
@@ -22,12 +24,14 @@ defineProps({
   item: { type: Object as PropType<FormLayoutItem>, required: true },
   value: { required: false },
   denied: Boolean,
+  masked: Boolean,
 })
 const { t, locale, text } = useFormLocale()
 </script>
 
 <style scoped>
 .fw-empty, .fw-denied { color: var(--jet-theme-text-secondary, #8d9399); font-size: 13px; }
+.fw-masked { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--jet-theme-text-secondary, #697586); }
 .fw-options { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .fw-tag { margin: 0; max-width: 100%; border-color: transparent; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; }
 .fw-paragraph { white-space: pre-wrap; }

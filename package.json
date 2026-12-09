@@ -3,6 +3,9 @@
   "private": true,
   "version": "2.12.0",
   "scripts": {
+    "test:entity-form": "node --test tests/entityForm.test.mjs",
+    "dev:entity-form": "vite --config tests/vite.entity-form.config.ts --open /tests/entity-form-preview.html",
+    "build:entity-form": "vite build --config tests/vite.entity-form.config.ts",
     "test:object-overview": "node --test tests/objectOverview.test.mjs",
     "test:form": "node --test tests/formSession.test.mjs tests/formMetadata.test.mjs tests/formBundle.test.mjs tests/i18nText.test.mjs && vue-tsc --noEmit -p tests/tsconfig.form.json",
     "dev:form": "vite --config tests/vite.form.config.ts --open /tests/form-workspace-preview.html",

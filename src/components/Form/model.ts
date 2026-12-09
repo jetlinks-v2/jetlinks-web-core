@@ -4,8 +4,11 @@ import type { FormAccess, FormField, FormLayout, FormLayoutItem, FormOption } fr
 /** 静态只读、布局只读和会话权限取交集，页面配置不能提升权限。 */
 export function fieldAccess(field: FormField, item: FormLayoutItem, access?: FormAccess) {
   const current = access?.[field.key]
-  const declared = Object.hasOwn(access ?? {}, field.key) ? current ?? 'write' : 'write'
-  if (declared === 'hidden' || declared === 'denied') return declared
+  const declared = typeof current === 'object'
+    ? current.display === 'masked' ? current.writable ? 'replace' : 'masked' : current.writable ? 'write' : 'read'
+    : Object.hasOwn(access ?? {}, field.key) ? current ?? 'write' : 'write'
+  if (declared === 'hidden' || declared === 'denied' || declared === 'masked') return declared
+  if (declared === 'replace') return field.readonly || item.readonly ? 'masked' : 'replace'
   return declared === 'read' || field.readonly || item.readonly ? 'read' : 'write'
 }
 

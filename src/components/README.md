@@ -1,5 +1,7 @@
 # @jetlinks-web-core/components 组件映射
 
+声明式/动态实体字段与模块贡献式表单宿主使用 [entity-form](../entity-form/README.md) 公开入口；字段组件协议在 field-renderers，动态 schema 定义草稿在 entity-extension。它们组合 Form，不在全局组件列表另注册页面宿主。
+
 本文件是 `@jetlinks-web-core/components` 的 AI 导航入口。先按业务场景定位 1～3 个候选组件，再打开对应目录下的使用说明核验 Props、事件、插槽、Expose 和 Rules；不要仅凭目录名推断公开 API。
 
 ## 使用流程
