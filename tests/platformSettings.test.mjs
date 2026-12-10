@@ -97,14 +97,15 @@ async function mountSections(t, mode = 'detail', options = {}) {
     get busy() { return v.state.busy.value },
     submit: v.state.persist,
   }
-  let appearance, map
+  let appearance, map, address
   const app = renderer.createApp({ setup() {
     appearance = sectionHooks.usePlatformSettingsSection(props, 'front', v.state.change)
     map = sectionHooks.usePlatformSettingsSection(props, 'amap', v.state.change)
+    address = sectionHooks.usePlatformSettingsSection(props, 'paths', v.state.change)
     return () => null
   } })
   app.mount({}); t.after(() => app.unmount())
-  return { ...v, appearance, map }
+  return { ...v, appearance, map, address }
 }
 
 test('section editing stages appearance and map changes; cancel restores only its own values and errors', async t => {
@@ -794,4 +795,212 @@ test('logo upload restricts file picker accept and image types to legacy jpg/png
   assert.equal(capturedFileUploads.ico.accept, '.ico,image/x-icon,image/vnd.microsoft.icon')
   assert.equal(capturedFileUploads.background.accept, 'image/jpeg,image/png')
   assert.deepEqual(capturedFileUploads.background.types, ['image/jpeg', 'image/png'])
+})
+
+test('address section requires explicit editing, cancels out of validation and save failures, and isolates paths writes', async t => {
+  const v = await mountSections(t)
+  assert.equal(v.address.editing.value, false)
+  assert.equal(v.address.disabled.value, true)
+  v.address.change({ 'base-path': 'https://blocked.example/api' })
+  assert.equal(v.state.model['base-path'], 'https://test.example/api')
+
+  v.appearance.start()
+  v.appearance.change({ title: 'Appearance draft' })
+  v.address.start()
+  assert.equal(v.address.editing.value, true)
+  assert.equal(v.address.disabled.value, false)
+
+  // Unchanged save exits without writing.
+  assert.equal(await v.address.save(), true)
+  assert.equal(v.address.editing.value, false)
+  assert.equal(v.writes.length, 0)
+
+  // Invalid URL keeps edit mode open; cancel restores saved address without touching appearance draft.
+  v.address.start()
+  v.address.change({ 'base-path': 'not-a-valid-url' })
+  assert.equal(await v.address.save(), false)
+  assert.equal(v.address.editing.value, true)
+  assert.equal(v.state.errors.value['base-path'], 'PlatformSettings.addressInvalid')
+  assert.equal(v.address.failure.value, 'PlatformSettings.addressInvalid')
+  v.address.cancel()
+  assert.equal(v.address.editing.value, false)
+  assert.equal(v.state.model['base-path'], 'https://test.example/api')
+  assert.equal(v.state.errors.value['base-path'], undefined)
+  assert.equal(v.address.failure.value, '')
+  assert.equal(v.state.model.title, 'Appearance draft')
+
+  // Backend save failure retains draft and allows either cancelling or retrying.
+  const save = v.source.save
+  v.source.save = async () => ({ success: false })
+  v.address.start()
+  v.address.change({ 'base-path': 'https://next.example/api' })
+  assert.equal(await v.address.save(), false)
+  assert.equal(v.address.editing.value, true)
+  assert.equal(v.address.failure.value, 'PlatformSettings.saveFailed')
+  assert.equal(v.state.model['base-path'], 'https://next.example/api')
+  assert.equal(v.state.saved.value['base-path'], 'https://test.example/api')
+  v.address.cancel()
+  assert.equal(v.address.editing.value, false)
+  assert.equal(v.address.failure.value, '')
+  assert.equal(v.state.model['base-path'], 'https://test.example/api')
+
+  v.address.start()
+  v.address.change({ 'base-path': 'https://next.example/api' })
+  assert.equal(await v.address.save(), false)
+  v.source.save = save
+  assert.equal(await v.address.save(), true)
+  assert.equal(v.address.editing.value, false)
+  assert.deepEqual(v.writes[0], [{ scope: 'paths', properties: { 'base-path': 'https://next.example/api', external: true } }])
+  assert.equal(v.state.saved.value['base-path'], 'https://next.example/api')
+  assert.equal(v.state.model.title, 'Appearance draft')
+  assert.equal(v.current().front.title, 'Saved')
+
+  // Read-only detail blocks editing; initialization form mode stays editable and submits once.
+  const readonly = await mountSections(t, 'detail', { editable: false })
+  readonly.address.start()
+  readonly.address.change({ 'base-path': 'https://forbidden.example/api' })
+  assert.equal(readonly.address.editing.value, false)
+  assert.equal(await readonly.address.save(), false)
+  assert.equal(readonly.writes.length, 0)
+
+  const form = await mountSections(t, 'form')
+  assert.equal(form.address.editing.value, true)
+  assert.equal(form.address.disabled.value, false)
+  form.address.change({ 'base-path': 'https://init.example/api' })
+  assert.equal(await form.address.save(), false)
+  assert.equal(form.writes.length, 0)
+  assert.equal(await form.state.submitAll(), true)
+  assert.equal(form.writes.length, 1)
+  assert.equal(form.current().paths['base-path'], 'https://init.example/api')
+})
+
+test('PlatformAddressSection switches between readonly detail and section edit mode with working cancel after save failure', async t => {
+  const sectionPropsModule = load('components/PlatformSettings/sectionProps.ts')
+  let actionProps = null
+  let actionListeners = null
+  let textProps = null
+  let textOnChange = null
+  let alertProps = null
+
+  const ContentPanelStub = vue.defineComponent({
+    props: ['title'],
+    setup(_props, { slots }) {
+      return () => vue.h('section', [slots.titleRightRender?.(), slots.default?.()])
+    },
+  })
+  const ActionsStub = vue.defineComponent({
+    props: ['editing', 'disabled', 'saving'],
+    emits: ['edit', 'cancel', 'save'],
+    setup(props, { emit }) {
+      actionListeners = {
+        edit: () => emit('edit'),
+        cancel: () => emit('cancel'),
+        save: () => emit('save'),
+      }
+      return () => {
+        actionProps = { editing: props.editing, disabled: props.disabled, saving: props.saving }
+        return null
+      }
+    },
+  })
+  const TextSettingStub = vue.defineComponent({
+    inheritAttrs: false,
+    props: ['mode', 'readonly', 'disabled', 'fieldKey', 'model', 'saved', 'errors'],
+    emits: ['change'],
+    setup(props, { emit }) {
+      textOnChange = patch => emit('change', patch)
+      return () => {
+        textProps = { mode: props.mode, readonly: props.readonly, disabled: props.disabled, fieldKey: props.fieldKey, value: props.model['base-path'] }
+        return null
+      }
+    },
+  })
+  const PlatformAddressSection = loadSfc('components/PlatformSettings/PlatformAddressSection.vue', {
+    '../ContentPanel/index.vue': { __esModule: true, default: ContentPanelStub },
+    './PlatformSectionActions.vue': { __esModule: true, default: ActionsStub },
+    './PlatformTextSetting.vue': { __esModule: true, default: TextSettingStub },
+    './usePlatformSettingsSection': sectionHooks,
+    './sectionProps': sectionPropsModule,
+  })
+  const sfcRenderer = vue.createRenderer({
+    createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+    insert() {}, remove() {}, setText() {}, setElementText() {}, patchProp() {},
+    parentNode: () => null, nextSibling: () => null,
+  })
+
+  const mountAddress = async (mode, options = {}) => {
+    actionProps = null; actionListeners = null; textProps = null; textOnChange = null; alertProps = null
+    const v = await mount(t, mode, options)
+    const app = sfcRenderer.createApp({
+      setup() {
+        return () => vue.h(PlatformAddressSection, {
+          model: v.state.model,
+          saved: v.state.saved.value,
+          mode,
+          busy: v.state.busy.value,
+          disabled: v.state.disabled.value,
+          errors: v.state.errors.value,
+          hidden: v.state.hidden.value,
+          submit: v.state.persist,
+          onChange: v.state.change,
+        })
+      },
+    })
+    app.component('AAlert', vue.defineComponent({
+      props: ['type', 'message'],
+      setup(props) {
+        vue.onUnmounted(() => { alertProps = null })
+        return () => { alertProps = { type: props.type, message: props.message }; return null }
+      },
+    }))
+    app.mount({})
+    t.after(() => app.unmount())
+    await tick()
+    return v
+  }
+
+  const detail = await mountAddress('detail')
+  assert.deepEqual(actionProps, { editing: false, disabled: false, saving: false })
+  assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://test.example/api' })
+  assert.equal(alertProps, null)
+
+  actionListeners.edit()
+  await tick()
+  assert.deepEqual(actionProps, { editing: true, disabled: false, saving: false })
+  assert.deepEqual(textProps, { mode: 'form', readonly: false, disabled: false, fieldKey: 'base-path', value: 'https://test.example/api' })
+
+  const save = detail.source.save
+  detail.source.save = async () => ({ success: false })
+  textOnChange({ 'base-path': 'https://broken.example/api' })
+  await tick()
+  actionListeners.save()
+  await tick()
+  assert.deepEqual(actionProps, { editing: true, disabled: false, saving: false })
+  assert.deepEqual(alertProps, { type: 'error', message: 'PlatformSettings.saveFailed' })
+  assert.equal(textProps.value, 'https://broken.example/api')
+
+  actionListeners.cancel()
+  await tick()
+  assert.deepEqual(actionProps, { editing: false, disabled: false, saving: false })
+  assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://test.example/api' })
+  assert.equal(alertProps, null)
+
+  detail.source.save = save
+  actionListeners.edit()
+  await tick()
+  textOnChange({ 'base-path': 'https://saved.example/api' })
+  await tick()
+  actionListeners.save()
+  await tick()
+  assert.deepEqual(actionProps, { editing: false, disabled: false, saving: false })
+  assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://saved.example/api' })
+  assert.equal(detail.current().paths['base-path'], 'https://saved.example/api')
+
+  await mountAddress('detail', { editable: false })
+  assert.equal(actionProps, null)
+  assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://test.example/api' })
+
+  await mountAddress('form')
+  assert.equal(actionProps, null)
+  assert.deepEqual(textProps, { mode: 'form', readonly: false, disabled: false, fieldKey: 'base-path', value: 'https://test.example/api' })
 })

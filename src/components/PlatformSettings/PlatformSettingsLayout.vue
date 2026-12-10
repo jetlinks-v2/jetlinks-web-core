@@ -8,9 +8,7 @@
       <PlatformAppearanceSection v-bind="section" :assets="assets" @change="emit('change', $event)" @uploading="(key, busy) => emit('uploading', key, busy)" />
       <PlatformMapSection v-bind="section" @change="emit('change', $event)" />
       <PlatformSettingsFields group="address">
-        <ContentPanel v-if="!hidden?.includes('base-path')" key="base-path" :title="t('PlatformSettings.address')" class="platform-card">
-          <PlatformTextSetting v-bind="section" class="base-path-setting" field-key="base-path" icon="GlobalOutlined" label="base-path" :hint="t('PlatformSettings.addressHint')" @change="emit('change', $event)" />
-        </ContentPanel>
+        <PlatformAddressSection v-if="!hidden?.includes('base-path')" key="base-path" v-bind="section" @change="emit('change', $event)" />
       </PlatformSettingsFields>
       <slot />
     </template>
@@ -19,12 +17,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ContentPanel from '../ContentPanel/index.vue'
 import PlatformSettingsFields from './PlatformSettingsFields'
 import PlatformSettingsSkeleton from './PlatformSettingsSkeleton.vue'
 import PlatformAppearanceSection from './PlatformAppearanceSection.vue'
 import PlatformMapSection from './PlatformMapSection.vue'
-import PlatformTextSetting from './PlatformTextSetting.vue'
+import PlatformAddressSection from './PlatformAddressSection.vue'
 import { sectionProps } from './sectionProps'
 import type { PropType } from 'vue'
 import type { PlatformSettingsAssets, PlatformSettingsPatch } from './types'
@@ -39,5 +36,4 @@ const section = computed(() => ({ model: props.model, saved: props.saved, mode: 
 .platform-settings :deep(.platform-card) { height: auto; flex: none; min-width: 0; overflow: visible; }
 .platform-settings :deep(.platform-card > .content-panel__header) { flex-wrap: wrap; gap: var(--space-3); }
 .platform-settings :deep(.platform-card__description) { color: var(--text-color-secondary); font-size: var(--fs-12); margin: 0 0 var(--space-3); line-height: 1.7; }
-.base-path-setting :deep(.inline-edit-field__hint) { white-space: pre-line; }
 </style>
