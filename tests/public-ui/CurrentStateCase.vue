@@ -11,7 +11,13 @@ const column = `semantic.${'a'.repeat(64)}`
 const entry: ObjectCatalogEntry = {
   id: 'a'.repeat(64), ownerKey: 'b'.repeat(32), definitionScope: 'type', thingType: 'device', thingId: null,
   memberKey: 'property/state', memberId: 'state', memberType: 'property', name: '连接状态', objectName: '设备', sourceKey: 'c'.repeat(64),
-  metadata: { valueType: { type: 'enum', elements: [{ value: 'online', text: '在线' }, { value: 'offline', text: '离线' }] }, expands: { valueSemantics: 'state' } },
+  metadata: {
+    valueType: { type: 'enum', elements: [
+      { value: 'online', text: '在线', textI18n: { en: 'Online', ja: 'オンライン' } },
+      { value: 'offline', text: '离线', textI18n: { en: 'Offline', ja: 'オフライン' } },
+    ] },
+    expands: { valueSemantics: 'state', i18nMessages: { name: { en: 'Connection state', ja: '接続状態' } } },
+  },
 }
 const fields = computed(() => [...latestCatalogDurationFields(column, entry, t), latestCatalogSchema(column, entry, t)])
 const terms = ref<ConditionFilterTerm[]>([])
