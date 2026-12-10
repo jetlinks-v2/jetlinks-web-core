@@ -3,12 +3,11 @@
     <p v-if="!detailsOnly || summary"><template v-if="!detailsOnly">{{ getTypeLabel(value?.type, t) || t('ThingModelEditor.typeUnset') }}</template><span v-if="summary">{{ detailsOnly?'':' · ' }}{{ summary }}</span></p>
     <dl v-if="value?.type==='boolean'"><dt>{{ value.trueText }}</dt><dd>{{ String(value.trueValue ?? '—') }}</dd><dt>{{ value.falseText }}</dt><dd>{{ String(value.falseValue ?? '—') }}</dd></dl>
     <dl v-else-if="value?.type==='enum'"><template v-for="(element,index) in value.elements" :key="index"><dt>{{ element.text || '—' }}</dt><dd>{{ String(element.value ?? '—') }}</dd></template></dl>
-    <FieldTree v-else-if="value?.type==='object'" :value="value.properties||[]" kind="properties" readonly><template #details="{record}"><MetadataSemantics :record="record" kind="field" readonly /><ModelDefinition v-if="!fieldObjectType(record)" :value="record.valueType" :unit-options="unitOptions" details-only /></template></FieldTree>
+    <FieldTree v-else-if="value?.type==='object'" :value="value.properties||[]" kind="properties" readonly><template #details="{record}"><ModelDefinition v-if="!fieldObjectType(record)" :value="record.valueType" :unit-options="unitOptions" details-only /></template></FieldTree>
     <ModelDefinition v-else-if="value?.type==='array'" :value="value.elementType" :unit-options="unitOptions" />
   </div>
 </template>
 <script setup lang="ts">
-import MetadataSemantics from '../Semantics.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FieldTree from '../components/Object/FieldTree.vue'
