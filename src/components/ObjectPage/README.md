@@ -16,6 +16,6 @@
 
 资料页通过 `ObjectPageProps.profile` 接收 `{ profile, save(patch) }`，包含获准字段、值、应用身份和修订。save 返回已提交回执，模块沿原表单提交结果接纳服务端规范化值作为新基线；使用元数据表单时通过原绑定转换不透明 UI key。模块发出 `dirty-change`，可 expose `save/restore/saving` 让宿主在统一分区标题旁显示局部操作；复杂业务动作仍由模块按实际 owner 授权。`beforeLeave` 可阻止离开；资料未保存提示由宿主管理，避免模块重复提示。模块内容不重复绘制分区业务标题。
 
-默认资料分区使用 ContentPanel；无修改时不显示保存/取消，单一内部表单标题隐藏，多组字段保留分组。没有字段或模块内容的有效应用不生成空正文；这不据此判定现实类别，应用/类别摘要由宿主使用正式类型语义呈现。`applications` 插槽可读取全部获准应用。传输适配的 patch 返回已提交的 `{ revision, values }`；后续读取失败单独提示刷新失败，不让成功保存进入重提交流程。
+默认资料分区使用 ContentPanel；无修改时不显示保存/取消，单一内部表单标题隐藏，多组字段保留分组。没有字段或模块内容的有效应用不生成空正文；这不据此判定现实类别，应用/类别摘要由宿主使用正式类型语义呈现。`applications` 插槽可读取全部获准应用。默认传输适配只处理类型应用字段：将现有表单草稿转为 `expectedRevision + changes`，接纳 owner 已提交的 `{ revision, values }`，再映射回同一表单会话；不向请求传 extensions。其他专业聚合沿模块的原来源/动作及已有 ObjectPages 接入，不强制写入类型绑定。后续读取失败单独提示刷新失败，不让成功保存进入重提交流程。
 
 资料字段使用 `fieldLayout="inline"` 保持标题和值同行及一致字号/行高，窄容器自动上下排列。模块整页可复用同一表单公开能力；分区标题保留操作所需高度，进入编辑不挤动字段。参考依据：[OpenUI5 ObjectPageSection](https://github.com/SAP/openui5/blob/master/src/sap.uxap/src/sap/uxap/ObjectPageSection.js)、[Ant Design Descriptions](https://github.com/ant-design/ant-design/blob/master/components/descriptions/index.en-US.md)、[JSON Forms renderers](https://jsonforms.io/docs/tutorial/custom-renderers/)、[Backstage extensions](https://backstage.io/docs/frontend-system/architecture/extensions/)。只采用层级、阅读布局与扩展边界，具体交互沿平台组件。

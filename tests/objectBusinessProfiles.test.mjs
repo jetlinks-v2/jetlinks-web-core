@@ -12,6 +12,17 @@ const profile = id => ({ id, object, businessTypeId: id, name: id, revision: 1, 
   writeFields: ['customFields.spec.contact'], values: { customFields: { spec: { contact: id } } } })
 const flush = async () => { await nextTick(); await nextTick() }
 
+test('the type application transport sends logical changes and accepts canonical values', async () => {
+  const calls = []
+  const { objectBusinessProfilesApi } = createDashboardLoader({ '@jetlinks-web/core': { request: {
+    patch: async (url, payload) => { calls.push({ url, payload }); return { status: 200,
+      result: { revision: 2, values: { spec: { contact: 'canonical' } } } } },
+  } } })('api/object-business-profiles.ts')
+  const saved = await objectBusinessProfilesApi.patch(object, profile('property'), { customFields: { spec: { contact: 'input' } } })
+  assert.deepEqual(calls[0].payload, { expectedRevision: 1, changes: { spec: { contact: 'input' } } })
+  assert.deepEqual(saved, { revision: 2, values: { customFields: { spec: { contact: 'canonical' } } } })
+})
+
 test('refresh during a pending write cannot discard its committed receipt', async t => {
   let complete
   const source = { list: async () => [profile('property')], patch: () => new Promise(resolve => { complete = resolve }) }

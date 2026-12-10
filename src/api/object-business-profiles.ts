@@ -10,13 +10,13 @@ async function result<T>(operation: Promise<unknown>): Promise<T> {
   return response.result
 }
 
-/** Neutral command-backed projection; core does not import a business implementation module. */
+/** Default adapter for type-application fields; other domain workflows use their owning source/actions. */
 export const objectBusinessProfilesApi: ObjectBusinessProfileSource = {
   list: (object, signal) => result(request.get(path(object), undefined, { signal })),
   async patch(object, profile, patch) {
-    const saved = await result<{ revision: number; customFields: FormValues }>(request.patch(`${path(object)}/${encodeURIComponent(profile.businessTypeId)}`, {
-      revision: profile.revision, customFields: patch.customFields,
+    const saved = await result<{ revision: number; values: FormValues }>(request.patch(`${path(object)}/${encodeURIComponent(profile.businessTypeId)}`, {
+      expectedRevision: profile.revision, changes: patch.customFields,
     }))
-    return { revision: saved.revision, values: { customFields: saved.customFields } }
+    return { revision: saved.revision, values: { customFields: saved.values } }
   },
 }

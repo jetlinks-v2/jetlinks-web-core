@@ -19,10 +19,10 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 const source: ObjectBusinessProfileSource = {
   list: object => request(`/spaces/${encodeURIComponent(object.id)}/profiles`),
   async patch(object, profile, patch) {
-    const saved = await request<{ revision: number; customFields: Record<string, unknown> }>(`/spaces/${encodeURIComponent(object.id)}/profiles/${encodeURIComponent(profile.businessTypeId)}`, 'PATCH', {
-      revision: profile.revision, customFields: patch.customFields,
+    const saved = await request<{ revision: number; values: Record<string, unknown> }>(`/spaces/${encodeURIComponent(object.id)}/profiles/${encodeURIComponent(profile.businessTypeId)}`, 'PATCH', {
+      expectedRevision: profile.revision, changes: patch.customFields,
     })
-    return { revision: saved.revision, values: { customFields: saved.customFields } }
+    return { revision: saved.revision, values: { customFields: saved.values } }
   },
 }
 const object = { type: 'space', id: new URLSearchParams(location.search).get('space') || 'community' }
