@@ -7,15 +7,15 @@ import { createComponentRenderer, flush, walk, textContent } from './helpers/com
 function harness(t) {
   const modules = new Map(), listeners = new Set(), opened = [], received = [], disposed = []
   const registry = { getAllModules: () => modules, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
-  const load = createDashboardLoader({ '../utils/module-registry': { moduleRegistry: registry }, 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
+  const load = createDashboardLoader({ '../utils/module-registry-state': { moduleRegistry: registry }, 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
   const Host = load('components/ObjectPage/ObjectPageHost.vue').default
   const props = vue.reactive({ pageRef: 'facility.summary', object: { type: 'device', id: 'pump-1' }, businessTypeId: 'fireFacility', parameters: { zone: '北区' }, active: true })
   let allowed = true
-  const Page = vue.defineComponent({ props: ['object', 'businessTypeId', 'parameters', 'active', 'preview', 'refreshKey'], emits: ['open'], setup(props, { expose, emit }) {
+  const Page = vue.defineComponent({ props: ['object', 'businessTypeId', 'parameters', 'active', 'preview', 'refreshKey', 'profile'], emits: ['open', 'dirty-change'], setup(props, { expose, emit }) {
     const id = props.object.id
     vue.onUnmounted(() => disposed.push(id))
     expose({ beforeLeave: () => allowed })
-    return () => { received.push({ ...props }); return vue.h('button', { onClick: () => emit('open', props.object) }, props.object.id) }
+    return () => { received.push({ ...props }); return vue.h('button', { onClick: () => { emit('open', props.object); emit('dirty-change', true) } }, props.object.id) }
   } })
   const publish = (definition = { component: Page }) => { modules.set('facility', { moduleId: 'facility', objectPages: { 'facility.summary': { name: () => '设施概览', ...definition } } }); listeners.forEach(fn => fn()) }
   const view = createComponentRenderer(), host = vue.ref()
@@ -36,6 +36,25 @@ test('page collisions are order independent and applicability keeps original ide
     assert.equal(objectPageApplies(result.get('healthy'), { objectType: 'fireFacility' }), false)
     assert.equal(objectPageApplies(result.get('healthy'), { objectType: 'device', businessTypeId: 'waterMeter' }), false)
   }
+})
+
+test('whole-profile pages require explicit opt-in and forward the authorized context unchanged', async t => {
+  const h = harness(t)
+  const { objectPageRegistry, businessProfilePages } = h.load('object-capability/pages.ts')
+  const page = { name: () => 'Profile', component: {}, businessTypes: ['fireFacility'] }
+  const registry = objectPageRegistry([{ moduleId: 'fire', objectPages: {
+    workbench: page, profile: { ...page, businessProfile: true }, broad: { ...page, businessTypes: undefined, businessProfile: true },
+    wrong: { ...page, objectTypes: ['space'], businessProfile: true },
+  } }])
+  assert.deepEqual(businessProfilePages(registry.values(), { objectType: 'device', businessTypeId: 'fireFacility' }).map(page => page.id), ['profile'])
+  const calls = []
+  h.props.profile = { profile: { id: 'application-1', revision: 3 }, save: async patch => calls.push(patch) }
+  h.publish({ businessProfile: true, businessTypes: ['fireFacility'], component: vue.defineComponent({
+    props: ['profile'], setup: props => () => { h.received.push(props.profile); return vue.h('div') },
+  }) }); await flush()
+  assert.equal(h.received.at(-1).profile.id, 'application-1')
+  await h.received.at(-1).save({ customFields: { spec: { contact: 'owner' } } })
+  assert.deepEqual(calls, [{ customFields: { spec: { contact: 'owner' } } }])
 })
 
 test('late page registration, context, refresh, leave protection and withdrawal use the same host', async t => {

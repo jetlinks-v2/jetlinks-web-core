@@ -5,9 +5,10 @@ import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegi
 import { objectPageApplies } from '../../object-capability/pages'
 import type { ObjectReference } from '../../object-capability/types'
 import type { ObjectPageHandle } from '../../types/object-page'
+import type { ObjectBusinessProfilePageContext } from '../../object-capability/business-profiles'
 
-const props = withDefaults(defineProps<{ pageRef: string; object: ObjectReference; businessTypeId?: string; parameters?: Record<string, unknown>; active?: boolean; preview?: boolean }>(), { active: true, preview: false })
-const emit = defineEmits<{ open: [object: ObjectReference]; fallback: [] }>()
+const props = withDefaults(defineProps<{ pageRef: string; object: ObjectReference; businessTypeId?: string; parameters?: Record<string, unknown>; active?: boolean; preview?: boolean; profile?: ObjectBusinessProfilePageContext }>(), { active: true, preview: false })
+const emit = defineEmits<{ open: [object: ObjectReference]; fallback: []; 'dirty-change': [dirty: boolean] }>()
 const { t } = useI18n({ useScope: 'local', messages: {
   zh: { unavailable: '此业务页面当前不可用', failed: '页面加载失败，请重试', retry: '重试', fallback: '使用通用概览' },
   en: { unavailable: 'This business page is currently unavailable', failed: 'The page could not be loaded', retry: 'Retry', fallback: 'Use generic overview' },
@@ -23,7 +24,8 @@ onErrorCaptured(() => { failed.value = true; return false })
 function retry() { failed.value = false; attempt.value++ }
 async function beforeLeave() { return (await child.value?.beforeLeave?.()) !== false }
 function refresh() { if (failed.value) retry(); else refreshKey.value++ }
-defineExpose({ beforeLeave, refresh })
+defineExpose({ beforeLeave, refresh, save: () => child.value?.save?.(), restore: () => child.value?.restore?.(),
+  saving: computed(() => child.value?.saving ?? false), hasProfileActions: computed(() => !!child.value?.save && !!child.value?.restore) })
 </script>
 <template>
   <section class="object-page-host">
@@ -31,7 +33,7 @@ defineExpose({ beforeLeave, refresh })
       <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="!preview" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
     </a-alert>
     <Suspense v-else :key="`${identity}:${attempt}`">
-      <component ref="child" :is="page!.component" :object="object" :business-type-id="businessTypeId" :parameters="parameters || {}" :active="active" :preview="preview" :refresh-key="refreshKey" @open="!preview && emit('open', $event)" />
+      <component ref="child" :is="page!.component" :object="object" :business-type-id="businessTypeId" :parameters="parameters || {}" :active="active" :preview="preview" :refresh-key="refreshKey" :profile="profile" @open="!preview && emit('open', $event)" @dirty-change="emit('dirty-change', $event)" />
       <template #fallback><a-skeleton active :paragraph="{ rows: 4 }" /></template>
     </Suspense>
   </section>

@@ -1,4 +1,6 @@
 export { default as ObjectPageHost } from './ObjectPageHost.vue'
+export { default as ObjectBusinessProfiles } from './ObjectBusinessProfiles.vue'
+export type { ObjectBusinessProfile, ObjectBusinessProfileSource, ObjectBusinessProfilePageContext } from '../../object-capability/business-profiles'
 export { useObjectPageRegistry } from '../../object-capability/useObjectPageRegistry'
 export { objectPageApplies } from '../../object-capability/pages'
 export type { ObjectPageDefinition, ObjectPageContext, ObjectPageProps, ObjectPageHandle, ObjectPageSettingsProps, RegisteredObjectPage } from '../../types/object-page'

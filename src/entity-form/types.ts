@@ -6,6 +6,8 @@ export type EntityFormMode = 'create' | 'update' | 'view'
 /** Contributes UI for an existing authorized field set, never declares persistence or saves. */
 export interface EntityFormExtension {
   point: string
+  /** Applies only to these explicit business types; omitted keeps the original entity-wide contribution. */
+  businessTypeIds?: readonly string[]
   contractVersion: 1
   source: { extensionKey: string }
   label: () => string
@@ -18,6 +20,8 @@ export interface EntityFormContribution extends EntityFormExtension { id: string
 
 export interface EntityFormOptions extends FormMetadataOptions {
   point: string
+  businessTypeId?: string
+  context?: Pick<import('../field-renderers/types').FieldRenderContext, 'subject' | 'application'>
   mode: EntityFormMode
   bindings: readonly FormMetadataBinding[]
   values: FormValues

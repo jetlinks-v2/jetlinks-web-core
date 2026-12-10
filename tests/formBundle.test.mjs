@@ -69,4 +69,13 @@ test('protected form values stay concealed and read-only content has no editing 
   assert.ok(empty.includes('aria-label="Enter Secret"'))
   assert.equal(empty.includes('aria-label="Clear Secret"'), false)
   assert.ok((await render({ submit: async () => {} })).includes('class="fw-actions"'))
+  const single = await render({ fieldLayout: 'inline', hideSingleSectionTitle: true })
+  assert.ok(single.includes('fw-canvas-inline'))
+  assert.equal(single.includes('fw-section-head'), false)
+  const grouped = await render({ fieldLayout: 'inline', hideSingleSectionTitle: true,
+    fields: [...base.fields, { key: 'other', label: 'Other', type: 'text' }],
+    layout: { version: 1, sections: [...base.layout.sections, { id: 'second', label: 'Second group', items: [{ key: 'other' }] }] },
+  })
+  assert.ok(grouped.includes('Second group'))
+  assert.ok(grouped.includes('fw-section-head'))
 })

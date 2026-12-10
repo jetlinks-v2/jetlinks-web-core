@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.form.json",
+  "compilerOptions": { "baseUrl": "..", "paths": { "@jetlinks-web-core/*": ["src/*"] }, "resolveJsonModule": true, "types": ["vite/client", "vue/jsx"] },
+  "include": ["../src/components/ObjectPage/ObjectBusinessProfiles.vue", "../src/components/ObjectPage/ObjectBusinessProfileSection.vue", "../src/components/ObjectPage/useObjectBusinessProfiles.ts", "../src/api/object-business-profiles.ts", "./space-profiles-preview.ts"]
+}

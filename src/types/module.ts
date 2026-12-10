@@ -6,7 +6,6 @@ import type { ContentPanelOverrides } from './content-panel'
 import type { AgentConversationProviderManifest } from '../layout/components/AiChat/agentConversationContracts'
 import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition/types'
 import type { ObjectPresentation } from './object-presentation'
-import type { ObjectPageDefinition } from './object-page'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
 import type { ObjectCatalogEntry } from '../api/relation-objects'
@@ -22,7 +21,6 @@ declare module './module-resource' {
   assetDimensionFilters?: ModuleResourceRecord<AssetDimensionFilter>
   assetRelationBindings?: ModuleResourceRecord<AssetRelationBinding[]>
   objectPresentations?: ModuleResourceRecord<ObjectPresentation>
-  objectPages?: ModuleResourceRecord<ObjectPageDefinition>
   objectRelationMaintainers?: ModuleResourceRecord<ObjectRelationMaintainer>
  }
 }

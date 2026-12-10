@@ -2,6 +2,8 @@
 
 公共入口：`@jetlinks-web-core/entity-form`、`@jetlinks-web-core/field-renderers`、`@jetlinks-web-core/entity-extension`。复用 [Form](../components/Form/README.md) 的草稿、校验、确认、取消与差量提交。业务模块贡献字段组和组件，宿主持有授权读取与一次业务保存。
 
+嵌入已有业务分区时可设置 `showActions=false`、`hideSingleSectionTitle=true`，使用公开 `save/restore/saving` 将同一编辑会话的操作置于宿主标题区；只隐藏单一内部标题，多组字段保留标题，校验和保存失败反馈继续由原表单承接。默认行为保持兼容。
+
 ## 模块接入
 
 将以下资源合并到模块现有 register.ts 的一次注册：
@@ -29,6 +31,21 @@ moduleRegistry.register(resource.moduleId, resource)
 替换用 `{ override: true }`，卸载用 unregister，资源变化共用原注册单例。扩展点是稳定语义名称，与页面路由无关；组织公开常量在 authentication-manager-ui 的 contracts/organization.ts。分组按 order 和资源 ID 排序；重复贡献同一组时保留展示并禁止冲突字段编辑，不按加载顺序覆盖。
 
 贡献只装饰服务端已授权返回的字段，不增加字段或权限。未被贡献声明的动态 schema 自动进入默认扩展区，新增后端字段无需前端枚举。
+
+同一原对象有多份业务资料时，宿主同时传入 `businessTypeId` 与 `context.subject/application`。模块的贡献可用 `businessTypeIds` 限定明确的业务类型；旧贡献省略该条件时保持原实体范围。两份资料即使使用相同的 schemaKey、fieldId，也按各自应用 ID 绑定值、草稿及修订，不因字段同名共享展示配置。
+
+```ts
+entityFormExtensions: {
+  propertyContact: {
+    point: 'entity:space:information', contractVersion: 1,
+    businessTypeIds: ['property-project'],
+    source: { extensionKey: 'contacts' }, label: () => '物业联系资料',
+    fieldUI: { manager: { renderer: 'property/person-reference' } },
+  },
+}
+```
+
+业务模块后端拥有资料定义、字段语义及维护动作，前端模块只贡献布局和 display/editor。组件接收原 PropertyMetadata（含语义、引用、单位等）、精确路径、原对象和资料应用上下文；不按中文字段名推测类型，也不在字段组件发起保存或扩大权限。动态 schema 可显式引用已注册 renderer；没有定制时沿原值类型展示。整页专业工作流沿原 objectPages/objectPresentations 接入，不另建资料组件注册表。
 
 ## 编辑器契约
 

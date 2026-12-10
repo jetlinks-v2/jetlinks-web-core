@@ -1,5 +1,5 @@
 import { computed, inject, onScopeDispose, provide, ref, type ComputedRef, type InjectionKey } from 'vue'
-import { moduleRegistry } from '../utils/module-registry'
+import { moduleRegistry } from '../utils/module-registry-state'
 import { objectPageRegistry } from './pages'
 import type { RegisteredObjectPage } from '../types/object-page'
 

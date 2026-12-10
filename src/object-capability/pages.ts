@@ -1,4 +1,4 @@
-import type { ModuleResource } from '../types/module'
+import type { ModuleResource } from '../types/module-resource'
 import type { ObjectPageContext, RegisteredObjectPage } from '../types/object-page'
 
 export function objectPageRegistry(modules: Iterable<ModuleResource>): Map<string, RegisteredObjectPage> {
@@ -19,4 +19,11 @@ export function objectPageRegistry(modules: Iterable<ModuleResource>): Map<strin
 export function objectPageApplies(page: RegisteredObjectPage, context: ObjectPageContext): boolean {
   return (!page.objectTypes || page.objectTypes.includes(context.objectType))
     && (!page.businessTypes || !!context.businessTypeId && page.businessTypes.includes(context.businessTypeId))
+}
+
+/** Whole-profile content is explicit; an ordinary workbench is never auto-mounted. */
+export function businessProfilePages(pages: Iterable<RegisteredObjectPage>, context: ObjectPageContext): RegisteredObjectPage[] {
+  return [...pages].filter(page => page.businessProfile === true
+    && !!context.businessTypeId && page.businessTypes?.includes(context.businessTypeId)
+    && objectPageApplies(page, context))
 }

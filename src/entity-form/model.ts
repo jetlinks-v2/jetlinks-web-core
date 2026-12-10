@@ -20,7 +20,9 @@ export function entityFormContributions(modules: readonly { moduleId: string; en
 
 /** A pure projection: one metadata model, one value patch, and deterministic ownership of field sets. */
 export function createEntityForm(options: EntityFormOptions) {
-  const contributions = options.contributions.filter(entry => entry.point === options.point && entry.contractVersion === 1 && (!entry.modes || entry.modes.includes(options.mode)))
+  const contributions = options.contributions.filter(entry => entry.point === options.point && entry.contractVersion === 1
+    && (!entry.businessTypeIds || (!!options.businessTypeId && entry.businessTypeIds.includes(options.businessTypeId)))
+    && (!entry.modes || entry.modes.includes(options.mode)))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en'))
   const groups = new Map<string, FormMetadataBinding[]>()
   for (const binding of options.bindings) {
@@ -35,7 +37,8 @@ export function createEntityForm(options: EntityFormOptions) {
     if (!items.length) return
     const current = items.map(binding => {
       const ui = contribution?.fieldUI?.[binding.path.at(-1)!]
-      return ui ? { ...binding, renderer: ui.renderer ?? binding.renderer, rendererOptions: ui.options ?? binding.rendererOptions } : binding
+      const context = options.context ? { ...binding.context, ...options.context } : binding.context
+      return { ...binding, context, ...(ui ? { renderer: ui.renderer ?? binding.renderer, rendererOptions: ui.options ?? binding.rendererOptions } : {}) }
     })
     bindings.push(...current)
     sections.push({ id, label, items: current.map(binding => ({ key: binding.key })) })

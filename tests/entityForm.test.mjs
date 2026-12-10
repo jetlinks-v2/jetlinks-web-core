@@ -68,6 +68,16 @@ test('entity creation collects and saves initial values while updates collect on
   assert.deepEqual(writes[2], { customFields: { maintenance: { report: '' } } })
 })
 
+test('accepted canonical values remain the form baseline after saving', async t => {
+  let reportKey
+  const state = host(t, 'update', async () => ({ values: { [reportKey]: 'Canonical report' } }))
+  reportKey = state.reportKey
+  state.renderer.session.commit(reportKey, '  Canonical report  ')
+  await state.renderer.save()
+  assert.equal(state.renderer.session.value(reportKey), 'Canonical report')
+  assert.equal(state.renderer.session.dirty.value, 0)
+})
+
 test('entity creation with untouched initial values persists through the real test-service', { skip: !process.env.TEST_SERVICE_URL }, async t => {
   const url = process.env.TEST_SERVICE_URL
   const request = async (path, method = 'GET', body) => {
@@ -114,6 +124,28 @@ test('one source identity and exact path retain dotted field IDs and same-name g
   const form = createEntityForm(options())
   assert.equal(form.values[bindings[3].key], '9007199254740992.123456789')
   assert.deepEqual(form.toPatch({ [bindings[3].key]: '9007199254740992.123456790' }), { customFields: { online: { 'limit.high': '9007199254740992.123456790' } } })
+})
+
+test('business modules scope same-name fields by explicit application context and receive original semantics', () => {
+  const property = { id: 'customFields.spec.contact', name: 'Contact', valueType: { type: 'string' }, expands: { semanticId: 'urn:test:contact' } }
+  const contributions = entityFormContributions([
+    { moduleId: 'property', entityFormExtensions: { data: { point: 'entity:space:information', businessTypeIds: ['property-profile'], contractVersion: 1,
+      source: { extensionKey: 'spec' }, label: () => 'Property', fieldUI: { contact: { renderer: 'property/contact' } } } } },
+    { moduleId: 'fire', entityFormExtensions: { data: { point: 'entity:space:information', businessTypeIds: ['fire-profile'], contractVersion: 1,
+      source: { extensionKey: 'spec' }, label: () => 'Fire', fieldUI: { contact: { renderer: 'fire/contact' } } } } },
+  ])
+  const context = { subject: { type: 'space', id: 'S1' }, application: { id: 'application-a', businessTypeId: 'property-profile', modelRevision: 2 } }
+  const form = createEntityForm(options({ point: 'entity:space:information', businessTypeId: 'property-profile', context,
+    bindings: bindEntityProperties([property], 'application-a'), contributions }))
+  assert.deepEqual(form.layout.sections.map(section => section.label), ['Property'])
+  assert.equal(form.conflicts.length, 0)
+  assert.equal(form.fields[0].renderer, 'property/contact')
+  assert.equal(form.fields[0].renderContext.property.expands.semanticId, 'urn:test:contact')
+  assert.deepEqual(form.fields[0].renderContext.application, context.application)
+  const dynamic = createEntityForm(options({ point: 'entity:space:information', businessTypeId: 'unknown-dynamic',
+    bindings: bindEntityProperties([property], 'dynamic'), contributions }))
+  assert.equal(dynamic.fields.length, 1)
+  assert.equal(dynamic.fields[0].renderer, undefined)
 })
 
 test('module load order never changes section order or produces duplicate fields', () => {
