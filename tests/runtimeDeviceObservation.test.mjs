@@ -17,6 +17,19 @@ function load(path) {
 const model = load(resolve(root, 'device-sessions/observation.ts'))
 const row = (bytes = '100', extra = {}) => [{ deviceId: 'device', serverId: 'node', connectTime: 1000, lastCommTime: 9000, pendingMessages: 3, connections: [{ id: 'connection', address: '/127.0.0.1:1234', metrics: { connectTime: 1000, lastCommTime: 8000, readBytes: bytes, writeBytes: '200', totalMessages: '5' } }], ...extra }]
 
+// The rate fixtures explicitly provide fixed-counter owner/time evidence, separate from legacy sessions.
+function capturedSample(sessions, sampledAt) {
+  const value = model.deviceObservationSample(sessions, sampledAt)
+  return { ...value, connections: value.connections?.map(counter => ({ ...counter, physicalKey: counter.key, sampledAt })) }
+}
+
+test('legacy session counters without a captured counter timestamp never infer rates from the refresh clock', () => {
+  const first = model.deviceObservationSample(row('100'), 10000)
+  const next = model.deviceObservationSample(row('200'), 15000)
+  assert.equal(model.deviceObservationPoints([first, next])[1].receive, undefined)
+  assert.equal(next.connections[0].receive, '200')
+})
+
 test('communication comes from connection time; session heartbeat is a separate fallback', () => {
   assert.deepEqual(model.deviceObservationActivity(row()), { lastCommAt: 8000, lastHeartbeatAt: 9000 })
   assert.deepEqual(model.deviceObservationActivity(row('0', { connections: [] })), { lastCommAt: undefined, lastHeartbeatAt: 9000 })
@@ -33,8 +46,8 @@ test('latest connection keeps its address and owning service together across nod
   assert.equal(model.deviceObservationConnection([]), undefined)
 })
 test('rates subtract exact per-connection counters before aggregation and preserve actual pending gauges', () => {
-  const first = model.deviceObservationSample(row('9223372036854775700'), 10000)
-  const next = model.deviceObservationSample(row('9223372036854775800'), 15000)
+  const first = capturedSample(row('9223372036854775700'), 10000)
+  const next = capturedSample(row('9223372036854775800'), 15000)
   assert.equal(model.deviceObservationPoints([first, next])[1].receive, 20)
   assert.equal(model.deviceObservationPoints([first, next])[1].send, 0)
   assert.equal(model.deviceObservationPoints([first, next])[1].pending, 3)
@@ -45,33 +58,33 @@ test('device message throughput sums every connection across nodes rather than o
     { deviceId: 'device', serverId: 'node-a', connectTime: 1000, pendingMessages: 0, connections: counts.slice(0, 2).map((totalMessages, index) => ({ id: `connection-${index}`, address: `/a:${index}`, metrics: { connectTime: 1000, totalMessages } })) },
     { deviceId: 'device', serverId: 'node-b', connectTime: 1000, pendingMessages: 0, connections: [{ id: 'connection-2', address: '/b:2', metrics: { connectTime: 1000, totalMessages: counts[2] } }] },
   ]
-  const first = model.deviceObservationSample(sessions(['9007199254740993', '100', '200']), 10000)
+  const first = capturedSample(sessions(['9007199254740993', '100', '200']), 10000)
   const nextSessions = sessions(['9007199254740995', '106', '212']).reverse()
   nextSessions[1].connections.reverse()
-  const next = model.deviceObservationSample(nextSessions, 12000)
+  const next = capturedSample(nextSessions, 12000)
   assert.equal(model.deviceObservationPoints([first, next])[1].messages, 10, '(2 + 6 + 12) messages / 2 seconds')
   nextSessions[0].connections[0].metrics.totalMessages = undefined
-  assert.equal(model.deviceObservationPoints([first, model.deviceObservationSample(nextSessions, 12000)])[1].messages, undefined, 'a partial connection total cannot be presented as a device total')
+  assert.equal(model.deviceObservationPoints([first, capturedSample(nextSessions, 12000)])[1].messages, undefined, 'a partial connection total cannot be presented as a device total')
 })
 test('missing counters, rollback, reconnect and ambiguous duplicate connections create gaps instead of false totals', () => {
-  const first = model.deviceObservationSample(row('100'), 10000)
-  const rollback = model.deviceObservationSample(row('50'), 15000)
+  const first = capturedSample(row('100'), 10000)
+  const rollback = capturedSample(row('50'), 15000)
   assert.equal(model.deviceObservationPoints([first, rollback])[1].receive, undefined)
   const reconnect = row('200'); reconnect[0].connections[0].metrics.connectTime = 11000
-  assert.equal(model.deviceObservationPoints([first, model.deviceObservationSample(reconnect, 15000)])[1].receive, undefined)
+  assert.equal(model.deviceObservationPoints([first, capturedSample(reconnect, 15000)])[1].receive, undefined)
   const partial = row('200'); partial[0].connections.push({ id: 'unknown', metrics: { connectTime: 1000 } })
-  assert.equal(model.deviceObservationPoints([first, model.deviceObservationSample(partial, 15000)])[1].receive, undefined)
+  assert.equal(model.deviceObservationPoints([first, capturedSample(partial, 15000)])[1].receive, undefined)
   const repeated = [...row(), ...row('100', { serverId: 'replica' })]
-  assert.equal(model.deviceObservationSample(repeated, 15000).connections, undefined)
-  assert.equal(model.deviceObservationSample(row('100', { pendingMessages: undefined }), 15000).pending, undefined)
-  assert.equal(model.deviceObservationSample([], 15000).pending, undefined, 'no session result does not claim an offline zero')
+  assert.equal(capturedSample(repeated, 15000).connections, undefined)
+  assert.equal(capturedSample(row('100', { pendingMessages: undefined }), 15000).pending, undefined)
+  assert.equal(capturedSample([], 15000).pending, undefined, 'no session result does not claim an offline zero')
 })
 test('pauses and errors interrupt rate baselines and histories are bounded to ten minutes', () => {
-  const first = model.deviceObservationSample(row('100'), 10000), next = model.deviceObservationSample(row('200'), 20000)
+  const first = capturedSample(row('100'), 10000), next = capturedSample(row('200'), 20000)
   assert.equal(model.deviceObservationPoints([first, { sampledAt: 15000, interrupted: true }, next])[2].receive, undefined)
   const beforePause = [first, next]
   assert.equal(model.deviceObservationCurrentPoint([...beforePause, { sampledAt: 25000, interrupted: true }]).receive, 10)
-  assert.equal(model.deviceObservationCurrentPoint([...beforePause, { sampledAt: 25000, interrupted: true }, model.deviceObservationSample(row('250'), 30000)]).receive, undefined, 'new resumed sample cannot present an old rate as current')
+  assert.equal(model.deviceObservationCurrentPoint([...beforePause, { sampledAt: 25000, interrupted: true }, capturedSample(row('250'), 30000)]).receive, undefined, 'new resumed sample cannot present an old rate as current')
   let history = []
   for (let i = 0; i < 1000; i++) history = model.appendDeviceObservation(history, { sampledAt: 10000 + i * 1000, pending: i })
   assert.equal(history.length, 601)
@@ -91,7 +104,7 @@ function chart(entry, metrics = [...model.deviceObservationMetrics], range, tran
 }
 const entry = history => ({ id: 'device', label: 'Device', history, sessions: [], state: { status: 'ready' } })
 test('all four series use the correct unit axes, exact samples and stable metric colors', () => {
-  const first = model.deviceObservationSample(row('100'), 10000), second = model.deviceObservationSample(row('200'), 15000)
+  const first = capturedSample(row('100'), 10000), second = capturedSample(row('200'), 15000)
   assert.equal(chart(entry([first]), ['receive']).option.value.xAxis.show, false)
   assert.equal(chart(entry([first])).hasPoint.value, true, 'the initial pending gauge is immediately available')
   const view = chart(entry([first, second])), option = view.option.value
@@ -106,7 +119,7 @@ test('all four series use the correct unit axes, exact samples and stable metric
   view.props.metrics = []; assert.equal(view.hasPoint.value, false)
 })
 test('tooltip omits repeated device identity and keeps escaped metrics, frame gaps and actual sample time', () => {
-  const history = [model.deviceObservationSample(row('100'), 10000), model.deviceObservationSample(row('200'), 15000), { sampledAt: 20000 }, { sampledAt: 25000 }]
+  const history = [capturedSample(row('100'), 10000), capturedSample(row('200'), 15000), { sampledAt: 20000 }, { sampledAt: 25000 }]
   const view = chart({ ...entry(history), id: '2056924084996218880', label: 'Device identity' }, undefined, undefined, key => `<img src=x>${key}`), tooltip = view.option.value.tooltip.formatter
   const html = tooltip([{ axisValue: 15050, value: [15000, 20] }])
   for (const metric of model.deviceObservationMetrics) assert.ok(html.includes('metric.' + metric))

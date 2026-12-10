@@ -88,4 +88,4 @@ async function save() {
 
 大模型复用逐行快照和共享视口观察器，视口附近及已访问的卡片挂载重内容。轻卡片占位、完整草稿回传和保存校验仍有线性开销，不是固定 DOM 数量的虚拟列表。读取状态没有排序控件，查看和编辑共用悬浮表面。
 
-成员详情与嵌套字段复用同一语义原位编辑：`expands.semanticId/semanticTypes` 声明概念和分类，字段可补充 `semanticRole/valueKind`，功能使用 `functionKind=query/action`。时间与质量路径沿 `expands.presentation.observedAt/quality`；这些静态路径不生成样本事实。未知扩展与开放词汇保留，空白清除对应声明；只读模式仅呈现已有值。组件不按名称推断类别、不自动绑定来源，保存及权限仍由宿主负责。
+默认物模型成员详情与嵌套字段不展示抽象语义配置区。已有 `semanticId/semanticTypes`、`semanticRole/valueKind`、`functionKind` 及时间、质量路径等扩展在编辑和保存时原样保留；组件不按名称推断类别、不自动补写语义，保存及权限仍由宿主负责。

@@ -33,6 +33,8 @@ export interface ObjectPageDefinition {
   icon?: string
   objectTypes?: readonly string[]
   businessTypes?: readonly string[]
+  /** Used only when this is the sole applicable business default and the host has no selected page. */
+  default?: boolean
   component: Component<ObjectPageProps>
   /** Emits update:modelValue into the host draft; it does not save configuration itself. */
   settings?: Component<ObjectPageSettingsProps>

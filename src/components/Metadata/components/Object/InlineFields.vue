@@ -35,7 +35,6 @@
         <FieldTree v-if="!navigation && active!==keyFor(record) && tree.children(record) && tree.expanded.value.has(tree.keyFor(record))" :value="tree.children(record)!" :kind="type" :inputs="purpose==='inputs'" @edit="(path,target,focus)=>editTreePath([index,...path],target,focus)" @configure="(path,trigger)=>configurePath([index,...path],trigger)" @add="addPath([index,...$event])" @update:value="tree.replaceChildren(record,$event)" />
         <MetadataTypeParameters v-if="visited.has(keyFor(record)) && record.valueType?.type" v-show="active===keyFor(record)" :ref="element=>setParameters(record,element)" :value="record.valueType" :kind="type" :level="level+1" :purpose="purpose" :structure="!navigation||!inline" class="metadata-field-parameters" @configure="configurePath([index],$event?.currentTarget as HTMLElement)" />
         <FieldDescription :record="record" :editing="active===keyFor(record)&&(!navigation||current&&inline)" />
-        <MetadataSemantics v-if="active===keyFor(record)&&(!navigation||current&&inline)" :record="record" kind="field" />
         <div v-if="active===keyFor(record) && !navigation" class="metadata-field-footer"><a-button type="text" :aria-label="t('Metadata.field.done')" :title="t('Metadata.field.doneHint')" @click="finish(record)"><template #icon><AIcon type="CheckOutlined" /></template>{{ t('Metadata.field.done') }}</a-button></div>
       </article></template>
       </EditorLayer>
@@ -45,7 +44,6 @@
   </a-form>
 </template>
 <script setup lang="ts">
-import MetadataSemantics from '../../Semantics.vue'
 import { computed, inject, nextTick, ref, toRaw, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cloneDeep, isEqual } from 'lodash-es'
