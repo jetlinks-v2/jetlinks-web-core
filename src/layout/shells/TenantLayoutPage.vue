@@ -228,8 +228,8 @@ const renderTenantSubMenu = ({ item, children }: SubMenuRenderContext) => {
 }
 
 .tenant-menu-popup--mega {
-  /* 浮层宽度由列数自动汇总，后续只需调整单列宽度。 */
-  --tenant-menu-item-width: 8.5rem;
+  /* 浮层宽度由列数自动汇总，兼顾中英日文菜单宽度，避免英日文菜单项过早截断。 */
+  --tenant-menu-item-width: 12rem;
   --tenant-menu-effective-item-width: min(
     var(--tenant-menu-item-width),
     calc(100vw - var(--space-12) - var(--space-12))

@@ -29,7 +29,7 @@ const displayValue = computed(() => {
         <div class="login-method-row__title">
           <span class="login-method-row__label">{{ entry.label }}</span>
           <span v-if="displayValue && entry.kind !== 'sso'" class="login-method-row__value" :title="displayValue">{{ displayValue }}</span>
-          <span v-if="entry.detail && entry.kind !== 'sso'" class="login-method-row__detail">{{ entry.detail }}</span>
+          <span v-if="entry.detail && entry.kind !== 'sso'" class="login-method-row__detail"><span v-if="displayValue" aria-hidden="true">· </span>{{ entry.detail }}</span>
           <a-badge v-if="entry.state" :status="entry.state.status || (entry.state.bound ? 'success' : 'default')" class="login-method-row__status">
             <template #text><a-typography-text :type="entry.state.status === 'warning' ? 'warning' : 'secondary'" class="login-method-row__state-text">{{ entry.state.text }}</a-typography-text></template>
           </a-badge>
