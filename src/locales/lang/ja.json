@@ -2344,6 +2344,7 @@
   "PersonalCenter.notificationReceivingMethods": "受信方式",
   "PersonalCenter.notificationTypeUnavailable": "現在、利用可能なチャネルはありません",
   "PersonalCenter.notificationChannelUnavailable": "この種のメッセージは、現在このチャネルでの受信はサポートされていません。",
+  "PersonalCenter.notificationChannelNotConfigured": "このメッセージ種別には、このチャンネルがまだ設定されていません。管理者にお問い合わせください。",
   "PersonalCenter.notificationFillContact": "連携する ›",
   "PersonalCenter.notificationBindReceiver": "連携する ›",
   "PersonalCenter.insideMail": "サイト内メッセージ",
@@ -2922,5 +2923,6 @@
   "PropertyRules.metadata.type.object": "オブジェクト",
   "PropertyRules.metadata.type.geoPoint": "位置",
   "PropertyRules.metadata.type.password": "パスワード",
-  "PropertyRules.metadata.type.unknown": "不明なタイプ"
+  "PropertyRules.metadata.type.unknown": "不明なタイプ",
+  "PersonalCenter.notificationTelegram": "Telegram"
 }
