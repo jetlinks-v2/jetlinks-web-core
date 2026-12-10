@@ -1,4 +1,6 @@
 {
+  "ProjectExpansion.contactTitle": "Contact support",
+  "ProjectExpansion.officialContact": "Official contact information",
   "Error403.noMenus": "No menus are available for your account. Please contact your administrator to request menu access.",
   "DetailMetaItem.copyTooltip": "Click to copy: {id}",
   "DetailMetaItem.mergedTooltip": "{label}: {value}",
@@ -1793,6 +1795,8 @@
   "BatchImport.index.250528-11": "Template format .xlsx",
   "BatchImport.index.250528-12": "Template format .csv",
   "BatchImport.index.250528-13": "Please upload files in .xlsx or .csv format",
+  "BatchImport.index.fileQuotaExceeded": "Upload failed because the file storage quota was exceeded",
+  "BatchImport.index.requestFailed": "Import failed. Please try again later.",
   "PersonalToken.index.061384-0": "Add Personal Token",
   "PersonalToken.index.061384-1": "Add",
   "PersonalToken.PermissionList.061384-2": "Please input",

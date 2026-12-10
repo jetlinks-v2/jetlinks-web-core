@@ -1,4 +1,6 @@
 {
+  "ProjectExpansion.contactTitle": "サポートに問い合わせ",
+  "ProjectExpansion.officialContact": "公式お問い合わせ窓口",
   "Error403.noMenus": "このアカウントで利用できるメニューはありません。管理者にメニュー権限の付与を依頼してください。",
   "share.openDocument": "新しいウィンドウで共有ページを開く",
   "share.documentTitle": "共有ページ",
@@ -1045,6 +1047,8 @@
   "BatchImport.index.250528-11": "テンプレート形式 .xlsx",
   "BatchImport.index.250528-12": "テンプレート形式 .csv",
   "BatchImport.index.250528-13": ".xlsx または .csv 形式のファイルをアップロードしてください",
+  "BatchImport.index.fileQuotaExceeded": "ファイル容量の上限を超えたため、アップロードに失敗しました",
+  "BatchImport.index.requestFailed": "インポートに失敗しました。時間をおいて再試行してください。",
   "PersonalToken.index.061384-0": "個人トークンの追加。パスワードの代わりに、きめ細かなAPI呼び出しに使用できます",
   "PersonalToken.index.061384-1": "追加",
   "PersonalToken.PermissionList.061384-2": "入力してください",
