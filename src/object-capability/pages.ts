@@ -20,3 +20,9 @@ export function objectPageApplies(page: RegisteredObjectPage, context: ObjectPag
   return (!page.objectTypes || page.objectTypes.includes(context.objectType))
     && (!page.businessTypes || !!context.businessTypeId && page.businessTypes.includes(context.businessTypeId))
 }
+
+/** Multiple matches deliberately return to the generic host instead of depending on module load order. */
+export function defaultObjectPage(pages: Iterable<RegisteredObjectPage>, context: ObjectPageContext): RegisteredObjectPage | undefined {
+  const matches = [...pages].filter(page => page.default === true && objectPageApplies(page, context))
+  return matches.length === 1 ? matches[0] : undefined
+}

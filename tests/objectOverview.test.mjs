@@ -19,6 +19,7 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id === '../AMapComponent') return { __esModule: true, default: () => null }
     if (id === '../../api/comm') return { getFileUrlById: id => `/file/${id}` }
     if (id === '../Upload/File/useFileDownload') return { useFileDownload: () => ({ isDownloading: () => false, handleDownload() {} }) }
     if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
@@ -1423,4 +1424,22 @@ test('actual overview retries failed personal views and restores saved content b
   assert.ok(h.all().some(item => item.type === 'dashboard'))
   assert.equal(h.all().find(item => item.props.class?.includes('object-overview__canvas'))?.props.style.minHeight, '110px')
   assert.equal(writes, 0, 'recovery never writes a default page over the saved view')
+})
+
+test('declared geoPoints use the native fallback while ordinary structures and explicit renderers retain their own views', async t => {
+  const Data = load(resolve(root, 'ObjectDataView.vue')).default
+  const h = render(t, () => () => [
+    vue.h(Data, { value: { lon: 0, lat: -30 }, metadata: { type: 'geoPoint' } }),
+    vue.h(Data, { value: { lon: 0, lat: -30 }, metadata: { type: 'object' } }),
+  ])
+  assert.match(h.text(), /longitude:\s*0.*latitude:\s*-30.*viewMap/)
+  assert.match(h.text(), /itemCount/)
+  assert.equal(h.all().filter(node => node.text === 'viewMap').length, 1)
+
+  const Custom = load(resolve(root, 'ObjectDataView.vue'), {
+    '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'location', component: () => vue.h('span', 'CUSTOM-GEO') }] }]])) },
+  }).default
+  const custom = render(t, () => () => vue.h(Custom, { value: { lon: 0, lat: -30 }, metadata: { type: 'geoPoint', expands: { semanticTypes: ['location'] } }, context: { object: { type: 'sample', id: 'A' } } }))
+  await flush()
+  assert.equal(custom.text(), 'CUSTOM-GEO')
 })
