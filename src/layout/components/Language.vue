@@ -10,11 +10,12 @@
       type="text"
       translate="no"
       data-no-translate
+      :title="`${menuLabel}: ${currentLabel}`"
       :aria-label="`${menuLabel}: ${currentLabel}`"
       :aria-expanded="open"
       @keydown.esc.stop="open = false"
     >
-      <AIcon type="GlobalOutlined" />
+      <AIcon type="GlobalOutlined" aria-hidden="true" />
       <span class="language-switch__label">{{ currentLabel }}</span>
     </a-button>
 

@@ -1,6 +1,10 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { queryAgentList } from '@jetlinks-web-core/api/comm'
-import { PROJECT_GENERAL_AGENT_CLIENT_ID } from './generalAgentRuntime'
+import {
+  createGeneralAgentSessionClientId,
+  PROJECT_GENERAL_AGENT_CLIENT_ID,
+  resolveGeneralAgentRuntimeContext,
+} from './generalAgentRuntime'
 
 export const PROJECT_GENERAL_AGENT_CLIENT_TYPE = 'pagePoint'
 
@@ -12,10 +16,10 @@ export interface ProjectGeneralAgentDeployment {
 
 const normalizeText = (value: unknown) => String(value || '').trim()
 
-export const createProjectGeneralAgentSessionClientId = (projectId: string) => {
-  const normalizedProjectId = normalizeText(projectId)
-  return normalizedProjectId ? `${PROJECT_GENERAL_AGENT_CLIENT_ID}:${normalizedProjectId}` : ''
-}
+/** 会话范围只取决于项目身份，与部署方式和账号角色无关。 */
+export const createProjectGeneralAgentSessionClientId = (projectId?: string) => (
+  createGeneralAgentSessionClientId(resolveGeneralAgentRuntimeContext(projectId))
+)
 
 export const queryProjectGeneralAgentDeployment = async () => {
   const response = await queryAgentList(
@@ -38,8 +42,6 @@ export function useProjectGeneralAgentDeployment(projectId: Ref<string | undefin
     const token = ++loadGeneration
     deployment.value = undefined
     error.value = ''
-    if (!normalizeText(projectId.value)) return false
-
     loading.value = true
     try {
       const nextDeployment = await queryProjectGeneralAgentDeployment()

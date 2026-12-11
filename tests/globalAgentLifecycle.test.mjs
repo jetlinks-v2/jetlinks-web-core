@@ -29,6 +29,7 @@ function createLoader(stubs) {
     }).outputText
     new Function('require', 'exports', code)(id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
+      if (id === '@jetlinks-web-core/utils/deployment') return { isPrivateDeployment: () => false }
       if (id.endsWith('.less')) return {}
       if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(src, id.slice('@jetlinks-web-core/'.length))
@@ -614,7 +615,8 @@ test('pending page handoff observes the same personal center button permission',
   assert.equal(h.counts().drawerUnmounts, 1)
 })
 
-test('home and project runtimes refresh route-specific capabilities without freezing live getters', t => {
+for (const projectId of [undefined, 'project']) {
+test(`${projectId ? 'project' : 'system'} runtimes refresh route-specific capabilities without freezing live getters`, t => {
   environment(t)
   const route = vue.reactive({ name: 'a', path: '/a', fullPath: '/a' })
   let menus = [{ code: 'a', title: 'A', path: '/a' }, { code: 'b', title: 'B', path: '/b' }]
@@ -658,10 +660,12 @@ test('home and project runtimes refresh route-specific capabilities without free
     },
   })
   const runtime = load(resolve(src, 'layout/components/AiChat/projectGeneralAgentRuntime.ts')).createProjectGeneralAgentRuntime({
-    route, projectId: 'project', menus: () => menus, router: { push: () => {} },
+    route, projectId, menus: () => menus, router: { push: () => {} },
   })
   const handler = runtime.handleClientToolCall
-  assert.equal(runtime.parameters.sessionClientId, 'projectAiSearchHub:project')
+  assert.equal(runtime.parameters.sessionClientId, projectId ? 'projectAiSearchHub:project' : 'projectAiSearchHub')
+  assert.equal(runtime.parameters.subjectType, projectId ? 'project' : 'runtimeHome')
+  assert.equal(runtime.parameters.subjectId, projectId || 'projectAiSearchHub')
   Object.assign(route, { name: 'b', path: '/b', fullPath: '/b' })
   runtime.refreshContext()
   assert.equal(runtime.handleClientToolCall, handler)
@@ -683,6 +687,177 @@ test('home and project runtimes refresh route-specific capabilities without free
   assert.deepEqual(runtime.parameters.workflowGuides, [])
   assert.deepEqual(runtime.skillBindings, [])
 })
+}
+
+function workspaceRuntimeHarness(t, {
+  privateDeployment = false, projectCode = '', extensions = async () => {},
+  query = async () => ({ success: true, result: [{ agentId: 'general-agent', clientType: 'pagePoint' }] }),
+} = {}) {
+  const flush = environment(t)
+  const route = vue.reactive({ name: 'workbench', path: '/workbench', fullPath: '/workbench', params: {}, query: {} })
+  const menu = vue.reactive({ initialized: true, siderMenus: [] })
+  const queries = []
+  const runtimeOptions = []
+  let disposals = 0
+  // The real context resolver, project wrapper and business hook run together;
+  // only module loading, HTTP and the lower-level tool runtime are external fixtures.
+  const load = createLoader({
+    'vue-router': { useRoute: () => route, useRouter: () => ({ push: () => {} }) },
+    '@jetlinks-web-core/locales': i18n,
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
+    '@jetlinks-web-core/utils/project-runtime': {
+      getProjectCodeFromLocation: () => projectCode, normalizeProjectRuntimePath: value => value,
+    },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '@jetlinks-web-core/api/comm': { queryAgentList: (...args) => { queries.push(args); return query(...args) } },
+    '@jetlinks-web-core/layout/components/AiChat/generalAgentExtensionLoader': { loadGeneralAgentExtensions: extensions },
+    './generalAgentExtensionLoader': { createGeneralAgentExtensionLoaderTool: () => ({ id: 'load' }) },
+    '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities': { HOME_AGENT_CAPABILITY_CHANGE_EVENT: 'capability-change' },
+    './homeAgentCapabilities': {
+      createHomeAgentRuntime: options => {
+        runtimeOptions.push(options)
+        return {
+          parameters: { subjectType: options.subjectType, subjectId: options.subjectId, systemPrompt: options.systemPromptLines.join('\n') },
+          clientTools: [], subscribeClientTools: () => () => {},
+          getContext: () => ({ capabilities: [] }),
+          dispose: () => { disposals += 1 },
+        }
+      },
+    },
+  })
+  let runtime
+  const app = renderer().createApp({ setup() {
+    runtime = load(resolve(src, '../../modules/jetlinks-ai-ui/views/AiDialogue/composables/useProjectGeneralAgentRuntime.ts'))
+      .useProjectGeneralAgentRuntime()
+    return () => null
+  } })
+  app.mount({ children: [] })
+  let mounted = true
+  const unmount = () => { if (mounted) { app.unmount(); mounted = false } }
+  flush.onCleanup(unmount)
+  return { runtime, route, queries, runtimeOptions, load, flush, unmount, disposals: () => disposals }
+}
+
+for (const privateDeployment of [false, true]) {
+  test(`${privateDeployment ? 'private' : 'SaaS root'} workspace initializes without a project using the general deployment and capabilities`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment })
+    assert.equal(await h.runtime.initialize(), true)
+    assert.equal(h.runtime.error.value, '')
+    assert.equal(h.runtime.agentId.value, 'general-agent')
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub')
+    assert.equal(h.runtime.parameters.value.subjectType, 'runtimeHome')
+    assert.equal(h.runtime.parameters.value.subjectId, 'projectAiSearchHub')
+    assert.deepEqual(h.queries, [['pagePoint', 'projectAiSearchHub']])
+    assert.deepEqual(h.runtimeOptions[0].providerScopes, ['general'])
+    assert.match(h.runtime.parameters.value.systemPrompt, /ProjectGeneralAgent.system.scopePrompt/)
+    assert.doesNotMatch(h.runtime.parameters.value.systemPrompt, /ProjectGeneralAgent.scopePrompt/)
+  })
+
+  test(`${privateDeployment ? 'private' : 'SaaS'} workspace honors resolved project identity and route parameter precedence`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment, projectCode: 'configured-project' })
+    assert.equal(await h.runtime.initialize(), true)
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:configured-project')
+    h.route.params.projectId = ' project-b '
+    await h.flush()
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-b')
+    assert.equal(h.runtime.parameters.value.subjectType, 'project')
+    assert.equal(h.runtime.parameters.value.subjectId, 'project-b')
+  })
+}
+
+test('system and project transitions clear previous user context and preserve session identity', async t => {
+  const h = workspaceRuntimeHarness(t)
+  assert.equal(await h.runtime.initialize(), true)
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query system' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.query.projectId = 'project-a'
+  await h.flush()
+  assert.equal(h.runtime.error.value, '')
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-a')
+  assert.equal(h.runtime.parameters.value.subjectType, 'project')
+  assert.equal(h.runtime.parameters.value.subjectId, 'project-a')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query project' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.query.projectId = '   '
+  await h.flush()
+  assert.equal(h.runtime.error.value, '')
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub')
+  assert.equal(h.runtime.parameters.value.subjectType, 'runtimeHome')
+  assert.equal(h.runtime.parameters.value.subjectId, 'projectAiSearchHub')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  assert.equal(h.disposals(), 2)
+})
+
+test('SaaS root workspace without a project reports actual deployment request failures', async t => {
+  const h = workspaceRuntimeHarness(t, { query: async () => { throw new Error('unreachable backend') } })
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'loadFailed')
+  assert.deepEqual(h.queries, [['pagePoint', 'projectAiSearchHub']])
+})
+
+test('project switches clear previous user context', async t => {
+  const h = workspaceRuntimeHarness(t, { projectCode: 'configured-project' })
+  assert.equal(await h.runtime.initialize(), true)
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:configured-project')
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query previous project' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.params.projectId = 'project-b'
+  await h.flush()
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-b')
+  assert.equal(h.runtime.parameters.value.subjectId, 'project-b')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  assert.equal(h.disposals(), 1)
+})
+
+test('deployment failures remain retryable and absent deployments stay distinct from request failures', async t => {
+  let attempts = 0
+  const h = workspaceRuntimeHarness(t, { query: async () => {
+    if (++attempts === 1) throw new Error('temporary HTTP failure')
+    return { success: true, result: [] }
+  } })
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'loadFailed')
+  assert.equal(h.runtime.loading.value, false)
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'unavailable')
+  assert.equal(h.queries.length, 2)
+})
+
+test('unmount while loading workspace extensions cannot create a late runtime or deployment', async t => {
+  const extensions = deferred()
+  const h = workspaceRuntimeHarness(t, { extensions: () => extensions.promise })
+  const pending = h.runtime.initialize()
+  h.unmount()
+  extensions.resolve()
+  assert.equal(await pending, false)
+  assert.equal(h.runtimeOptions.length, 0)
+  assert.equal(h.queries.length, 0)
+})
+
+for (const privateDeployment of [false, true]) {
+  test(`${privateDeployment ? 'private' : 'SaaS'} shared deployment hook handles an empty project identity`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment })
+    const scope = vue.effectScope()
+    const projectId = vue.ref('')
+    const deployment = scope.run(() => h.load(resolve(src, 'layout/components/AiChat/useProjectGeneralAgentDeployment.ts'))
+      .useProjectGeneralAgentDeployment(projectId))
+    t.after(() => scope.stop())
+    await h.flush()
+    assert.equal(deployment.agentId.value, 'general-agent')
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub')
+    assert.equal(h.queries.length, 1)
+    projectId.value = 'project-a'
+    await h.flush()
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub:project-a')
+    assert.equal(deployment.agentId.value, 'general-agent')
+    projectId.value = ''
+    await h.flush()
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub')
+    assert.equal(deployment.agentId.value, 'general-agent')
+  })
+}
 
 test('drawer identity changes only for agent, client, subject or explicit conversation identity', () => {
   const source = readFileSync(resolve(src, 'layout/components/AiChat/AiChatDrawer.vue'), 'utf8')

@@ -151,6 +151,8 @@
   "dashboardCanvas.swapPlacement": "ドッキング位置の切り替え",
   "dashboardCanvas.close": "閉じる",
   "ProjectGeneralAgent.subjectName": "プロジェクト {0}",
+  "ProjectGeneralAgent.system.subjectName": "現在のシステム",
+  "ProjectGeneralAgent.system.scopePrompt": "このセッションでは、このシステムで現在のアカウントに許可されたメニューとモジュール機能のみを扱います。業務データのアクセス範囲は既存のAPI権限に従います。",
   "ProjectGeneralAgent.bubbleTooltip": "AIアシスタントを開く",
   "ProjectGeneralAgent.prompt.currentPage": "このページでできることは何ですか？",
   "ProjectGeneralAgent.prompt.deviceEntry": "デバイス管理の入口を探してください",
@@ -3036,5 +3038,197 @@
   "components.PanelResizeHandle.resize": "パネルのサイズを調整",
   "components.PanelResizeHandle.shrink": "パネルを縮小",
   "components.PanelResizeHandle.grow": "パネルを拡大",
-  "components.PanelResizeHandle.reset": "既定のサイズに戻す"
+  "components.PanelResizeHandle.reset": "既定のサイズに戻す",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "ワークスペースナビゲーション",
+      "workbench": "ワークベンチ",
+      "overview": "データ概要"
+    },
+    "appLauncher": {
+      "ariaLabel": "すべてのアプリ",
+      "switchApp": "アプリ切替",
+      "searchPlaceholder": "アプリ名・カテゴリ・タグで検索",
+      "filterByTag": "タグでアプリを絞り込む",
+      "favorites": "お気に入り",
+      "all": "すべて",
+      "current": "現在",
+      "favorite": "お気に入りに追加",
+      "unfavorite": "お気に入り解除",
+      "tagsLabel": "カテゴリ・タグ",
+      "newTag": "新規タグ",
+      "newTagPlaceholder": "タグ名",
+      "tagName": "タグ名",
+      "tagNameRequired": "タグ名を入力してください",
+      "tagNameDuplicate": "「{name}」は既に存在します",
+      "tagDeleted": "タグ「{name}」を削除しました",
+      "undo": "元に戻す",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "done": "完了",
+      "pickApps": "アプリを選択",
+      "rename": "名前変更",
+      "delete": "削除",
+      "appCount": "{count} 件のアプリ",
+      "selectedCount": "{count} 件選択中",
+      "emptySearch": "「{keyword}」に一致するアプリがありません",
+      "emptyFavorites": "お気に入りのアプリはありません",
+      "emptyFavoritesHint": "アプリの星アイコンをクリックして追加できます",
+      "emptyCategory": "このカテゴリにアプリはありません",
+      "emptyCustomTagHint": "「アプリを選択」をクリックして追加してください"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "デフォルトアプリ",
+      "describe": "未分類の業務およびシステムメニュー"
+    },
+    "apps": {
+      "device-ops": "デバイス運用",
+      "store-ops": "店舗運営",
+      "resources": "リソース",
+      "video": "映像",
+      "alarm": "アラーム",
+      "inspection": "巡回点検",
+      "ai": "AI",
+      "rule-engine": "ルールエンジン",
+      "ops": "運用",
+      "open-integration": "オープン連携",
+      "algorithm": "アルゴリズム",
+      "system": "システム設定"
+    },
+    "categories": {
+      "daily": "日常業務",
+      "monitoring": "監視・対応",
+      "resources": "リソース・稼働",
+      "ai": "AI・分析",
+      "config": "設定・構築",
+      "general": "一般"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "おはようございます",
+      "morning": "おはよう",
+      "noon": "こんにちは",
+      "afternoon": "こんにちは",
+      "evening": "こんばんは",
+      "withName": "{period}、{name}"
+    },
+    "views": {
+      "ariaLabel": "ワークベンチビュー",
+      "aiAssistant": "AI アシスタント",
+      "view1": "ビュー 1",
+      "view2": "ビュー 2",
+      "customDefault": "ビュー",
+      "numbered": "ビュー {n}",
+      "newView": "新規ビュー",
+      "settings": "ビュー設定",
+      "defaultOnOpen": "起動時に表示するビュー",
+      "lastViewed": "前回表示したビュー",
+      "accountScopeHint": "ビュー設定は現在のアカウントにのみ適用されます"
+    },
+    "ai": {
+      "unavailable": "AI アシスタントモジュールが未有効または権限がありません",
+      "sideAriaLabel": "稼働概要とアプリ",
+      "collapseSide": "稼働概要とアプリを折りたたむ",
+      "expandSide": "稼働概要とアプリを展開"
+    },
+    "apps": {
+      "count": "{count} 件",
+      "moreTitle": "その他の操作",
+      "moreActions": "「{name}」のその他の操作",
+      "openNewTab": "新しいウィンドウで開く",
+      "copyLink": "アクセスリンクをコピー"
+    },
+    "edit": {
+      "customize": "カスタマイズ",
+      "aiViewDisabledHint": "AI アシスタントビューではカードをカスタマイズできません",
+      "regionLabel": "ビューのカスタマイズ",
+      "viewNameLabel": "ビュー名",
+      "addCard": "カードを追加",
+      "restoreDefault": "初期状態に戻す",
+      "deleteView": "ビューを削除",
+      "cancel": "キャンセル",
+      "done": "完了",
+      "dragHint": "ドラッグで並び替え",
+      "moveCardAria": "「{name}」を移動：ドラッグまたは矢印キー",
+      "sizeGroupAria": "「{name}」のサイズ",
+      "removeCard": "削除",
+      "removeCardAria": "「{name}」を削除"
+    },
+    "sizes": {
+      "s": "小",
+      "m": "中",
+      "t": "縦長",
+      "l": "大",
+      "w": "全幅",
+      "x": "全幅大"
+    },
+    "cards": {
+      "overviewUnavailable": "概要モジュールが読み込まれていません",
+      "kpi": {
+        "title": "稼働概要",
+        "desc": "デバイス・リソース・本日の主要稼働指標"
+      },
+      "apps": {
+        "title": "アプリ",
+        "desc": "カテゴリやお気に入りで切り替えできるアプリ一覧"
+      },
+      "quick": {
+        "title": "クイックアクセス",
+        "desc": "よく使う業務ページへのショートカット",
+        "empty": "利用可能なショートカットがありません"
+      },
+      "recent": {
+        "title": "最近のアクセス",
+        "desc": "最近開いた業務ページ"
+      },
+      "resources": {
+        "title": "リソース統計",
+        "desc": "IoT デバイス・映像・プラットフォームリソースの稼働状況"
+      },
+      "today": {
+        "title": "本日のデータ",
+        "desc": "本日のアラーム・イベント・稼働サマリー"
+      },
+      "quotas": {
+        "title": "プロジェクト上限",
+        "desc": "プロジェクトのリソース使用状況とクォータ"
+      },
+      "announcements": {
+        "title": "お知らせ",
+        "desc": "最新のシステム通知とプラットフォーム告知"
+      }
+    },
+    "gallery": {
+      "title": "カードライブラリ",
+      "sizesLabel": "サイズ",
+      "add": "追加",
+      "added": "追加済み",
+      "groups": {
+        "common": "よく使う",
+        "overview": "データ概要",
+        "other": "その他"
+      }
+    },
+    "empty": {
+      "editingTitle": "このビューにカードはありません",
+      "viewTitle": "表示可能なカードがありません"
+    },
+    "toast": {
+      "homeViewSet": "起動時に「{name}」を表示するよう設定しました",
+      "homeViewLast": "起動時に前回表示したビューを開くよう設定しました",
+      "viewCreated": "「{name}」を作成しました",
+      "viewSaved": "「{name}」を保存しました",
+      "viewDeleted": "「{name}」を削除しました",
+      "restored": "初期配置に戻しました。「完了」で確定します",
+      "cardAdded": "「{name}」を追加しました",
+      "cardRemoved": "「{name}」を削除しました",
+      "favorited": "「{name}」をお気に入りに追加しました",
+      "unfavorited": "「{name}」のお気に入りを解除しました",
+      "linkCopied": "「{name}」のアクセスリンクをコピーしました",
+      "linkCopyFailed": "コピーに失敗しました"
+    }
+  }
 }

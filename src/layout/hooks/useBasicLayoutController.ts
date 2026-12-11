@@ -1,10 +1,13 @@
-import { computed, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
+import { computed, h, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMediaQuery, useWindowScroll } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { useResponsiveLayoutDimensions } from '@jetlinks-web-core/hooks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
 import { useSystemStore, type LayoutMode } from '@jetlinks-web-core/store/system'
+import { isWorkspaceHomePath } from '@jetlinks-web-core/utils/menuApp'
+import HeaderWorkspaceNav from '../components/HeaderWorkspaceNav.vue'
 import { getHideHeaderRightConfig, routerFallback } from '@jetlinks-web-core/utils'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -60,6 +63,7 @@ export const useBasicLayoutController = (
   const route = useRoute()
   const systemStore = useSystemStore()
   const menuStore = useMenuStore()
+  const menuAppStore = useMenuAppStore()
   const layoutType = ref('list')
   const hideHeaderRight = getHideHeaderRightConfig()
   const menuSearchKeyword = ref('')
@@ -118,11 +122,19 @@ export const useBasicLayoutController = (
 
   useGlobalHomeAgent(route)
 
+  const isProjectLayout = computed(() => layoutVariant.value === 'project')
+  const isProjectWorkspaceHome = computed(() => isProjectLayout.value && isWorkspaceHomePath(route.path))
+  const projectAppMenus = computed(() => (
+    isProjectLayout.value
+      ? (isProjectWorkspaceHome.value ? [] : menuAppStore.activeAppMenus)
+      : menuStore.siderMenus
+  ))
+
   const filteredSiderMenus = computed(() => filterMenusByKeyword(
-    menuStore.siderMenus,
+    projectAppMenus.value,
     menuSearchKeyword.value.toLowerCase(),
   ))
-  const projectMenus = computed(() => menuStore.siderMenus)
+  const projectMenus = computed(() => projectAppMenus.value)
   const {
     activePrimaryKey,
     activeMenuKey,
@@ -144,7 +156,18 @@ export const useBasicLayoutController = (
     route,
     router,
   })
-  const isProjectLayout = computed(() => layoutVariant.value === 'project')
+  // 当前应用激活的一级菜单存在子菜单时才展开左侧边栏；一级叶子页与工作台/数据概览不显示空侧栏。
+  const activeProjectRootHasChildren = computed(() => (
+    projectSidebarMenus.value.some(menu => (
+      getMenuKey(menu) === activePrimaryKey.value && !!menu.children?.length
+    ))
+  ))
+  const projectHasSider = computed(() => (
+    isProjectLayout.value
+    && !isProjectWorkspaceHome.value
+    && projectAppMenus.value.length > 0
+    && (overlaySidebar.value || activeProjectRootHasChildren.value)
+  ))
   // 应用默认把子菜单放在内容区。声明侧栏导航的根菜单保留完整的授权树。
   const applicationSidebarMenus = computed(() => projectSidebarMenus.value.map(menu => (
     menu.meta?.applicationSidebar === true ? menu : { ...menu, children: undefined }
@@ -156,11 +179,11 @@ export const useBasicLayoutController = (
   ))
 
   const layoutSelectedKeys = computed(() => {
-    if (isProjectLayout.value && layoutMode.value === 'mix') {
-      return projectMixSelectedKeys.value
-    }
-    if (isProjectLayout.value && layoutMode.value !== 'top') {
-      return projectSidebarSelectedKeys.value
+    if (isProjectLayout.value) {
+      if (isProjectWorkspaceHome.value) return []
+      return projectHasSider.value && !overlaySidebar.value
+        ? projectMixSelectedKeys.value
+        : topSelectedKeys.value
     }
     if (layoutMode.value === 'mix') return mixSelectedKeys.value
     return layoutMode.value === 'top' ? topSelectedKeys.value : primarySelectedKeys.value
@@ -251,23 +274,38 @@ export const useBasicLayoutController = (
       : settingsActive.value || layoutVariant.value !== 'project' ? 'top' : 'left'
   ))
 
+  const effectiveLayoutMode = computed<LayoutMode>(() => (
+    isProjectLayout.value
+      ? (projectHasSider.value ? 'mix' : 'top')
+      : layoutMode.value
+  ))
+
   const config = computed(() => ({
     ...layoutConfig.value,
     headerHeight: 52,
     siderWidth: 240,
-    collapsedWidth: 56,
+    collapsedWidth: 76,
     fixSiderbar: !overlaySidebar.value,
     theme: theme.value,
-    layout: layoutMode.value,
+    layout: effectiveLayoutMode.value,
     menuData: layoutMenuData.value,
-    splitMenus: layoutMode.value === 'mix' && !overlaySidebar.value,
-    topHeaderMenuRender: overlaySidebar.value ? () => null : undefined,
+    // 进入应用时，顶栏展示应用的一级菜单，左侧展示选中一级菜单下的子菜单；工作台/数据概览由 HeaderWorkspaceNav 接管顶栏。
+    splitMenus: isProjectLayout.value
+      ? (projectHasSider.value && !overlaySidebar.value)
+      : (effectiveLayoutMode.value === 'mix' && !overlaySidebar.value),
+    topHeaderMenuRender: isProjectLayout.value
+      ? (isProjectWorkspaceHome.value
+        ? () => h(HeaderWorkspaceNav)
+        : (overlaySidebar.value ? () => null : undefined))
+      : (overlaySidebar.value ? () => null : undefined),
     classNames: {
       'cloud-project': true,
       'cloud-project--collapsed': state.collapsed,
       'cloud-project--narrow': overlaySidebar.value,
+      'cloud-project--no-sider': isProjectLayout.value && !projectHasSider.value,
+      'cloud-project--workspace-home': isProjectWorkspaceHome.value,
       [`jet-layout-menu-${menuVariant.value}`]: true,
-      [`cloud-layout-${layoutMode.value}`]: true,
+      [`cloud-layout-${effectiveLayoutMode.value}`]: true,
       [`cloud-layout-variant-${layoutVariant.value}`]: true,
     },
   }))
@@ -334,7 +372,9 @@ export const useBasicLayoutController = (
     secondaryTabPosition,
     selectVisibleSecondaryItem,
     showMenuSearch,
+    isProjectWorkspaceHome,
     narrow,
+    projectHasSider,
     state,
     settingsActive,
     settingsVisible,

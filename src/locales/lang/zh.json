@@ -860,6 +860,8 @@
   "dashboardCanvas.swapPlacement": "切换停靠位置",
   "dashboardCanvas.close": "关闭",
   "ProjectGeneralAgent.subjectName": "项目 {0}",
+  "ProjectGeneralAgent.system.subjectName": "当前系统",
+  "ProjectGeneralAgent.system.scopePrompt": "当前会话仅处理本系统中当前账号已授权的菜单和模块能力，业务数据范围以现有接口权限为准。",
   "ProjectGeneralAgent.bubbleTooltip": "打开智能助手",
   "ProjectGeneralAgent.prompt.currentPage": "当前页面可以做什么？",
   "ProjectGeneralAgent.prompt.deviceEntry": "帮我找到设备管理入口",
@@ -3028,5 +3030,197 @@
   "InitMenu.loadFailed": "菜单加载失败，请重试",
   "components.data.091431-20": "设备告警解除",
   "components.data.091431-21": "合规告警",
-  "components.data.091431-22": "安全告警"
+  "components.data.091431-22": "安全告警",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "工作台导航",
+      "workbench": "工作台",
+      "overview": "数据概览"
+    },
+    "appLauncher": {
+      "ariaLabel": "全部应用",
+      "switchApp": "切换应用",
+      "searchPlaceholder": "搜索应用名称、分类或标签",
+      "filterByTag": "按标签筛选应用",
+      "favorites": "收藏",
+      "all": "全部",
+      "current": "当前",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "tagsLabel": "分类/标签",
+      "newTag": "新建标签",
+      "newTagPlaceholder": "标签名称",
+      "tagName": "标签名称",
+      "tagNameRequired": "请填写标签名称",
+      "tagNameDuplicate": "已存在「{name}」",
+      "tagDeleted": "已删除标签「{name}」",
+      "undo": "撤销",
+      "cancel": "取消",
+      "save": "保存",
+      "done": "完成",
+      "pickApps": "选择应用",
+      "rename": "重命名",
+      "delete": "删除",
+      "appCount": "{count} 个应用",
+      "selectedCount": "已选 {count} 个应用",
+      "emptySearch": "没有找到与「{keyword}」相关的应用",
+      "emptyFavorites": "暂无收藏的应用",
+      "emptyFavoritesHint": "点击应用右上角的星标收藏",
+      "emptyCategory": "该分类下暂无应用",
+      "emptyCustomTagHint": "点击「选择应用」添加"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "默认应用",
+      "describe": "未归类业务与系统功能菜单"
+    },
+    "apps": {
+      "device-ops": "设备运维",
+      "store-ops": "门店运营",
+      "resources": "资源",
+      "video": "视频",
+      "alarm": "告警",
+      "inspection": "巡检",
+      "ai": "AI",
+      "rule-engine": "规则引擎",
+      "ops": "运维",
+      "open-integration": "开放与集成",
+      "algorithm": "算法",
+      "system": "系统设置"
+    },
+    "categories": {
+      "daily": "日常业务",
+      "monitoring": "监控与处置",
+      "resources": "资源与运行",
+      "ai": "智能与分析",
+      "config": "配置与构建",
+      "general": "默认分类"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "早上好",
+      "morning": "上午好",
+      "noon": "中午好",
+      "afternoon": "下午好",
+      "evening": "晚上好",
+      "withName": "{period}，{name}"
+    },
+    "views": {
+      "ariaLabel": "工作台视图",
+      "aiAssistant": "AI 助手",
+      "view1": "视图 1",
+      "view2": "视图 2",
+      "customDefault": "视图",
+      "numbered": "视图 {n}",
+      "newView": "新建视图",
+      "settings": "视图设置",
+      "defaultOnOpen": "打开工作台时显示",
+      "lastViewed": "上次看的视图",
+      "accountScopeHint": "视图设置仅对当前账号生效"
+    },
+    "ai": {
+      "unavailable": "AI 助手模块暂未启用或当前账号无权访问",
+      "sideAriaLabel": "运行总览与应用",
+      "collapseSide": "收起运行总览和应用",
+      "expandSide": "展开运行总览和应用"
+    },
+    "apps": {
+      "count": "{count} 个",
+      "moreTitle": "更多操作",
+      "moreActions": "「{name}」的更多操作",
+      "openNewTab": "在新窗口打开",
+      "copyLink": "复制访问链接"
+    },
+    "edit": {
+      "customize": "自定义",
+      "aiViewDisabledHint": "AI 助手视图暂不支持卡片自定义",
+      "regionLabel": "自定义视图",
+      "viewNameLabel": "视图名称",
+      "addCard": "添加卡片",
+      "restoreDefault": "恢复默认",
+      "deleteView": "删除视图",
+      "cancel": "取消",
+      "done": "完成",
+      "dragHint": "拖动调整位置",
+      "moveCardAria": "移动「{name}」：拖动或按方向键",
+      "sizeGroupAria": "「{name}」的尺寸",
+      "removeCard": "移除",
+      "removeCardAria": "移除「{name}」"
+    },
+    "sizes": {
+      "s": "小",
+      "m": "中",
+      "t": "高",
+      "l": "大",
+      "w": "通栏",
+      "x": "通栏高"
+    },
+    "cards": {
+      "overviewUnavailable": "概览模块未加载",
+      "kpi": {
+        "title": "运行总览",
+        "desc": "聚合展示设备、资源与今日关键运行指标"
+      },
+      "apps": {
+        "title": "应用",
+        "desc": "全部授权应用的快捷入口，支持按分类与收藏筛选"
+      },
+      "quick": {
+        "title": "快捷入口",
+        "desc": "常用已授权业务页面直达",
+        "empty": "暂无可用快捷入口"
+      },
+      "recent": {
+        "title": "最近访问",
+        "desc": "最近打开过的业务页面"
+      },
+      "resources": {
+        "title": "资源统计",
+        "desc": "物联设备、视频与平台资源在线情况"
+      },
+      "today": {
+        "title": "今日数据",
+        "desc": "今日实时告警、事件与运行增量"
+      },
+      "quotas": {
+        "title": "项目配额",
+        "desc": "当前项目配额与资源用量概览"
+      },
+      "announcements": {
+        "title": "平台公告",
+        "desc": "最新系统通知与平台公告"
+      }
+    },
+    "gallery": {
+      "title": "卡片库",
+      "sizesLabel": "尺寸",
+      "add": "添加",
+      "added": "已添加",
+      "groups": {
+        "common": "常用",
+        "overview": "数据概览",
+        "other": "其他"
+      }
+    },
+    "empty": {
+      "editingTitle": "视图中暂无卡片",
+      "viewTitle": "暂无可查看的卡片"
+    },
+    "toast": {
+      "homeViewSet": "打开工作台时将显示「{name}」",
+      "homeViewLast": "打开工作台时将显示上次看的视图",
+      "viewCreated": "已新建「{name}」",
+      "viewSaved": "「{name}」已保存",
+      "viewDeleted": "已删除「{name}」",
+      "restored": "已恢复默认，点「完成」生效",
+      "cardAdded": "已添加「{name}」",
+      "cardRemoved": "已移除「{name}」",
+      "favorited": "已收藏「{name}」",
+      "unfavorited": "已取消收藏「{name}」",
+      "linkCopied": "已复制「{name}」的访问链接",
+      "linkCopyFailed": "复制失败，请手动复制"
+    }
+  }
 }

@@ -5,13 +5,15 @@
       allow-clear
       class="menu-search__input"
       :placeholder="$t('layout.menuSearch.placeholder')"
+      :aria-label="$t('layout.menuSearch.placeholder')"
+      autocomplete="off"
       @focus="open = true"
       @keydown.esc="close"
       @compositionstart="composing = true"
       @compositionend="composing = false"
     >
       <template #prefix>
-        <AIcon type="SearchOutlined" />
+        <AIcon type="SearchOutlined" aria-hidden="true" />
       </template>
     </a-input>
 
@@ -112,10 +114,11 @@ const { keyword, open, rootRef, groups, highlightTitle, close, handleSelect } = 
     padding: var(--space-3);
     max-height: min(42rem, calc(100vh - 6rem));
     overflow-y: auto;
-    border: 1px solid var(--jet-theme-border-secondary);
-    border-radius: var(--r-3);
+    overscroll-behavior: contain;
+    border: 1px solid var(--shell-border, var(--jet-theme-border-secondary));
+    border-radius: var(--shell-radius-popover, var(--r-3));
     background: var(--jet-theme-bg-container);
-    box-shadow: var(--shadow-fab);
+    box-shadow:var(--shadow-shell-island, var(--shadow-fab));
     line-height: 1.5;
   }
 

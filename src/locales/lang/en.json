@@ -860,6 +860,8 @@
   "dashboardCanvas.swapPlacement": "Switch docking side",
   "dashboardCanvas.close": "Close",
   "ProjectGeneralAgent.subjectName": "Project {0}",
+  "ProjectGeneralAgent.system.subjectName": "Current system",
+  "ProjectGeneralAgent.system.scopePrompt": "This conversation only uses menus and module capabilities authorized for the current account in this system. Business data access follows the existing API permissions.",
   "ProjectGeneralAgent.bubbleTooltip": "Open AI Assistant",
   "ProjectGeneralAgent.prompt.currentPage": "What can I do on this page?",
   "ProjectGeneralAgent.prompt.deviceEntry": "Help me find device management",
@@ -3028,5 +3030,197 @@
   "InitMenu.loadFailed": "Failed to load menus. Please retry.",
   "components.data.091431-20": "Device Alarm Cleared",
   "components.data.091431-21": "Compliance Alarm",
-  "components.data.091431-22": "Security Alarm"
+  "components.data.091431-22": "Security Alarm",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "Workspace navigation",
+      "workbench": "Workbench",
+      "overview": "Data Overview"
+    },
+    "appLauncher": {
+      "ariaLabel": "All applications",
+      "switchApp": "Switch application",
+      "searchPlaceholder": "Search apps, categories or tags",
+      "filterByTag": "Filter applications by tag",
+      "favorites": "Favorites",
+      "all": "All",
+      "current": "Current",
+      "favorite": "Favorite",
+      "unfavorite": "Remove favorite",
+      "tagsLabel": "Categories / Tags",
+      "newTag": "New tag",
+      "newTagPlaceholder": "Tag name",
+      "tagName": "Tag name",
+      "tagNameRequired": "Please enter a tag name",
+      "tagNameDuplicate": "\"{name}\" already exists",
+      "tagDeleted": "Deleted tag \"{name}\"",
+      "undo": "Undo",
+      "cancel": "Cancel",
+      "save": "Save",
+      "done": "Done",
+      "pickApps": "Select apps",
+      "rename": "Rename",
+      "delete": "Delete",
+      "appCount": "{count} apps",
+      "selectedCount": "{count} selected",
+      "emptySearch": "No apps matching \"{keyword}\"",
+      "emptyFavorites": "No favorite apps yet",
+      "emptyFavoritesHint": "Click the star icon on an app to pin it here",
+      "emptyCategory": "No apps in this category",
+      "emptyCustomTagHint": "Click \"Select apps\" to add apps"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "Default App",
+      "describe": "Uncategorized business and system menus"
+    },
+    "apps": {
+      "device-ops": "Device Ops",
+      "store-ops": "Store Ops",
+      "resources": "Resources",
+      "video": "Video",
+      "alarm": "Alarms",
+      "inspection": "Inspection",
+      "ai": "AI",
+      "rule-engine": "Rule Engine",
+      "ops": "Operations",
+      "open-integration": "Open & Integration",
+      "algorithm": "Algorithms",
+      "system": "System Settings"
+    },
+    "categories": {
+      "daily": "Daily Operations",
+      "monitoring": "Monitoring & Response",
+      "resources": "Resources & Runtime",
+      "ai": "Intelligence & Analytics",
+      "config": "Configuration & Build",
+      "general": "General"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "Good morning",
+      "morning": "Good morning",
+      "noon": "Good afternoon",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "withName": "{period}, {name}"
+    },
+    "views": {
+      "ariaLabel": "Workbench views",
+      "aiAssistant": "AI Assistant",
+      "view1": "View 1",
+      "view2": "View 2",
+      "customDefault": "View",
+      "numbered": "View {n}",
+      "newView": "New view",
+      "settings": "View settings",
+      "defaultOnOpen": "Show on workbench open",
+      "lastViewed": "Last viewed",
+      "accountScopeHint": "View settings apply only to your account"
+    },
+    "ai": {
+      "unavailable": "AI Assistant module is unavailable or not authorized",
+      "sideAriaLabel": "Overview and applications",
+      "collapseSide": "Collapse overview and apps",
+      "expandSide": "Expand overview and apps"
+    },
+    "apps": {
+      "count": "{count}",
+      "moreTitle": "More actions",
+      "moreActions": "More actions for {name}",
+      "openNewTab": "Open in new window",
+      "copyLink": "Copy access link"
+    },
+    "edit": {
+      "customize": "Customize",
+      "aiViewDisabledHint": "AI Assistant view does not support card customization",
+      "regionLabel": "Customize view",
+      "viewNameLabel": "View name",
+      "addCard": "Add card",
+      "restoreDefault": "Restore default",
+      "deleteView": "Delete view",
+      "cancel": "Cancel",
+      "done": "Done",
+      "dragHint": "Drag to reorder",
+      "moveCardAria": "Move {name}: drag or use arrow keys",
+      "sizeGroupAria": "Size options for {name}",
+      "removeCard": "Remove",
+      "removeCardAria": "Remove {name}"
+    },
+    "sizes": {
+      "s": "S",
+      "m": "M",
+      "t": "Tall",
+      "l": "L",
+      "w": "Wide",
+      "x": "Full"
+    },
+    "cards": {
+      "overviewUnavailable": "Overview module is not loaded",
+      "kpi": {
+        "title": "Runtime Overview",
+        "desc": "Key metrics across devices, resources and today status"
+      },
+      "apps": {
+        "title": "Applications",
+        "desc": "Quick launcher for authorized applications with category & favorite filters"
+      },
+      "quick": {
+        "title": "Quick Access",
+        "desc": "Direct links to frequently used pages",
+        "empty": "No quick links available"
+      },
+      "recent": {
+        "title": "Recent Visits",
+        "desc": "Recently visited business pages"
+      },
+      "resources": {
+        "title": "Resources",
+        "desc": "Online status of IoT devices, video and platform assets"
+      },
+      "today": {
+        "title": "Today Metrics",
+        "desc": "Real-time alerts, events and daily runtime totals"
+      },
+      "quotas": {
+        "title": "Project Quotas",
+        "desc": "Quota limits and current project usage"
+      },
+      "announcements": {
+        "title": "Announcements",
+        "desc": "Latest system notices and platform announcements"
+      }
+    },
+    "gallery": {
+      "title": "Card Library",
+      "sizesLabel": "Sizes",
+      "add": "Add",
+      "added": "Added",
+      "groups": {
+        "common": "Common",
+        "overview": "Data Overview",
+        "other": "Other"
+      }
+    },
+    "empty": {
+      "editingTitle": "No cards in this view",
+      "viewTitle": "No cards available to display"
+    },
+    "toast": {
+      "homeViewSet": "Workbench will open \"{name}\" by default",
+      "homeViewLast": "Workbench will open your last viewed tab",
+      "viewCreated": "Created \"{name}\"",
+      "viewSaved": "Saved \"{name}\"",
+      "viewDeleted": "Deleted \"{name}\"",
+      "restored": "Restored default layout. Click Done to apply.",
+      "cardAdded": "Added \"{name}\"",
+      "cardRemoved": "Removed \"{name}\"",
+      "favorited": "Pinned \"{name}\" to favorites",
+      "unfavorited": "Removed \"{name}\" from favorites",
+      "linkCopied": "Copied access link for \"{name}\"",
+      "linkCopyFailed": "Copy failed, please copy manually"
+    }
+  }
 }
