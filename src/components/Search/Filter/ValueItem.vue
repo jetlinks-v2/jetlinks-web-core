@@ -4,13 +4,14 @@ import { useI18n } from 'vue-i18n'
 import Tree from './ValueComponents/Tree.vue'
 import DatePicker from './ValueComponents/DatePicker.vue'
 import RangePicker from './ValueComponents/RangePicker.vue'
+import ConditionDurationValueEditor from '../../ConditionFilter/ConditionDurationValueEditor.vue'
 import { useColumnItemOptions, useColumnsMap } from './hooks/useSearchEngine'
 import { isArrayTermType, isRangeTermType, isSetTermType } from './setting'
 import { normalizeOptionTree } from './utils'
 
 const props = defineProps({
   value: {
-    type: [String, Number, Array, Object],
+    type: [String, Number, Boolean, Array, Object],
     default: undefined,
   },
   column: {
@@ -169,7 +170,8 @@ watch(myValue, (val) => {
 <template>
   <div class="filter-terms-value-item" :class="{ 'filter-terms-value-item--embedded': embedded }" :style="{ minWidth: embedded ? '0' : '7.5rem' }">
 
-    <div v-if="isScalarSetMode" class="filter-terms-value-item__set">
+    <ConditionDurationValueEditor v-if="type === 'duration'" v-model:value="myValue" :term-type="termType" />
+    <div v-else-if="isScalarSetMode" class="filter-terms-value-item__set">
       <div class="filter-terms-value-item__set-values">
         <div v-for="(value, index) in setValues" :key="index" class="filter-terms-value-item__set-row" role="group" :aria-label="$t('components.SearchFilter.multiValue.item', { index: index + 1 })">
           <ValueItem :value="value" :column="column" term-type="eq" :show-action="false" embedded

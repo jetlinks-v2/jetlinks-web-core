@@ -26,7 +26,7 @@ function harness(t) {
 }
 
 test('page collisions are order independent and applicability keeps original identity separate from business type', () => {
-  const { objectPageRegistry, objectPageApplies } = createDashboardLoader()('object-capability/pages.ts')
+  const { objectPageRegistry, objectPageApplies, defaultObjectPage } = createDashboardLoader()('object-capability/pages.ts')
   const page = { name: () => '消防设施', component: {}, objectTypes: ['device'], businessTypes: ['fireFacility'] }
   const a = { moduleId: 'a', objectPages: { summary: page, healthy: page } }, b = { moduleId: 'b', objectPages: { summary: page } }
   for (const modules of [[a, b], [b, a]]) {
@@ -36,6 +36,14 @@ test('page collisions are order independent and applicability keeps original ide
     assert.equal(objectPageApplies(result.get('healthy'), { objectType: 'fireFacility' }), false)
     assert.equal(objectPageApplies(result.get('healthy'), { objectType: 'device', businessTypeId: 'waterMeter' }), false)
   }
+  const defaults = [
+    { ...page, id: 'device', moduleId: 'a', default: true, businessTypes: ['fireFacility'] },
+    { ...page, id: 'water', moduleId: 'b', businessTypes: ['waterMeter'], default: true },
+  ]
+  assert.equal(defaultObjectPage(defaults, { objectType: 'device', businessTypeId: 'fireFacility' })?.id, 'device')
+  assert.equal(defaultObjectPage(defaults, { objectType: 'device', businessTypeId: 'waterMeter' })?.id, 'water')
+  assert.equal(defaultObjectPage([{ ...page, id: 'one', moduleId: 'a', default: true }, { ...page, id: 'two', moduleId: 'b', default: true }], { objectType: 'device' }), undefined)
+  assert.equal(defaultObjectPage(defaults, { objectType: 'product' }), undefined)
 })
 
 test('late page registration, context, refresh, leave protection and withdrawal use the same host', async t => {

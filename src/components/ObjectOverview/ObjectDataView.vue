@@ -11,6 +11,8 @@ import type { ObjectMemberState } from '../../object-capability/useObjectCapabil
 import { formatCompactNumber } from '../../utils/numberFormat'
 import ObjectValueFields from './ObjectValueFields.vue'
 import ObjectFileValue from './ObjectFileValue.vue'
+import ObjectGeoPointValue from './ObjectGeoPointValue.vue'
+import { geoPointValue } from '../../object-capability/geoPointValue'
 import { isFileValueType } from '../../object-capability/fileValue'
 import ObjectBooleanMatrix from './ObjectBooleanMatrix.vue'
 import ObjectLinkView from './ObjectLinkView.vue'
@@ -34,6 +36,7 @@ const registry = useObjectPresentationRegistry()
 const presentation = computed(() => objectValuePresentation(props.context?.object?.type || props.context?.member?.ref.type, valueSemantics(props.context, props.metadata), registry.value))
 const failed = ref(false)
 const displayValue = computed(() => presentationValue(props.value, props.metadata))
+const geoPoint = computed(() => props.metadata?.type === 'geoPoint' ? geoPointValue(displayValue.value) : undefined)
 onErrorCaptured(() => { if (presentation.value && !failed.value) { failed.value = true; return false } })
 watch([presentation, () => props.value], () => { failed.value = false })
 const collection = computed(() => !sensitive.value && Array.isArray(props.value) ? props.value : undefined)
@@ -96,6 +99,7 @@ const text = computed(() => {
   <span v-if="state === 'loading'" class="object-value__muted" role="status"><a-spin size="small" /> {{ t('loading') }}</span>
   <span v-else-if="state === 'failed'" class="object-value__muted" role="status">{{ t('loadFailed') }} <a-button type="link" size="small" @click="$emit('retry')">{{ t('retry') }}</a-button></span>
   <component v-else-if="value != null && !sensitive && presentation && !failed" :is="presentation.component" :value="displayValue" :metadata="metadata" :context="context || {}" :compact="compact" />
+  <ObjectGeoPointValue v-else-if="geoPoint" :value="displayValue" />
   <ObjectFileValue v-else-if="isFileValueType(metadata)" :value="value" />
   <div v-else-if="collection || record" class="object-value__structure" :class="{ 'is-expanded': expanded, 'object-value__structure--wide': expanded && !booleanMatrix && !compactArray }">
   <ObjectValueFields v-if="primaryFields.length" :fields="primaryFields" :value="value as Record<string, unknown>" :metadata="metadata" :context="context" @open="$emit('open', $event)" />
