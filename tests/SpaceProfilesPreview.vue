@@ -30,20 +30,26 @@ const { values, loading, failed } = useObjectCapabilities(computed(() => target)
 const object = computed(() => ({ ...target, name: typeof values.value[nameKey]?.value === 'string' ? values.value[nameKey].value as string : undefined }))
 const address = computed(() => values.value[addressKey]?.value)
 const profiles = ref<InstanceType<typeof ObjectBusinessProfiles>>()
+const page = ref<InstanceType<typeof ObjectPageHost>>()
+const overview = new URLSearchParams(location.search).get('page') === 'overview'
 const opened = ref<ObjectReference>()
-async function refresh() { await profiles.value?.refresh() }
+async function refresh() { if (overview) page.value?.refresh(); else await profiles.value?.refresh() }
 </script>
 <template>
   <a-config-provider :locale="zhCN">
     <main class="space-profiles-preview">
       <ContentPanel class="space-profiles-preview__surface" :padding="24" bordered>
         <template #title><DetailHeader :title="object.name || fixtureText('title')" variant="summary">
+          <template v-if="overview" #description>{{ fixtureText('facility') }}</template>
           <template #actions><a-button @click="refresh">{{ fixtureText('refresh') }}</a-button></template>
           <template v-if="address" #meta>{{ address }}</template>
         </DetailHeader></template>
         <a-alert v-if="failed || values[nameKey]?.status === 'failed'" type="warning" :message="fixtureText('loadFailed')" show-icon />
         <a-skeleton v-else-if="loading || values[nameKey]?.status !== 'ready'" active />
-        <ObjectBusinessProfiles v-else ref="profiles" :object="object" :source="source" appearance="sections" @open="opened = $event" />
+        <template v-else>
+          <ObjectPageHost v-if="overview" ref="page" :page-ref="fixturePages.facility" :object="object" />
+          <ObjectBusinessProfiles v-else ref="profiles" :object="object" :source="source" appearance="sections" @open="opened = $event" />
+        </template>
       </ContentPanel>
       <a-drawer :open="!!opened" :title="opened?.name || fixtureText('detail')" width="min(640px, 100vw)" destroy-on-close @close="opened = undefined">
         <ObjectPageHost v-if="opened" :page-ref="fixturePages.fireDetail" :object="opened" />

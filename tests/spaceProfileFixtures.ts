@@ -71,7 +71,6 @@ export const propertyFixturePages: Record<string, ObjectPageDefinition> = {
 }
 export const facilityFixturePages: Record<string, ObjectPageDefinition> = {
   [fixturePages.facility]: { name: () => fixtureText('facility'), objectTypes: ['space'],
-    businessProfile: { providerId: 'test-facility-overview', profileKeys: ['facility-overview'] },
     component: defineAsyncComponent(() => import('./FacilityOverviewPageFixture.vue')),
     headerItems: [{ id: 'count', kind: 'operation', selection: () => selection(fixtureMembers.facilityQuery) }] },
 }

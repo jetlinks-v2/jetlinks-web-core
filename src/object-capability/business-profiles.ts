@@ -12,7 +12,7 @@ export interface ObjectBusinessProfileTypeBinding {
   values: FormValues
 }
 
-/** A source-authorized business view. profileKey identifies a view definition, not an object type or semantic term. */
+/** Source-authorized information maintained with the object; analytics use ordinary object pages. */
 export interface ObjectBusinessProfile {
   id: string
   object: ObjectReference

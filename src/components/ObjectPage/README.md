@@ -1,5 +1,7 @@
 # 对象业务整页
 
+编辑宿主只承载与当前对象一起维护的业务信息：动态字段和模块自有表单。统计概览、运行状态、告警等查询内容走普通 objectPages，不声明 businessProfile，也不注册 QueryObjectBusinessProfiles。只读权限不会改变业务资料的归属；不能通过 readonly、缺少 record/typeBinding 或有无保存按钮推断内容用途。设施概览样本使用独立普通对象页面，编辑预览只加载真实维护扩展。
+
 模块通过已有 `moduleRegistry.register(moduleId, { objectPages: { 'facilities.operations': definition } })` 注册整页，页面稳定 ID 是资源 key。使用方只依赖 `@jetlinks-web-core/components/ObjectPage`；本体资源配置保存 `kind: 'module'`、`pageRef`、`parameters`，不保存组件、URL、实例数据或代码。
 
 `ObjectPageDefinition` 提供国际化 name/description、可选 icon、objectTypes/businessTypes 选择提示及 component。异步页面使用 Vue `defineAsyncComponent`。`settings` 可选，接收 `modelValue/context/disabled`，在原位编辑确认后发出 `update:modelValue` 更新宿主草稿，不自行保存。参数不得包含密钥；业务校验与授权继续归 owner。
@@ -22,7 +24,7 @@ ObjectBusinessProfiles 默认 `appearance="card"` 保留独立分区；已由详
 
 整份资料也沿已有 `objectPages` 贡献：定义中显式设置 `businessProfile: { providerId: '业务来源', profileKeys: ['稳定资料标识'] }`，可再限制 objectTypes；类型应用页面仍可附加 businessTypes 约束。资料实例 ID 和标题不用于页面匹配。普通工作台不自动挂入资料区。匹配唯一页面后沿 ObjectPageHost 装载；多个匹配不按顺序覆盖，缺失/加载失败保留引用；只有带 typeBinding 的资料提供通用字段入口，独立档案显示缺页提示。迟到注册不会替换已有草稿；模块草稿发生页面冲突时保留内容并拒绝提交，取消后重新解析当前注册结果。
 
-业务视图页通过 `ObjectPageProps.profile` 接收 `{ profile, save? }`。profileKey 标识来源内的视图定义，不是对象类型或本体语义标识；可选 record 引用原业务对象，不要求是档案，也不隐含导航或 CRUD 授权。record 与 typeBinding 均可缺失，例如只读统计概览。类型应用专属内容位于可选 typeBinding，只有它提供 save(patch)；独立业务对象自行调用原业务动作。save 返回已提交回执，模块沿原表单提交结果接纳服务端规范化值作为新基线；使用元数据表单时通过原绑定转换不透明 UI key。模块发出 `dirty-change`，可 expose `save/restore/saving` 让宿主在统一分区标题旁显示局部操作；复杂业务动作仍由模块按实际 owner 授权。`beforeLeave` 可阻止离开；未保存提示由宿主管理，避免模块重复提示。模块内容不重复绘制分区业务标题。
+业务视图页通过 `ObjectPageProps.profile` 接收 `{ profile, save? }`。profileKey 标识来源内的视图定义，不是对象类型或本体语义标识；可选 record 引用原业务对象，不要求是档案，也不隐含导航或 CRUD 授权。record 与 typeBinding 均为可选，不据此扩大编辑宿主的内容范围。类型应用专属内容位于可选 typeBinding，只有它提供 save(patch)；独立业务对象自行调用原业务动作。save 返回已提交回执，模块沿原表单提交结果接纳服务端规范化值作为新基线；使用元数据表单时通过原绑定转换不透明 UI key。模块发出 `dirty-change`，可 expose `save/restore/saving` 让宿主在统一分区标题旁显示局部操作；复杂业务动作仍由模块按实际 owner 授权。`beforeLeave` 可阻止离开；未保存提示由宿主管理，避免模块重复提示。模块内容不重复绘制分区业务标题。
 
 默认资料分区使用 ContentPanel；无修改时不显示保存/取消，单一内部表单标题隐藏，多组字段保留分组。没有字段或模块内容的有效类型应用不生成空正文；现实类别按已应用修订的 classificationScheme 判定，旧定义不根据名称或字段反推用途。`applications` 插槽接收获准资料投影，完整分类/应用摘要由宿主调用原类型应用查询。默认传输适配只处理类型应用字段：将现有表单草稿转为 `expectedRevision + changes`，接纳 owner 已提交的 `{ revision, values }`，再映射回同一表单会话；不向请求传 extensions。其他专业聚合沿模块的原来源/动作及已有 ObjectPages 接入，不强制写入类型绑定。后续读取失败单独提示刷新失败，不让成功保存进入重提交流程。
 
