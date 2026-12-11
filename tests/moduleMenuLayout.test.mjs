@@ -96,3 +96,40 @@ test('现有初始化入口读取已安装模块合并菜单，既有更新API�
   assert.equal(patches[0][1][0].children.length, 2)
   assert.equal(reconcileAuthorizedMenuLayout([], getModulesMenu()).menus.length, 0)
 })
+
+test('初始化保留运行时和业务应用的系统设置，同归属的补充菜单按有效 owner 合并', () => {
+  const systemGroup = { code: 'system', url: '/system' }
+  const organization = { code: 'Org-And-Users', url: '/system/ou' }
+  const personnel = { code: 'system/Personnel', url: '/system/ou/personnel' }
+  const project = {
+    ...systemGroup, id: 'project-system', owner: 'iot', children: [
+      { ...organization, children: [{ ...personnel, id: 'project-personnel' }] },
+      { code: 'system/Menu', id: 'project-menu' },
+    ],
+  }
+  const application = {
+    ...systemGroup, id: 'app-system', owner: 'app', children: [
+      { ...organization, children: [{ ...personnel, id: 'app-personnel' }] },
+    ],
+  }
+  const pipeline = createModuleLoader({
+    [resolve(sourceRoot, 'views/init-home/data/baseMenu.ts')]: { __esModule: true, default: [project] },
+    '@jetlinks-web-core/utils/modules': { getModulesMenu: () => [application] },
+  })
+  const { default: getInitializationMenus, mergeTrees } = pipeline('views/init-home/data/index.ts')
+  const menus = getInitializationMenus('iot')
+  assert.deepEqual(menus.map(menu => [menu.owner, menu.id]), [
+    ['iot', 'project-system'], ['app', 'app-system'],
+  ])
+  assert.equal(menus[0].children[0].children[0].id, 'project-personnel')
+  assert.equal(menus[0].children[1].id, 'project-menu')
+  assert.equal(menus[1].children.length, 1)
+  assert.equal(menus[1].children[0].children[0].id, 'app-personnel')
+
+  const merged = mergeTrees(menus, [{
+    ...systemGroup, children: [{ ...organization, owner: 'iot', children: [{ code: 'system/User' }] }],
+  }], 'iot')
+  assert.equal(merged.length, 2)
+  assert.deepEqual(merged[0].children[0].children.map(menu => menu.code), ['system/Personnel', 'system/User'])
+  assert.deepEqual(merged[1], menus[1])
+})
