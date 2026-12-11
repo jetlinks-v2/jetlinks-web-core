@@ -641,6 +641,20 @@ test('an explicitly closed multi-select popup leaves Escape available to cancel 
   assert.deepEqual(view.values, [])
 })
 
+test('popup callbacks reach the owner once while preserving internal state and the accepted value', async t => {
+  for (const type of ['select', 'date', 'time', 'dateRange', 'timeRange']) {
+    const calls = [], event = type === 'select' ? 'onDropdownVisibleChange' : 'onOpenChange'
+    const view = mount(Editable, { type, componentProps: { [event]: open => calls.push(open) } }); t.after(() => view.app.unmount())
+    await view.start()
+    view.input().props[event](true); await flush()
+    if (type === 'select') assert.equal(view.input().props.open, true)
+    view.input().props[event](false); await flush()
+    if (type === 'select') assert.equal(view.input().props.open, false)
+    assert.deepEqual(calls, [true, false])
+    assert.deepEqual(view.values, [])
+  }
+})
+
 test('choice popups own Enter and the first Escape; only native change commits a completed value', async t => {
   for (const type of ['select', 'date', 'time', 'dateRange', 'timeRange']) {
     const initial = type.endsWith('Range') ? ['2026-11-01', '2026-11-07'] : 'one'
