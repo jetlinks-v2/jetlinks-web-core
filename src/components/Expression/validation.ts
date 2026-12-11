@@ -19,6 +19,7 @@ function analyze(root:ExpressionNode,context:ExpressionEditorContext) {
   }
   function visit(node:ExpressionNode):Types {
     if(node.type === 'literal')return one(normalizeExpressionType(node.valueType))
+    if(node.type === 'object') {Object.values(node.entries).forEach(visit);return one('object')}
     if(node.type === 'reference') {
       const schema=context.references.find(item=>item.id === node.id && JSON.stringify(item.path) === JSON.stringify(node.path))?.schema
       const type=schema?.type === 'enum' ? typeof schema.valueType === 'object' ? (schema.valueType as Record<string,unknown>)?.type : schema.valueType : schema?.type

@@ -111,6 +111,7 @@ export function explanationFacts(root:ExpressionNode,explanation:ExpressionExpla
     }
     else if(node.type === 'unary' && record.kind === 'operator') children=[[node.operand,[...path,'operand']]]
     else if(node.type === 'call' && record.kind === 'call') children=node.arguments.map((item,index)=>[item,[...path,'arguments',index]])
+    else if(node.type === 'object' && record.kind === 'object') children=Object.entries(node.entries).map(([field,item])=>[item,[...path,'entries',field]])
     else if(!(node.type === 'literal' && record.kind === 'literal')) return false
     if(children.length !== childRecords.length) return false
     if(!children.every(([child,childPath],index)=>visit(child,childRecords[index],childPath)))return false

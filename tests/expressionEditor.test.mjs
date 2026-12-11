@@ -28,6 +28,15 @@ function changed(root,from,to,insert,ctx=context) {
 const condition={type:'binary',operator:'eq',left:reference('state'),right:literal(null,'null')}
 const original={type:'conditional',condition,whenTrue:literal('0.12345678901234567890'),whenFalse:{type:'call',function:'math.round',arguments:[literal('9007199254740993','long')]}}
 
+test('对象映射保留原引用与数值类型，文本编辑能往返且不接受方法和动态键',()=>{
+  const root={type:'object',entries:{properties:{type:'object',entries:{value:reference('stats',['online']),optional:literal(null,'null')}}}}
+  const source=expressionDocument(root,context,t)
+  const edited=parseExpressionDocument(`${source.text} `,source,context,root,t)
+  assert.equal(edited.error,undefined);assert.deepEqual(JSON.parse(JSON.stringify(edited.node)),root)
+  assert.ok(parseExpressionDocument('({["dynamic"]: 1})',source,context,root,t).error)
+  assert.ok(parseExpressionDocument('({method(){return 1}})',source,context,root,t).error)
+})
+
 test('连续文档显示业务名称，完整往返保留原树身份及精确数值',()=>{
   const source=expressionDocument(original,context,t)
   assert.ok(source.tokens.some(item=>item.label==='设备状态'))
@@ -68,7 +77,7 @@ test('目录补全仅映射稳定引用和允许函数；拒绝任意JS及未完
   const fn=options.find(item=>item.type==='function')
   const good=parseExpressionDocument(fn.apply.replace('()','(25, 2)'),{...source,spans:[],tokens:[]},context,original,t)
   assert.equal(good.node.function,'math.round')
-  for(const text of ['window.alert(1)','设备状态 = 1','({a:1})','[1,2]','(()=>1)()','四舍五入()','1 +','["不存在"]']) {
+  for(const text of ['window.alert(1)','设备状态 = 1','({get a(){return 1}})','[1,2]','(()=>1)()','四舍五入()','1 +','["不存在"]']) {
     assert.ok(parseExpressionDocument(text,{...source,spans:[],tokens:[]},context,original,t).error,text)
   }
 })
