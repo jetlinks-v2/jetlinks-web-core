@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, resolveComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
 import ObjectDataView from './ObjectDataView.vue'
@@ -9,7 +9,8 @@ import { objectOverviewMessages } from './messages'
 import type { ObjectReference, ObjectReferenceValue } from '../../object-capability/types'
 
 // Presentation only: the host owns navigation and the source owns target access.
-const props = defineProps<{ value: ObjectReferenceValue; disabled?: boolean }>()
+const props = withDefaults(defineProps<{ value: ObjectReferenceValue; disabled?: boolean; interactive?: boolean }>(), { interactive: true })
+const ReferenceButton = resolveComponent('a-button')
 useObjectPresentationRegistry()
 defineEmits<{ open: [object: ObjectReference] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
@@ -18,7 +19,7 @@ const remaining = computed(() => props.value.items.slice(3))
 </script>
 <template>
   <div v-if="value.links?.length" class="object-references object-references--roles">
-    <ObjectLinkView v-for="(link, index) in value.links" :key="index" :link="link" :role-label="value.roleLabel" :disabled="disabled" @open="$emit('open', $event)" />
+    <ObjectLinkView v-for="(link, index) in value.links" :key="index" :link="link" :role-label="value.roleLabel" :disabled="disabled" :interactive="interactive" @open="$emit('open', $event)" />
     <small v-if="value.limited" class="object-references__muted">{{ t('limited') }}</small>
   </div>
   <div v-else class="object-references">
@@ -34,16 +35,16 @@ const remaining = computed(() => props.value.items.slice(3))
       :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.displayUnavailable ? t('unavailable') : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
       :trigger="['hover', 'focus']"
     >
-      <a-button
-        type="link"
+      <component
+        :is="interactive ? ReferenceButton : 'span'"
+        v-bind="interactive ? { type: 'link', disabled: disabled || item.unavailable } : {}"
         class="object-references__item"
         :aria-label="item.display ? undefined : item.name || item.id"
-        :disabled="disabled || item.unavailable"
-        @click="$emit('open', item)"
+        @click="interactive && $emit('open', item)"
       >
         <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
         <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" :context="{ object: item, field: item.display.metadata }" compact /><template v-else>{{ item.name || item.id }}</template></span>
-      </a-button>
+      </component>
     </a-tooltip>
     <a-popover
       v-if="remaining.length"
@@ -65,16 +66,16 @@ const remaining = computed(() => props.value.items.slice(3))
             :title="item.unavailable ? t('referenceUnavailable', { id: item.id }) : item.displayUnavailable ? t('unavailable') : item.name && item.name !== item.id ? `${item.name} · ${item.id}` : item.id"
             :trigger="['hover', 'focus']"
           >
-            <a-button
-              type="link"
+            <component
+              :is="interactive ? ReferenceButton : 'span'"
+              v-bind="interactive ? { type: 'link', disabled: disabled || item.unavailable } : {}"
               class="object-references__item"
               :aria-label="item.display ? undefined : item.name || item.id"
-              :disabled="disabled || item.unavailable"
-              @click="$emit('open', item)"
+              @click="interactive && $emit('open', item)"
             >
               <ObjectTypeIcon :type-id="item.type" aria-hidden="true" />
               <span class="object-references__name"><ObjectDataView v-if="item.display" :value="item.display.value" :metadata="item.display.metadata.valueType" :context="{ object: item, field: item.display.metadata }" compact /><template v-else>{{ item.name || item.id }}</template></span>
-            </a-button>
+            </component>
           </a-tooltip>
         </div>
       </template>
@@ -103,7 +104,7 @@ const remaining = computed(() => props.value.items.slice(3))
   max-height: 280px;
   overflow: auto;
 }
-.object-references__item.ant-btn {
+.object-references__item {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
