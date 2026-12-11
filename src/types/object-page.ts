@@ -5,6 +5,7 @@ import type { ObjectBusinessProfilePageContext } from '../object-capability/busi
 export interface ObjectPageContext {
   objectType: string
   businessTypeId?: string
+  profile?: { providerId: string; profileKey: string }
 }
 
 export interface ObjectPageProps {
@@ -40,8 +41,8 @@ export interface ObjectPageDefinition {
   icon?: string
   objectTypes?: readonly string[]
   businessTypes?: readonly string[]
-  /** Opt in to profile content. Must explicitly list its businessTypes. */
-  businessProfile?: boolean
+  /** Explicit profile contract; instance IDs and display names never select pages. */
+  businessProfile?: { providerId: string; profileKeys: readonly string[] }
   component: Component<ObjectPageProps>
   /** Emits update:modelValue into the host draft; it does not save configuration itself. */
   settings?: Component<ObjectPageSettingsProps>

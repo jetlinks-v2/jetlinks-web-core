@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { objectBusinessProfilesApi } from '../../api/object-business-profiles'
 import type { ObjectBusinessProfile, ObjectBusinessProfileSource } from '../../object-capability/business-profiles'
+import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
 import type { ObjectReference } from '../../object-capability/types'
 import type { FormValues } from '../Form/types'
 
@@ -14,17 +15,19 @@ export function useObjectBusinessProfiles(object: Ref<ObjectReference>, source: 
   function apply(items: ObjectBusinessProfile[]) {
     const keys = new Set<string>()
     for (const item of items) {
-      if (!item.id || keys.has(item.id) || item.object.type !== object.value.type || item.object.id !== object.value.id) {
+      const key = objectBusinessProfileKey(item)
+      if (!item.id || !item.providerId || !item.profileKey || keys.has(key) || item.object.type !== object.value.type || item.object.id !== object.value.id) {
         throw new Error('Invalid business profile identity')
       }
-      keys.add(item.id)
+      keys.add(key)
     }
-    const previousById = new Map(profiles.value.map(item => [item.id, item]))
+    const previousById = new Map(profiles.value.map(item => [objectBusinessProfileKey(item), item]))
     profiles.value = items.map(item => {
-      const previous = previousById.get(item.id)
+      const previous = previousById.get(objectBusinessProfileKey(item))
       return previous && JSON.stringify(previous) === JSON.stringify(item) ? previous : item
     })
-    const writable = new Set(items.filter(item => item.writeFields.length).map(item => item.id))
+    // Domain pages own their edit permissions and dirty state; the host only retains still-visible profiles.
+    const writable = new Set(items.filter(item => item.typeBinding ? item.typeBinding.writeFields.length : item.available).map(objectBusinessProfileKey))
     dirty.value = new Set([...dirty.value].filter(id => writable.has(id)))
   }
   function fail(failure: unknown) {
@@ -53,8 +56,9 @@ export function useObjectBusinessProfiles(object: Ref<ObjectReference>, source: 
     const saved = await source.patch(selected, profile, patch)
     if (version !== epoch) return saved
     // The committed receipt is authoritative even if the following authorized refresh fails.
-    profiles.value = profiles.value.map(item => item.id === profile.id ? { ...item, ...saved } : item)
-    setDirty(profile.id, false)
+    const key = objectBusinessProfileKey(profile)
+    profiles.value = profiles.value.map(item => objectBusinessProfileKey(item) === key ? { ...item, typeBinding: item.typeBinding ? { ...item.typeBinding, ...saved } : item.typeBinding } : item)
+    setDirty(profile, false)
     const responseVersion = ++projection
     try {
       const items = await source.list(selected)
@@ -65,7 +69,8 @@ export function useObjectBusinessProfiles(object: Ref<ObjectReference>, source: 
     }
     return saved
   }
-  function setDirty(id: string, value: boolean) {
+  function setDirty(profile: ObjectBusinessProfile, value: boolean) {
+    const id = objectBusinessProfileKey(profile)
     const next = new Set(dirty.value)
     if (value) next.add(id); else next.delete(id)
     dirty.value = next

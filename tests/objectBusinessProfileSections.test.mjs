@@ -4,9 +4,9 @@ import * as vue from 'vue'
 import { createDashboardLoader, passthrough } from './helpers/dashboardRuntime.mjs'
 import { createComponentRenderer, flush, walk, textContent } from './helpers/componentRuntime.mjs'
 
-const profile = () => ({ id: 'application', object: { type: 'space', id: 'community' }, businessTypeId: 'property', name: 'Property',
-  revision: 1, modelRevision: 1, available: true, properties: [{ id: 'customFields.contact.name', name: 'Contact', valueType: { type: 'string' } }],
-  values: {}, writeFields: ['customFields.contact.name'] })
+const profile = () => ({ id: 'application', object: { type: 'space', id: 'community' }, providerId: 'object-type-bindings', profileKey: 'property', name: 'Property', available: true,
+  typeBinding: { businessTypeId: 'property', revision: 1, modelRevision: 1, properties: [{ id: 'customFields.contact.name', name: 'Contact', valueType: { type: 'string' } }],
+  values: {}, writeFields: ['customFields.contact.name'] } })
 
 function harness(t, initial = profile()) {
   const registry = vue.ref(new Map()), entry = vue.ref(initial), dirty = [], calls = []
@@ -30,7 +30,7 @@ function harness(t, initial = profile()) {
   })('components/ObjectPage/ObjectBusinessProfileSection.vue').default
   const view = createComponentRenderer(), section = vue.ref()
   const app = view.renderer.createApp({ render: () => vue.h(Section, { ref: section, profile: entry.value,
-    submit: async (owner, patch) => { calls.push([owner, patch]); return { revision: owner.revision + 1, values: patch } },
+    submit: async (owner, patch) => { calls.push([owner, patch]); return { revision: owner.typeBinding.revision + 1, values: patch } },
     onDirty: value => dirty.push(value) }) })
   for (const name of ['a-alert', 'a-button', 'a-space']) app.component(name, passthrough(name))
   app.mount(view.root); t.after(() => app.unmount())
@@ -54,7 +54,7 @@ test('one business heading and local dirty actions use the shared form session',
 })
 
 test('empty schemas do not create empty panels; unavailable sources remain visible', async t => {
-  const h = harness(t, { ...profile(), properties: [], writeFields: [] })
+  const h = harness(t, { ...profile(), typeBinding: { ...profile().typeBinding, properties: [], writeFields: [] } })
   assert.equal(walk(h.root, node => node.type === 'panel').length, 0)
   h.entry.value = { ...h.entry.value, available: false }; await flush()
   assert.equal(walk(h.root, node => node.type === 'a-alert').length, 1)
@@ -62,7 +62,7 @@ test('empty schemas do not create empty panels; unavailable sources remain visib
 
 test('module content preserves the application identity, save boundary and leave veto', async t => {
   const h = harness(t)
-  h.registry.value = new Map([['property.profile', { id: 'property.profile', name: () => 'Property', businessProfile: true,
+  h.registry.value = new Map([['property.profile', { id: 'property.profile', name: () => 'Property', businessProfile: { providerId: 'object-type-bindings', profileKeys: ['property'] },
     businessTypes: ['property'], component: {} }]])
   await flush()
   assert.equal(h.page().props.pageRef, 'property.profile')
@@ -78,7 +78,7 @@ test('module content preserves the application identity, save boundary and leave
 
 test('late module registration does not replace a generic form draft', async t => {
   const h = harness(t); h.form().dirty(true); await flush()
-  h.registry.value = new Map([['property.profile', { id: 'property.profile', businessProfile: true, businessTypes: ['property'] }]])
+  h.registry.value = new Map([['property.profile', { id: 'property.profile', businessProfile: { providerId: 'object-type-bindings', profileKeys: ['property'] }, businessTypes: ['property'] }]])
   await flush()
   assert.equal(h.page(), undefined)
   assert.match(textContent(h.root), /Fields/)
@@ -88,7 +88,7 @@ test('late module registration does not replace a generic form draft', async t =
 
 test('late matching pages report conflict instead of retaining the first registration', async t => {
   const h = harness(t)
-  const page = id => ({ id, name: () => id, businessProfile: true, businessTypes: ['property'], component: {} })
+  const page = id => ({ id, name: () => id, businessProfile: { providerId: 'object-type-bindings', profileKeys: ['property'] }, businessTypes: ['property'], component: {} })
   h.registry.value = new Map([['first', page('first')]]); await flush()
   assert.equal(h.page().props.pageRef, 'first')
   h.registry.value = new Map([['first', page('first')], ['second', page('second')]]); await flush()
@@ -98,7 +98,7 @@ test('late matching pages report conflict instead of retaining the first registr
 
 test('a conflicting registration preserves an active draft and blocks its save callback', async t => {
   const h = harness(t)
-  const page = id => ({ id, name: () => id, businessProfile: true, businessTypes: ['property'], component: {} })
+  const page = id => ({ id, name: () => id, businessProfile: { providerId: 'object-type-bindings', profileKeys: ['property'] }, businessTypes: ['property'], component: {} })
   h.registry.value = new Map([['first', page('first')]]); await flush()
   h.page().dirty(true); await flush()
   const active = h.page()
@@ -112,8 +112,21 @@ test('a conflicting registration preserves an active draft and blocks its save c
   assert.match(textContent(h.root), /Fields/)
 })
 
+test('independent records require a matching page and expose no type application save', async t => {
+  const h = harness(t, { id: 'record', object: profile().object, providerId: 'fire', profileKey: 'archive',
+    name: 'Fire archive', available: true, record: { type: 'fire-archive', id: 'record' } })
+  assert.equal(h.form(), undefined)
+  assert.equal(walk(h.root, node => node.type === 'a-alert').length, 1)
+  h.registry.value = new Map([['fire.archive', { id: 'fire.archive',
+    businessProfile: { providerId: 'fire', profileKeys: ['archive'] }, component: {} }]])
+  await flush()
+  assert.equal(h.page().props.profile.profile.record.id, 'record')
+  assert.equal(h.page().props.profile.save, undefined)
+  assert.deepEqual(h.calls, [])
+})
+
 test('accepted entity values map back to the original opaque form keys', async t => {
   const h = harness(t)
   const result = await h.form().props.submit({ customFields: { contact: { name: 'canonical' } } })
-  assert.deepEqual(result.values, { [JSON.stringify(['application', 'customFields.contact.name'])]: 'canonical' })
+  assert.deepEqual(result.values, { [JSON.stringify([JSON.stringify(['space', 'community', 'object-type-bindings', 'application']), 'customFields.contact.name'])]: 'canonical' })
 })

@@ -2,27 +2,38 @@ import type { FormPropertyMetadata } from '../components/Form/metadata'
 import type { FormValues } from '../components/Form/types'
 import type { ObjectReference } from './types'
 
-/** One authorized source/application owns one schema, value revision and save action. */
-export interface ObjectBusinessProfile {
-  id: string
-  object: ObjectReference
+/** The default field adapter's content; independent business records do not need a type application. */
+export interface ObjectBusinessProfileTypeBinding {
   businessTypeId: string
-  name: string
   revision: number
   modelRevision: number
-  available: boolean
   properties: FormPropertyMetadata[]
   writeFields: string[]
   values: FormValues
 }
 
-export interface ObjectBusinessProfileSource {
-  list(object: ObjectReference, signal?: AbortSignal): Promise<ObjectBusinessProfile[]>
-  patch(object: ObjectReference, profile: ObjectBusinessProfile, patch: FormValues): Promise<Pick<ObjectBusinessProfile, 'revision' | 'values'>>
+/** A source-authorized view of the original object, optionally backed by an independent domain record. */
+export interface ObjectBusinessProfile {
+  id: string
+  object: ObjectReference
+  providerId: string
+  profileKey: string
+  name: string
+  available: boolean
+  record?: ObjectReference | null
+  typeBinding?: ObjectBusinessProfileTypeBinding | null
 }
 
-/** A module edits only this authorized application; the host owns persistence and leave protection. */
+export const objectBusinessProfileKey = (profile: ObjectBusinessProfile): string =>
+  JSON.stringify([profile.object.type, profile.object.id, profile.providerId, profile.id])
+
+export interface ObjectBusinessProfileSource {
+  list(object: ObjectReference, signal?: AbortSignal): Promise<ObjectBusinessProfile[]>
+  patch(object: ObjectReference, profile: ObjectBusinessProfile, patch: FormValues): Promise<Pick<ObjectBusinessProfileTypeBinding, 'revision' | 'values'>>
+}
+
+/** Authorized profile context; only type-application fields receive the host's save adapter. */
 export interface ObjectBusinessProfilePageContext {
   profile: ObjectBusinessProfile
-  save(patch: FormValues): ReturnType<ObjectBusinessProfileSource['patch']>
+  save?: (patch: FormValues) => ReturnType<ObjectBusinessProfileSource['patch']>
 }

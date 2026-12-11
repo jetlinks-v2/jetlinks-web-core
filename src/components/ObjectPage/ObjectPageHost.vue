@@ -16,7 +16,9 @@ const { t } = useI18n({ useScope: 'local', messages: {
 } })
 const registry = useObjectPageRegistry()
 const page = computed(() => registry.value.get(props.pageRef))
-const available = computed(() => !!page.value && objectPageApplies(page.value, { objectType: props.object.type, businessTypeId: props.businessTypeId }))
+const available = computed(() => !!page.value && objectPageApplies(page.value, { objectType: props.object.type, businessTypeId: props.businessTypeId,
+  profile: props.profile && { providerId: props.profile.profile.providerId, profileKey: props.profile.profile.profileKey } }))
+const canFallback = computed(() => !props.profile || !!props.profile.profile.typeBinding)
 const child = ref<ObjectPageHandle>(), failed = ref(false), attempt = ref(0), refreshKey = ref(0)
 const identity = computed(() => JSON.stringify([props.pageRef, props.object.type, props.object.id, props.businessTypeId]))
 watch([identity, () => page.value?.component], () => { failed.value = false; attempt.value = 0; refreshKey.value = 0 })
@@ -30,7 +32,7 @@ defineExpose({ beforeLeave, refresh, save: () => child.value?.save?.(), restore:
 <template>
   <section class="object-page-host">
     <a-alert v-if="!available || failed" type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
-      <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="!preview" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
+      <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="!preview && canFallback" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
     </a-alert>
     <Suspense v-else :key="`${identity}:${attempt}`">
       <component ref="child" :is="page!.component" :object="object" :business-type-id="businessTypeId" :parameters="parameters || {}" :active="active" :preview="preview" :refresh-key="refreshKey" :profile="profile" @open="!preview && emit('open', $event)" @dirty-change="emit('dirty-change', $event)" />

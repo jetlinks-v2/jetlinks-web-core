@@ -38,23 +38,26 @@ test('page collisions are order independent and applicability keeps original ide
   }
 })
 
-test('whole-profile pages require explicit opt-in and forward the authorized context unchanged', async t => {
+test('profile pages match provider and stable key independently of type applications', async t => {
   const h = harness(t)
   const { objectPageRegistry, businessProfilePages } = h.load('object-capability/pages.ts')
-  const page = { name: () => 'Profile', component: {}, businessTypes: ['fireFacility'] }
+  const page = { name: () => 'Profile', component: {} }
+  const match = { providerId: 'fire', profileKeys: ['archive'] }
   const registry = objectPageRegistry([{ moduleId: 'fire', objectPages: {
-    workbench: page, profile: { ...page, businessProfile: true }, broad: { ...page, businessTypes: undefined, businessProfile: true },
-    wrong: { ...page, objectTypes: ['space'], businessProfile: true },
+    workbench: page, profile: { ...page, businessProfile: match },
+    wrongProvider: { ...page, businessProfile: { ...match, providerId: 'property' } },
+    wrongKey: { ...page, businessProfile: { ...match, profileKeys: ['another'] } },
+    wrongObject: { ...page, objectTypes: ['space'], businessProfile: match },
   } }])
-  assert.deepEqual(businessProfilePages(registry.values(), { objectType: 'device', businessTypeId: 'fireFacility' }).map(page => page.id), ['profile'])
-  const calls = []
-  h.props.profile = { profile: { id: 'application-1', revision: 3 }, save: async patch => calls.push(patch) }
-  h.publish({ businessProfile: true, businessTypes: ['fireFacility'], component: vue.defineComponent({
+  const context = { objectType: 'device', profile: { providerId: 'fire', profileKey: 'archive' } }
+  assert.deepEqual(businessProfilePages(registry.values(), context).map(page => page.id), ['profile'])
+  assert.deepEqual(businessProfilePages(registry.values(), { objectType: 'device', businessTypeId: 'archive' }), [])
+  h.props.profile = { profile: { id: 'record-1', providerId: 'fire', profileKey: 'archive', record: { type: 'fire-archive', id: 'record-1' } } }
+  h.publish({ businessProfile: match, component: vue.defineComponent({
     props: ['profile'], setup: props => () => { h.received.push(props.profile); return vue.h('div') },
   }) }); await flush()
-  assert.equal(h.received.at(-1).profile.id, 'application-1')
-  await h.received.at(-1).save({ customFields: { spec: { contact: 'owner' } } })
-  assert.deepEqual(calls, [{ customFields: { spec: { contact: 'owner' } } }])
+  assert.equal(h.received.at(-1).profile.record.id, 'record-1')
+  assert.equal(h.received.at(-1).save, undefined)
 })
 
 test('late page registration, context, refresh, leave protection and withdrawal use the same host', async t => {

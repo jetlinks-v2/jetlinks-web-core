@@ -5,6 +5,7 @@ import ObjectBusinessProfileSection from './ObjectBusinessProfileSection.vue'
 import { useObjectBusinessProfiles } from './useObjectBusinessProfiles'
 import type { ObjectReference } from '../../object-capability/types'
 import type { ObjectBusinessProfileSource } from '../../object-capability/business-profiles'
+import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
 
 const props = defineProps<{ object: ObjectReference; source?: ObjectBusinessProfileSource }>()
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
@@ -30,8 +31,8 @@ defineExpose({ refresh: load, beforeLeave })
     <a-empty v-else-if="!loading && !profiles.length" :description="t('empty')" />
     <div class="object-business-profiles">
       <slot name="applications" :profiles="profiles" />
-      <ObjectBusinessProfileSection v-for="profile in profiles" :key="profile.id" ref="sections" :profile="profile" :submit="save"
-        @dirty="setDirty(profile.id, $event)" />
+      <ObjectBusinessProfileSection v-for="profile in profiles" :key="objectBusinessProfileKey(profile)" ref="sections" :profile="profile" :submit="save"
+        @dirty="setDirty(profile, $event)" />
     </div>
   </a-spin>
 </template>

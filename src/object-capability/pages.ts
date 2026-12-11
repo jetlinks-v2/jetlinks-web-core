@@ -19,11 +19,11 @@ export function objectPageRegistry(modules: Iterable<ModuleResource>): Map<strin
 export function objectPageApplies(page: RegisteredObjectPage, context: ObjectPageContext): boolean {
   return (!page.objectTypes || page.objectTypes.includes(context.objectType))
     && (!page.businessTypes || !!context.businessTypeId && page.businessTypes.includes(context.businessTypeId))
+    && (!page.businessProfile || !!context.profile && page.businessProfile.providerId === context.profile.providerId
+      && page.businessProfile.profileKeys.includes(context.profile.profileKey))
 }
 
 /** Whole-profile content is explicit; an ordinary workbench is never auto-mounted. */
 export function businessProfilePages(pages: Iterable<RegisteredObjectPage>, context: ObjectPageContext): RegisteredObjectPage[] {
-  return [...pages].filter(page => page.businessProfile === true
-    && !!context.businessTypeId && page.businessTypes?.includes(context.businessTypeId)
-    && objectPageApplies(page, context))
+  return [...pages].filter(page => !!page.businessProfile && !!context.profile && objectPageApplies(page, context))
 }

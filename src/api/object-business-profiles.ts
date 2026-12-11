@@ -14,8 +14,10 @@ async function result<T>(operation: Promise<unknown>): Promise<T> {
 export const objectBusinessProfilesApi: ObjectBusinessProfileSource = {
   list: (object, signal) => result(request.get(path(object), undefined, { signal })),
   async patch(object, profile, patch) {
-    const saved = await result<{ revision: number; values: FormValues }>(request.patch(`${path(object)}/${encodeURIComponent(profile.businessTypeId)}`, {
-      expectedRevision: profile.revision, changes: patch.customFields,
+    const fields = profile.typeBinding
+    if (profile.providerId !== 'object-type-bindings' || !fields) throw new Error('This profile uses its original business actions')
+    const saved = await result<{ revision: number; values: FormValues }>(request.patch(`${path(object)}/${encodeURIComponent(fields.businessTypeId)}`, {
+      expectedRevision: fields.revision, changes: patch.customFields,
     }))
     return { revision: saved.revision, values: { customFields: saved.values } }
   },

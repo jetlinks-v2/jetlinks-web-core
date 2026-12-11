@@ -19,16 +19,22 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 const source: ObjectBusinessProfileSource = {
   list: object => request(`/spaces/${encodeURIComponent(object.id)}/profiles`),
   async patch(object, profile, patch) {
-    const saved = await request<{ revision: number; values: Record<string, unknown> }>(`/spaces/${encodeURIComponent(object.id)}/profiles/${encodeURIComponent(profile.businessTypeId)}`, 'PATCH', {
-      expectedRevision: profile.revision, changes: patch.customFields,
+    if (!profile.typeBinding) throw new Error('This profile uses its original business actions')
+    const saved = await request<{ revision: number; values: Record<string, unknown> }>(`/spaces/${encodeURIComponent(object.id)}/profiles/${encodeURIComponent(profile.typeBinding.businessTypeId)}`, 'PATCH', {
+      expectedRevision: profile.typeBinding.revision, changes: patch.customFields,
     })
     return { revision: saved.revision, values: { customFields: saved.values } }
   },
 }
 const object = { type: 'space', id: new URLSearchParams(location.search).get('space') || 'community' }
+moduleRegistry.register('fire-archive-fixture', { objectPages: { 'test-fire.archive': {
+  name: () => '消防资料', objectTypes: ['space'],
+  businessProfile: { providerId: 'test-fire-profiles', profileKeys: ['fire-archive'] },
+  component: defineAsyncComponent(() => import('./FireArchivePageFixture.vue')),
+} } })
 if (new URLSearchParams(location.search).get('page') === 'module') {
   moduleRegistry.register('space-profile-fixture', { objectPages: { 'test-property.profile': {
-    name: () => '物业资料', businessTypes: ['test-property-profile'], objectTypes: ['space'], businessProfile: true,
+    name: () => '物业资料', objectTypes: ['space'], businessProfile: { providerId: 'object-type-bindings', profileKeys: ['test-property-profile'] },
     component: defineAsyncComponent(() => import('./SpaceProfilePageFixture.vue')),
   } } })
 }

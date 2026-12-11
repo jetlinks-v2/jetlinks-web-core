@@ -10,26 +10,28 @@ import { useFormLocale } from '../Form/locale'
 import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegistry'
 import { businessProfilePages } from '../../object-capability/pages'
 import type { ObjectBusinessProfile, ObjectBusinessProfileSource } from '../../object-capability/business-profiles'
+import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
 import type { FormValues } from '../Form/types'
 
 const props = defineProps<{ profile: ObjectBusinessProfile; submit: (profile: ObjectBusinessProfile, patch: FormValues) => ReturnType<ObjectBusinessProfileSource['patch']> }>()
 const emit = defineEmits<{ dirty: [value: boolean] }>()
 const { t: formText } = useFormLocale()
 const { t } = useI18n({ useScope: 'local', messages: {
-  zh: { unavailable: '此资料来源暂不可用', conflict: '此资料存在多个页面贡献，暂时使用通用字段', leave: '此资料尚未保存，确定切换展示？' },
-  en: { unavailable: 'This profile source is unavailable', conflict: 'Conflicting profile pages. Showing generic fields.', leave: 'This profile has unsaved changes. Switch view?' },
-  ja: { unavailable: 'この資料のソースは利用できません', conflict: '資料ページが競合しています。標準項目を表示します。', leave: '未保存の変更があります。表示を切り替えますか？' },
+  zh: { unavailable: '此资料来源暂不可用', missingPage: '此资料当前没有可用页面', conflict: '此资料存在多个页面贡献', leave: '此资料尚未保存，确定切换展示？' },
+  en: { unavailable: 'This profile source is unavailable', missingPage: 'No page is available for this profile', conflict: 'Conflicting profile pages.', leave: 'This profile has unsaved changes. Switch view?' },
+  ja: { unavailable: 'この資料のソースは利用できません', missingPage: 'この資料のページは利用できません', conflict: '資料ページが競合しています。', leave: '未保存の変更があります。表示を切り替えますか？' },
 } })
 const form = ref<InstanceType<typeof EntityFormExtensions>>()
 const page = ref<InstanceType<typeof ObjectPageHost>>()
 const dirty = ref(false), generic = ref(false), editingPage = ref<string>()
 const registry = useObjectPageRegistry()
-const candidates = computed(() => businessProfilePages(registry.value.values(), { objectType: props.profile.object.type, businessTypeId: props.profile.businessTypeId }))
+const candidates = computed(() => businessProfilePages(registry.value.values(), { objectType: props.profile.object.type,
+  businessTypeId: props.profile.typeBinding?.businessTypeId, profile: { providerId: props.profile.providerId, profileKey: props.profile.profileKey } }))
 const conflict = computed(() => candidates.value.length > 1)
 // Only the active draft pins a renderer; clean views always resolve the current registry.
 const pageRef = computed(() => generic.value ? undefined : dirty.value ? editingPage.value
   : candidates.value.length === 1 ? candidates.value[0].id : undefined)
-const hasContent = computed(() => !props.profile.available || !!props.profile.properties.length || !!pageRef.value || candidates.value.length > 1)
+const hasContent = computed(() => !props.profile.available || !props.profile.typeBinding || !!props.profile.typeBinding.properties.length || !!pageRef.value || candidates.value.length > 1)
 const editor = computed(() => pageRef.value && !generic.value ? page.value : form.value)
 function setDirty(value: boolean) {
   if (value && !dirty.value) editingPage.value = pageRef.value
@@ -46,9 +48,9 @@ async function fallback() {
   generic.value = true; setDirty(false)
 }
 defineExpose({ beforeLeave: () => page.value?.beforeLeave() ?? true })
-const bindings = computed(() => bindEntityProperties(props.profile.properties, props.profile.id))
+const bindings = computed(() => bindEntityProperties(props.profile.typeBinding?.properties || [], objectBusinessProfileKey(props.profile)))
 const access = computed(() => Object.fromEntries(bindings.value.map(binding => [binding.key,
-  props.profile.writeFields.includes(binding.property.id) ? 'write' as const : 'read' as const])))
+  props.profile.typeBinding?.writeFields.includes(binding.property.id) ? 'write' as const : 'read' as const])))
 async function submitFields(patch: FormValues) {
   const saved = await props.submit(props.profile, patch)
   return { values: createMetadataForm(bindings.value, saved.values, { access: access.value, message: formText }).values }
@@ -66,12 +68,13 @@ async function submitFields(patch: FormValues) {
     <a-alert v-if="!profile.available" type="warning" show-icon :message="t('unavailable')" />
     <template v-else>
       <a-alert v-if="conflict && !generic" type="warning" show-icon :message="t('conflict')" />
-      <ObjectPageHost v-if="pageRef" ref="page" :page-ref="pageRef" :object="profile.object" :business-type-id="profile.businessTypeId" :active="!conflict"
-        :profile="{ profile, save: savePage }" @dirty-change="setDirty" @fallback="fallback" />
-      <EntityFormExtensions v-else ref="form" :point="`entity:${profile.object.type}:information`" mode="update"
-      :business-type-id="profile.businessTypeId" :context="{ subject: profile.object, application: { id: profile.id, businessTypeId: profile.businessTypeId, modelRevision: profile.modelRevision } }"
-      :bindings="bindings" :values="profile.values" :access="access" :readonly="!profile.writeFields.length"
+      <ObjectPageHost v-if="pageRef" ref="page" :page-ref="pageRef" :object="profile.object" :business-type-id="profile.typeBinding?.businessTypeId" :active="!conflict"
+        :profile="{ profile, save: profile.typeBinding ? savePage : undefined }" @dirty-change="setDirty" @fallback="fallback" />
+      <EntityFormExtensions v-else-if="profile.typeBinding" ref="form" :point="`entity:${profile.object.type}:information`" mode="update"
+      :business-type-id="profile.typeBinding.businessTypeId" :context="{ subject: profile.object, application: { id: profile.id, businessTypeId: profile.typeBinding.businessTypeId, modelRevision: profile.typeBinding.modelRevision } }"
+      :bindings="bindings" :values="profile.typeBinding.values" :access="access" :readonly="!profile.typeBinding.writeFields.length"
       :show-actions="false" hide-single-section-title field-layout="inline" :submit="submitFields" @dirty-change="setDirty" />
+      <a-alert v-else type="warning" show-icon :message="t('missingPage')" />
     </template>
   </ContentPanel>
 </template>
