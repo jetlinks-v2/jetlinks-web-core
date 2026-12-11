@@ -20,8 +20,9 @@ import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
 import OperatorSelectPanel from './OperatorSelectPanel.vue'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
-import { getRecommendedConditionTermType, isConditionFieldArrayTermType, resolveConditionFields } from './schema'
+import { getRecommendedConditionTermType, isConditionFieldArrayTermType, isNestedConditionTerm, resolveConditionFields } from './schema'
 import { buildConditionSummary } from './summary'
+import { durationText } from './duration'
 import { useConditionOverflow } from './useConditionOverflow'
 import { useConditionFieldSuggestions } from './useConditionFieldSuggestions'
 import { useConditionFields } from './useConditionFields'
@@ -680,6 +681,7 @@ const getFieldValueKind = (column?: ConditionFilterField, termType?: string) => 
   }
 
   const searchType = column.search.type
+  if (isNestedConditionTerm(column.search, termType)) return 'component'
   const isArray = isConditionFieldArrayTermType(column.search, termType)
 
   if (searchType === 'string' && !isArray) {
@@ -755,6 +757,18 @@ const convertValue = (
   newTermType?: string,
   currentValue?: any,
 ) => {
+  if (column?.search?.nestedFields?.length) {
+    if (isNestedConditionTerm(column.search, newTermType)) {
+      if (isNestedConditionTerm(column.search, oldTermType)) return cloneValue(currentValue)
+      const first = column.search.nestedFields[0]
+      return currentValue === undefined || currentValue === null || currentValue === '' ? []
+        : [{ column: first.dataIndex, termType: oldTermType || first.search?.defaultTermType || 'eq', value: cloneValue(currentValue) }]
+    }
+    if (isNestedConditionTerm(column.search, oldTermType)) {
+      const firstColumn = column.search.nestedFields[0].dataIndex
+      currentValue = Array.isArray(currentValue) ? currentValue.find(item => item.column === firstColumn)?.value : undefined
+    }
+  }
   if (!newTermType || oldTermType === newTermType) {
     return buildInitialValue(newTermType, currentValue, column)
   }
@@ -786,7 +800,7 @@ const convertValue = (
 }
 
 const isDirectTextTerm = (column?: ConditionFilterField, termType?: string) => {
-  return column?.search?.type === 'string' && !!termType && !isNullaryTermType(termType) && !isConditionFieldArrayTermType(column.search, termType)
+  return column?.search?.type === 'string' && !!termType && !isNestedConditionTerm(column.search, termType) && !isNullaryTermType(termType) && !isConditionFieldArrayTermType(column.search, termType)
 }
 
 const isPopupValueTerm = (column?: ConditionFilterField, termType?: string) => {
@@ -1067,6 +1081,7 @@ const formatScalarValue = (column: ConditionFilterField | undefined, value: any,
   }
 
   const searchType = column?.search?.type
+  if (searchType === 'duration') return durationText(value, $t)
 
   if (['select', 'treeSelect', 'tree'].includes(searchType || '')) {
     return getOptionLabel(column, value)
@@ -1079,8 +1094,18 @@ const formatScalarValue = (column: ConditionFilterField | undefined, value: any,
   return String(value)
 }
 
-const getValueLabel = (term: ConditionFilterTerm) => {
-  const column = getTermColumn(term)
+const getValueLabel = (term: ConditionFilterTerm, column = getTermColumn(term)): string => {
+  if (isNestedConditionTerm(column?.search, term.termType) && Array.isArray(term.value)) {
+    const fields = new Map(column!.search!.nestedFields!.map(field => [field.dataIndex, field]))
+    return buildConditionSummary(term.value, {
+      valid: hasTermValue,
+      clause: child => {
+        const field = fields.get(child.column || '')
+        return `${field?.title || child.column} ${getTermTypeReadableText(child.termType, field)} ${getValueLabel(child, field)}`.trim()
+      },
+      logic: type => $t(`components.ConditionFilter.logic.${type}`),
+    })
+  }
 
   if (!term.termType || isNullaryTermType(term.termType) || !hasTermValue(term)) {
     return ''
@@ -1113,6 +1138,8 @@ const getValueLabel = (term: ConditionFilterTerm) => {
 const getValueTooltip = (term: ConditionFilterTerm) => {
   const displayTerm = getDisplayTerm(term)
   const column = getTermColumn(displayTerm)
+
+  if (isNestedConditionTerm(column?.search, displayTerm.termType)) return getValueLabel(displayTerm, column)
 
   if (!displayTerm.termType || isNullaryTermType(displayTerm.termType) || !hasTermValue(displayTerm)) {
     return ''
@@ -2421,10 +2448,11 @@ watch(
   termsModel,
   () => {
     ensureTermOptionsLoaded()
-    emit('update:modelValue', cloneTerms(termsModel.value, { stripKey: true }))
+    const terms = cloneTerms(termsModel.value, { stripKey: true })
+    if (!isSameTerms(props.modelValue, terms)) emit('update:modelValue', terms)
     emit('update:where', payload.value.where)
   },
-  // 默认条件在上方同步时已初始化，首次也回传编辑模型，供外部追加条件使用。
+  // 默认条件需要回传；原配置的无语义序列化差异不能使宿主草稿变脏。
   { immediate: true, deep: true },
 )
 

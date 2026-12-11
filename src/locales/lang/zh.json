@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "持续时长",
+  "components.ConditionFilter.duration.end": "持续时长上限",
+  "components.ConditionFilter.duration.unit": "时长单位",
+  "components.ConditionFilter.duration.units.day": "天",
+  "components.ConditionFilter.duration.units.hour": "小时",
+  "components.ConditionFilter.duration.units.minute": "分钟",
+  "components.ConditionFilter.duration.units.second": "秒",
+  "components.ConditionFilter.duration.units.millisecond": "毫秒",
   "MetadataValueItem.true": "是",
   "MetadataValueItem.false": "否",
   "MetadataSemantics.contextProperty": "上下文引用字段",

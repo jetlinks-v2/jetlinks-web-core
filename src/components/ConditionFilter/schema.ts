@@ -2,6 +2,9 @@ import type { SearchItem } from '../Search/Filter/typing'
 import { isArrayTermType } from '../Search/Filter/setting'
 import type { ConditionFieldSchema, ConditionTermOption } from './types'
 
+export const isNestedConditionTerm = (search: ConditionFieldSchema['search'], termType?: string) =>
+  !!search?.nestedFields?.length && !!search.nestedTermType && termType === search.nestedTermType
+
 export const getRecommendedConditionTermType = (field: ConditionFieldSchema | undefined, options: ConditionTermOption[]) => {
   const search = field?.search
   if (!field || !search) return undefined
@@ -18,7 +21,7 @@ export const getRecommendedConditionTermType = (field: ConditionFieldSchema | un
     recommended = pick('btw', 'gte', 'lte', 'eq')
   } else if (['select', 'treeSelect', 'tree'].includes(search.type)) {
     recommended = search.optionPanel?.multiple === true ? pick('in', 'eq', 'not') : pick('eq', 'in', 'not')
-  } else if (search.type === 'number') {
+  } else if (search.type === 'number' || search.type === 'duration') {
     recommended = pick('gt', 'gte', 'eq', 'btw', 'lt', 'lte')
   } else if (search.type === 'string') {
     recommended = pick('like', 'eq', 'not')
