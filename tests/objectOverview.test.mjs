@@ -16,9 +16,10 @@ function load(filename, overrides = {}, cache = new Map()) {
   if (filename.endsWith('.vue')) source = compileScript(parse(source, { filename }).descriptor, { id: filename, inlineTemplate: true }).content
   const module = { exports: {} }
   cache.set(filename, module)
-  const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
+  const code = transformSync(source, { loader: 'ts', format: 'cjs', supported: { 'dynamic-import': false } }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('.css')) return {}
     if (id === '../../api/comm') return { getFileUrlById: id => `/file/${id}` }
     if (id === '../Upload/File/useFileDownload') return { useFileDownload: () => ({ isDownloading: () => false, handleDownload() {} }) }
     if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
@@ -746,11 +747,13 @@ test('history defaults to a chart, switches to the same raw rows and uses a tabl
     query: () => reads++, retry: () => retries++ }
   const Explorer = load(resolve(root, 'ObjectDataExplorer.vue'), {
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
-    '../RuntimeDiagnostics': { HistoryMetricCharts: () => vue.h('history-chart'), HistoryRangeControl: () => null },
+    '../RuntimeDiagnostics/history/HistoryMetricCharts.vue': { __esModule: true, default: () => vue.h('history-chart') },
+    '../RuntimeDiagnostics/history/HistoryRangeControl.vue': { __esModule: true, default: () => null },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
     './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => props.modelValue }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Level' } }, runtime: () => undefined }))
+  await flush()
   assert.ok(h.all().some(node => node.type === 'history-chart'))
   assert.equal(h.all().some(node => node.type === 'data-table'), false)
   const switchView = h.all().find(node => node.props['aria-label'] === 'dataDisplay')
@@ -783,11 +786,13 @@ test('native query options show their own loading and retry without querying dat
     query: () => queries++, retryTypes: () => catalogRetries++, changeRange: () => {} }
   const Explorer = load(resolve(root, 'ObjectDataExplorer.vue'), {
     '../JlDrawerShell/index.vue': { __esModule: true, default: vue.defineComponent({ setup: (_props, { slots }) => () => slots.default?.() }) },
-    '../RuntimeDiagnostics': { HistoryMetricCharts: () => null, HistoryRangeControl: () => vue.h('range-control') },
+    '../RuntimeDiagnostics/history/HistoryMetricCharts.vue': { __esModule: true, default: () => null },
+    '../RuntimeDiagnostics/history/HistoryRangeControl.vue': { __esModule: true, default: () => vue.h('range-control') },
     '../../object-capability/useObjectDataQuery': { useObjectDataQuery: () => refs },
     './ObjectParameters.vue': { __esModule: true, default: vue.defineComponent({ props: ['optionsLoading', 'modelValue'], setup(props, { expose }) { expose({ accept: () => valid ? props.modelValue : undefined }); return () => vue.h('query-parameters', { loading: props.optionsLoading }) } }) },
   }).default
   const h = render(t, () => () => vue.h(Explorer, { entry: { member: { name: 'Scope' } }, runtime: () => undefined }))
+  await flush()
   assert.equal(h.all().filter(node => node.type === 'range-control').length, 1)
   assert.equal(h.all().find(node => node.type === 'query-parameters').props.loading, true)
   assert.equal(h.button('queryData').props.loading, false, 'option loading does not become a data request')
@@ -836,7 +841,7 @@ test('explicit member presentations override source-wide fallbacks in either mod
   const exact = { typeId: 'reservoir', fields: [], members: [{ ref, component: 'Exact' }] }
   for (const entries of [[exact, fallback], [fallback, exact]]) {
     const { useObjectPresentationRegistry } = load(resolve(root, '../../object-capability/useObjectPresentationRegistry.ts'), {
-      '../utils/module-registry': { moduleRegistry: { onChange: () => () => {}, getAllModules: () => new Map(entries.map((entry, i) => [i, { objectPresentations: { entry } }])) } }
+      '../utils/module-registry-state': { moduleRegistry: { onChange: () => () => {}, getAllModules: () => new Map(entries.map((entry, i) => [i, { objectPresentations: { entry } }])) } }
     })
     const scope = vue.effectScope()
     scope.run(() => {
@@ -1106,7 +1111,7 @@ test('presentation registry is shared across nested values and its listener is d
   let listeners = 0, disposed = 0
   const modules = new Map()
   const { useObjectPresentationRegistry: useRegistry } = load(resolve(root, '../../object-capability/useObjectPresentationRegistry.ts'), {
-    '../utils/module-registry': { moduleRegistry: { onChange() { listeners++; return () => disposed++ }, getAllModules: () => modules } }
+    '../utils/module-registry-state': { moduleRegistry: { onChange() { listeners++; return () => disposed++ }, getAllModules: () => modules } }
   })
   const refs = []
   const Child = vue.defineComponent({ setup() { refs.push(useRegistry()); return () => null } })

@@ -7,12 +7,12 @@ import type { ObjectReference } from '../../object-capability/types'
 import type { ObjectBusinessProfileSource } from '../../object-capability/business-profiles'
 import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
 
-const props = defineProps<{ object: ObjectReference; source?: ObjectBusinessProfileSource }>()
+const props = withDefaults(defineProps<{ object: ObjectReference; source?: ObjectBusinessProfileSource; appearance?: 'card' | 'sections' }>(), { appearance: 'card' })
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; open: [object: ObjectReference] }>()
 const { t } = useI18n({ useScope: 'local', messages: {
-  zh: { empty:'暂无业务资料', retry:'重试', leave:'业务资料尚未保存，确定离开？', refreshFailed:'资料已保存，刷新失败，请重试刷新' },
+  zh: { empty:'暂无业务信息', retry:'重试', leave:'业务信息尚未保存，确定离开？', refreshFailed:'业务信息已保存，刷新失败，请重试刷新' },
   en: { empty:'No business profiles', retry:'Retry', leave:'Business profiles have unsaved changes. Leave?', refreshFailed:'Profile saved. Refresh failed; retry refreshing.' },
-  ja: { empty:'業務資料はありません', retry:'再試行', leave:'未保存の業務資料があります。移動しますか？', refreshFailed:'保存済みですが、再読み込みに失敗しました。再試行してください。' },
+  ja: { empty:'業務情報はありません', retry:'再試行', leave:'未保存の業務情報があります。移動しますか？', refreshFailed:'保存済みですが、再読み込みに失敗しました。再試行してください。' },
 } })
 const { profiles, loading, error, refreshFailed, dirty, load, save, setDirty } = useObjectBusinessProfiles(toRef(props, 'object'), props.source)
 const sections = ref<InstanceType<typeof ObjectBusinessProfileSection>[]>([])
@@ -34,13 +34,15 @@ defineExpose({ refresh, beforeLeave })
       <template #action><a-button type="link" @click="refresh">{{ t('retry') }}</a-button></template>
     </a-alert>
     <a-empty v-else-if="!loading && !profiles.length" :description="t('empty')" />
-    <div class="object-business-profiles">
+    <div class="object-business-profiles" :class="{ 'object-business-profiles--sections': appearance === 'sections' }">
       <slot name="applications" :profiles="profiles" />
-      <ObjectBusinessProfileSection v-for="profile in profiles" :key="objectBusinessProfileKey(profile)" ref="sections" :profile="profile" :submit="save"
+      <ObjectBusinessProfileSection v-for="profile in profiles" :key="objectBusinessProfileKey(profile)" ref="sections" :profile="profile" :submit="save" :appearance="appearance"
         @dirty="setDirty(profile, $event)" @open="emit('open', $event)" />
     </div>
   </a-spin>
 </template>
 <style scoped>
 .object-business-profiles { display:flex; flex-direction:column; gap:var(--space-4, 16px); min-width:0; }
+.object-business-profiles--sections { gap:0; }
+.object-business-profiles--sections > .object-business-profile + .object-business-profile { border-top:1px solid var(--line); }
 </style>

@@ -39,7 +39,7 @@ function harness(t, initial = profile()) {
 
 test('one business heading and local dirty actions use the shared form session', async t => {
   const h = harness(t)
-  assert.equal(walk(h.root, node => node.type === 'h3').length, 1)
+  assert.equal(walk(h.root, node => node.type === 'h2').length, 1)
   assert.equal(h.form().props.showActions, false)
   assert.equal(h.form().props.hideSingleSectionTitle, true)
   assert.equal(h.form().props.fieldLayout, 'inline')

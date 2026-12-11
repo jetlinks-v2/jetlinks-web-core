@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import ContentPanel from '../ContentPanel/index.vue'
 import EntityFormExtensions from '../../entity-form/EntityFormExtensions.vue'
 import ObjectPageHost from './ObjectPageHost.vue'
+import ObjectPageHeader from './ObjectPageHeader.vue'
 import { bindEntityProperties } from '../../entity-form/model'
 import { createMetadataForm } from '../Form/metadata'
 import { useFormLocale } from '../Form/locale'
@@ -14,13 +15,13 @@ import { objectBusinessProfileKey } from '../../object-capability/business-profi
 import type { ObjectReference } from '../../object-capability/types'
 import type { FormValues } from '../Form/types'
 
-const props = defineProps<{ profile: ObjectBusinessProfile; submit: (profile: ObjectBusinessProfile, patch: FormValues) => ReturnType<ObjectBusinessProfileSource['patch']> }>()
+const props = withDefaults(defineProps<{ profile: ObjectBusinessProfile; submit: (profile: ObjectBusinessProfile, patch: FormValues) => ReturnType<ObjectBusinessProfileSource['patch']>; appearance?: 'card' | 'sections' }>(), { appearance: 'card' })
 const emit = defineEmits<{ dirty: [value: boolean]; open: [object: ObjectReference] }>()
 const { t: formText } = useFormLocale()
 const { t } = useI18n({ useScope: 'local', messages: {
-  zh: { unavailable: '此资料来源暂不可用', missingPage: '此资料当前没有可用页面', conflict: '此资料存在多个页面贡献', leave: '此资料尚未保存，确定切换展示？' },
+  zh: { unavailable: '此业务视图来源暂不可用', missingPage: '此业务视图当前没有可用页面', conflict: '此业务视图存在多个页面贡献', leave: '此业务视图尚未保存，确定切换展示？' },
   en: { unavailable: 'This profile source is unavailable', missingPage: 'No page is available for this profile', conflict: 'Conflicting profile pages.', leave: 'This profile has unsaved changes. Switch view?' },
-  ja: { unavailable: 'この資料のソースは利用できません', missingPage: 'この資料のページは利用できません', conflict: '資料ページが競合しています。', leave: '未保存の変更があります。表示を切り替えますか？' },
+  ja: { unavailable: 'この業務ビューのソースは利用できません', missingPage: 'この業務ビューのページは利用できません', conflict: '業務ビューページが競合しています。', leave: '未保存の変更があります。表示を切り替えますか？' },
 } })
 const form = ref<InstanceType<typeof EntityFormExtensions>>()
 const page = ref<InstanceType<typeof ObjectPageHost>>()
@@ -59,18 +60,22 @@ async function submitFields(patch: FormValues) {
 }
 </script>
 <template>
-  <ContentPanel v-if="hasContent" :title="profile.name" :aria-label="profile.name" class="object-business-profile" bordered>
-    <template #title><h3>{{ profile.name }}</h3></template>
+  <ContentPanel v-if="hasContent" :title="profile.name" :aria-label="profile.name" class="object-business-profile"
+    :class="{ 'object-business-profile--section': appearance === 'sections' }" :bordered="appearance === 'card'" :background="appearance === 'card'" :padding="appearance === 'sections' ? 0 : undefined">
+    <template #title><h2>{{ profile.name }}</h2></template>
     <template #titleRightRender>
+      <div class="object-business-profile__tools">
+      <ObjectPageHeader v-if="profile.available && pageRef && page?.headerItems?.length" :items="page.headerItems" :context="page.context" @open="emit('open', $event)" />
       <a-space v-if="dirty && (!pageRef || generic || page?.hasProfileActions)" class="object-business-profile__actions">
         <a-button type="text" :disabled="editor?.saving" @click="editor?.restore()">{{ formText('cancel') }}</a-button>
         <a-button type="primary" :loading="editor?.saving" :disabled="conflict && !!pageRef" @click="editor?.save()">{{ formText('save') }}</a-button>
       </a-space>
+      </div>
     </template>
     <a-alert v-if="!profile.available" type="warning" show-icon :message="t('unavailable')" />
     <template v-else>
       <a-alert v-if="conflict && !generic" type="warning" show-icon :message="t('conflict')" />
-      <ObjectPageHost v-if="pageRef" ref="page" :page-ref="pageRef" :object="profile.object" :business-type-id="profile.typeBinding?.businessTypeId" :active="!conflict"
+      <ObjectPageHost v-if="pageRef" ref="page" :page-ref="pageRef" :object="profile.object" :business-type-id="profile.typeBinding?.businessTypeId" :active="!conflict" :show-header-items="false"
         :profile="{ profile, save: profile.typeBinding ? savePage : undefined }" @dirty-change="setDirty" @fallback="fallback" @open="emit('open', $event)" />
       <EntityFormExtensions v-else-if="profile.typeBinding" ref="form" :point="`entity:${profile.object.type}:information`" mode="update"
       :business-type-id="profile.typeBinding.businessTypeId" :context="{ subject: profile.object, application: { id: profile.id, businessTypeId: profile.typeBinding.businessTypeId, modelRevision: profile.typeBinding.modelRevision } }"
@@ -82,6 +87,9 @@ async function submitFields(patch: FormValues) {
 </template>
 <style scoped>
 .object-business-profile { min-width:0; height:auto; overflow:visible; }
-h3 { display:flex; align-items:center; min-height:32px; margin:0; font:inherit; }
-@media (pointer:coarse), (max-width:600px) { h3, .object-business-profile__actions :deep(.ant-btn) { min-height:44px; } }
+.object-business-profile__tools { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); min-width:0; }
+.object-business-profile--section { padding-block:var(--space-5); border-radius:0; }
+h2 { display:flex; align-items:center; min-height:32px; margin:0; font:inherit; }
+.object-business-profile--section h2 { font-size:var(--fs-16); }
+@media (pointer:coarse), (max-width:600px) { h2, .object-business-profile__actions :deep(.ant-btn) { min-height:44px; } }
 </style>

@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, toRef } from 'vue'
+import { computed, defineAsyncComponent, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import JlDrawerShell from '../JlDrawerShell/index.vue'
 import FeatureTour from '../FeatureTour/index.vue'
-import { HistoryMetricCharts, HistoryRangeControl } from '../RuntimeDiagnostics'
+import '../RuntimeDiagnostics/style.css'
 import ObjectParameters from './ObjectParameters.vue'
 import ObjectDataView from './ObjectDataView.vue'
 import ObjectMemberValue from './ObjectMemberValue.vue'
-import type { ObjectContentEntry } from './ObjectContentGroup.vue'
+import type { ObjectContentEntry } from '../../object-capability/types'
 import type { DataCapabilityRuntime } from '../../data-capability/types'
 import type { ObjectReference } from '../../object-capability/types'
 import { useObjectDataQuery } from '../../object-capability/useObjectDataQuery'
 import { objectOverviewMessages } from './messages'
 
 const props = defineProps<{ entry?: ObjectContentEntry; object?: ObjectReference; runtime: () => DataCapabilityRuntime | undefined }>()
+const HistoryMetricCharts = defineAsyncComponent(() => import('../RuntimeDiagnostics/history/HistoryMetricCharts.vue'))
+const HistoryRangeControl = defineAsyncComponent(() => import('../RuntimeDiagnostics/history/HistoryRangeControl.vue'))
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { access, analysis, fields, objectTypes, typesBusy, typesFailed, valueType, range, mode, operation, intervalSeconds, input,

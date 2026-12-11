@@ -77,7 +77,7 @@
 import type { UploadChangeParam, UploadProps } from 'ant-design-vue'
 import { ref, watch, type PropType } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { getImageUrl } from '@jetlinks-web-core/utils'
+import { getImageUrl } from '../../../api/comm'
 import { createFileUploadCustomRequest } from '../utils'
 import { useI18n } from 'vue-i18n'
 import { getFileDownloadUrl, getFileUploadResponse, useFileDownload } from './useFileDownload'

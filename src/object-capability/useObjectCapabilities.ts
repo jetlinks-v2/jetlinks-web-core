@@ -8,9 +8,9 @@ import { objectDataPreparation } from './dataAccess'
 import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './references'
 import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
-import type { ObjectCapabilityValue, ObjectMember, ObjectReference, ObjectReferenceValue, ObjectProviderModel } from './types'
+import type { ObjectCapabilityValue, ObjectMember, ObjectMemberState, ObjectReference, ObjectReferenceValue, ObjectProviderModel } from './types'
 
-export interface ObjectMemberState { status: 'loading' | 'ready' | 'failed'; value?: unknown; references?: ObjectReferenceValue; refreshError?: boolean }
+export type { ObjectMemberState } from './types'
 
 /** Instance-local model/data lifetime. A slow old request cannot update the next object. */
 export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | undefined>>, options: {

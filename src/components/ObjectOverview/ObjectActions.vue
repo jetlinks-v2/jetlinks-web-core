@@ -6,8 +6,8 @@ import { useI18n } from 'vue-i18n'
 import StreamList from '../StreamList/index.vue'
 import { selectionKey } from '../../object-capability/dashboard'
 import { objectOverviewMessages } from './messages'
-import type { ObjectContentEntry } from './ObjectContentGroup.vue'
-const props = defineProps<{ entries: ObjectContentEntry[]; disabled?: boolean }>()
+import type { ObjectContentEntry } from '../../object-capability/types'
+const props = defineProps<{ entries: ObjectContentEntry[]; disabled?: boolean; inline?: boolean }>()
 const emit = defineEmits<{ choose: [entry: ObjectContentEntry] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const open = ref(false), keyword = ref('')
@@ -31,7 +31,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 watch(open, value => { if (!value) keyword.value = '' })
 </script>
 <template>
-  <div class="object-actions" :class="{ 'object-actions--many': actions.length > 3 }">
+  <div class="object-actions" :class="{ 'object-actions--many': actions.length > 3, 'object-actions--inline': inline }">
     <Button v-for="row in actions.slice(0, 3)" :key="row.id" class="object-actions__quick" :disabled="disabled || !row.entry.member || row.entry.state.status === 'failed'" :title="[row.label, row.entry.member?.sourceName].filter(Boolean).join('\n')" @click="choose(row.entry)">{{ row.label }}<small v-if="duplicateNames.has(row.label)">{{ row.entry.member?.sourceName || row.entry.selection.member.providerId }}</small></Button>
     <Popover v-if="actions.length > 3" v-model:open="open" trigger="click" placement="bottomRight" destroy-tooltip-on-hide :overlay-style="{ maxWidth: 'calc(100vw - 32px)' }">
       <Button type="text" class="object-actions__more" :disabled="disabled" aria-haspopup="dialog" :aria-expanded="open">{{ t('allActions', { count: actions.length }) }}<RightOutlined /></Button>
@@ -49,6 +49,7 @@ watch(open, value => { if (!value) keyword.value = '' })
 </template>
 <style scoped>
 .object-actions { container-type:inline-size; display:flex; align-items:center; gap:8px; min-width:0; }
+.object-actions--inline { container-type:normal; flex-wrap:wrap; }
 .object-actions__quick { flex:0 1 auto; min-width:0; }
 .object-actions__more { flex:none; }
 .object-actions > .ant-btn { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
@@ -60,5 +61,5 @@ watch(open, value => { if (!value) keyword.value = '' })
 .object-actions__choice:hover { background:var(--bg-hover); }
 .object-actions__choice:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .object-actions__choice:disabled { color:var(--text-color-disabled); cursor:default; }
-@container (max-width:460px) { .object-actions--many > .object-actions__quick { display:none; } }
+@container (max-width:460px) { .object-actions--many:not(.object-actions--inline) > .object-actions__quick { display:none; } }
 </style>

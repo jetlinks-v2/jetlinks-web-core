@@ -7,31 +7,29 @@ import { useFormLocale } from '../src/components/Form/locale'
 import type { FormValues } from '../src/components/Form/types'
 import type { ObjectPageProps } from '../src/types/object-page'
 import type { ObjectReference } from '../src/object-capability/types'
+import type { FormPropertyMetadata } from '../src/components/Form/metadata'
+import { fixtureRequest } from './spaceProfileFixtures'
 
 const props = defineProps<ObjectPageProps>()
 const { t } = useFormLocale()
 const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; open: [object: ObjectReference] }>()
 const form = ref<InstanceType<typeof EntityFormExtensions>>()
 const values = ref<FormValues>({}), editable = ref(false), failure = ref(''), loading = ref(false)
-const record = computed(() => props.profile?.profile.record)
-const bindings = computed(() => bindEntityProperties([{ id: 'contact', name: '联系人', valueType: { type: 'string' } }], record.value?.id || ''))
+const properties = ref<FormPropertyMetadata[]>([])
+const record = computed(() => props.profile?.profile.record || props.object)
+const bindings = computed(() => bindEntityProperties(properties.value, record.value.id))
 const access = computed(() => Object.fromEntries(bindings.value.map(binding => [binding.key, editable.value ? 'write' as const : 'read' as const])))
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch('/test/space-domain/fire-archives/' + path, { method,
-    headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body) })
-  const payload = await response.json()
-  if (!response.ok) throw new Error(payload.message || String(response.status))
-  return payload.result
+  return fixtureRequest('/fire-archives/' + path, method, body)
 }
 watch(() => [record.value?.id, props.refreshKey] as const, async ([id]) => {
-  values.value = {}; editable.value = false; failure.value = ''
+  values.value = {}; properties.value = []; editable.value = false; failure.value = ''
   if (!id) return
   loading.value = true
   try {
-    const result = await request<{ record: { id: string; contact: string | null }; editable: boolean }>(encodeURIComponent(id))
+    const result = await request<{ record: { id: string; contact: string | null }; editable: boolean; properties: FormPropertyMetadata[] }>(encodeURIComponent(id))
     if (record.value?.id !== id) return
-    values.value = { contact: result.record.contact }; editable.value = result.editable
+    values.value = { contact: result.record.contact }; properties.value = result.properties; editable.value = result.editable
   } catch (error) { if (record.value?.id === id) failure.value = String(error) }
   finally { if (record.value?.id === id) loading.value = false }
 }, { immediate: true })
@@ -47,10 +45,9 @@ defineExpose({ save: () => form.value?.save(), restore: () => form.value?.restor
   <a-spin :spinning="loading">
     <a-alert v-if="failure" type="warning" :message="failure" show-icon />
     <template v-else-if="record && !loading">
-    <a-button v-if="!preview" type="link" :disabled="!active" @click="emit('open', record)">查看档案</a-button>
     <EntityFormExtensions ref="form" point="entity:test-fire-archive:information" mode="update"
       :bindings="bindings" :values="values" :access="access" :readonly="preview || !active || !editable" :context="{ subject: record }"
-      :show-actions="false" hide-single-section-title field-layout="inline" :submit="submit" @dirty-change="emit('dirty-change', $event)" />
+      :show-actions="!profile" hide-single-section-title field-layout="inline" :submit="submit" @dirty-change="emit('dirty-change', $event)" />
     </template>
   </a-spin>
 </template>

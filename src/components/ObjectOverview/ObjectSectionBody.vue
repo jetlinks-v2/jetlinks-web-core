@@ -3,7 +3,7 @@ import { computed, onErrorCaptured, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ObjectSectionPresentation } from '../../types/object-presentation'
 import type { ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
-import type { ObjectContentEntry } from './ObjectContentGroup.vue'
+import type { ObjectContentEntry } from '../../object-capability/types'
 import { memberPresentationValue, presentationValue } from '../../object-capability/valueDisplay'
 import { objectOverviewMessages } from './messages'
 

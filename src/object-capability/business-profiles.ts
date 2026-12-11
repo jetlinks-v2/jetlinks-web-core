@@ -2,7 +2,7 @@ import type { FormPropertyMetadata } from '../components/Form/metadata'
 import type { FormValues } from '../components/Form/types'
 import type { ObjectReference } from './types'
 
-/** The default field adapter's content; independent business records do not need a type application. */
+/** The default field adapter's content; independent business objects do not need a type application. */
 export interface ObjectBusinessProfileTypeBinding {
   businessTypeId: string
   revision: number
@@ -12,7 +12,7 @@ export interface ObjectBusinessProfileTypeBinding {
   values: FormValues
 }
 
-/** A source-authorized view of the original object, optionally backed by an independent domain record. */
+/** A source-authorized business view. profileKey identifies a view definition, not an object type or semantic term. */
 export interface ObjectBusinessProfile {
   id: string
   object: ObjectReference
@@ -20,6 +20,7 @@ export interface ObjectBusinessProfile {
   profileKey: string
   name: string
   available: boolean
+  /** Optional original business object; its presence implies neither navigation nor CRUD access. */
   record?: ObjectReference | null
   typeBinding?: ObjectBusinessProfileTypeBinding | null
 }

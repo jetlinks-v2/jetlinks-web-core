@@ -146,6 +146,14 @@ export interface ObjectProviderModel {
   status?: 'available' | 'unavailable'
   metadata: ObjectModel
 }
+export interface ObjectMemberState { status: 'loading' | 'ready' | 'failed'; value?: unknown; references?: ObjectReferenceValue; refreshError?: boolean }
+export interface ObjectContentEntry {
+  selection: ObjectMemberSelection
+  member?: ObjectMember
+  presentation?: ObjectMemberPresentation
+  state: ObjectMemberState
+  related?: boolean
+}
 export interface ObjectMemberRef {
   type: string
   providerId: string

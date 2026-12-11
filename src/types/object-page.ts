@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { ObjectReference } from '../object-capability/types'
+import type { ObjectMemberSelection, ObjectReference } from '../object-capability/types'
 import type { ObjectBusinessProfilePageContext } from '../object-capability/business-profiles'
 
 export interface ObjectPageContext {
@@ -34,6 +34,12 @@ export interface ObjectPageSettingsProps {
   disabled: boolean
 }
 
+/** UI navigation and original domain operations retain separate execution paths. */
+export type ObjectPageHeaderItem = { id: string } & (
+  | { kind: 'navigation'; label: () => string; target: (context: ObjectPageProps) => ObjectReference | undefined | null }
+  | { kind: 'operation'; selection: (context: ObjectPageProps) => ObjectMemberSelection | undefined | null }
+)
+
 /** Registered under a stable objectPages key; selection hints never grant access. */
 export interface ObjectPageDefinition {
   name: () => string
@@ -43,6 +49,8 @@ export interface ObjectPageDefinition {
   businessTypes?: readonly string[]
   /** Explicit profile contract; instance IDs and display names never select pages. */
   businessProfile?: { providerId: string; profileKeys: readonly string[] }
+  /** Explicit entries only; metadata and record presence never imply a page action. */
+  headerItems?: readonly ObjectPageHeaderItem[]
   component: Component<ObjectPageProps>
   /** Emits update:modelValue into the host draft; it does not save configuration itself. */
   settings?: Component<ObjectPageSettingsProps>

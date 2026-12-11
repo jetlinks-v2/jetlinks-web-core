@@ -27,13 +27,9 @@ defineExpose({ save: () => form.value?.save(), restore: () => form.value?.restor
 </script>
 <template>
   <div class="property-profile-page">
-    <p>负责此空间日常维护的联系信息</p>
     <EntityFormExtensions v-if="fields" ref="form" point="entity:space:information" mode="update" :business-type-id="fields.businessTypeId"
       :context="{ subject: object, application: { id: profile.id, businessTypeId: fields.businessTypeId, modelRevision: fields.modelRevision } }"
       :bindings="bindings" :values="fields.values" :access="access" :readonly="preview || !fields.writeFields.length"
       :show-actions="false" hide-single-section-title field-layout="inline" :submit="save" @dirty-change="emit('dirty-change', $event)" />
   </div>
 </template>
-<style scoped>
-p { margin:0 0 var(--space-3, 12px); color:var(--jet-theme-text-secondary); }
-</style>
