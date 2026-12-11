@@ -1,6 +1,6 @@
 import { computed, onActivated, ref, shallowRef, watch, type Ref } from 'vue'
 import type { DataCapabilityRuntime, PersistedDataBinding } from '../data-capability/types'
-import type { ObjectContentEntry } from '../components/ObjectOverview/ObjectContentGroup.vue'
+import type { ObjectContentEntry } from './types'
 import { createHistoryWindow } from '../components/RuntimeDiagnostics/history/range'
 import type { MetricChart, TimeWindow } from '../components/RuntimeDiagnostics/types'
 import { objectDataAccess, objectDataAnalysis } from './dataAccess'

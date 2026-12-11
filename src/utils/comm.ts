@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
-import { downloadFileByUrl, getImage, LocalStore } from '@jetlinks-web/utils'
-import { getFileUrlById } from '@jetlinks-web-core/api/comm'
+import { downloadFileByUrl, LocalStore } from '@jetlinks-web/utils'
+export { getImageUrl } from '../api/comm'
 import { message } from 'ant-design-vue'
 import { isFunction, omit } from 'lodash-es'
 
@@ -44,17 +44,6 @@ export const modifySearchColumnValue = (e: any, column: Record<string, any>) => 
     })
   })
   return e
-}
-
-/**
- * 为了区分是本地的图片还是线上的图片
- * @param id
- */
-export const getImageUrl = (id: string) => {
-  if (id.includes('localhost')) {
-    return getImage(id.replace('localhost', ''))
-  }
-  return getFileUrlById(id)
 }
 
 export const getAppId = () => {

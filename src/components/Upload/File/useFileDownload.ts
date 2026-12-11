@@ -2,7 +2,7 @@ import type { UploadFile } from 'ant-design-vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadFileByUrl, onlyMessage } from '@jetlinks-web/utils'
-import { getImageUrl } from '@jetlinks-web-core/utils'
+import { getImageUrl } from '../../../api/comm'
 
 export interface FileUploadResponse {
   success?: boolean

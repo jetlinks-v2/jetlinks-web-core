@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference } from '../object-capability/types'
-import type { ObjectContentEntry } from '../components/ObjectOverview/ObjectContentGroup.vue'
+import type { ObjectContentEntry } from '../object-capability/types'
 
 /** Stable source bindings, independent of translated labels and instance values. */
 export interface ObjectSectionRelation {

@@ -12,7 +12,7 @@
         <Button v-if="submit" type="primary" :loading="session.saving.value" :disabled="submission !== 'create' && !session.dirty.value && !active" @click="save">{{ t('save') }}</Button>
       </slot>
     </div>
-    <FormCanvas :fields="fields" :layout="layout" :values="session.values.value" :access="access">
+    <FormCanvas :fields="fields" :layout="layout" :values="session.values.value" :access="access" :hide-single-section-title="hideSingleSectionTitle" :field-layout="fieldLayout">
       <template #label="{ field, item }">
         <span :title="text(field, 'description')" class="fw-label-text">{{ label(field, item) }}</span>
         <Button v-if="Object.hasOwn(session.changes.value, field.key)" type="text" size="small" class="fw-change" :disabled="session.saving.value" :aria-label="t('restoreField', { label: label(field, item) })" @pointerdown.prevent @click="restoreField(field.key)"><span class="fw-change-normal">{{ t('changed') }}</span><span class="fw-change-hover">↶ {{ t('restore') }}</span></Button>
@@ -51,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { useSlots, type PropType } from 'vue'
+import { computed, useSlots, type PropType } from 'vue'
 import { Alert, Button } from 'ant-design-vue'
 import FormCanvas from './FormCanvas.vue'
 import FormValue from './FormValue.vue'
@@ -69,6 +69,8 @@ const props = defineProps({
   access: Object as PropType<FormAccess>,
   readonly: Boolean,
   showActions: { type: Boolean, default: true },
+  hideSingleSectionTitle: Boolean,
+  fieldLayout: { type: String as PropType<'stack' | 'inline'>, default: 'stack' },
   submit: Function as PropType<FormSubmit>,
   validate: Function as PropType<FormValidate>,
   submission: { type: String as PropType<FormSubmission>, default: 'full' },
@@ -81,7 +83,7 @@ const emit = defineEmits<{
 const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, hasWritableFields, registered, editable, maskedFilled, updateDraft, setEditorError, begin, clear, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, collectChanges, save } = useFormRenderer(props, useSlots(), {
   change: values => emit('change', values), saved: values => emit('saved', values), dirty: dirty => emit('dirty-change', dirty), externalChange: keys => emit('external-change', keys),
 })
-defineExpose({ collect, collectChanges, save, restore: restoreAll })
+defineExpose({ collect, collectChanges, save, restore: restoreAll, saving: computed(() => session.saving.value) })
 </script>
 
 <style scoped>

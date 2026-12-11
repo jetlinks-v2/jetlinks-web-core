@@ -1,12 +1,9 @@
 import type { Component } from 'vue'
 import type { AgentPagePointDeclaration } from './agent-page-point'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
-import type { DataCapabilityProviderManifest } from '../data-capability/types'
 import type { ContentPanelOverrides } from './content-panel'
 import type { AgentConversationProviderManifest } from '../layout/components/AiChat/agentConversationContracts'
 import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition/types'
-import type { ObjectPresentation } from './object-presentation'
-import type { ObjectPageDefinition } from './object-page'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
 import type { ObjectCatalogEntry } from '../api/relation-objects'
@@ -17,12 +14,9 @@ declare module './module-resource' {
  interface ModuleResource {
   /** 目录提供方负责来源说明、授权读取及导航；宿主仅按 providerId 选择。 */
   catalogFieldHelp?: ModuleResourceRecord<Component<{ entry: ObjectCatalogEntry }>>
-  dataCapabilityProviders?: DataCapabilityProviderManifest
   agentConversationProviders?: AgentConversationProviderManifest
   assetDimensionFilters?: ModuleResourceRecord<AssetDimensionFilter>
   assetRelationBindings?: ModuleResourceRecord<AssetRelationBinding[]>
-  objectPresentations?: ModuleResourceRecord<ObjectPresentation>
-  objectPages?: ModuleResourceRecord<ObjectPageDefinition>
   objectRelationMaintainers?: ModuleResourceRecord<ObjectRelationMaintainer>
  }
 }
