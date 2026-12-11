@@ -23,6 +23,7 @@ function fixture(existing) {
     '../utils/project-storage': { isProjectStorageEnabled: () => true },
     '../utils/request-context': { getRequestBaseApi: () => scope.api },
     'vue-i18n': { useI18n: () => ({ t: (key, params) => key + (params ? JSON.stringify(params) : ''), locale: vue.ref('zh') }) },
+    '../../object-capability/useObjectParameterReferences': { useObjectParameterReferences: () => vue.ref({}) },
   }
   const load = createComponentLoader(stubs)
   return { store, scope, stubs, load, memory: load('object-capability/operationInputMemory.ts').operationInputMemory }

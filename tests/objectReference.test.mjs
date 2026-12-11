@@ -31,6 +31,37 @@ function mount(t, api, initial = {}) {
   return { props, state }
 }
 
+test('parameter references resolve saved names in one authorized source batch without changing values', async t => {
+  const calls = []
+  const props = vue.reactive({ fields: ['area', 'backup'].map(id => ({ id, valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } })),
+    modelValue: { area: 'one', backup: 'one' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: async (type, ids) => { calls.push([type, ids]); return [{ id: 'one', name: '地区一' }] } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), names = scope.run(() => useObjectParameterReferences(() => props)); t.after(() => scope.stop())
+  await flush(); assert.deepEqual(calls, [['area', ['one']]])
+  assert.equal(names.value.area.name, '地区一'); assert.equal(names.value.backup.name, '地区一')
+  props.modelValue = { area: 'one', backup: 'one' }; await flush(); assert.equal(calls.length, 1)
+  props.modelValue = { area: '', backup: 'one' }; await flush()
+  assert.equal(names.value.area, undefined); assert.equal(props.modelValue.backup, 'one')
+})
+
+test('parameter references retain unavailable IDs and ignore late responses after draft changes', async t => {
+  const pending = [], signals = []
+  const props = vue.reactive({ fields: [{ id: 'area', valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } }], modelValue: { area: 'old' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: (type, ids, signal) => { const task = deferred(); pending.push(task); signals.push(signal); return task.promise } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), names = scope.run(() => useObjectParameterReferences(() => props)); t.after(() => scope.stop())
+  props.modelValue.area = 'new'; await flush(); assert.equal(signals[0].aborted, true)
+  pending[1].resolve([]); await flush()
+  assert.equal(names.value.area.id, 'new'); assert.equal(names.value.area.unavailable, true)
+  pending[0].resolve([{ id: 'old', name: '过期结果' }]); await flush(); assert.equal(names.value.area.id, 'new')
+  assert.equal(props.modelValue.area, 'new')
+})
+
 test('reference popup waits for visible width and keeps ordinary close, reopen and selection behavior', async t => {
   const width = vue.ref(0)
   const select = vue.defineComponent({
@@ -180,6 +211,7 @@ test('failed usage queries retry the same scope without falling back to unfilter
 test('usage API keeps purpose, category and native type in separate request parameters', async () => {
   const calls = []
   const { objectCapabilitiesApi } = load(resolve(root, 'api.ts'), {
+    '../utils/json': { parseJsonResponseWithPrecision: value => value },
     '../data-capability/request': { getDataCapabilityRequest: context => context.request }
   })
   const api = objectCapabilitiesApi({ request: { get: async (...args) => {

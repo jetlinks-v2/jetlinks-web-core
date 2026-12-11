@@ -6,6 +6,7 @@ import FormRenderer from '../Form/FormRenderer.vue'
 import { createMetadataForm } from '../Form/metadata'
 import { useFormLocale } from '../Form/locale'
 import { objectFormValueType } from '../../object-capability/editing'
+import { useObjectParameterReferences } from '../../object-capability/useObjectParameterReferences'
 import ObjectMemberValue from './ObjectMemberValue.vue'
 import ObjectInputValue from './ObjectInputValue.vue'
 import ObjectReferenceSelect from './ObjectReferenceSelect.vue'
@@ -18,7 +19,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: Record<string, unknown>]
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { t: formText } = useFormLocale()
 const renderer = ref<InstanceType<typeof FormRenderer>>()
-const names = ref<Record<string, { id: string; type?: string; name?: string }>>({})
+const names = useObjectParameterReferences(() => props)
 const form = computed(() => {
   const model = createMetadataForm(props.fields.map(property => {
     const original = property.valueType
@@ -54,7 +55,6 @@ function change(changes: FormValues) {
 watch(() => props.modelValue, value => {
   if (toRaw(value) === emitted) return
   renderer.value?.restore()
-  names.value = Object.fromEntries(Object.entries(names.value).filter(([id, item]) => item.id === value[id] && reference(id)?.targetType === item.type))
 })
 /** The shared renderer accepts the active editor and validates the group; the host owns dispatch. */
 function accept() {
