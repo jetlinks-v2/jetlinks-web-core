@@ -12,6 +12,10 @@ import ObjectReferenceSelect from './ObjectReferenceSelect.vue'
 import type { FormLayout, FormValues } from '../Form/types'
 import type { ObjectMember, ObjectPropertyMetadata, ObjectReference } from '../../object-capability/types'
 import { objectOverviewMessages } from './messages'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
+import { objectValuePresentation } from '../../object-capability/presentations'
+import { valueSemantics } from '../../object-capability/valueDisplay'
 
 const props = defineProps<{ fields: ObjectPropertyMetadata[]; modelValue: Record<string, unknown>; object?: ObjectReference; member?: ObjectMember; readonly?: boolean; disabled?: boolean; options?: Record<string, Array<{ value: string; label: string }>>; optionsLoading?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Record<string, unknown>] }>()
@@ -19,6 +23,9 @@ const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { t: formText } = useFormLocale()
 const renderer = ref<InstanceType<typeof FormRenderer>>()
 const names = ref<Record<string, { id: string; type?: string; name?: string }>>({})
+const context = useObjectPresentationContext(() => ({ ...(props.object ? { object: props.object } : {}), member: props.member,
+  readonly: props.readonly, ...(props.disabled ? { active: false } : {}) }))
+const presentations = useObjectPresentationRegistry(() => context.value.businessTypeId)
 const form = computed(() => {
   const model = createMetadataForm(props.fields.map(property => {
     const original = property.valueType
@@ -27,13 +34,17 @@ const form = computed(() => {
       { value: original.trueValue ?? true, text: original.trueText || t('trueValue') },
       { value: original.falseValue ?? false, text: original.falseText || t('falseValue') },
     ] } : original
-    return { key: property.id, path: [property.id], property: { ...property, valueType: objectFormValueType(valueType) },
+    const explicit = (property.expands?.ui as { renderer?: string } | undefined)?.renderer
+    const renderer = explicit || objectValuePresentation(props.object?.type || props.member?.ref.type,
+      valueSemantics({ field: property }, original), presentations.value)?.renderer
+    return { key: property.id, path: [property.id], property: { ...property, valueType: objectFormValueType(valueType) }, renderer,
       options: props.options?.[property.id]?.map(option => ({ value: option.value, label: option.label })),
     }
   }), props.modelValue, { operation: 'create', access: Object.fromEntries(props.fields.map(field => [field.id, 'write' as const])),
     message: (issue, params) => params ? formText(issue, params) : formText(issue),
   })
   return { ...model, fields: model.fields.map(field => ({ ...field,
+    renderContext: field.renderContext && { ...context.value, ...field.renderContext, subject: props.object },
     type: props.options && field.key in props.options ? 'enum' as const : field.type,
     renderer: field.type === 'custom' ? field.key : field.renderer,
   })) }

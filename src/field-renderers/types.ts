@@ -7,6 +7,11 @@ export interface FieldRenderContext {
   path: ReadonlyArray<string | number>
   options?: Readonly<Record<string, unknown>>
   subject?: { type: string; id?: string }
+  businessTypeId?: string
+  active?: boolean
+  preview?: boolean
+  readonly?: boolean
+  mode?: 'current' | 'history' | 'aggregate' | 'query'
 }
 
 export interface FieldDisplayProps {

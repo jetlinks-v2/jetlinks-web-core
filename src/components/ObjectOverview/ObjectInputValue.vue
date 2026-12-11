@@ -1,55 +1,26 @@
 <script setup lang="ts">
 import MetadataValueItem from '../MetadataValueItem/index.vue'
-import { computed, ref, watch, onErrorCaptured } from 'vue'
+import { watch } from 'vue'
 import ObjectArrayInput from './ObjectArrayInput.vue'
 import ObjectFileInput from './ObjectFileInput.vue'
 import { isFileValueType } from '../../object-capability/fileValue'
 import { useObjectInputValidation } from '../../object-capability/useObjectInputValidation'
-import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
-import { objectValuePresentation } from '../../object-capability/presentations'
-import { childValueContext, valueSemantics } from '../../object-capability/valueDisplay'
+import { useObjectFieldRenderer } from '../../object-capability/useObjectFieldRenderer'
+import { childValueContext } from '../../object-capability/valueDisplay'
 import { useI18n } from 'vue-i18n'
 import { i18nText } from '../I18n/text'
 import type { I18nMessages } from '../I18n/types'
 import type { ObjectPropertyMetadata, ObjectValueContext } from '../../object-capability/types'
-import { useFieldRenderers } from '../../field-renderers/useFieldRenderers'
-import { resolveFieldRenderer } from '../../field-renderers/registry'
 import FieldRendererEditor from '../../field-renderers/FieldRendererEditor.vue'
-import { objectFormValueType } from '../../object-capability/editing'
+import ObjectDataView from './ObjectDataView.vue'
 import { useFormLocale } from '../Form/locale'
 const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext }>()
-const registry = useObjectPresentationRegistry()
-const fieldRegistry = useFieldRenderers()
+const renderer = useObjectFieldRenderer(() => props.field.valueType, () => ({ ...props.context, field: props.field }))
 const { t: formText } = useFormLocale()
 const { locale } = useI18n()
 const fieldName = (field: ObjectPropertyMetadata) =>
   i18nText(field.name || field.id, (field.expands?.i18nMessages as I18nMessages | undefined)?.name, locale.value)
-const context = computed(() => ({ ...props.context, field: props.field }))
-const rendererContext = computed(() => ({ property: { ...props.field, valueType: objectFormValueType(props.field.valueType) },
-  path: props.context?.path || [props.field.id], subject: props.context?.object,
-  options: (props.field.expands?.ui as { options?: Record<string, unknown> } | undefined)?.options,
-}))
-const rendererId = computed(() => (props.field.expands?.ui as { renderer?: string } | undefined)?.renderer)
-const explicitRenderer = computed(() => rendererId.value ? resolveFieldRenderer(rendererId.value, rendererContext.value, fieldRegistry.value) : undefined)
-const presentation = computed(() =>
-  objectValuePresentation(
-    context.value.object?.type || context.value.member?.ref.type,
-    valueSemantics(context.value, props.field.valueType),
-    registry.value
-  )
-)
-const failed = ref(false)
-onErrorCaptured(() => {
-  if (presentation.value?.editor && !failed.value) {
-    failed.value = true
-    validation('custom')
-    return false
-  }
-})
-watch(presentation, () => {
-  failed.value = false
-  validation('custom')
-})
+const { context, renderContext: rendererContext, id: rendererId, resolution: explicitRenderer } = renderer
 const emit = defineEmits<{ 'update:modelValue': [value: unknown]; validation: [error: string | undefined] }>()
 const { validation } = useObjectInputValidation(error => emit('validation', error))
 watch(explicitRenderer, result => validation('registered', result && (result.status !== 'available' || !result.definition.editor) ? formText('editorUnavailable') : undefined), { immediate: true })
@@ -60,21 +31,13 @@ function update(id: string, value: unknown) {
 }
 </script>
 <template>
-  <template v-if="rendererId">
+  <ObjectDataView v-if="context.readonly || context.preview || context.active === false" :value="modelValue" :metadata="field.valueType" :context="context" compact />
+  <template v-else-if="rendererId">
     <FieldRendererEditor v-if="explicitRenderer?.status === 'available' && explicitRenderer.definition.editor" :definition="explicitRenderer.definition"
       :model-value="modelValue" :context="rendererContext" :unavailable-message="formText('editorUnavailable')"
       @update:model-value="emit('update:modelValue', $event)" @validation="validation('registered', $event)" />
     <span v-else role="alert">{{ formText('editorUnavailable') }}</span>
   </template>
-  <component
-    v-else-if="presentation?.editor && !failed"
-    :is="presentation.editor"
-    :field="field"
-    :context="context"
-    :model-value="modelValue"
-    @update:model-value="emit('update:modelValue', $event)"
-    @validation="validation('custom', $event)"
-  />
   <ObjectFileInput
     v-else-if="isFileValueType(field.valueType)"
     :model-value="modelValue"

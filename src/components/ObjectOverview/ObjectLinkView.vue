@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onErrorCaptured, ref, watch } from 'vue'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
+import { objectLinkPresentation } from '../../object-capability/presentations'
 import { useI18n } from 'vue-i18n'
 import type { ObjectLink, ObjectReference } from '../../object-capability/types'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
@@ -8,6 +11,16 @@ import { objectOverviewMessages } from './messages'
 const props = defineProps<{ link: ObjectLink; roleLabel?: string; disabled?: boolean }>()
 defineEmits<{ open: [object: ObjectReference] }>()
 const { t, locale } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
+const context = useObjectPresentationContext()
+const registry = useObjectPresentationRegistry()
+const presentation = computed(() => {
+  const object = context.value.object
+  if (!object) return
+  return objectLinkPresentation(object, props.link, registry.value)
+})
+const failed = ref(false)
+onErrorCaptured(() => { failed.value = true; return false })
+watch(presentation, () => { failed.value = false })
 const validity = computed(() => props.link.validity && (Object.hasOwn(props.link.validity, 'to') || props.link.validity.openEnd === true) ? props.link.validity : undefined)
 const time = (value: number) => Number.isFinite(new Date(value).getTime())
   ? new Date(value).toLocaleString(locale.value) : t('unknown')
@@ -28,6 +41,7 @@ const time = (value: number) => Number.isFinite(new Date(value).getTime())
       <span v-if="link.occurredAt != null">{{ time(link.occurredAt) }}</span>
       <span v-if="validity">{{ t('participationValidity') }} {{ time(validity.from) }} – {{ validity.openEnd === true || validity.to === null ? t('participationOpenEnd') : time(validity.to!) }}</span>
     </div>
+    <component v-if="presentation && !failed" :is="presentation.component" :link="link" :context="context" @open="!disabled && !context.preview && $emit('open', $event)" />
   </div>
 </template>
 <style scoped>

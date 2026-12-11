@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, ref, watch } from 'vue'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 import { useI18n } from 'vue-i18n'
 import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegistry'
 import { objectPageApplies } from '../../object-capability/pages'
@@ -8,6 +9,7 @@ import type { ObjectPageHandle } from '../../types/object-page'
 
 const props = withDefaults(defineProps<{ pageRef: string; object: ObjectReference; businessTypeId?: string; parameters?: Record<string, unknown>; active?: boolean; preview?: boolean }>(), { active: true, preview: false })
 const emit = defineEmits<{ open: [object: ObjectReference]; fallback: [] }>()
+useObjectPresentationContext(() => ({ object: props.object, businessTypeId: props.businessTypeId, active: props.active, preview: props.preview }))
 const { t } = useI18n({ useScope: 'local', messages: {
   zh: { unavailable: '此业务页面当前不可用', failed: '页面加载失败，请重试', retry: '重试', fallback: '使用通用概览' },
   en: { unavailable: 'This business page is currently unavailable', failed: 'The page could not be loaded', retry: 'Retry', fallback: 'Use generic overview' },

@@ -1,13 +1,16 @@
 import type { ObjectPresentation } from '../types/object-presentation'
-import type { ObjectMemberRef } from './types'
-import { objectMemberPresentations, objectSectionPresentations, objectValuePresentations } from './sections'
+import type { ObjectMemberRef, ObjectReference, ObjectLink } from './types'
+import { objectMemberPresentations, objectSectionPresentations, objectValuePresentations, objectLinkPresentations } from './sections'
 
 /** One projection for every host; collisions never depend on module loading order. */
-export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<string, ObjectPresentation> {
+export function objectPresentationRegistry(entries: ObjectPresentation[], businessTypeId?: string): Map<string, ObjectPresentation> {
+  entries = entries.filter(entry => !entry.businessTypes?.length || !!businessTypeId && entry.businessTypes.includes(businessTypeId))
   const result = new Map<string, ObjectPresentation>()
   for (const typeId of new Set(entries.map(entry => entry.typeId))) {
-    const owners = entries.filter(entry => entry.typeId === typeId)
-    const unique = <T>(values: T[], key: string): T | undefined => {
+    const owners = entries.filter(entry => entry.typeId === typeId && (!entry.businessTypes?.length || !!businessTypeId && entry.businessTypes.includes(businessTypeId)))
+    const unique = <T>(read: (entry: ObjectPresentation) => T[], key: string): T | undefined => {
+      const scoped = owners.filter(entry => entry.businessTypes?.length).flatMap(read)
+      const values = scoped.length ? scoped : owners.filter(entry => !entry.businessTypes?.length).flatMap(read)
       if (values.length > 1) console.warn('Conflicting object presentation registrations; using the generic view', { type: typeId, key })
       return values.length === 1 ? values[0] : undefined
     }
@@ -16,21 +19,22 @@ export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<s
     const entry: ObjectPresentation = {
       typeId,
       fields: [...new Set(fields.map(field => field.key))].flatMap(key => {
-        const field = unique(fields.filter(field => field.key === key), `field:${key}`)
+        const field = unique(entry => entry.fields.filter(field => field.key === key), `field:${key}`)
         return field ? [field] : []
       }),
       queries: Object.fromEntries([...new Set(queries.map(([key]) => key))].flatMap(key => {
-        const query = unique(queries.filter(([id]) => id === key).map(([, value]) => value), `query:${key}`)
+        const query = unique(entry => Object.entries(entry.queries || {}).filter(([id]) => id === key).map(([, value]) => value), `query:${key}`)
         return query ? [[key, query]] : []
       })),
-      members: objectMemberPresentations(typeId, entries),
-      values: objectValuePresentations(typeId, entries),
-      sections: objectSectionPresentations(typeId, entries),
-      directorySubtitle: unique(owners.flatMap(entry => entry.directorySubtitle ? [entry.directorySubtitle] : []), 'directorySubtitle'),
-      directory: unique(owners.flatMap(entry => entry.directory ? [entry.directory] : []), 'directory'),
-      detail: unique(owners.flatMap(entry => entry.detail ? [entry.detail] : []), 'detail'),
-      record: unique(owners.flatMap(entry => entry.record ? [entry.record] : []), 'record'),
-      open: unique(owners.flatMap(entry => entry.open ? [entry.open] : []), 'open'),
+      members: objectMemberPresentations(typeId, entries, businessTypeId),
+      values: objectValuePresentations(typeId, entries, businessTypeId),
+      sections: objectSectionPresentations(typeId, entries, businessTypeId),
+      links: objectLinkPresentations(typeId, entries, businessTypeId),
+      directorySubtitle: unique(entry => entry.directorySubtitle ? [entry.directorySubtitle] : [], 'directorySubtitle'),
+      directory: unique(entry => entry.directory ? [entry.directory] : [], 'directory'),
+      detail: unique(entry => entry.detail ? [entry.detail] : [], 'detail'),
+      record: unique(entry => entry.record ? [entry.record] : [], 'record'),
+      open: unique(entry => entry.open ? [entry.open] : [], 'open'),
       lineage: owners.some(entry => entry.lineage)
     }
     result.set(typeId, entry)
@@ -52,4 +56,11 @@ export function objectPresentation(type: string | undefined, registry: Map<strin
 export function objectMemberPresentation(member: ObjectMemberRef, registry: Map<string, ObjectPresentation>) {
   return objectPresentation(member.type, registry)?.members?.find(item =>
     item.ref.providerId === member.providerId && item.ref.kind === member.kind && item.ref.id === member.id)
+}
+
+export function objectLinkPresentation(object: ObjectReference, link: ObjectLink, registry: Map<string, ObjectPresentation>) {
+  const source = link.reverse ? link.related.type : object.type
+  const target = link.reverse ? object.type : link.related.type
+  return objectPresentation(object.type, registry)?.links?.find(item => item.relation.objectType === source &&
+    item.relation.targetType === target && item.relation.id === link.relationId)
 }

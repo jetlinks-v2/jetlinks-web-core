@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference } from '../object-capability/types'
+import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
 import type { ObjectContentEntry } from '../components/ObjectOverview/ObjectContentGroup.vue'
 
 /** Stable source bindings, independent of translated labels and instance values. */
@@ -23,6 +23,7 @@ export interface ObjectSectionPresentation {
 }
 export interface ObjectSectionViewProps {
   object?: ObjectReference
+  context: ObjectValueContext
   section: ObjectSectionPresentation
   entries: readonly ObjectContentEntry[]
   preview: boolean
@@ -48,6 +49,13 @@ export interface ObjectRecordPresentationProps {
   subject: { typeId: string; id: string }
   mode: 'list' | 'detail' | 'expanded'
   expanded?: boolean
+  metadata?: ObjectValueType
+  context?: ObjectValueContext
+}
+
+export interface ObjectLinkPresentation {
+  relation: Omit<ObjectSectionRelation, 'reverse'>
+  component: Component<{ link: ObjectLink; context: ObjectValueContext }>
 }
 
 /** Business modules contribute compact object fields; consumers own loading and layout. */
@@ -69,6 +77,10 @@ export interface ObjectPresentationField {
 export interface ObjectPresentation {
   /** '*' contributes source-wide member and section presentations, not an object type. */
   typeId: string
+  /** Selected category only; neither identity nor authorization. */
+  businessTypes?: readonly string[]
+  /** Read-only relation content, independent of whether this module provides a maintainer. */
+  links?: ObjectLinkPresentation[]
   fields: ObjectPresentationField[]
   /** Optional member-specific visuals; loading and execution remain with the host runtime. */
   members?: ObjectMemberPresentation[]
