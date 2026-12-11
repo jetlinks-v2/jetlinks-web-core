@@ -1,9 +1,10 @@
-import { createApp, defineAsyncComponent, h } from 'vue'
-import Antd, { ConfigProvider } from 'ant-design-vue'
+import { createApp, defineAsyncComponent, h, ref } from 'vue'
+import Antd, { Button, ConfigProvider } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { createI18n } from 'vue-i18n'
 import ObjectBusinessProfiles from '../src/components/ObjectPage/ObjectBusinessProfiles.vue'
 import type { ObjectBusinessProfileSource } from '../src/object-capability/business-profiles'
+import type { ObjectReference } from '../src/object-capability/types'
 import { moduleRegistry } from '../src/utils/module-registry-state'
 import 'ant-design-vue/dist/reset.css'
 import '../src/style.css'
@@ -27,6 +28,8 @@ const source: ObjectBusinessProfileSource = {
   },
 }
 const object = { type: 'space', id: new URLSearchParams(location.search).get('space') || 'community' }
+const profiles = ref<InstanceType<typeof ObjectBusinessProfiles>>()
+const opened = ref<ObjectReference>()
 moduleRegistry.register('fire-archive-fixture', { objectPages: { 'test-fire.archive': {
   name: () => '消防资料', objectTypes: ['space'],
   businessProfile: { providerId: 'test-fire-profiles', profileKeys: ['fire-archive'] },
@@ -40,5 +43,7 @@ if (new URLSearchParams(location.search).get('page') === 'module') {
 }
 createApp({ render: () => h(ConfigProvider, { locale: zhCN }, () => h('main', {
   style: 'max-width:1000px;margin:24px auto;padding:0 16px 32px',
-}, [h('h1', '小区多业务资料'), h(ObjectBusinessProfiles, { object, source })])) })
+}, [h('h1', '小区多业务资料'), h(Button, { onClick: () => profiles.value?.refresh() }, () => '刷新资料'),
+  opened.value ? h('output', { 'aria-label': '打开对象' }, `${opened.value.type}/${opened.value.id}`) : null,
+  h(ObjectBusinessProfiles, { ref: profiles, object, source, onOpen: (target: ObjectReference) => { opened.value = target } })])) })
   .use(Antd).use(createI18n({ legacy: false, locale: 'zh', messages: { zh: {} } })).mount('#app')

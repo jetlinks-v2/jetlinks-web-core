@@ -6,10 +6,11 @@ import { createMetadataForm } from '../src/components/Form/metadata'
 import { useFormLocale } from '../src/components/Form/locale'
 import type { FormValues } from '../src/components/Form/types'
 import type { ObjectPageProps } from '../src/types/object-page'
+import type { ObjectReference } from '../src/object-capability/types'
 
 const props = defineProps<ObjectPageProps>()
 const { t } = useFormLocale()
-const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
+const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; open: [object: ObjectReference] }>()
 const form = ref<InstanceType<typeof EntityFormExtensions>>()
 const values = ref<FormValues>({}), editable = ref(false), failure = ref(''), loading = ref(false)
 const record = computed(() => props.profile?.profile.record)
@@ -23,7 +24,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   if (!response.ok) throw new Error(payload.message || String(response.status))
   return payload.result
 }
-watch(() => record.value?.id, async id => {
+watch(() => [record.value?.id, props.refreshKey] as const, async ([id]) => {
   values.value = {}; editable.value = false; failure.value = ''
   if (!id) return
   loading.value = true
@@ -45,8 +46,11 @@ defineExpose({ save: () => form.value?.save(), restore: () => form.value?.restor
 <template>
   <a-spin :spinning="loading">
     <a-alert v-if="failure" type="warning" :message="failure" show-icon />
-    <EntityFormExtensions v-else-if="record && !loading" ref="form" point="entity:test-fire-archive:information" mode="update"
+    <template v-else-if="record && !loading">
+    <a-button v-if="!preview" type="link" :disabled="!active" @click="emit('open', record)">查看档案</a-button>
+    <EntityFormExtensions ref="form" point="entity:test-fire-archive:information" mode="update"
       :bindings="bindings" :values="values" :access="access" :readonly="preview || !active || !editable" :context="{ subject: record }"
       :show-actions="false" hide-single-section-title field-layout="inline" :submit="submit" @dirty-change="emit('dirty-change', $event)" />
+    </template>
   </a-spin>
 </template>

@@ -10,6 +10,8 @@
 
 `ObjectBusinessProfiles` 消费中立 `/relation/objects/{type}/{id}/profiles` 投影，按获准资料展示独立分区；后台公共对象命令合并类型应用默认来源和已注册对象能力的资料查询。分类不会产生资料分区。它复用 entityFormExtensions 与 fieldRenderers，不拥有另一套 schema、注册表或持久化。字段 UI 可按 businessTypeId 贡献，原对象、应用身份、字段修订及授权上下文传到现有表单。
 
+公开 refresh 会重读目录，并通过已有 ObjectPageHost.refreshKey 请求无草稿的业务页面重读自身内容；模块应响应 refreshKey，刷新不执行写动作。业务页面的 open 事件沿资料分区和根宿主转发，调用方按原对象引用决定导航。
+
 每份资料的稀疏补丁通过原 owner 的修订比较保存；保存 A 保留未变化 B 的表单实例和录入草稿。刷新收敛已撤权资料，不将授权失败当空成功。宿主在切对象、切分区和离开前等待 `beforeLeave()` 的异步结果，返回 false 时停止动作；浏览器关闭保护由组件维护。独立 HTTP 验证可注入 `ObjectBusinessProfileSource` 传输适配，业务保存规则仍由真实服务执行。
 
 整份资料也沿已有 `objectPages` 贡献：定义中显式设置 `businessProfile: { providerId: '业务来源', profileKeys: ['稳定资料标识'] }`，可再限制 objectTypes；类型应用页面仍可附加 businessTypes 约束。资料实例 ID 和标题不用于页面匹配。普通工作台不自动挂入资料区。匹配唯一页面后沿 ObjectPageHost 装载；多个匹配不按顺序覆盖，缺失/加载失败保留引用；只有带 typeBinding 的资料提供通用字段入口，独立档案显示缺页提示。迟到注册不会替换已有草稿；模块草稿发生页面冲突时保留内容并拒绝提交，取消后重新解析当前注册结果。

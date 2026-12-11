@@ -11,10 +11,11 @@ import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegi
 import { businessProfilePages } from '../../object-capability/pages'
 import type { ObjectBusinessProfile, ObjectBusinessProfileSource } from '../../object-capability/business-profiles'
 import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
+import type { ObjectReference } from '../../object-capability/types'
 import type { FormValues } from '../Form/types'
 
 const props = defineProps<{ profile: ObjectBusinessProfile; submit: (profile: ObjectBusinessProfile, patch: FormValues) => ReturnType<ObjectBusinessProfileSource['patch']> }>()
-const emit = defineEmits<{ dirty: [value: boolean] }>()
+const emit = defineEmits<{ dirty: [value: boolean]; open: [object: ObjectReference] }>()
 const { t: formText } = useFormLocale()
 const { t } = useI18n({ useScope: 'local', messages: {
   zh: { unavailable: '此资料来源暂不可用', missingPage: '此资料当前没有可用页面', conflict: '此资料存在多个页面贡献', leave: '此资料尚未保存，确定切换展示？' },
@@ -47,7 +48,8 @@ async function fallback() {
   if (await page.value?.beforeLeave() === false || dirty.value && !window.confirm(t('leave'))) return
   generic.value = true; setDirty(false)
 }
-defineExpose({ beforeLeave: () => page.value?.beforeLeave() ?? true })
+defineExpose({ beforeLeave: () => page.value?.beforeLeave() ?? true,
+  refresh: () => { if (!dirty.value) page.value?.refresh() } })
 const bindings = computed(() => bindEntityProperties(props.profile.typeBinding?.properties || [], objectBusinessProfileKey(props.profile)))
 const access = computed(() => Object.fromEntries(bindings.value.map(binding => [binding.key,
   props.profile.typeBinding?.writeFields.includes(binding.property.id) ? 'write' as const : 'read' as const])))
@@ -69,7 +71,7 @@ async function submitFields(patch: FormValues) {
     <template v-else>
       <a-alert v-if="conflict && !generic" type="warning" show-icon :message="t('conflict')" />
       <ObjectPageHost v-if="pageRef" ref="page" :page-ref="pageRef" :object="profile.object" :business-type-id="profile.typeBinding?.businessTypeId" :active="!conflict"
-        :profile="{ profile, save: profile.typeBinding ? savePage : undefined }" @dirty-change="setDirty" @fallback="fallback" />
+        :profile="{ profile, save: profile.typeBinding ? savePage : undefined }" @dirty-change="setDirty" @fallback="fallback" @open="emit('open', $event)" />
       <EntityFormExtensions v-else-if="profile.typeBinding" ref="form" :point="`entity:${profile.object.type}:information`" mode="update"
       :business-type-id="profile.typeBinding.businessTypeId" :context="{ subject: profile.object, application: { id: profile.id, businessTypeId: profile.typeBinding.businessTypeId, modelRevision: profile.typeBinding.modelRevision } }"
       :bindings="bindings" :values="profile.typeBinding.values" :access="access" :readonly="!profile.typeBinding.writeFields.length"

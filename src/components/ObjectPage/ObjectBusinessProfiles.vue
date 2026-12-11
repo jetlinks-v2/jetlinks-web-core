@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, toRef, watch } from 'vue'
+import { nextTick, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ObjectBusinessProfileSection from './ObjectBusinessProfileSection.vue'
 import { useObjectBusinessProfiles } from './useObjectBusinessProfiles'
@@ -8,7 +8,7 @@ import type { ObjectBusinessProfileSource } from '../../object-capability/busine
 import { objectBusinessProfileKey } from '../../object-capability/business-profiles'
 
 const props = defineProps<{ object: ObjectReference; source?: ObjectBusinessProfileSource }>()
-const emit = defineEmits<{ 'dirty-change': [dirty: boolean] }>()
+const emit = defineEmits<{ 'dirty-change': [dirty: boolean]; open: [object: ObjectReference] }>()
 const { t } = useI18n({ useScope: 'local', messages: {
   zh: { empty:'暂无业务资料', retry:'重试', leave:'业务资料尚未保存，确定离开？', refreshFailed:'资料已保存，刷新失败，请重试刷新' },
   en: { empty:'No business profiles', retry:'Retry', leave:'Business profiles have unsaved changes. Leave?', refreshFailed:'Profile saved. Refresh failed; retry refreshing.' },
@@ -21,18 +21,23 @@ async function beforeLeave() {
   for (const section of sections.value) if (await section.beforeLeave() === false) return false
   return !dirty.value.size || window.confirm(t('leave'))
 }
-defineExpose({ refresh: load, beforeLeave })
+async function refresh() {
+  await load()
+  await nextTick()
+  for (const section of sections.value) section.refresh()
+}
+defineExpose({ refresh, beforeLeave })
 </script>
 <template>
   <a-spin :spinning="loading">
     <a-alert v-if="error" type="warning" show-icon :message="refreshFailed ? t('refreshFailed') : error" :description="refreshFailed ? error : undefined">
-      <template #action><a-button type="link" @click="load">{{ t('retry') }}</a-button></template>
+      <template #action><a-button type="link" @click="refresh">{{ t('retry') }}</a-button></template>
     </a-alert>
     <a-empty v-else-if="!loading && !profiles.length" :description="t('empty')" />
     <div class="object-business-profiles">
       <slot name="applications" :profiles="profiles" />
       <ObjectBusinessProfileSection v-for="profile in profiles" :key="objectBusinessProfileKey(profile)" ref="sections" :profile="profile" :submit="save"
-        @dirty="setDirty(profile, $event)" />
+        @dirty="setDirty(profile, $event)" @open="emit('open', $event)" />
     </div>
   </a-spin>
 </template>
