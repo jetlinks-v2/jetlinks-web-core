@@ -2,11 +2,14 @@ import { computed, nextTick, ref, watch, type Slots } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
 import { useFormSession } from './useFormSession'
 import { useFormLocale } from './locale'
-import type { FormAccess, FormField, FormLayout, FormSubmit, FormValidate, FormValues } from './types'
+import { isEmpty } from './model'
+import { useFieldRenderers } from '../../field-renderers/useFieldRenderers'
+import { resolveFieldRenderer } from '../../field-renderers/registry'
+import type { FormAccess, FormField, FormLayout, FormSubmission, FormSubmit, FormValidate, FormValues } from './types'
 
 interface RendererProps {
   fields: FormField[]; layout: FormLayout; values: FormValues; access?: FormAccess
-  readonly: boolean; submit?: FormSubmit; validate?: FormValidate; submission?: 'full' | 'patch'
+  readonly: boolean; submit?: FormSubmit; validate?: FormValidate; submission?: FormSubmission
 }
 interface RendererEvents {
   change: (values: FormValues) => void
@@ -18,6 +21,10 @@ interface RendererEvents {
 /** 将激活中的输入与已确认草稿分开，避免焦点切换或离开页面丢失未确认值。 */
 export function useFormRenderer(props: RendererProps, slots: Slots, events: RendererEvents) {
   const { t, text, label } = useFormLocale()
+  const renderers = useFieldRenderers()
+  const rendererFor = (field: FormField) => field.renderer && field.renderContext
+    ? resolveFieldRenderer(field.renderer, field.renderContext, renderers.value) : undefined
+  const registered = (field: FormField) => { const result = rendererFor(field); return result?.status === 'available' ? result.definition : undefined }
   const root = ref<HTMLElement>()
   const active = ref<string>()
   const draft = ref<unknown>()
@@ -27,7 +34,19 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   let activationRemote: unknown
   const session = useFormSession({
     fields: () => props.fields, layout: () => props.layout, values: () => props.values, access: () => props.access,
-    readonly: () => props.readonly, submit: () => props.submit, validate: () => props.validate,
+    readonly: () => props.readonly, submit: () => props.submit, validate: () => (value, field, values) => {
+      if (field.editorUnavailable) return field.editorUnavailable
+      const ownSlot = slots[`editor-${field.renderer || field.key}`]
+      if (field.renderer && field.renderContext && !ownSlot) {
+        const definition = registered(field)
+        if (!definition?.editor) return t('editorUnavailable')
+        try {
+          const issue = definition.validate?.(value, field.renderContext)
+          if (issue) return issue
+        } catch { return t('editorUnavailable') }
+      }
+      return props.validate?.(value, field, values)
+    },
     submission: () => props.submission ?? 'full',
     requiredMessage: () => t('required'), failedMessage: () => t('failed'),
     change: events.change, saved: events.saved, externalChange: events.externalChange,
@@ -35,7 +54,13 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   const errorCount = computed(() => Object.values(session.errors.value).filter(Boolean).length)
   const firstError = computed(() => Object.values(session.errors.value).find(Boolean))
   const dirtyCount = computed(() => session.dirty.value + (active.value && !Object.hasOwn(session.changes.value, active.value) && !isEqual(normalizedDraft(), session.value(active.value)) ? 1 : 0))
-  const editable = (field: FormField) => session.canWrite(field.key) && !session.saving.value && (field.type !== 'custom' || !!slots[`editor-${field.renderer || field.key}`])
+  const hasWritableFields = computed(() => props.fields.some(field => session.canWrite(field.key)))
+  const editable = (field: FormField) => !field.editorUnavailable && session.canWrite(field.key) && !session.saving.value && (field.type !== 'custom' || !!slots[`editor-${field.renderer || field.key}`] || !!registered(field)?.editor)
+  function maskedFilled(field: FormField) {
+    if (Object.hasOwn(session.values.value, field.key)) return !isEmpty(session.value(field.key))
+    const access = props.access?.[field.key]
+    return typeof access === 'object' ? access.filled : undefined
+  }
   const updateDraft = (value: unknown) => { draft.value = value }
   watch(() => !!dirtyCount.value, events.dirty)
   watch(() => active.value && session.canWrite(active.value), allowed => { if (!allowed) active.value = undefined })
@@ -63,6 +88,8 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   }
   function confirm(partial = false) {
     if (!active.value) return true
+    const current = props.fields.find(field => field.key === active.value)
+    if (!current || !editable(current)) { setEditorError(current?.editorUnavailable || t('editorUnavailable')); return false }
     if (editorError.value) {
       session.errors.value = { ...session.errors.value, [active.value]: editorError.value }
       return false
@@ -106,8 +133,8 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   function cancel() {
     const key = active.value
     active.value = undefined
-    if (key) { const errors = { ...session.errors.value }; delete errors[key]; session.errors.value = errors }
     editorError.value = undefined
+    if (key) { const errors = { ...session.errors.value }; delete errors[key]; session.errors.value = errors }
     nextTick(() => focusField(key))
   }
   function navigate(reverse: boolean) {
@@ -120,10 +147,14 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
     else nextTick(() => focusField(key))
   }
   function restoreField(key: string) { if (active.value === key) active.value = undefined; session.restore(key) }
+  function clear(field: FormField) {
+    if (!editable(field) || !confirm()) return
+    session.commit(field.key, null)
+  }
   function restoreAll() { active.value = undefined; session.restore() }
   async function save() { if (confirm()) await session.save() }
-
   function collect(options: { partial?: boolean } = {}) { return confirm(options.partial) ? session.collect(options.partial) : undefined }
+  function collectChanges(options: { partial?: boolean } = {}) { return collect(options) ? cloneDeep(session.changes.value) : undefined }
 
-  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, setEditorError, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save }
+  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, hasWritableFields, registered, editable, maskedFilled, updateDraft, setEditorError, begin, clear, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, collectChanges, save }
 }

@@ -12,12 +12,25 @@ import { useI18n } from 'vue-i18n'
 import { i18nText } from '../I18n/text'
 import type { I18nMessages } from '../I18n/types'
 import type { ObjectPropertyMetadata, ObjectValueContext } from '../../object-capability/types'
+import { useFieldRenderers } from '../../field-renderers/useFieldRenderers'
+import { resolveFieldRenderer } from '../../field-renderers/registry'
+import FieldRendererEditor from '../../field-renderers/FieldRendererEditor.vue'
+import { objectFormValueType } from '../../object-capability/editing'
+import { useFormLocale } from '../Form/locale'
 const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext }>()
 const registry = useObjectPresentationRegistry()
+const fieldRegistry = useFieldRenderers()
+const { t: formText } = useFormLocale()
 const { locale } = useI18n()
 const fieldName = (field: ObjectPropertyMetadata) =>
   i18nText(field.name || field.id, (field.expands?.i18nMessages as I18nMessages | undefined)?.name, locale.value)
 const context = computed(() => ({ ...props.context, field: props.field }))
+const rendererContext = computed(() => ({ property: { ...props.field, valueType: objectFormValueType(props.field.valueType) },
+  path: props.context?.path || [props.field.id], subject: props.context?.object,
+  options: (props.field.expands?.ui as { options?: Record<string, unknown> } | undefined)?.options,
+}))
+const rendererId = computed(() => (props.field.expands?.ui as { renderer?: string } | undefined)?.renderer)
+const explicitRenderer = computed(() => rendererId.value ? resolveFieldRenderer(rendererId.value, rendererContext.value, fieldRegistry.value) : undefined)
 const presentation = computed(() =>
   objectValuePresentation(
     context.value.object?.type || context.value.member?.ref.type,
@@ -39,6 +52,7 @@ watch(presentation, () => {
 })
 const emit = defineEmits<{ 'update:modelValue': [value: unknown]; validation: [error: string | undefined] }>()
 const { validation } = useObjectInputValidation(error => emit('validation', error))
+watch(explicitRenderer, result => validation('registered', result && (result.status !== 'available' || !result.definition.editor) ? formText('editorUnavailable') : undefined), { immediate: true })
 type InputValue = string | number | boolean | Record<string, unknown> | unknown[] | undefined
 const fieldValue = (id: string) => (props.modelValue as Record<string, unknown> | undefined)?.[id]
 function update(id: string, value: unknown) {
@@ -46,8 +60,14 @@ function update(id: string, value: unknown) {
 }
 </script>
 <template>
+  <template v-if="rendererId">
+    <FieldRendererEditor v-if="explicitRenderer?.status === 'available' && explicitRenderer.definition.editor" :definition="explicitRenderer.definition"
+      :model-value="modelValue" :context="rendererContext" :unavailable-message="formText('editorUnavailable')"
+      @update:model-value="emit('update:modelValue', $event)" @validation="validation('registered', $event)" />
+    <span v-else role="alert">{{ formText('editorUnavailable') }}</span>
+  </template>
   <component
-    v-if="presentation?.editor && !failed"
+    v-else-if="presentation?.editor && !failed"
     :is="presentation.editor"
     :field="field"
     :context="context"

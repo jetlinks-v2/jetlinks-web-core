@@ -1,4 +1,5 @@
 import type { I18nMessages } from '../I18n/types'
+import type { FieldRenderContext } from '../../field-renderers/types'
 
 /** 字段 key 是宿主分配的不透明标识，点号不会被解释为对象路径。 */
 export interface FormField {
@@ -14,6 +15,10 @@ export interface FormField {
   options?: FormOption[]
   /** 对应宿主提供的 value-{renderer} / editor-{renderer} 插槽。 */
   renderer?: string
+  /** Runtime context is never persisted into the layout. */
+  renderContext?: FieldRenderContext
+  /** Capability failure blocks editing without discarding an otherwise authorized draft. */
+  editorUnavailable?: string
 }
 
 export interface FormOption {
@@ -54,15 +59,19 @@ export interface FormLayout {
 }
 
 export type FormValues = Record<string, unknown>
-export type FormSubmission = 'full' | 'patch'
-export type FormAccess = Partial<Record<string, 'write' | 'read' | 'denied' | 'hidden'>>
+/** full/patch 校验范围不同，均提交差异；create 校验并提交全部已授权创建值。 */
+export type FormSubmission = 'full' | 'patch' | 'create'
+export type FormAccess = Partial<Record<string,
+  | 'write' | 'read' | 'masked' | 'denied' | 'hidden'
+  | { display: 'value' | 'masked'; writable: boolean; filled?: boolean }
+>>
 export interface FormSubmitResult {
   /** 可选的服务端规范化字段值，仍以字段 key 索引。 */
   values?: FormValues
   /** 返回字段错误时保留全部草稿；业务整体错误可直接 reject。 */
   errors?: Record<string, string>
 }
-export type FormSubmit = (changes: FormValues) => Promise<FormSubmitResult | void>
+export type FormSubmit = (values: FormValues) => Promise<FormSubmitResult | void>
 export type FormValidate = (value: unknown, field: FormField, values: FormValues) => string | undefined
 
 export interface FormValueSlot {

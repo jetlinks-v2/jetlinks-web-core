@@ -1,4 +1,5 @@
 import { getDataCapabilityRequest } from '../data-capability/request'
+import { parseJsonResponseWithPrecision } from '../utils/json'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
 import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
@@ -32,7 +33,7 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     },
     models: async (type: string, id?: string, signal?: AbortSignal) => {
       const models = await read<ObjectProviderModel[]>(http.get(
-        `/relation/objects/${part(type)}${id === undefined ? '' : `/${part(id)}`}/providers`, undefined, { signal, hiddenError: true }))
+        `/relation/objects/${part(type)}${id === undefined ? '' : `/${part(id)}`}/providers`, undefined, { signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision }))
       if (!models.some(source => source.identity && (!source.name || source.name === source.providerId))) return models
       try {
         const types = await read<RelationObjectType[]>(http.get('/relation/types', undefined, { signal, hiddenError: true }))
@@ -44,7 +45,7 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     },
     properties: (object: ObjectReference, providerId: string, keys: string[], signal?: AbortSignal) =>
       read<Array<{ property: string; value: unknown; providerId: string }>>(http.post(`${root(object)}/properties/_query`, { keys },
-        { params: { providerId }, signal, hiddenError: true })),
+      { params: { providerId }, signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision })),
     command: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>, query: boolean, signal?: AbortSignal) =>
       read<unknown[]>(http.post(`${root(object)}/commands/${part(command)}${query ? '/_query' : ''}`, input,
         { params: { providerId }, signal, hiddenError: true })),
