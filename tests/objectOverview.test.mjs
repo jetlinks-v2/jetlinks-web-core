@@ -19,6 +19,8 @@ function load(filename, overrides = {}, cache = new Map()) {
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   new Function('require', 'module', 'exports', code)(id => {
     if (id in overrides) return overrides[id]
+    if (id.endsWith('/useFieldRenderers') && overrides['../../field-renderers/useFieldRenderers']) return overrides['../../field-renderers/useFieldRenderers']
+    if (id === './useObjectPresentationRegistry' && overrides['../../object-capability/useObjectPresentationRegistry']) return overrides['../../object-capability/useObjectPresentationRegistry']
     if (id === '../../api/comm') return { getFileUrlById: id => `/file/${id}` }
     if (id === '../Upload/File/useFileDownload') return { useFileDownload: () => ({ isDownloading: () => false, handleDownload() {} }) }
     if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
@@ -972,8 +974,8 @@ test('boolean batches stay bounded and preserve enum labels and semantic element
   const enumeration = render(t, () => () => vue.h(Data, { value: [true, false], metadata: { type: 'array', elementType: { type: 'enum', elements: [{ value: true, text: 'Enabled' }, { value: false, text: 'Disabled' }] } } }))
   assert.match(enumeration.text(), /Enabled.*Disabled/)
   assert.equal(enumeration.all().some(node => node.props.role === 'listitem'), false)
-  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'switch', component: () => vue.h('span', 'CUSTOM') }] }]])
-  const Custom = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) } }).default
+  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'switch', renderer: 'test/switch' }] }]])
+  const Custom = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) }, '../../field-renderers/useFieldRenderers': { useFieldRenderers: () => vue.ref(new Map([['test/switch', { valueTypes: ['boolean'], display: () => vue.h('span', 'CUSTOM') }]])) } }).default
   const custom = render(t, () => () => vue.h(Custom, { value: [false], metadata: { type: 'array', elementType: { type: 'boolean', expands: { semanticTypes: ['switch'] } } }, context: { object: { type: 'sample', id: 'A' } } }))
   assert.match(custom.text(), /CUSTOM/)
   assert.equal(custom.all().some(node => node.props.role === 'listitem'), false)
@@ -1015,8 +1017,8 @@ test('existing boolean codes use the same labels in scalars and matrices without
 test('schema object arrays use named columns, preserve unknown fields and retain segmented semantic paths', t => {
   const paths = [], values = []
   const Renderer = vue.defineComponent({ props: ['value', 'context'], setup: props => () => { paths.push(props.context.path); values.push(props.value); return vue.h('span', String(props.value)) } })
-  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', component: Renderer }] }]])
-  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) } }).default
+  const registry = new Map([['sample', { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', renderer: 'test/pressure' }] }]])
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => vue.computed(() => registry) }, '../../field-renderers/useFieldRenderers': { useFieldRenderers: () => vue.ref(new Map([['test/pressure', { valueTypes: ['double'], display: Renderer }]])) } }).default
   const h = render(t, () => () => vue.h(Data, { value: [{ 'a.b': 0, secret: 'DO-NOT-EXPOSE', unknown: 'Retained' }],
     metadata: { type: 'array', elementType: { type: 'object', properties: [{ id: 'a.b', name: 'Pressure', valueType: { type: 'double', unit: 'kPa' }, expands: { semanticTypes: ['pressure'] } }, { id: 'secret', name: 'Secret', valueType: { type: 'password' } }] } },
     context: { object: { type: 'sample', id: 'Pump' } } }))
@@ -1033,16 +1035,17 @@ test('semantic values resolve exact declarations, mask nested secrets and recove
   const { objectPresentationRegistry } = load(resolve(root, '../../object-capability/presentations.ts'))
   const received = []
   const Render = vue.defineComponent({ props: ['value', 'context'], setup: props => () => { received.push(props.value); return vue.h('span', 'SPECIAL') } })
-  const entries = [{ typeId: '*', fields: [], values: [{ semanticType: 'measurement', component: () => vue.h('span', 'GENERIC') }] },
-    { typeId: 'sample', fields: [], values: [{ semanticType: 'measurement', component: Render }] }]
+  const entries = [{ typeId: '*', fields: [], values: [{ semanticType: 'measurement', renderer: 'test/generic' }] },
+    { typeId: 'sample', fields: [], values: [{ semanticType: 'measurement', renderer: 'test/special' }] }]
   const registry = vue.shallowRef(objectPresentationRegistry(entries))
-  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => registry } }).default
+  const definitions = vue.shallowRef(new Map([['test/special', { valueTypes: ['object'], display: Render }], ['test/generic', { valueTypes: ['object'], display: () => vue.h('span', 'GENERIC') }]]))
+  const Data = load(resolve(root, 'ObjectDataView.vue'), { '../../object-capability/useObjectPresentationRegistry': { useObjectPresentationRegistry: () => registry }, '../../field-renderers/useFieldRenderers': { useFieldRenderers: () => definitions } }).default
   const value = vue.shallowRef({ value: 0, secret: 'HIDDEN' })
   const metadata = { type: 'object', properties: [{ id: 'value', valueType: { type: 'double' } }, { id: 'secret', valueType: { type: 'password' } }] }
   const h = render(t, () => () => vue.h(Data, { value: value.value, metadata, context: { object: { type: 'sample', id: 'A' }, field: { id: 'result', valueType: metadata, expands: { semanticTypes: ['measurement'] } } } }))
   assert.equal(h.text(), 'SPECIAL'); assert.deepEqual(received[0], { value: 0, secret: '••••••' })
   const Broken = () => { throw Error('bad renderer') }
-  registry.value = objectPresentationRegistry([{ typeId: 'sample', fields: [], values: [{ semanticType: 'measurement', component: Broken }] }]); await flush(); await flush()
+  definitions.value = new Map([['test/special', { valueTypes: ['object'], display: Broken }]]); await flush(); await flush()
   assert.match(h.text(), /itemCount/); assert.doesNotMatch(h.text(), /HIDDEN/)
   registry.value = objectPresentationRegistry([]); await flush()
   assert.match(h.text(), /value\s*0/)
@@ -1051,7 +1054,7 @@ test('semantic values resolve exact declarations, mask nested secrets and recove
 
 test('multiple matching meanings and duplicate registrations return to the generic renderer', () => {
   const { objectPresentationRegistry, objectValuePresentation } = load(resolve(root, '../../object-capability/presentations.ts'))
-  const entry = { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', component: () => null }, { semanticType: 'voltage', component: () => null }] }
+  const entry = { typeId: 'sample', fields: [], values: [{ semanticType: 'pressure', renderer: 'test/pressure' }, { semanticType: 'voltage', renderer: 'test/voltage' }] }
   assert.equal(objectValuePresentation('sample', ['pressure', 'voltage'], objectPresentationRegistry([entry])), undefined)
   assert.equal(objectValuePresentation('sample', ['pressure'], objectPresentationRegistry([entry, entry])), undefined)
 })

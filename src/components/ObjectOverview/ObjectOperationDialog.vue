@@ -4,12 +4,8 @@ import ObjectOperationPanel from './ObjectOperationPanel.vue'
 import type { ObjectContentEntry } from './ObjectContentGroup.vue'
 import type { ObjectFunctionMetadata, ObjectReference } from '../../object-capability/types'
 import type { DataCapabilityRuntime, OperationEvent, PersistedOperationBinding } from '../../data-capability/types'
-import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
-import { objectMemberPresentation } from '../../object-capability/presentations'
 const props = defineProps<{ entry?: ObjectContentEntry; object?: ObjectReference; runtime: () => DataCapabilityRuntime | undefined }>()
 const emit = defineEmits<{ close: []; operation: [event: OperationEvent] }>()
-const registry = useObjectPresentationRegistry()
-const presentation = computed(() => props.entry?.presentation || (props.entry?.member && objectMemberPresentation(props.entry.member.ref, registry.value)))
 const structured = computed(() => (props.entry?.member?.metadata as ObjectFunctionMetadata | undefined)?.inputs?.some(field => ['object', 'array'].includes(field.valueType.type)))
 watch(() => {
   const member = props.entry?.member?.ref
@@ -20,7 +16,7 @@ watch(() => {
 </script>
 <template>
   <a-modal :open="!!entry?.member" :title="entry?.member?.name" :width="structured ? 960 : 640" :footer="null" wrap-class-name="object-operation-dialog" centered destroy-on-close @cancel="$emit('close')">
-    <component v-if="entry?.member" :is="presentation?.editor || ObjectOperationPanel" :object="object" :member="entry.member" :binding="entry.selection.binding as PersistedOperationBinding" :runtime="runtime" @close="$emit('close')" @operation="$emit('operation', $event)" />
+    <ObjectOperationPanel v-if="entry?.member" :object="object" :member="entry.member" :binding="entry.selection.binding as PersistedOperationBinding" :runtime="runtime" @close="$emit('close')" @operation="$emit('operation', $event)" />
   </a-modal>
 </template>
 <style>

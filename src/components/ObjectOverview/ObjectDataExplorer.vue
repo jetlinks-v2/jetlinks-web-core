@@ -78,7 +78,7 @@ const modes = computed(() => {
             <template #bodyCell="{ column, record }">
               <time v-if="column.key === 'timestamp'">{{ new Date(record.timestamp).toLocaleString() }}</time>
               <span v-else-if="column.key === 'object'">{{ record.object.name || record.object.id }}</span>
-              <ObjectDataView v-else :value="record.value" :metadata="valueType" :context="{ object: record.object || object, member: entry?.member, field: mode === 'history' ? entry?.member?.metadata : undefined }" compact />
+              <ObjectDataView v-else :value="record.value" :metadata="valueType" :context="{ object: record.object || object, member: entry?.member, mode, readonly: true, field: mode === 'history' ? entry?.member?.metadata : undefined }" compact />
             </template>
           </a-table>
         </template>
@@ -93,7 +93,7 @@ const modes = computed(() => {
         <template v-if="result">
           <div v-for="value in result.values" :key="JSON.stringify(value.object)">
             <small v-if="result.values.length > 1">{{ value.object.name || value.object.id }}</small>
-            <ObjectMemberValue :value="value.value" :object="value.object" :metadata="value.metadata" :member="entry?.member" :presentation="entry?.presentation" default-expanded />
+            <ObjectMemberValue :value="value.value" :object="value.object" :context="{ mode: 'query' }" :metadata="value.metadata" :member="entry?.member" :presentation="entry?.presentation" default-expanded />
           </div>
         </template>
       </template>

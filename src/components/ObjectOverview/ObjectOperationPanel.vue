@@ -9,8 +9,11 @@ import { useObjectOperation } from '../../object-capability/useObjectOperation'
 import { objectOverviewMessages } from './messages'
 import { isValueBinding } from '../../data-capability/utils'
 import { operationInputMemory } from '../../object-capability/operationInputMemory'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 
 const props = defineProps<ObjectOperationViewProps>()
+const context = useObjectPresentationContext(() => ({ ...props.context, ...(props.object ? { object: props.object } : {}), member: props.member }))
+const disabled = computed(() => context.value.preview || context.value.readonly || context.value.active === false)
 const emit = defineEmits<{ operation: [event: OperationEvent]; close: [] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { input, prepared, resolvedInput, impacts, busy, failed, failure, warning, warningMessage, result, completed, prepare, execute, revise, reset } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
@@ -26,11 +29,12 @@ watch(() => memory.value.key, () => {
   input.value = { ...previous, ...input.value }
 }, { immediate: true })
 function forgetInput() { memory.value.forget(); reset(); restored.value = false }
-function confirm() { const preference = memory.value, values = input.value; if (execute()) preference.remember(values) }
+function confirm() { if (disabled.value) return; const preference = memory.value, values = input.value; if (execute()) preference.remember(values) }
 const editableFields = computed(() => fields.value.filter(field => {
   const value = props.binding?.input?.[field.id]
   return !isValueBinding(value) || value.kind === 'literal'
 }))
+watch(() => JSON.stringify([props.object?.type, props.object?.id, context.value.businessTypeId]), (next, previous) => { if (previous && next !== previous) reset() })
 const requestInput = computed(() => resolvedInput.value || input.value)
 function impactLabel(value: unknown) {
   if (value && typeof value === 'object') {
@@ -40,6 +44,7 @@ function impactLabel(value: unknown) {
   return t('unknown')
 }
 async function review() {
+  if (disabled.value) return
   if (!resolvedInput.value && parameters.value) {
     const values = parameters.value.accept()
     if (!values) return
@@ -47,7 +52,7 @@ async function review() {
   }
   await prepare()
 }
-onMounted(() => { if (!editableFields.value.length) void prepare() })
+onMounted(() => { if (!editableFields.value.length && !disabled.value) void prepare() })
 </script>
 <template>
   <section class="object-operation" :aria-label="member.name">
@@ -58,7 +63,7 @@ onMounted(() => { if (!editableFields.value.length) void prepare() })
       </div>
       <p v-if="member.description" class="object-operation__description">{{ member.description }}</p>
       <p v-if="restored && !resolvedInput" class="object-operation__description">{{ t('restoredParameters') }} <a-button type="text" size="small" :disabled="busy" @click="forgetInput">{{ t('resetParameters') }}</a-button></p>
-      <ObjectParameters v-if="(resolvedInput ? fields : editableFields).length" ref="parameters" :fields="resolvedInput ? fields : editableFields" :model-value="requestInput" :object="object" :member="member" :readonly="!!resolvedInput || completed || result !== undefined" :disabled="busy" @update:model-value="input = $event" />
+      <ObjectParameters v-if="(resolvedInput ? fields : editableFields).length" ref="parameters" :fields="resolvedInput ? fields : editableFields" :model-value="requestInput" :object="object" :member="member" :readonly="!!resolvedInput || completed || result !== undefined || disabled" :disabled="busy" @update:model-value="input = $event" />
       <p v-if="!resolvedInput && fields.length !== editableFields.length" class="object-operation__description">{{ t('boundParameters', { count: fields.length - editableFields.length }) }}</p>
       <p v-else-if="busy && !prepared" class="object-operation__description" role="status">{{ t('preparing') }}</p>
       <p v-if="prepared && !busy" class="object-operation__review">{{ t('operationReview') }}</p>
@@ -70,8 +75,8 @@ onMounted(() => { if (!editableFields.value.length) void prepare() })
     <footer class="object-operation__actions">
       <a-button type="text" @click="emit('close')">{{ t('closeOperation') }}</a-button>
       <a-button v-if="editableFields.length && (prepared && !busy || completed || result !== undefined || failed && resolvedInput)" type="text" :disabled="busy" @click="revise">{{ t('adjustParameters') }}</a-button>
-      <a-button v-if="!prepared" type="primary" :loading="busy" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
-      <a-button v-else type="primary" :loading="busy" @click="confirm">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>
+      <a-button v-if="!prepared" type="primary" :loading="busy" :disabled="disabled" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
+      <a-button v-else type="primary" :loading="busy" :disabled="disabled" @click="confirm">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>
     </footer>
   </section>
 </template>

@@ -6,8 +6,10 @@ import type { ObjectMemberSelection, ObjectReference } from '../../object-capabi
 import type { ObjectContentEntry } from './ObjectContentGroup.vue'
 import { memberPresentationValue, presentationValue } from '../../object-capability/valueDisplay'
 import { objectOverviewMessages } from './messages'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 
 const props = defineProps<{ object?: ObjectReference; section?: ObjectSectionPresentation; entries: ObjectContentEntry[]; preview?: boolean }>()
+const context = useObjectPresentationContext(() => ({ ...(props.object ? { object: props.object } : {}), preview: props.preview }))
 const emit = defineEmits<{ open: [object: ObjectReference]; inspect: [selection: ObjectMemberSelection]; invoke: [selection: ObjectMemberSelection] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const failed = ref(false)
@@ -22,7 +24,7 @@ onErrorCaptured(() => { if (props.section?.component && !failed.value) { failed.
 watch(() => props.section?.component, () => { failed.value = false })
 </script>
 <template>
-  <component v-if="section?.component && !failed" :is="section.component" :object="object" :section="section" :entries="safeEntries" :preview="!!preview"
-    @open="!preview && emit('open', $event)" @inspect="!preview && emit('inspect', $event)" @invoke="!preview && emit('invoke', $event)" />
+  <component v-if="section?.component && !failed" :is="section.component" :object="object" :context="context" :section="section" :entries="safeEntries" :preview="!!context.preview"
+    @open="!context.preview && emit('open', $event)" @inspect="!context.preview && emit('inspect', $event)" @invoke="!context.preview && !context.readonly && context.active !== false && emit('invoke', $event)" />
   <template v-else><small v-if="failed" role="status">{{ t('unavailable') }}</small><slot /></template>
 </template>
