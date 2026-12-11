@@ -157,11 +157,13 @@ watch(() => props.image, () => {
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    row-gap: var(--space-2);
+    column-gap: var(--space-3);
     margin-bottom: 0.125rem;
 
     :deep(.ant-checkbox-wrapper) {
       white-space: nowrap;
+      line-height: 1.5;
     }
   }
 
@@ -169,17 +171,22 @@ watch(() => props.image, () => {
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: var(--space-2);
-    flex: none;
+    margin-left: auto;
+    max-width: 100%;
+    flex: 0 1 auto;
   }
 
   .forgot-password {
     color: var(--color-jet-gray-500);
     cursor: pointer;
     font-size: var(--fs-14);
+    line-height: 1.5;
     text-decoration: none;
     transition: opacity 0.3s;
     font-weight: 400;
+    white-space: nowrap;
 
     &:hover {
       color: var(--jet-theme-primary);
