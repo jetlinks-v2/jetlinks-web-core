@@ -25,3 +25,19 @@ export function durationText(value: unknown, t: (key: string, plural?: number) =
   const amount = value / unit.value
   return `${amount} ${t(unit.labelKey, amount)}`
 }
+
+/** 阅读摘要最多保留两个非零单位；精确条件回显仍使用 durationText。 */
+export function durationSummaryText(value: unknown, t: (key: string, plural?: number) => string): string {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return ''
+  let remaining = value
+  const parts: string[] = []
+  for (const unit of durationUnits) {
+    const amount = Math.floor(remaining / unit.value)
+    remaining %= unit.value
+    if (amount > 0 || parts.length === 0 && unit.value === 1) {
+      parts.push(`${amount} ${t(unit.labelKey, amount)}`)
+      if (parts.length === 2) break
+    }
+  }
+  return parts.join(' ')
+}

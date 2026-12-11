@@ -26,9 +26,8 @@ const update = (index: number, value: unknown) => {
 }
 const changeUnit = (next: unknown) => {
   if (typeof next !== 'number' || !durationUnits.some(item => item.value === next)) return
-  const previous = unit.value
   unit.value = next
-  amounts.value = amounts.value.map(amount => amount === undefined ? undefined : amount * previous / next)
+  update(0, amounts.value[0])
 }
 </script>
 
