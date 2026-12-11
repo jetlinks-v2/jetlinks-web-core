@@ -189,12 +189,12 @@ const getCloudMenu = async () => {
   loading.value = true
   loadError.value = false
   try {
-    let bseMenus = await BaseMenuData()
+    let bseMenus = await BaseMenuData(defaultOwner)
     if (app.appList.length > 0 && OpenMicroApp) {
       for (const item of app.appList.filter(entry => !entry.path.startsWith('http'))) {
         const _path = item.path.startsWith('/') ? item.path : '/' + item.path
         const resp = await fetch(`${window.location.protocol}//${document.location.host}${BASE_API}${_path}/baseMenu.json`)
-        if (resp.ok) bseMenus = mergeTrees(bseMenus, handleMenuOptions(await resp.json(), item))
+        if (resp.ok) bseMenus = mergeTrees(bseMenus, handleMenuOptions(await resp.json(), item), defaultOwner)
       }
     }
     await getSystemPermissionData(bseMenus)
