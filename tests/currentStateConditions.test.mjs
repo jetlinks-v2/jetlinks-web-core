@@ -108,15 +108,36 @@ test('duration conversion preserves millisecond precision, zero and safe integer
   assert.equal(duration.durationText(-1, t), '')
 })
 
-test('real duration editor changes display units without changing elapsed time and rejects inverted ranges', async () => {
+test('reading durations use bounded compound units while condition text stays exact', () => {
+  assert.equal(duration.durationSummaryText(2434169, t), '40 分钟 34 秒')
+  assert.equal(duration.durationSummaryText(86400000 + 2 * 3600000 + 3 * 60000, t), '1 天 2 小时')
+  assert.equal(duration.durationSummaryText(1001, t), '1 秒 1 毫秒')
+  assert.equal(duration.durationSummaryText(0, t), '0 毫秒')
+  assert.equal(duration.durationText(2434169, t), '2434169 毫秒')
+  for (const value of [null, undefined, -1, NaN, Infinity, '1000', Number.MAX_SAFE_INTEGER + 1])
+    assert.equal(duration.durationSummaryText(value, t), '')
+  try {
+    locale.value = 'en'
+    assert.equal(duration.durationSummaryText(61000, t), '1 minute 1 second')
+    assert.equal(duration.durationSummaryText(122000, t), '2 minutes 2 seconds')
+    locale.value = 'ja'
+    assert.equal(duration.durationSummaryText(2434169, t), '40 分 34 秒')
+  } finally { locale.value = 'zh' }
+})
+
+test('duration unit changes keep input amounts and update query milliseconds for scalars and ranges', async () => {
   const events = []
   const editor = mount('ConditionDurationValueEditor.vue', { value: 86400000, termType: 'gt', 'onUpdate:value': value => events.push(value) })
   try {
     assert.equal(editor.state.unit, 86400000)
     assert.deepEqual(editor.state.amounts, [1])
     editor.state.changeUnit(3600000)
-    assert.deepEqual(editor.state.amounts, [24])
-    assert.deepEqual(events, [])
+    assert.deepEqual(editor.state.amounts, [1])
+    assert.equal(events.at(-1), 3600000)
+    editor.state.changeUnit(86400000)
+    assert.deepEqual(editor.state.amounts, [1])
+    assert.equal(events.at(-1), 86400000)
+    editor.state.changeUnit(3600000)
     editor.state.update(0, 25)
     assert.equal(events.at(-1), 90000000)
     editor.state.update(0, null)
@@ -125,14 +146,58 @@ test('real duration editor changes display units without changing elapsed time a
   const rangeEvents = []
   const range = mount('ConditionDurationValueEditor.vue', { value: [0, 60000], termType: 'btw', 'onUpdate:value': value => rangeEvents.push(value) })
   try {
+    range.state.changeUnit(1000)
+    assert.deepEqual(range.state.amounts, [0, 1])
+    assert.deepEqual(rangeEvents.at(-1), [0, 1000])
     range.state.update(0, 2)
     assert.equal(rangeEvents.at(-1), undefined)
     range.state.update(1, 3)
-    assert.deepEqual(rangeEvents.at(-1), [120000, 180000])
+    assert.deepEqual(rangeEvents.at(-1), [2000, 3000])
     range.state.update(1, Number.MAX_SAFE_INTEGER)
     assert.equal(rangeEvents.at(-1), undefined)
   } finally { range.stop() }
   await vue.nextTick()
+})
+
+test('unit changes survive parent updates while external durations still restore their own units', async () => {
+  const value = vue.ref(3600000)
+  const component = load(resolve(root, 'ConditionDurationValueEditor.vue')).default
+  const app = renderer.createApp({ setup: () => () => vue.h(component, {
+    value: value.value, termType: 'gt', 'onUpdate:value': next => { value.value = next },
+  }) })
+  app.mount({})
+  const editor = app._instance.subTree.component.setupState
+  try {
+    editor.changeUnit(86400000)
+    await vue.nextTick()
+    assert.equal(value.value, 86400000)
+    assert.equal(editor.unit, 86400000)
+    assert.deepEqual(editor.amounts, [1])
+    value.value = 120000
+    await vue.nextTick()
+    assert.equal(editor.unit, 60000)
+    assert.deepEqual(editor.amounts, [2])
+  } finally { app.unmount() }
+})
+
+test('numeric condition labels reuse editor suffixes without changing query values or custom previews', () => {
+  const energy = { dataIndex: 'energy', title: 'Energy', search: { type: 'number', componentProps: { addonAfter: 'kWh' } } }
+  for (const [termType, value, expected] of [
+    ['gt', 1, '1 kWh'], ['btw', [0, 2.5], '0 kWh ~ 2.5 kWh'], ['in', [1, 2], '1 kWh、2 kWh'],
+  ]) {
+    const input = [{ column: 'energy', termType, value }]
+    const filter = mount('ConditionFilter.vue', { fields: [energy], modelValue: input })
+    try {
+      assert.ok(filter.state.summary.includes(expected), filter.state.summary)
+      assert.deepEqual(filter.api.getFilter().terms, input)
+    } finally { filter.stop() }
+  }
+  const filter = mount('ConditionFilter.vue', { fields: [{ ...energy, search: { ...energy.search, formatValuePreview: value => `custom ${value} kWh` } }],
+    modelValue: [{ column: 'energy', termType: 'gt', value: 1 }] })
+  try {
+    assert.ok(filter.state.summary.includes('custom 1 kWh'), filter.state.summary)
+    assert.ok(!filter.state.summary.includes('kWh kWh'))
+  } finally { filter.stop() }
 })
 
 test('real filter summary resolves nested state labels and elapsed units using each inner field schema', async () => {

@@ -1091,6 +1091,9 @@ const formatScalarValue = (column: ConditionFilterField | undefined, value: any,
     return formatDateValue(column, value)
   }
 
+  const unit = column?.search?.componentProps?.addonAfter
+  if (searchType === 'number' && typeof unit === 'string' && unit) return `${String(value)} ${unit}`
+
   return String(value)
 }
 
