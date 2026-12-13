@@ -10,7 +10,7 @@
         'ai-chat-bubble-panel--resizing': isResizing,
       }"
       :style="panelStyle"
-      data-ai-composer-surface="general-agent"
+      :data-ai-composer-surface="localChat ? 'local-agent' : 'general-agent'"
       role="dialog"
       aria-modal="false"
       :aria-hidden="!open"
@@ -18,8 +18,30 @@
       <div class="ai-chat-bubble-panel__content" @pointerdown="handlePanelDragStart">
         <div class="ai-iframe-container">
           <component
+            v-if="localChat && conversationComponent"
+            :is="localChat.component"
+            :key="localChat.id"
+            v-bind="localChat.props"
+            :conversation-component="conversationComponent"
+            @close="emits('close')"
+          >
+            <template #close>
+              <button :aria-label="$t('components.AiChat.collapse')" :title="$t('components.AiChat.collapse')"
+                class="ai-chat-bubble-panel__icon-action" type="button" @click="emits('close')" @pointerdown.stop>
+                <AIcon type="CloseOutlined" />
+              </button>
+            </template>
+          </component>
+          <div v-else-if="localChat" class="ai-chat-drawer__empty">
+            <CloudEmpty />
+            <button :aria-label="$t('components.AiChat.collapse')" class="ai-chat-bubble-panel__icon-action" type="button" @click="emits('close')">
+              <AIcon type="CloseOutlined" />
+            </button>
+          </div>
+          <component
             ref="conversationRef"
-            v-if="conversationComponent && activeAgent.agentId && activeAgent.clientType"
+            v-if="normalMounted && conversationComponent && activeAgent.agentId && activeAgent.clientType"
+            v-show="!localChat"
             :is="conversationComponent"
             :key="conversationKey"
             :agent-id="activeAgent.agentId"
@@ -50,7 +72,7 @@
             :prefill-input-value="conversationHandoffPrompt?.value || ''"
             :placeholder="composerPlaceholder"
             :before-send-chat="handleConversationBeforeSend"
-            :visible="open"
+            :visible="generalOpen"
             @message="handleConversationMessage"
             @background-message="handleBackgroundMessage"
             @restored-messages="handleRestoredMessages"
@@ -92,7 +114,7 @@
               </button>
             </template>
           </component>
-          <CloudEmpty v-else class="ai-chat-drawer__empty" />
+          <CloudEmpty v-else-if="!localChat" class="ai-chat-drawer__empty" />
         </div>
         <span
           class="ai-chat-bubble-panel__resize ai-chat-bubble-panel__resize--right"
@@ -112,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+import type { LocalAgentChatView } from './useLocalAgentChat';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
@@ -164,6 +187,8 @@ const MODAL_TRANSIENT_OVERLAY_SELECTOR = [
 ].join(',');
 
 const props = defineProps({
+  localChat: Object as PropType<LocalAgentChatView>,
+  normalMounted: { type: Boolean, default: true },
   agentList: {
     type: Array as PropType<AgentDeployRecord[]>,
     default: () => [],
@@ -240,6 +265,7 @@ const {
   onSizeChange: (size) => emits('panel-size-change', size),
 });
 
+const generalOpen = computed(() => props.open && !props.localChat);
 const availableAgents = computed(() => props.agentList || []);
 const conversationSubject = computed(() => normalizeAgentSubject(props.parameters || {}));
 const normalizeDisplayText = (value: unknown) => String(value || '').trim();
@@ -450,7 +476,7 @@ const clearHandoffPrefillCheckTimers = () => {
 const scheduleHandoffPrefillStabilityCheck = (handoffId: string) => {
   clearHandoffPrefillCheckTimers();
   handoffPrefillCheckTimers = [240, 800, 1600, 3200, 6400].map((delay) => window.setTimeout(() => {
-    if (!props.open || appliedHandoffPromptId.value !== handoffId) {
+    if (!generalOpen.value || appliedHandoffPromptId.value !== handoffId) {
       return;
     }
     const state = conversationRef.value?.getConversationState?.();
@@ -463,7 +489,7 @@ const scheduleHandoffPrefillStabilityCheck = (handoffId: string) => {
 
 const prefillHandoffPrompt = () => {
   const handoffPrompt = conversationHandoffPrompt.value;
-  if (!props.open || !handoffPrompt?.value || appliedHandoffPromptId.value === handoffPrompt.id) {
+  if (!generalOpen.value || !handoffPrompt?.value || appliedHandoffPromptId.value === handoffPrompt.id) {
     handoffPrefillRetryCount = 0;
     return;
   }
@@ -648,7 +674,7 @@ watch(
 
 watch(
   () => [
-    props.open,
+    generalOpen.value,
     !!conversationComponent.value,
     !!conversationRef.value?.prefillInput,
     activeAgent.value?.agentId,

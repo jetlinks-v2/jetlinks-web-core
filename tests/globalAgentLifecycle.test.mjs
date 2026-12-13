@@ -484,6 +484,7 @@ function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
   let drawerMounts = 0
   let drawerUnmounts = 0
   const load = createLoader({
+    pinia,
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({}) },
     '@jetlinks-web-core/store': { useAIStore: () => h.store, useAuthStore: () => authStore },
@@ -514,13 +515,15 @@ function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
   const app = renderer().createApp(load(resolve(src, 'layout/components/AiChat/index.vue')).default)
   app.component('a-badge', { setup: (props, { slots }) => () => vue.h('span', slots.default?.()) })
   app.component('AIcon', () => null)
+  app.use(pinia.createPinia())
+  const localChat = load(resolve(src, 'layout/components/AiChat/useLocalAgentChat.ts')).useLocalAgentChatStore()
   const root = { children: [] }
   app.mount(root)
   h.flush.onCleanup(() => app.unmount())
   const findLauncher = (node = root) => node.class?.includes('ai-float-btn-wrapper')
     ? node : node.children?.map(child => findLauncher(child)).find(Boolean)
   return {
-    ...h, authStore, findLauncher,
+    ...h, authStore, findLauncher, localChat,
     counts: () => ({ bubbleMounts, drawerMounts, drawerUnmounts }),
   }
 }
@@ -536,6 +539,18 @@ test('launcher and lazy drawer stay mounted across visibility and owner transiti
   await vue.nextTick()
   assert.equal(h.counts().drawerUnmounts, 0, 'ordinary close retains the conversation')
   h.store.setDrawer(true)
+  const replacement = vue.defineComponent(() => () => vue.h('div'))
+  const firstOwner = Symbol(), secondOwner = Symbol()
+  h.localChat.open(firstOwner, replacement, { title: 'First' })
+  h.localChat.open(secondOwner, replacement, { title: 'Second' })
+  h.localChat.close(firstOwner)
+  await vue.nextTick()
+  assert.equal(h.localChat.view.props.title, 'Second')
+  assert.equal(h.store.showAiDrawer, true)
+  h.localChat.close(secondOwner)
+  await vue.nextTick()
+  assert.equal(h.localChat.view, undefined)
+  assert.equal(h.store.showAiDrawer, true)
   h.store.releaseAgentConversation('global')
   await vue.nextTick()
   await h.store.queryAgent('page', { subjectId: 'device' })

@@ -103,7 +103,7 @@ function mountEmptyView(component) {
   app.component('a-empty', defineComponent({
     props: ['description', 'image', 'imageStyle'],
     setup(props, { slots }) {
-      return () => h('article', [h('p', slots.description?.() || props.description), slots.default?.()])
+      return () => h('article', { imageStyle: props.imageStyle }, [h('div', slots.description?.() || props.description), slots.default?.()])
     },
   }))
   const container = node('root')
@@ -148,6 +148,47 @@ test('CloudEmpty replaces description props and slots during search and restores
     useDescriptionSlot.value = false
     await nextTick()
     assert.equal(view.text(), '原空态描述新增')
+  } finally {
+    view.app.unmount()
+  }
+})
+
+test('a compact headed empty state keeps both actions, but search replaces the heading and actions', async () => {
+  const search = ref(false)
+  const view = mountEmptyView(defineComponent({
+    setup: () => () => h(CloudEmpty, { type: 'compact', heading: '暂无子设备', search: search.value, searchName: '子设备' }, {
+      default: () => [h('button', '创建子设备'), h('button', '绑定子设备')],
+    }),
+  }))
+  try {
+    assert.equal(view.find('article')[0].props.imageStyle.height, '64px')
+    const heading = () => view.find('div').find(node => node.props.class === 'cloud-empty__heading')
+    assert.equal(view.text(heading()), '暂无子设备')
+    assert.deepEqual(view.find('button').map(view.text), ['创建子设备', '绑定子设备'])
+
+    search.value = true
+    await nextTick()
+    assert.equal(heading(), undefined)
+    assert.equal(view.text(), '未找到匹配的子设备')
+    assert.equal(view.find('button').length, 0)
+
+    search.value = false
+    await nextTick()
+    assert.equal(view.text(heading()), '暂无子设备')
+    assert.equal(view.find('button').length, 2)
+  } finally {
+    view.app.unmount()
+  }
+})
+
+test('a headed panel supports a short explanation without requiring an action', () => {
+  const view = mountEmptyView(defineComponent({
+    setup: () => () => h(CloudEmpty, { heading: '这里还没有指标', description: '可以查看设备的运行指标' }),
+  }))
+  try {
+    assert.equal(view.find('article')[0].props.imageStyle.height, undefined)
+    assert.equal(view.text(), '这里还没有指标可以查看设备的运行指标')
+    assert.equal(view.find('button').length, 0)
   } finally {
     view.app.unmount()
   }
