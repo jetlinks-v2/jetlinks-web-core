@@ -5,6 +5,7 @@ export type MenuI18nMessages = Record<string, string | LocaleMessages | undefine
 }
 
 export type MenuButton = {
+  id?: string
   permissions?: Array<{
     permission: string
   }>
@@ -135,7 +136,7 @@ export const applyMenuDefaults = (data: MenuItem[], defaultOwner = BASE_MENU_OWN
   data.forEach((item) => {
     item.options = Object.assign({ show: true }, item?.options || {})
     item.owner = normalizeMenuOwner(item.owner, fallbackOwner)
-    if (item.children) applyMenuDefaults(item.children, fallbackOwner)
+    if (item.children) applyMenuDefaults(item.children, item.owner)
   })
 }
 

@@ -10,6 +10,10 @@
 
 `FileUpload` 的 `publicAccess` 默认关闭；只有显式设为 `true` 时才发送 `options=publicAccess`。该设置只影响本次新上传文件，不修改已有文件的访问选项。
 
+#### 巡检与工单图片上传
+
+`useImageEvidenceUpload.ts` 为巡检任务和工单表单提供图片列表、上传和移除。支持 PNG、JPEG、WebP，单张最多 5 MiB。仅向表单回传上传成功的地址，`busy` 按增减量通知调用方，在上传中或仍有失败项时阻止提交。移除失败项、取消请求和关闭表单会释放对应计数。
+
 #### 回显文件下载
 
 - owning module 为 `jetlinks-web-core`：`Upload/File/index.vue` 通过 Ant Design Upload 的 `itemRender` 扩展列表操作，`File/useFileDownload.ts` 负责地址解析与下载。兼容回显 `UploadFile[]`、文件 ID 和刚上传完成的响应；上传后外层回写 ID 时保留原文件名和响应凭证。列表省略状态时按回显文件处理；上传中、失败、移除、业务失败响应或无法解析地址的文件不显示下载按钮。

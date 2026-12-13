@@ -31,6 +31,10 @@ Owning modules：`runtime-ui/jetlinks-web-core` 的 `src/components/PlatformSett
 
 初始化保留 `submitBasic()`，按基础配置 → 菜单 → 角色 → 角色分组 → 初始数据 → 初始化标记顺序执行。`useInitialization.ts` 控制互斥、失败提示和按钮恢复；`Role/useInitializationRoles.ts`、`initData/useInitializationData.ts` 保留原有内容和载荷，修正异常导致 Promise 不结束、中间接口失败仍继续写入的问题。任一步失败停止后续步骤，已完成的接口写入不会回滚。
 
+菜单初始化由 `init-home/data/index.ts` 按归属和菜单编码合并。同一归属下的模块贡献合并到同一分组，运行时与业务应用的同名分组各自保留，再由 `init-home/Menu/index.vue` 分批提交。已有环境恢复菜单时需要按实际菜单记录核对父级及菜单归属，因为初始化会重新写入目标归属的菜单。
+
+`node --test tests/moduleMenuLayout.test.mjs tests/projectNavigation.test.mjs tests/applicationShell.test.mjs` 覆盖菜单合并、导航及应用壳层，共 29 项通过。9100 的管理员页面已验证系统设置、菜单管理及「组织与用户 → 人员管理」可打开。全量 `vue-tsc` 仍有既有诊断，合并逻辑无诊断。
+
 ### 初始化页精简与菜单按归属展示
 
 - **结论与目标**：`ui/jetlinks-web-core` 初始化页不再引入或执行「角色初始化」（原有 `src/views/init-home/Role/`、`data/RoleData.ts`、角色图片与接口代码保留不删）；所有非私有化部署（`!isPrivateDeployment()`，即 `VITE_APP_ENVIRONMENT` 非空）同步隐藏「初始化数据」并不挂载 `<InitData>`、跳过 `data` 提交步骤，仅私有化部署保留；菜单初始化预览按顶层 `owner` 使用页签区分「基础菜单」（`iot` / 默认 `OWNER_KEY`）与「应用菜单」（`app`），保留后端分批提交契约。
