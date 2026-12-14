@@ -4,6 +4,12 @@
 
 嵌入已有业务分区时可设置 `showActions=false`、`hideSingleSectionTitle=true`，使用公开 `save/restore/saving` 将同一编辑会话的操作置于宿主标题区；只隐藏单一内部标题，多组字段保留标题，校验和保存失败反馈继续由原表单承接。默认行为保持兼容。
 
+## 原对象分类
+
+`ObjectClassifications` 接收原对象 `id`、`writable` 和 `ClassificationSource`。宿主实现 `read(id, signal)` 和 `replace(id, { expected, selected })`，两者返回同一份 `{ multiple, options, selected }`。组件只展示服务端允许维护的候选项，无候选时隐藏。切换对象会丢弃迟到的响应。
+
+宿主在 `beforeChange` 中处理其他表单尚未保存的内容。保存成功后监听 `saved` 并调用实例字段的 `refresh()`，切换对象前检查分类组件的 `beforeLeave()`。字段可见性以服务端重新返回的实例模型为准。
+
 ## 按实例显示对象字段
 
 ```vue
