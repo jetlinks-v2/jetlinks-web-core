@@ -360,3 +360,77 @@ test('filtering an optional announcement retains ordinary notifications and thei
   assert.ok(counted.length > 0)
   assert.ok(counted.every(params => !JSON.stringify(params).includes('bulletin')))
 })
+
+test('clearing user session on logout resets header notice state without issuing notice requests', async t => {
+  let channelCalls = 0
+  let typeCalls = 0
+  let countCalls = 0
+  const user = reactive({
+    userInfo: { id: 'user-1' },
+    alarmUpdateCount: 1,
+    unreadNoticeCount: 0,
+    other: {},
+    updateAlarm() { this.alarmUpdateCount++ },
+  })
+  const { model } = fixture(t, {
+    user,
+    channels: async () => { channelCalls++; return channelResult },
+    types: async () => { typeCalls++; return { result: [] } },
+    count: async () => { countCalls++; return { result: { count: 42 } } },
+  })
+  await setImmediate()
+  assert.equal(channelCalls, 1)
+  assert.equal(typeCalls, 1)
+  assert.equal(countCalls, 1)
+  assert.equal(model.total.value, 42)
+  model.visible.value = true
+  await setImmediate()
+  const countBeforeLogout = countCalls
+
+  // 模拟退出登录时 resetSessionStores -> useUserStore().init()
+  user.userInfo = {}
+  user.alarmUpdateCount = 0
+  user.unreadNoticeCount = 0
+  await setImmediate()
+
+  assert.equal(channelCalls, 1, '退出清空会话后不应再次请求 /notify/channel/all')
+  assert.equal(typeCalls, 1, '退出清空会话后不应再次请求 /notifications/providers')
+  assert.equal(countCalls, countBeforeLogout, '退出重置 alarmUpdateCount 不应再次请求未读统计')
+  assert.deepEqual(model.tabs.value, [])
+  assert.equal(model.total.value, 0)
+  assert.equal(model.visible.value, false)
+
+  // 同文档重新登录后恢复正常查询
+  user.userInfo = { id: 'user-2' }
+  await setImmediate()
+  assert.equal(channelCalls, 2)
+  assert.equal(typeCalls, 2)
+  assert.equal(countCalls, countBeforeLogout + 1)
+})
+
+test('clearing user session on logout clears notice dropdown list without querying', async t => {
+  let listCalls = 0
+  const user = reactive({
+    userInfo: { id: 'user-1' },
+    alarmUpdateCount: 0,
+    unreadNoticeCount: 0,
+    other: {},
+    updateAlarm() { this.alarmUpdateCount++ },
+  })
+  const { model } = fixture(t, {
+    user,
+    list: async () => { listCalls++; return { result: [{ id: 'n-1', topicProvider: 'security' }] } },
+  }, listProps())
+  await setImmediate()
+  assert.equal(listCalls, 1)
+  assert.equal(model.list.value.length, 1)
+
+  user.userInfo = {}
+  await setImmediate()
+  assert.equal(listCalls, 1, '退出清空会话后下拉列表不应再次查询')
+  assert.deepEqual(model.list.value, [])
+
+  user.userInfo = { id: 'user-2' }
+  await setImmediate()
+  assert.equal(listCalls, 2)
+})

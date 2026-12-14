@@ -89,6 +89,8 @@ SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `ba
 
 无 token 时，`openRelogin` 直接拒绝创建弹窗；`src/package.ts` 的 `initAxios.tokenExpiration` 在私有化续登模式下比较失败请求携带的 token 与当前 token，取消旧凭证请求的迟到 401，避免退出后或新登录会话再次被旧请求打断。之后的新会话仍可正常续登，SaaS 保留直接跳转登录页的行为。范围仅为 runtime core，使用请求库公开回调，不修改依赖、后端或路由配置，也不依赖可视化模块。
 
+主动退出清理会话时（`jumpLogin` -> `resetSessionStores` -> `useUserStore().init()`），同页 hash 跳转尚未卸载布局组件：`src/layout/components/useHeaderNotice.ts`、`src/views/account/center/components/StationMessage/useStationMessage.ts` 与 `src/views/account/center/components/StationMessage/components/NotificationRecord/useNotificationRecords.ts` 在 `userInfo.id` 被清空或 `alarmUpdateCount` 重置为 `0` 时仅清理本地状态并使在途请求失效，不再触发 `/notify/channel/all`、`/notifications/providers` 或消息查询。验证：`node --test` 覆盖 `headerNotice`、`messageCenterView`、`personalCenterFlows`、`noticeUtils`、`noticeDataSource`、`fixedNotificationScope`、`loginNavigation`、`relogin` 共 179/179 通过，改动行无新增 `vue-tsc` 诊断，`git diff --check` 通过；未连接真实后端浏览器实测，commit/PR `pending`。
+
 验证：`node --test tests/relogin.test.mjs` 的 9 项测试通过，复用真实 Vue 生命周期、Pinia、国际化、`initAxios` 和已安装的 `AxiosService`，覆盖资源清理、并发取消、退出及新登录后的迟到 401、成功续登重试、下一会话续登和 SaaS 行为；`node scripts/test-application-runtime.mjs` 的 135 个场景通过。在 9202 私有化服务的隔离浏览器 origin 上，使用真实弹窗、登录页和三个后端 `/user/detail` 401 验证：退出一次后原请求与排队请求均取消，进入登录页后放行挂起响应，三个请求均结束且弹窗总打开次数保持 1、当前弹窗数为 0；未提交真实账号登录。
 
 静态与编译检查：续登入口、弹窗和请求初始化的定向 Vite 生产编译、`git diff --check` 通过。`pnpm exec vue-tsc --noEmit -p tsconfig.json` 仍有 549 项既有诊断；编译进程以只读源码覆盖方式对照修复前版本，同为 549 项，无新增错误位置或错误类型（原有 `handleReconnect` 可选类型错误的对象摘要随回调签名变化）。当前未配置 lint 脚本；完整 `pnpm build:standalone` 未重跑，下文记录的既有 8GB 堆内存不足限制仍需发布前验证。
