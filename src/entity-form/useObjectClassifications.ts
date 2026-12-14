@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, unref, watch, type MaybeRef, type Ref } from 'vue'
 
 export interface ClassificationOption { id: string; name: string; description?: string }
 export interface ClassificationSelection { multiple: boolean; options: ClassificationOption[]; selected: string[] }
@@ -8,7 +8,7 @@ export interface ClassificationSource {
   replace(id: string, change: ClassificationChange): Promise<ClassificationSelection>
 }
 
-export function useObjectClassifications(id: Ref<string>, source: ClassificationSource, writable: Ref<boolean>) {
+export function useObjectClassifications(id: Ref<string>, source: MaybeRef<ClassificationSource>, writable: Ref<boolean>) {
   const current = shallowRef<ClassificationSelection>()
   const draft = ref<string[]>([])
   const editing = ref(false)
@@ -36,7 +36,7 @@ export function useObjectClassifications(id: Ref<string>, source: Classification
     cancel()
     loading.value = true
     try {
-      const state = await source.read(id.value, request.signal)
+      const state = await unref(source).read(id.value, request.signal)
       if (!request.signal.aborted) {
         current.value = state
         cancel()
@@ -63,7 +63,7 @@ export function useObjectClassifications(id: Ref<string>, source: Classification
     try {
       if (beforeChange && !await beforeChange()) return false
       if (request?.signal.aborted || !writable.value || objectId !== id.value) return false
-      const saved = await source.replace(objectId, change)
+      const saved = await unref(source).replace(objectId, change)
       if (request?.signal.aborted || objectId !== id.value) return false
       current.value = saved
       cancel()
@@ -75,7 +75,10 @@ export function useObjectClassifications(id: Ref<string>, source: Classification
       if (!request?.signal.aborted) saving.value = false
     }
   }
-  watch(id, () => { saving.value = false; void load() }, { immediate: true, flush: 'sync' })
+  watch([id, () => unref(source)], () => {
+    saving.value = false
+    void load()
+  }, { immediate: true, flush: 'sync' })
   watch(writable, value => { if (!value && editing.value) cancel() })
   onScopeDispose(() => active?.abort())
   return { current, draft, editing, loading, saving, error, dirty, names, load, cancel, select, save }

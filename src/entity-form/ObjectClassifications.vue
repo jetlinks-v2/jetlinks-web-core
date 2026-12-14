@@ -18,7 +18,7 @@ const { t } = useI18n({ useScope: 'local', messages: {
   ja: { label: '分類', empty: '未分類', choose: '分類を選択', edit: '編集', save: '保存', cancel: 'キャンセル', retry: '再読み込み', leave: '未保存の分類の変更を破棄しますか？' },
 } })
 const { current, draft, editing, loading, saving, error, dirty, names, load, cancel, select, save } =
-  useObjectClassifications(toRef(props, 'id'), props.source, computed(() => !!props.writable))
+  useObjectClassifications(toRef(props, 'id'), toRef(props, 'source'), computed(() => !!props.writable))
 const options = computed(() => current.value?.options.map(({ id, name, description }) =>
   ({ value: id, label: name, description })) ?? [])
 function beforeLeave() {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 
-const { membership, conditionOf, selectionOf } = createDashboardLoader()('entity-extension/conditions.ts')
+const { membership, conditionOf, selectionOf, validSelection } = createDashboardLoader()('entity-extension/conditions.ts')
 const options = { operators: [membership], properties: ['productId'] }
 const types = ['community', 'campus'].map(id => ({ id, name: id, classificationScheme: 'space' }))
 test('business-type picker emits ordered alternatives and preserves the applied scheme', () => {
@@ -44,4 +44,17 @@ test('allowlisted properties round-trip, explicit reset is distinct from unsuppo
   for (const scope of [{ terms: [] }, { filter: { test: true } }, { terms: [{ terms: [] }] },
     { terms: [{ column: 'other', termType: 'eq', value: '1' }] },
     { terms: [{ column: 'productId', termType: 'eq', value: 1 }] }]) assert.equal(selectionOf(scope, options), undefined)
+})
+
+test('type selections consume terms, property lists consume values', () => {
+  assert.equal(validSelection('', []), true)
+  assert.equal(validSelection(membership, []), false)
+  assert.equal(validSelection('productId', ['  ']), false)
+  for (const [kind, count, length] of [[membership, 32, 128], ['productId', 128, 256]]) {
+    const values = Array.from({ length: count }, (_, index) => String(index))
+    assert.equal(validSelection(kind, values), true)
+    assert.equal(validSelection(kind, [...values, 'extra']), false)
+    assert.equal(validSelection(kind, ['x'.repeat(length)]), true)
+    assert.equal(validSelection(kind, ['x'.repeat(length + 1)]), false)
+  }
 })

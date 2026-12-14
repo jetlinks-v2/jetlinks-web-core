@@ -6,6 +6,17 @@ export interface Selection { kind: string; values: string[]; match?: 'any' | 'al
 const keysWithin = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key))
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 
+// Match jetlinks-core Applicability. Each selected type is a term, property values share one IN term.
+const typeLimits = { count: 32, length: 128 }
+const propertyLimits = { count: 128, length: 256 }
+
+export function validSelection(kind: string, values: readonly string[]): boolean {
+  if (!kind) return values.length === 0
+  const limit = kind === membership ? typeLimits : propertyLimits
+  return values.length > 0 && values.length <= limit.count &&
+    values.every(value => text(value) && value.length <= limit.length)
+}
+
 /** Only the two losslessly editable shapes are projected. Other valid server expressions stay intact. */
 export function selectionOf(rule: ExtensionCondition | null | undefined, options: ConditionOptions): Selection | undefined {
   if (rule == null) return { kind: '', values: [] }
@@ -18,7 +29,8 @@ export function selectionOf(rule: ExtensionCondition | null | undefined, options
     if (term.termType === membership && term.column === 'id' && options.operators.includes(membership)) {
       const value = term.value as Record<string, unknown>
       if (!value || !keysWithin(value, ['businessTypeId', 'classificationScheme']) || !text(value.businessTypeId)
-        || (value.classificationScheme !== undefined && !text(value.classificationScheme)) || values.includes(value.businessTypeId)) return
+        || (value.classificationScheme !== undefined && (!text(value.classificationScheme) || value.classificationScheme.length > typeLimits.length))
+        || values.includes(value.businessTypeId)) return
       values.push(value.businessTypeId)
     } else {
       if (rule.terms.length !== 1 || !text(term.column) || !options.properties.includes(term.column)) return

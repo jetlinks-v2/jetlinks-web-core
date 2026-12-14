@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { effectScope, nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 
 const { useObjectClassifications } = createDashboardLoader()('entity-form/useObjectClassifications.ts')
@@ -82,4 +82,29 @@ test('deferred confirmation does not apply a change after the user switches obje
   resolve(true)
   assert.equal(await saved, false)
   assert.equal(writes, 0)
+})
+
+test('changing source with the same ID cancels the old draft and pending permission check', async t => {
+  let confirm
+  const writes = []
+  const source = shallowRef({
+    read: async () => snapshot(true, ['room']),
+    replace: async () => writes.push('old'),
+  })
+  const state = await start(t, source)
+  state.editing.value = true
+  state.select(['site'])
+  const pending = state.save(() => new Promise(resolve => { confirm = resolve }))
+  source.value = {
+    read: async () => snapshot(false, ['site']),
+    replace: async () => { writes.push('new'); return snapshot(false, ['room']) },
+  }
+  confirm(true)
+  assert.equal(await pending, false)
+  assert.equal(state.editing.value, false)
+  assert.deepEqual(state.names.value, ['Site'])
+  state.editing.value = true
+  state.select('room')
+  assert.equal(await state.save(), true)
+  assert.deepEqual(writes, ['new'])
 })
