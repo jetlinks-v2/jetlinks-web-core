@@ -39,6 +39,7 @@ export function recordedReadings(parts:ExpressionPart[],path:(string|number)[]=[
 
 export function referenceIcon(token:ExpressionToken,context:ExpressionEditorContext):string {
   if (token.node.type !== 'reference') return 'FunctionOutlined'
+  if(token.unavailable)return 'ExclamationCircleOutlined'
   const reference=context.references.find(item=>referenceKey(item) === referenceKey(token.node as Extract<ExpressionNode,{type:'reference'}>))
   if(reference?.icon)return reference.icon
   const schema=reference?.schema
