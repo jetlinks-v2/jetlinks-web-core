@@ -9,6 +9,9 @@ export const OWNER_KEY = import.meta.env.VITE_APP_NAME
 
 export const langKey = 'Accept-Language'
 
+// 实际请求语言可能被平台策略回退，手动偏好需要独立保存。
+export const frontLanguagePreferenceKey = 'jetlinks-front-language-preference'
+
 //规则编排国际化LocalStorage的key
 export const ruleEditorKey = 'editor-language'
 
