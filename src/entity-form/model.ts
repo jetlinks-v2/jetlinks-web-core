@@ -18,6 +18,11 @@ export function entityFormContributions(modules: readonly { moduleId: string; en
   return modules.flatMap(module => Object.entries(module.entityFormExtensions || {}).map(([key, entry]) => ({ ...entry, id: `${module.moduleId}/${key}` })))
 }
 
+/** A type model only lists candidates. The source resolves conditional members on an authorized instance. */
+export function availableForForm(property: Pick<FormPropertyMetadata, 'expands'>, mode: EntityFormOptions['mode']) {
+  return mode !== 'create' || !Object.prototype.hasOwnProperty.call(property.expands ?? {}, 'appliesTo')
+}
+
 /** A pure projection: one metadata model, one value patch, and deterministic ownership of field sets. */
 export function createEntityForm(options: EntityFormOptions) {
   const scope = options.context?.application || options.businessTypeId ? 'application' : 'subject'
@@ -28,6 +33,7 @@ export function createEntityForm(options: EntityFormOptions) {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en'))
   const groups = new Map<string, FormMetadataBinding[]>()
   for (const binding of options.bindings) {
+    if (!availableForForm(binding.property, options.mode)) continue
     const group = binding.path[0] === 'customFields' ? binding.path[1] : ''
     groups.set(group, [...(groups.get(group) || []), binding])
   }

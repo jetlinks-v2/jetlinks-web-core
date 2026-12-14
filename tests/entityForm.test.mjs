@@ -51,6 +51,19 @@ function host(t, mode, submit) {
   return { form, renderer, reportKey: items[1].key }
 }
 
+test('creation excludes conditional candidates while instance forms retain grants from the source', () => {
+  const scoped = bindEntityProperties([properties[0],
+    property('customFields.a.shared', 'string', { appliesTo: { terms: [{ column: 'region', termType: 'eq', value: 'east' }] } }),
+    property('customFields.b.shared', 'string', { appliesTo: { future: true } }),
+  ], 'organization')
+  const create = createEntityForm(options({ bindings: scoped, mode: 'create' }))
+  assert.deepEqual(create.fields.map(field => field.key), [bindings[0].key])
+  assert.deepEqual(create.layout.sections.map(section => section.id), ['basic'])
+  assert.deepEqual(create.toPatch({ [bindings[1].key]: 'not authorized' }), {})
+  const existing = createEntityForm(options({ bindings: scoped, mode: 'update' }))
+  assert.deepEqual(new Set(existing.fields.map(field => field.key)), new Set(scoped.map(item => item.key)))
+})
+
 test('entity creation collects and saves initial values while updates collect only changed fields', async t => {
   const writes = [], create = host(t, 'create', async values => writes.push(values))
   const initial = { name: 'Prefilled organization', customFields: { maintenance: { report: 'Initial report' } } }

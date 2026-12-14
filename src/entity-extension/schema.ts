@@ -1,4 +1,4 @@
-import type { PropertyReferenceMapping } from '../object-capability/types'
+import type { ObjectApplicability, PropertyReferenceMapping } from '../object-capability/types'
 import { parseJsonResponseWithPrecision } from '../utils/json'
 
 export interface ExtensionTarget { target: string; bindingKeys: string[] }
@@ -15,7 +15,7 @@ export interface ExtensionField {
 }
 export const extensionFieldKind = (field: ExtensionField): ExtensionFieldKind => field.expands?.reference ? 'REFERENCE' : field.type
 export interface ConditionOptions { properties: string[]; operators: string[] }
-export interface ExtensionCondition { terms: Array<Record<string, unknown>> }
+export type ExtensionCondition = ObjectApplicability
 export interface ExtensionSchema {
   appliesTo?: ExtensionCondition | null
   id: string; schemaKey: string; assetType: string; bindingKey: string; name: string

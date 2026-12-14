@@ -19,6 +19,22 @@ test('business-type picker emits ordered alternatives and preserves the applied 
   scope.terms.push({ ...scope.terms[0], type: 'or', value: { businessTypeId: 'other' } })
   assert.equal(selectionOf(scope, options), undefined)
 })
+
+test('object discovery preserves provider and member scopes separately without evaluating them', () => {
+  const { objectMembers } = createDashboardLoader()('object-capability/metadata.ts')
+  const source = conditionOf({ kind: 'productId', values: ['p1'] }, [])
+  const member = conditionOf({ kind: membership, values: ['campus'] }, types)
+  const members = objectMembers('asset', [{ providerId: 'owner', name: 'Owner', identity: true, metadata: {
+    expands: { appliesTo: source },
+    properties: [{ id: 'notes', expands: { appliesTo: member }, valueType: { type: 'string' } }],
+    functions: [{ id: 'schedule', expands: { functionKind: 'action', appliesTo: member } }],
+  } }])
+  assert.equal(members.length, 2)
+  for (const current of members) {
+    assert.deepEqual(current.sourceAppliesTo, source)
+    assert.deepEqual(current.metadata.expands.appliesTo, member)
+  }
+})
 test('allowlisted properties round-trip, explicit reset is distinct from unsupported expressions', () => {
   for (const values of [['one'], ['one', 'two']]) {
     const input = { kind: 'productId', values }

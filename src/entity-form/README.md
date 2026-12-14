@@ -14,6 +14,8 @@
 
 业务注册 `entityFormExtensions` 时，`scope: 'subject'` 只匹配原主体，`scope: 'application'` 只匹配类型应用。省略时沿用已有匹配方式。贡献的 `source.extensionKey` 必须对应服务端返回的组。自定义控件通过 `fieldRenderers` 注册，不能借控件增加属性或授权。需要独立版本或业务流程时走 [objectPages](../components/ObjectPage/README.md)。
 
+类型目录可通过 `metadata.expands.appliesTo` 发现条件，成员额外保留 `sourceAppliesTo` 表示来源范围。二者按交集理解。新建页调用 `availableForForm(metadata, 'create')` 排除尚未由来源确认的对象、字段和动作。实例页只消费授权模型，不在浏览器拼 SQL 或模拟归属查询。条件字段的 `sortable` 为 `false`。旧的无条件字段按原规则展示。
+
 ## 模块接入
 
 将以下资源合并到模块现有 register.ts 的一次注册：

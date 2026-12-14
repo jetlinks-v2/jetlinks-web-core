@@ -3,7 +3,7 @@ import { objectCapabilitiesApi } from '../object-capability/api'
 import { useDataCapabilityRequest } from '../data-capability/request'
 import { objectMembers } from '../object-capability/metadata'
 import { objectFormValueType, objectPropertyEdit } from '../object-capability/editing'
-import { bindEntityProperties } from './model'
+import { availableForForm, bindEntityProperties } from './model'
 import type { FormMetadataBinding, FormValues } from '../components/Form'
 import type { PropertyEditMapping } from '../object-capability/types'
 import type { EntityFormMode } from './types'
@@ -29,9 +29,10 @@ export function useObjectInformation(type: string, id: Readonly<Ref<string | und
     loading.value = true; error.value = ''
     if (mode.value !== 'create' && !currentId) { loading.value = false; return }
     try {
-      const models = await api.models(type, mode.value === 'create' ? undefined : currentId, controller.signal)
+      const candidates = await api.models(type, mode.value === 'create' ? undefined : currentId, controller.signal)
       if (token !== generation) return
-      const members = objectMembers(type, models)
+      const models = candidates.filter(model => availableForForm(model.metadata, mode.value))
+      const members = objectMembers(type, models).filter(member => availableForForm(member.metadata, mode.value))
       const next: FormMetadataBinding[] = [], nextValues: FormValues = {}, allowed = new Set<string>()
       const declared = models.find(model => model.identity)?.metadata.expands?.entityEdit as PropertyEditMapping | undefined
       const target = Array.isArray(declared?.inputPath) ? declared : undefined
@@ -39,7 +40,8 @@ export function useObjectInformation(type: string, id: Readonly<Ref<string | und
         const extension = model.metadata.expands?.entityExtension as { sourceOperations?: Record<string, 'create' | 'update'> } | undefined
         if (!model.identity && !extension) continue
         const properties = (model.metadata.properties || []).filter(property =>
-          property.id.startsWith('customFields.') || includeBasic.value && model.identity && information.has(property.id))
+          availableForForm(property, mode.value) &&
+          (property.id.startsWith('customFields.') || includeBasic.value && model.identity && information.has(property.id)))
         const entries = bindEntityProperties(properties.map(property => ({ ...property, valueType: objectFormValueType(property.valueType) })), model.providerId)
         for (const binding of entries) {
           if (mode.value === 'create') binding.operation = 'create'
