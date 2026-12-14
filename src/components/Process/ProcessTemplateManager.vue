@@ -45,7 +45,7 @@ async function execute(kind: 'save' | 'publish' | 'validate') { if (await action
         <a-empty v-else-if="!loading && !error" :description="t('emptyTemplates')"><a-button v-if="editable" type="primary" @click="start()"><AIcon type="PlusOutlined" />{{ t('create') }}</a-button></a-empty>
       </a-spin>
     </div>
-    <a-pagination :current="page + 1" :total="total" :page-size="20" :show-size-changer="false" hide-on-single-page @change="value => { page = value - 1 }" />
+    <a-pagination :current="page + 1" :total="total" :page-size="20" :show-size-changer="false" hide-on-single-page @change="page = $event - 1" />
     <a-drawer :open="!!draft" :title="draft?.name || t('create')" width="100%" :closable="false" :mask-closable="false" :keyboard="false" destroy-on-close :header-style="{display:'none'}" :body-style="{padding:0,overflow:'hidden'}" @close="requestClose">
       <main v-if="draft" class="process-template-manager__editor">
         <header class="process-template-manager__toolbar">
@@ -53,12 +53,12 @@ async function execute(kind: 'save' | 'publish' | 'validate') { if (await action
             <AIcon type="ApartmentOutlined" class="process-template-manager__icon" />
             <div class="process-template-manager__identity-body">
               <h3 v-if="!editable || selected?.published" :title="draft.name">{{ draft.name }}</h3>
-              <a-input v-else :value="draft.name" :aria-label="t('name')" :placeholder="t('templateName')" :bordered="false" :disabled="busy" class="process-template-manager__name" @update:value="name => draft && (draft = {...draft,name})" />
+              <a-input v-else :value="draft.name" :aria-label="t('name')" :placeholder="t('templateName')" :bordered="false" :disabled="busy" class="process-template-manager__name" @update:value="draft && (draft = {...draft, name: $event})" />
               <div class="process-template-manager__metadata">
                 <span v-if="selected || !editable">{{ t('version') }} {{ draft.version }}</span>
-                <a-input v-else :value="draft.version" :aria-label="t('version')" :placeholder="t('version')" size="small" :disabled="busy" class="process-template-manager__version" @update:value="version => draft && (draft = {...draft,version})" />
+                <a-input v-else :value="draft.version" :aria-label="t('version')" :placeholder="t('version')" size="small" :disabled="busy" class="process-template-manager__version" @update:value="draft && (draft = {...draft, version: $event})" />
                 <span v-if="!editable || selected?.published">{{ t(draft.mode) }}</span>
-                <a-select v-else :value="draft.mode" :aria-label="t('mode')" size="small" :disabled="busy" :dropdown-match-select-width="false" :options="['once','continuous'].map(value => ({value,label:t(value)}))" @update:value="mode => draft && (draft = {...draft,mode:mode as 'once'|'continuous'})" />
+                <a-select v-else :value="draft.mode" :aria-label="t('mode')" size="small" :disabled="busy" :dropdown-match-select-width="false" :options="['once','continuous'].map(value => ({value,label:t(value)}))" @update:value="draft && (draft = {...draft, mode: $event as 'once'|'continuous'})" />
                 <a-tag :color="selected?.published ? 'blue' : undefined">{{ t(selected?.published ? 'published' : 'draft') }}</a-tag>
               </div>
             </div>

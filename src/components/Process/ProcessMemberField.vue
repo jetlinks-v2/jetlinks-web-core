@@ -31,8 +31,8 @@ function changeRelative(value: boolean) { relative.value = value; if (selection.
 </script>
 <template>
   <div class="process-member-field">
-    <a-space wrap><a-checkbox :checked="relative" :disabled="readonly" @change="event => changeRelative(!!event.target.checked)">{{ t('subject') }}</a-checkbox><a-button :disabled="readonly" @click="open = true">{{ model.id === '$subject' ? t('selectObject') : model.name || model.id }}</a-button></a-space>
-    <a-select :value="selection" :loading="loading" :disabled="readonly" :placeholder="t(kind === 'action' ? 'action' : 'member')" :options="options.map(item => ({value:JSON.stringify([item.ref.providerId,item.ref.id]),label:`${item.name} · ${item.sourceName}`}))" @update:value="value => choose(String(value))" />
+    <a-space wrap><a-checkbox :checked="relative" :disabled="readonly" @change="changeRelative(!!$event.target.checked)">{{ t('subject') }}</a-checkbox><a-button :disabled="readonly" @click="open = true">{{ model.id === '$subject' ? t('selectObject') : model.name || model.id }}</a-button></a-space>
+    <a-select :value="selection" :loading="loading" :disabled="readonly" :placeholder="t(kind === 'action' ? 'action' : 'member')" :options="options.map(item => ({value:JSON.stringify([item.ref.providerId,item.ref.id]),label:`${item.name} · ${item.sourceName}`}))" @update:value="choose(String($event))" />
     <a-button v-if="kind === 'input' && nextCursor" type="link" :loading="loading" @click="more">{{ t('loadMore') }}</a-button>
     <span v-if="member && !options.some(item => item.ref.id === member?.id && item.ref.providerId === member?.provider)" class="process-member-field__unresolved">{{ member.id }}</span>
     <a-alert v-if="error" :message="t('loadFailed')" :description="error" type="error"><template #action><a-button @click="load">{{ t('retry') }}</a-button></template></a-alert>

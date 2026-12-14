@@ -32,18 +32,18 @@ function memberType(value: string) { patch({scope:{...props.modelValue.scope!,me
 </script>
 <template>
   <a-form layout="vertical" :disabled="readonly" class="process-binding-editor">
-    <a-form-item :label="t('slot')" required><a-input :value="modelValue.slot" :disabled="modelValue.revision > 0" @update:value="slot => patch({slot})" /></a-form-item>
+    <a-form-item :label="t('slot')" required><a-input :value="modelValue.slot" :disabled="modelValue.revision > 0" @update:value="patch({slot: $event})" /></a-form-item>
     <a-form-item :label="t('depth')"><a-radio-group :value="modelValue.application" @update:value="application"><a-radio-button value="self">{{ t('self') }}</a-radio-button><a-radio-button value="members">{{ t('members') }}</a-radio-button></a-radio-group></a-form-item>
     <template v-if="modelValue.application === 'members'">
       <a-form-item :label="t('memberType')"><a-input :value="modelValue.scope?.memberType" @update:value="memberType" /></a-form-item>
-      <a-form-item :label="t('depth')"><a-select :value="modelValue.scope?.depth" :options="['direct','descendants'].map(value => ({value,label:t(value)}))" @update:value="value => patch({scope:{...modelValue.scope!,depth:String(value)}})" /></a-form-item>
+      <a-form-item :label="t('depth')"><a-select :value="modelValue.scope?.depth" :options="['direct','descendants'].map(value => ({value,label:t(value)}))" @update:value="patch({scope:{...modelValue.scope!,depth:String($event)}})" /></a-form-item>
     </template>
-    <a-form-item :label="t('enabled')"><a-switch :checked="modelValue.enabled" @update:checked="enabled => patch({enabled:!!enabled})" /></a-form-item>
-    <a-collapse ghost><a-collapse-panel key="priority" :header="t('advanced')"><a-form-item :label="t('priority')"><a-input-number :value="modelValue.priority" :precision="0" @update:value="value => patch({priority:Number(value)})" /></a-form-item></a-collapse-panel></a-collapse>
+    <a-form-item :label="t('enabled')"><a-switch :checked="modelValue.enabled" @update:checked="patch({enabled: !!$event})" /></a-form-item>
+    <a-collapse ghost><a-collapse-panel key="priority" :header="t('advanced')"><a-form-item :label="t('priority')"><a-input-number :value="modelValue.priority" :precision="0" @update:value="patch({priority:Number($event)})" /></a-form-item></a-collapse-panel></a-collapse>
     <h3 v-if="Object.keys(template.inputs).length">{{ t('inputs') }}</h3>
     <section v-for="(declaration,id) in template.inputs" :key="id" class="process-binding-editor__mapping">
       <a-form-item :label="declaration.name || id" required><ProcessMemberField :object="modelValue.inputs[id]?.source.subject" :member="inputMember(String(id))" kind="input" :declaration="declaration" :subject-type="subjectType" :readonly="readonly" @select="input(id,$event)" /></a-form-item>
-      <a-form-item :label="t('freshness')"><a-input-number :value="(modelValue.inputs[id]?.maxAgeMillis || 60000) / 1000" :min="0.001" @update:value="value => freshness(id,Number(value))" /></a-form-item>
+      <a-form-item :label="t('freshness')"><a-input-number :value="(modelValue.inputs[id]?.maxAgeMillis || 60000) / 1000" :min="0.001" @update:value="freshness(id,Number($event))" /></a-form-item>
     </section>
     <h3 v-if="Object.keys(template.actions).length">{{ t('actions') }}</h3>
     <a-form-item v-for="(declaration,id) in template.actions" :key="id" :label="declaration.name || id" required><ProcessMemberField :object="modelValue.actions[id]?.object" :member="modelValue.actions[id] ? {provider:String(modelValue.actions[id].parameters.memberProvider || ''),id:modelValue.actions[id].capability} : undefined" kind="action" :subject-type="subjectType" :readonly="readonly" @select="action(id,$event)" /></a-form-item>
