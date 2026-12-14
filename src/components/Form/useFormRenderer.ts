@@ -21,6 +21,8 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   const root = ref<HTMLElement>()
   const active = ref<string>()
   const draft = ref<unknown>()
+  const editorError = ref<string>()
+  const setEditorError = (message?: string) => { editorError.value = message }
   const editorHeight = ref(26)
   let activationRemote: unknown
   const session = useFormSession({
@@ -55,18 +57,23 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
     const cell = Array.from(root.value?.querySelectorAll<HTMLElement>('[data-field-key]') ?? []).find(node => node.dataset.fieldKey === field.key)
     editorHeight.value = cell?.querySelector('.fw-value')?.getBoundingClientRect().height ?? 26
     draft.value = cloneDeep(session.value(field.key))
+    editorError.value = undefined
     activationRemote = cloneDeep(props.values[field.key])
     active.value = field.key
   }
-  function confirm() {
+  function confirm(partial = false) {
     if (!active.value) return true
+    if (editorError.value) {
+      session.errors.value = { ...session.errors.value, [active.value]: editorError.value }
+      return false
+    }
     const value = normalizedDraft()
     if (typeof value === 'number' && !Number.isFinite(value)) {
       session.errors.value = { ...session.errors.value, [active.value]: t('invalidNumber') }
       nextTick(focusActive)
       return false
     }
-    if (!session.commit(active.value, value)) { nextTick(focusActive); return false }
+    if (!session.commit(active.value, value, partial)) { nextTick(focusActive); return false }
     active.value = undefined
     return true
   }
@@ -100,6 +107,7 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
     const key = active.value
     active.value = undefined
     if (key) { const errors = { ...session.errors.value }; delete errors[key]; session.errors.value = errors }
+    editorError.value = undefined
     nextTick(() => focusField(key))
   }
   function navigate(reverse: boolean) {
@@ -115,5 +123,7 @@ export function useFormRenderer(props: RendererProps, slots: Slots, events: Rend
   function restoreAll() { active.value = undefined; session.restore() }
   async function save() { if (confirm()) await session.save() }
 
-  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, save }
+  function collect(options: { partial?: boolean } = {}) { return confirm(options.partial) ? session.collect(options.partial) : undefined }
+
+  return { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, editable, updateDraft, setEditorError, begin, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, save }
 }

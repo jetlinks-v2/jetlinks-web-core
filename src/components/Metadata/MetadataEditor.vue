@@ -16,6 +16,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { cloneDeep } from 'lodash-es';
 import { useI18n } from 'vue-i18n';
 import SlantedTabs from '../SlantedTabs/index.vue';
+import { metadataMappingErrors } from './semanticValidation';
 import SectionEditor from './SectionEditor/index.vue';
 import { metadataSections, useMetadataDocument, validateMetadataSection } from './document';
 import type { MetadataDocument, MetadataItem, MetadataSection } from './types';
@@ -79,7 +80,7 @@ function select(kind: MetadataSection) { if (!session.enabled.value.includes(kin
     return; selected.value = kind; emit('update:activeSection', kind); }
 function update(kind: MetadataSection, rows: MetadataItem[]) { if (!contextFor(kind).readonly)
     session.update(kind, rows); }
-async function validate() {
+async function snapshot() {
     if (session.incoming.value)
         throw new Error(t('ThingModelEditor.externalChange'));
     const scope = props.scopeKey, result = cloneDeep(session.draft.value);
@@ -109,6 +110,12 @@ async function validate() {
     snapshots.set(result, scope);
     return result;
 }
+async function validate() {
+    const result = await snapshot();
+    const error = metadataMappingErrors(result)[0];
+    if (error) throw new Error(t('MetadataSemantics.invalidMapping', {field:error.field, mapping:error.mapping, target:error.target}));
+    return result;
+}
 function accept(snapshot: MetadataDocument) { if (snapshots.has(snapshot) && snapshots.get(snapshot) !== props.scopeKey)
     return false; session.accept(snapshot); for (const [kind, child] of editors)
     child.accept(snapshot[kind] || []); return true; }
@@ -120,6 +127,6 @@ function replace(value: MetadataDocument) { if (props.readonly)
         session.update(kind, value[kind] || []);
         editors.get(kind)?.replace(value[kind] || []);
     } }
-defineExpose({ validate, accept, discard, replace, dirty: session.dirty });
+defineExpose({ validate, snapshot, accept, discard, replace, dirty: session.dirty });
 </script>
 <style scoped>.metadata-editor {min-width:0;display:grid;gap:8px}.metadata-editor__section {min-width:0}</style>

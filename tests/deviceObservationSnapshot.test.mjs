@@ -6,7 +6,7 @@ import { createComponentLoader, createComponentRenderer, passthrough, textConten
 const load = createComponentLoader({ 'vue-i18n': { useI18n: () => ({ t: key => key === 'messagesUnit' ? 'msg/s' : key, locale: vue.ref('en-US') }) } })
 const observation = load('components/RuntimeDiagnostics/device-sessions/observation.ts')
 const sample = (sampledAt, receive = '9007199254740993', key = 'generation-1') => ({ sampledAt, online: true, complete: true,
-  connections: [{ key, receive, send: '0', messages: '0' }], pending: 0, requestErrors: 0 })
+  connections: [{ key, physicalKey: key, sampledAt, receive, send: '0', messages: '0' }], pending: 0, requestErrors: 0 })
 
 test('semantic content distinguishes empty offline objects from valid zero counters', () => {
   assert.equal(observation.hasDeviceObservationData(undefined), false)
@@ -84,4 +84,28 @@ test('shared semantic view waits for a pair, retains zero rates, resets on recon
   value.value = { sampledAt: 5000, online: false, complete: true, connections: [] }; await flush()
   assert.match(textContent(mounted.root), /offline/); assert.doesNotMatch(textContent(mounted.root), /B\/s/)
   assert.equal(walk(mounted.root, node => node.type === 'button' && node.props.id === 'followed-data').length, 1)
+})
+
+
+test('counter clocks are per physical owner, independent of the outer snapshot minimum', () => {
+  const counter = (physicalKey, sampledAt, receive, key = physicalKey) => ({ key, physicalKey, sampledAt, receive, send: '0', messages: '0' })
+  const decode = (sampledAt, connections) => observation.readDeviceObservationSnapshot({ sampledAt, connections, online: true, complete: true })
+  const first = decode(1000, [counter('a', 1000, '100'), counter('b', 2000, '100')])
+  const next = decode(2000, [counter('a', 2000, '200', 'new-session'), counter('b', 4000, '500')])
+  assert.equal(observation.deviceObservationPoints([first, next])[1].receive, 300, '100/1s + 400/2s, not 500/outer 1s')
+  const shared = decode(2000, [counter('a', 2000, '200'), counter('a', 2000, '200', 'duplicate-session')])
+  assert.equal(shared.connections, undefined, 'shared physical owner cannot contribute twice')
+  for (const at of [undefined, null, 0, -1, 1000, 500]) {
+    const invalid = decode(2000, [counter('a', at, '200'), counter('b', 4000, '500')])
+    assert.equal(observation.deviceObservationPoints([first, invalid])[1].receive, undefined)
+  }
+  const missing = decode(2000, [{ key: 'legacy', receive: '200', sampledAt: 2000 }])
+  assert.equal(observation.deviceObservationPoints([missing, decode(3000, [{ key: 'legacy', receive: '300', sampledAt: 3000 }])])[1].receive, undefined)
+  const rollback = decode(2000, [counter('a', 2000, '50'), counter('b', 4000, '500')])
+  const recovered = decode(3000, [counter('a', 3000, '150'), counter('b', 5000, '600')])
+  const points = observation.deviceObservationPoints([first, rollback, recovered])
+  assert.equal(points[1].receive, undefined)
+  assert.equal(points[2].receive, 200, 'rollback rebuilds the baseline without a synthetic delta')
+  const old = sample(1000); delete old.connections[0].sampledAt
+  assert.equal(observation.deviceObservationPoints([observation.readDeviceObservationSnapshot(old), observation.readDeviceObservationSnapshot(sample(3000))])[1].receive, undefined)
 })

@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
-const { objectPresentationRegistry, objectPresentation, objectMemberPresentation } = createDashboardLoader()('object-capability/presentations.ts')
+const { objectPresentationRegistry, objectPresentation, objectMemberPresentation, objectValuePresentation } = createDashboardLoader()('object-capability/presentations.ts')
 const ref = { providerId: 'source', kind: 'query', id: 'result' }
 const source = { ref, component: { name: 'source' } }, root = { ref, component: { name: 'root' } }, target = { ref, component: { name: 'target' } }
+
+test('semantic draft editors share the read presentation and ambiguous registration falls back', () => {
+  const value = { semanticType: 'measurement', component: { name: 'read' }, editor: { name: 'draft' } }
+  const registry = objectPresentationRegistry([{ typeId: '*', fields: [], values: [value] }])
+  assert.equal(objectValuePresentation('unknown', ['measurement'], registry), value)
+  assert.equal(objectValuePresentation('unknown', ['unknown'], registry), undefined)
+  for (const values of [[value, { ...value }], [{ ...value }, value]]) {
+    const conflicting = objectPresentationRegistry([{ typeId: '*', fields: [], values }])
+    assert.equal(objectValuePresentation('unknown', ['measurement'], conflicting), undefined)
+  }
+})
 
 test('member resolution uses the selected target type, with source defaults for unregistered types', () => {
   const registry = objectPresentationRegistry([

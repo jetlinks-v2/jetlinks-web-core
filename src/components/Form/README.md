@@ -44,6 +44,7 @@ const submit: FormSubmit = async changes => {
 | `values: FormValues` | 按字段key索引的当前值；包含点号的key仍是一个完整key。宿主负责来源投影和提交映射。 |
 | `access?: FormAccess` | 每次会话的 `write/read/denied/hidden`；未声明时遵从字段能力。不能通过布局提高权限。 |
 | `readonly?: boolean` | 整页只读；进入只读或撤权清理不可写草稿。 |
+| `showActions?: boolean` | 默认 true。宿主已有整组业务动作时可设 false，隐藏表单工具栏，保留校验错误；通过 collect 接受和校验当前编辑，成功返回当前值，失败返回 undefined，不执行业务保存。 |
 | `validate?: FormValidate` | 同步纯函数返回错误文字或undefined；必填使用组件基础规则，不另建校验语言。 |
 | `submit?: FormSubmit` | Promise回调，只接收已确认且可写的差异；未提供时仍可本地试填并消费change，默认保存按钮不显示。 |
 | `submission?: 'full' \| 'patch'` | 默认 full，保存前校验所有可写字段；patch 仅校验已修改字段，适合动态字段的部分更新。提交回调始终只接收差异。 |

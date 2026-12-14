@@ -6,7 +6,7 @@ import { formatCompactNumber } from '../../../utils/numberFormat'
 export const deviceObservationMetrics = ['receive', 'send', 'messages', 'pending'] as const
 export type DeviceObservationMetric = typeof deviceObservationMetrics[number]
 export const deviceObservationMetricColors = { receive: '#1677ff', send: '#13a8a8', messages: '#722ed1', pending: '#d46b08' }
-interface ConnectionCounter { key: string; receive?: string; send?: string; messages?: string }
+interface ConnectionCounter { key: string; physicalKey?: string; sampledAt?: number; receive?: string; send?: string; messages?: string }
 export interface DeviceObservationSample {
   sampledAt: number; connections?: ConnectionCounter[]; rates?: DeviceConnectionRates; pending?: number; interrupted?: boolean
 }
@@ -47,12 +47,15 @@ export function readDeviceObservationSnapshot(value: unknown): DeviceObservation
   if (sampledAt === undefined || typeof raw.complete !== 'boolean') return undefined
   let connections: ConnectionCounter[] | undefined
   if (Array.isArray(raw.connections) && raw.connections.length <= 1024) {
-    const keys = new Set<string>()
+    const keys = new Set<string>(), physicalKeys = new Set<string>()
     connections = []
     for (const item of raw.connections) {
       if (!item || typeof item !== 'object' || typeof item.key !== 'string' || !item.key || keys.has(item.key)) { connections = undefined; break }
       keys.add(item.key)
-      connections.push({ key: item.key, receive: deviceSessionCounter(item.receive), send: deviceSessionCounter(item.send), messages: deviceSessionCounter(item.messages) })
+      const physicalKey = typeof item.physicalKey === 'string' && item.physicalKey.trim() ? item.physicalKey : undefined
+      if (physicalKey && physicalKeys.has(physicalKey)) { connections = undefined; break }
+      if (physicalKey) physicalKeys.add(physicalKey)
+      connections.push({ key: item.key, physicalKey, sampledAt: deviceSessionTimestamp(item.sampledAt), receive: deviceSessionCounter(item.receive), send: deviceSessionCounter(item.send), messages: deviceSessionCounter(item.messages) })
     }
     connections?.sort((a, b) => a.key.localeCompare(b.key))
   }
@@ -107,19 +110,27 @@ export function deviceObservationSample(sessions: readonly DeviceSessionInfo[], 
 /** 先逐连接求差再汇总；重连、缺字段、回退和暂停均断线，不把部分连接画成完整总量。 */
 export function deviceObservationPoints(history: readonly DeviceObservationSample[]): DeviceObservationPoint[] {
   return history.map((sample, index) => {
-    const previous = history[index - 1], elapsed = previous ? sample.sampledAt - previous.sampledAt : 0
-    const same = !sample.interrupted && !previous?.interrupted && elapsed > 0 && previous?.connections && sample.connections
-      && previous.connections.length === sample.connections.length && sample.connections.every((connection, i) => connection.key === previous.connections![i].key)
+    const previous = history[index - 1]
+    const before = new Map(previous?.connections?.map(connection => [connection.physicalKey, connection]))
+    const physicalKeys = new Set(sample.connections?.map(connection => connection.physicalKey))
+    const same = !sample.interrupted && !previous?.interrupted && previous?.connections && sample.connections
+      && previous.connections.length === sample.connections.length && before.size === previous.connections.length
+      && physicalKeys.size === sample.connections.length && !physicalKeys.has(undefined)
+      && sample.connections.every(connection => before.has(connection.physicalKey))
     function rate(field: 'receive' | 'send' | 'messages') {
-      if (!same || !sample.connections?.length || !previous?.connections) return undefined
-      let delta = 0n
-      for (let i = 0; i < sample.connections.length; i++) {
-        const from = previous.connections[i][field], to = sample.connections[i][field]
-        if (from === undefined || to === undefined || BigInt(to) < BigInt(from)) return undefined
-        delta += BigInt(to) - BigInt(from)
+      if (!same || !sample.connections?.length) return undefined
+      let total = 0
+      for (const connection of sample.connections) {
+        const prior = before.get(connection.physicalKey)!
+        const from = prior[field], to = connection[field]
+        const at = deviceSessionTimestamp(connection.sampledAt), previousAt = deviceSessionTimestamp(prior.sampledAt)
+        if (at === undefined || previousAt === undefined || at <= previousAt
+          || from === undefined || to === undefined || BigInt(to) < BigInt(from)) return undefined
+        const delta = BigInt(to) - BigInt(from)
+        if (delta > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
+        total += Number(delta) * 1000 / (at - previousAt)
       }
-      const value = Number(delta) * 1000 / elapsed
-      return Number.isFinite(value) && delta <= BigInt(Number.MAX_SAFE_INTEGER) ? value : undefined
+      return Number.isFinite(total) ? total : undefined
     }
     const current = sample.interrupted ? undefined : sample.rates
     return { sampledAt: sample.sampledAt, pending: sample.interrupted ? undefined : sample.pending,

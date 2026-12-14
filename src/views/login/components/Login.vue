@@ -72,6 +72,7 @@ import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import { captchaConfig } from '@jetlinks-web-core/api/login'
 import { useRequest } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
+import { useSystemStore } from '@jetlinks-web-core/store/system'
 import { useLogin } from '../hooks/useLogin'
 import { useSsoLogin, type SsoBinding } from '../hooks/useSsoLogin'
 import { resolveSsoIcon } from '@jetlinks-web-core/utils/sso-icon'
@@ -93,6 +94,7 @@ type LoginMethodAction = {
 }
 
 const router = useRouter()
+const systemStore = useSystemStore()
 const t = i18n.global.t
 const defaultMode: LoginMode = 'password'
 const privateDeployment = isPrivateDeployment()
@@ -123,24 +125,27 @@ const showPhone = computed(() => providers.value.some(item => item.id === 'mobil
 const showEmail = computed(() => providers.value.some(item => item.id === 'email'))
 const selectedWechatRecord = ref<SsoBinding | null>(null)
 
-const panelMeta = computed<Record<LoginMode, { title: string; description: string }>>(() => ({
-  password: {
-    title: t('Login.passwordTitle'),
-    description: t('Login.passwordDescription')
-  },
-  wechat: {
-    title: t('Login.wechatTitle'),
-    description: t('Login.wechatDescription')
-  },
-  mobile: {
-    title: t('Login.mobileTitle'),
-    description: t('Login.mobileDescription')
-  },
-  email: {
-    title: t('Login.emailTitle'),
-    description: t('Login.emailDescription')
+const panelMeta = computed<Record<LoginMode, { title: string; description: string }>>(() => {
+  const systemName = (systemStore.layout.title || '').trim() || 'JetLinks Cloud'
+  return {
+    password: {
+      title: t('Login.passwordTitle'),
+      description: t('Login.passwordDescription', { systemName })
+    },
+    wechat: {
+      title: t('Login.wechatTitle'),
+      description: t('Login.wechatDescription')
+    },
+    mobile: {
+      title: t('Login.mobileTitle'),
+      description: t('Login.mobileDescription')
+    },
+    email: {
+      title: t('Login.emailTitle'),
+      description: t('Login.emailDescription')
+    }
   }
-}))
+})
 
 const panelTitle = computed(() => panelMeta.value[activeMode.value].title)
 const panelDescription = computed(() => activeMode.value === 'password' && privateDeployment

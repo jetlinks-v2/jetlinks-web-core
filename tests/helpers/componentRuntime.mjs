@@ -48,6 +48,7 @@ export function createComponentLoader(stubs = {}, resolvePath = path => path) {
     loaded.require = id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
       if (id === 'vue') return vue
+      if (id.endsWith('.css')) return {}
       if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return ownerRequire(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(sourceRoot, id.slice('@jetlinks-web-core/'.length))
       if(base.endsWith('.css?inline'))return readFileSync(base.slice(0,-'?inline'.length),'utf8')

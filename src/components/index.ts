@@ -98,6 +98,7 @@ import { TableActions, TableActionsItem } from './TableActions'
 import BasisSection from './BasisSection/index.vue'
 import AutoTree from './AutoTree'
 import NavigationTree from './NavigationTree'
+import ObjectNavigator from './ObjectNavigator'
 import PermissionButton from './PermissionButton'
 
 export default {
@@ -197,6 +198,7 @@ export default {
           .component('BasisSection', BasisSection)
           .component('AutoTree', AutoTree)
           .component('NavigationTree', NavigationTree)
+          .component('ObjectNavigator', ObjectNavigator)
           .component('JPermissionButton', PermissionButton)
 
         Object.entries(FormItemValue as Record<string, Component>).forEach(([key, component]) => {
@@ -242,6 +244,9 @@ export {
 }
 export { AutoTree, PermissionButton }
 export { NavigationTree }
+export { ObjectNavigator }
+export { ObjectNavigatorContent, useObjectNavigator } from './ObjectNavigator'
+export type { ObjectNavigatorInput, ObjectNavigatorPage, ObjectNavigatorSource, ObjectNavigatorResolution } from './ObjectNavigator'
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'
 export { VirtualScroll }

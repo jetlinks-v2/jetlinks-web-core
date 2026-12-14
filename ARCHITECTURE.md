@@ -36,7 +36,9 @@ Metric templates, configuration, source discovery, results, history, aggregation
 2. `@jetlinks-web/core` 的 axios service 在两个地方处理失效：请求发出前若「无 token 且该 URL 不在 `filter_url`」会调 `tokenExpiration()`；响应 401 时先调 `tokenExpiration()`，再按 `this.options.isCreateTokenRefresh` 决定是否进入 `createTokenRefreshHandler()`。
 3. `createTokenRefreshHandler()` 会 `await handleReconnect()`，成功则用新 token 重放原请求，失败则把排队请求一起 reject。
 4. `handleReconnect` 绑的是 `src/package.ts` 的 `_handleReconnect`，它 `createApp(Relogin).mount()` 并调用 `open()`，也就是重登录弹窗。
-5. `tokenExpiration` 在「无 token」或「未开启刷新」时执行 `clearVerifyCache()` + `jumpLogin()`；`jumpLogin()`（`src/router/index.ts`）会 `resetSessionStores()`、`removeToken()`，带 `reason=session-expired` 跳登录页，公开路由上直接 return 以避免回环。
+5. 云运营端首次打开受保护页面时，由 `src/router/index.ts` 的导航守卫接管当前账号的 HTTP 401。用户信息或菜单加载期间确认会话失效后，守卫清理会话并以 `to.fullPath` 作为 `redirect` 进入登录页。其他请求错误继续沿用各自的路由处理。页面已打开后的会话失效仍通过 `jumpLogin()` 协调跳转。
+
+在 `ui/` 运行 `node --test jetlinks-web-core/tests/{loginNavigation,loginEntry,relogin}.test.mjs`，62 项通过。生产构建及 Chrome 模拟接口验证通过：直接访问 `/#/console/index?tab=gateways`，用户信息或菜单分别返回 401 时只进入一次登录页，登录后恢复原标签；普通 403 保留会话。全量 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 仍有 577 条既有诊断，与改动前逐项一致。线上响应状态待部署后核实。
 
 约束与坑：
 

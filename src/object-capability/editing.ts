@@ -1,6 +1,16 @@
-import { createMetadataForm, type FormMetadataBinding } from '../components/Form/metadata'
+import { createMetadataForm, type FormMetadataBinding, type FormValueTypeMetadata } from '../components/Form/metadata'
 import type { FormValues } from '../components/Form/types'
-import type { ObjectMember, ObjectPropertyMetadata, PropertyEditMapping } from './types'
+import type { ObjectMember, ObjectPropertyMetadata, ObjectValueType, PropertyEditMapping } from './types'
+
+export function objectFormValueType(value: ObjectValueType): FormValueTypeMetadata {
+  const { elements, elementType, ...attributes } = value
+  const translations = Object.fromEntries((elements || []).filter(item => item.textI18n).map(item => [String(item.value), item.textI18n]))
+  return { ...attributes, elements: elements?.flatMap(item =>
+    typeof item.value === 'string' || typeof item.value === 'number' || typeof item.value === 'boolean'
+      ? [{ value: item.value, text: item.text ?? String(item.value) }] : []),
+    ...(Object.keys(translations).length ? { expands: { ...value.expands, i18nMessages: { ...translations, ...(value.expands?.i18nMessages as object) } } } : {}),
+    elementType: elementType ? objectFormValueType(elementType) : undefined }
+}
 
 /** Only a declared action on the same object can receive an edit; names and matching semantic IDs are insufficient. */
 export function objectPropertyEdit(member: ObjectMember, members: ObjectMember[]): PropertyEditMapping | undefined {

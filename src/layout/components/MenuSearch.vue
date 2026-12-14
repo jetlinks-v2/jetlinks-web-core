@@ -30,12 +30,7 @@
             <span class="menu-search__parent" :title="item.parentTitle">{{ item.parentTitle }}</span>
             <span class="menu-search__target" :title="item.title">
               <AIcon v-if="item.icon" class="menu-search__icon" :type="item.icon" />
-              <span class="menu-search__title">
-                <template v-for="(segment, index) in highlightTitle(item.title)" :key="index">
-                  <em v-if="segment.match" class="menu-search__hit">{{ segment.text }}</em>
-                  <template v-else>{{ segment.text }}</template>
-                </template>
-              </span>
+              <span class="menu-search__title"><template v-for="(segment, index) in highlightTitle(item.title)" :key="index"><em v-if="segment.match" class="menu-search__hit">{{ segment.text }}</em><template v-else>{{ segment.text }}</template></template></span>
             </span>
           </button>
         </section>

@@ -1,4 +1,4 @@
-import type { ConditionTermOption } from '../ConditionFilter/types'
+import type { ConditionTermOption } from '../../ConditionFilter/types'
 import i18n from '@jetlinks-web-core/locales'
 
 const translate = (key: string | undefined, fallback: string) => {
@@ -204,6 +204,12 @@ export const TermTypeOptions: ConditionTermOption[] = [
    }),
 ]
 
+TermTypeOptions.push(...['exists', 'missing'].map(value => createTermTypeOption({
+  value, label: value, readableLabel: value, isNullary: true,
+  labelKey: `components.SearchFilter.term.${value}.label`,
+  readableLabelKey: `components.SearchFilter.term.${value}.label`,
+})))
+
 const termTypeOptionMap = TermTypeOptions.reduce<Record<string, ConditionTermOption>>((acc, item) => {
   acc[item.value] = item
   return acc
@@ -276,6 +282,10 @@ export const isArrayTermType = (termType?: string): boolean => {
   const option = getTermTypeOption(termType)
   return option?.isArray ?? false
 }
+
+export const isRangeTermType = (termType?: string): boolean => termType === 'btw' || termType === 'nbtw'
+
+export const isSetTermType = (termType?: string): boolean => termType === 'in' || termType === 'nin'
 
 export const isNullaryTermType = (termType?: string): boolean => {
   const option = getTermTypeOption(termType)

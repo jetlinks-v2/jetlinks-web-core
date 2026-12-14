@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import type { AgentConversationSessionFileApi } from './agentConversationContracts';
 import { withAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request';
 import i18n from '@jetlinks-web-core/locales';
 import { aiClientToolRegistry } from './clientToolRegistry';
@@ -375,6 +376,8 @@ export type AiClientToolResultDelivery = AiClientToolRoutingResultDelivery;
 export interface AiClientToolSessionFileApi {
   capabilities?: () => Record<string, any>;
   toUri: (path: string) => string;
+  /** Bounded reads use the conversation host's existing session-scoped transport. */
+  readText?: AgentConversationSessionFileApi['readText'];
   upload: (
     path: string,
     body: ArrayBuffer | Blob | string,

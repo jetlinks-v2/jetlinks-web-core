@@ -1,5 +1,11 @@
 # DashBoardCanvas
 
+新增带 `dataEditor` 的组件后直接打开数据设置。外部数据编辑器可接收 `showActions=false`，公开 `apply()`、`canApply`、`applying`，由配置抽屉统一提交校验。普通 `update:widget` 仍只回填草稿；可选 `preview` 事件仅替换正在配置的组件显示，取消、关闭或切换组件即清理，临时预览值不进入持久化配置。宿主的作品保存继续使用 `update:modelValue`。
+
+普通配置表单以 `activeComponent` 和兼容的 `configData` 接收同一份组件草稿，复用设备和视频仪表盘现有表单。
+
+隔离 Chrome 验证新增文本后打开数据页、选择测试来源、画布预览及一次应用保存。标准数据编辑器定向测试验证零值、关联资源、预览清理及旧事件和扩展字段保留。4 项网格状态用例、Vue 脚本/模板/样式解析通过；完整类型检查与构建待验，命令为 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 与 runtime-ui 的模块构建入口。
+
 独立仪表盘画布，从 `ui/modules/visualization-dashboard-ui/components/LoadingBoard/index.vue` 抽离。core 负责网格渲染、组件注入和配置面板承载；调用方负责提供业务组件和保存配置。
 
 这是按需导入的公开目录入口，不在 core 组件插件中全局注册。它与 `components/Dashboard` 展示组件族无依赖，也不依赖 visualization 的项目、设计器 store 或模块注册表。
@@ -52,13 +58,17 @@ const { catalog, loading, errors, reload } = useDashboardCatalog(dashboardSource
 
 来源支持 `ReadonlyMap<string, DashboardSources>`、ref 或 getter；条件支持普通对象、ref 或 getter。共享来源按只读方式使用；需自定义来源时可用 `collectDashboardSources({ manifests, entries })` 整理自己的 glob 结果，该函数不再接收启用模块列表。自定义 `DashboardSource.entries` 的键即入口筛选 ID。普通 Map 是静态来源，动态替换可用 `shallowRef`，需跟踪原地增删时使用响应式 Map；hook 只订阅所选模块来源。
 
-多个调用方共享加载器及成功加载的代码缓存，并发加载同一入口复用 Promise，失败可重试。每次生成独立 catalog；画布沿用实例内配置和状态，不共享组件实例、租户数据或业务请求结果。组件导出定义按只读方式消费，画布编辑时复制默认配置。历史组件自身若存在模块级可变业务状态，仍由组件所属模块治理。
+多个调用方共享加载器及成功加载的代码缓存，并发加载同一入口复用 Promise，失败可重试。每次生成独立 catalog；画布沿用实例内配置和状态，不共享组件实例、租户数据或业务请求结果。组件导出定义按只读方式消费，画布编辑时复制默认配置。宿主可对目录定义设置 addable: false，使已有组件继续渲染，并从搜索、点击添加和拖入入口中隐藏。历史组件自身若存在模块级可变业务状态，仍由组件所属模块治理。
+
+组件目录依次使用导出描述的 `thumbnail`、兼容字段 `icon`、`index.ts` 同目录的 `thumbnail.*` 或同名图。显式字段支持 URL 或返回 URL 的加载函数。目录匹配忽略文件名大小写，支持 SVG、PNG、WebP、JPG 和 JPEG。缺图、加载器失败或图片失效时显示通用组件图标。`ComponentPalette.vue` 与大屏组件库共用 `ComponentLibraryCard.vue`，宿主通过分组、添加和拖放入口接入自己的目录与操作。
 
 加载失败与重复 type 返回带来源的 `errors`；重复 type 不静默覆盖。范围改变立即撤销旧 catalog、丢弃迟到结果，不覆盖已保存仪表盘配置，缺失类型由画布占位显示。`reload()` 重新装配当前范围并重试失败入口，不重新下载已成功加载的入口。
 
 性能边界：构建仍会处理全部匹配的懒加载入口及传递依赖，浏览器只在当前范围生成 catalog 时请求对应入口。组件内部运行组件及配置表单是否进一步懒加载遵循原有实现；其他调用链的 eager 导入不受此适配器控制。共享来源只提供加载能力，范围沿用调用方已有过滤，不新增 SaaS 权限逻辑。已包含入口之间的运行时范围变化无需重新构建，部署后新增组件代码需要重新构建发布。
 
 验证：共享适配器迁入画布目录后，四组 glob 匹配文件与迁移前完全一致，旧导入路径已清理；discovery 与共享适配器的定向 strict TypeScript 检查通过；现有 Vite 开发服务将共享适配器转换为 141 个懒加载入口。临时检查通过来源整理零执行、完整入口 ID 匹配、模块/目录/分组/入口范围交集、空范围、并发缓存复用、独立 catalog、失败重试、重复类型拒绝、入口条件响应式变化和过期结果丢弃；未在仓库新增测试文件或依赖。当前没有实际业务页面调用；遵循机器性能约束不执行全项目 lint/typecheck/build。后续接入需验证组件运行依赖和页面交互，可执行宿主 `pnpm build` 补充生产构建验证。本次不新增依赖、不修改 Vite 配置，无需重启后端服务。
+
+空画布和配置抽屉使用平台 CloudEmpty；编辑权限决定空画布是否显示“添加组件”。画布空态不占用栅格空间，也不修改保存的布局。
 
 ## 个人布局缓存
 
@@ -131,6 +141,12 @@ const dashboard = ref<DashboardValue>({ canvas: {}, components: [] })
 
 旧数据可将画布与组件列表分别映射到 `canvas`、`components`。组件 `id` 必须唯一，`type` 对应 `catalog.components` 的键；网格位置保存在 `componentProps.gridItem`。`visible: false` 的组件不渲染，`isLocked: true` 的组件禁止调整；未注入的组件显示占位并保留配置。组件加载失败显示重试入口，原始错误写入控制台。
 
+实例通过组件 ref 调用 `openComponents()` 可打开同一标准组件目录，供宿主在自己的工具栏提供“添加组件”入口。调用仍受 `editable` 约束，目录继续支持搜索、点击添加和拖拽。空白编辑页也应保留有高度的画布。
+
+`DashboardComponentDefinition.dataEditor` 可注入处理完整 widget 的标准数据编辑器；它接收 `widget`、`context`、`active` 并通过 `update:widget` 回传抽屉草稿，根级 `dataBinding/dataSourceProps` 沿原配置合并规则保存。Canvas 的 `dataContext` 只传递当前宿主能力上下文，不写入持久化配置。原 `inspector.dataComponent` 继续用于组件自己的 `componentProps[entry.name].data`。
+
+对象概览宿主可通过 `object-context.ts` 的 `provideDashboardObject` 传入响应式对象，业务组件通过 `useDashboardObject` 读取，用于可随资源切换的上下文。对象快照保留 `values` 集合，并在仅解析出一个对象且结果未截断时提供根级 `value` 供标准映射使用，数值零按原值返回。
+
 ## 配置协议
 
 | 能力 | 输入 / 回传 |
@@ -170,3 +186,6 @@ manager 的普通/云端预览、发布管理和 designer 拖拽已移除对旧 
 `@jetlinks-web-core/components/DashBoardCanvas/runtime` 为存量业务卡片提供 `useDashboardData`、`useGridLayout`、`getDashboardImageUrl`、`TimeSelect` 和 `Guide`，无需旧仪表盘模块注册。订阅 hook 沿用 `$viewDataEventBus` 事件契约，在数据源变更和卸载时解除订阅；图片解析保持同步及项目 token 优先的地址规则。TimeSelect 保留小时、日、周快捷项及原 change 事件。
 
 设备列表与命令执行由 device-manager-ui 的 visDashboard/hooks 和 api/dashboardRuntime 持有；画布运行支持不导入设备模块或可视化项目 store。示例消费者为规则模块 AlertStats 和设备模块 NumericalListOne。旧仪表盘子模块由宿主项目移除，自动发现使用通用扫描规则。
+
+
+对象概览的复用入口位于 `modules/jetlinks-ontology-ui/views/objects/browse/project`：目录沿 `dashboardSources/useDashboardCatalog`，组件库仅提供对象可用的业务卡片。历史通用组件继续沿可视化模块公开运行时取数。模板保存整个 `DashboardValue`，运行值通过独立作用域覆盖。共享工具目录 `shared/index.ts` 不属于可拖拽组件入口。

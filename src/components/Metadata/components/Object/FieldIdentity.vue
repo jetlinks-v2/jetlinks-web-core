@@ -17,7 +17,7 @@
         <span class="metadata-identity-type-caption">{{ t('Metadata.field.typeLabel') }}</span>
         <TypeSelect ref="typeSelect" inline :allow-clear="false" v-model:value="record.valueType" :drafts="editor.drafts" :aria-label="t('Base.columns.448718-20')" />
       </a-form-item>
-      <template v-else><span class="metadata-identity-type-caption">{{ t('Metadata.field.typeLabel') }}</span><component :is="editable?'button':'span'" :type="editable?'button':undefined" class="metadata-field-cell metadata-identity-type-value" data-field-focus="valueType" :title="record.valueType?.type" :aria-label="editable?t('Metadata.field.editType',{name:displayName}):undefined" @click="editable && emit('edit',$event,'valueType')"><span>{{ record.valueType?.type || t('Metadata.field.chooseType') }}</span><AIcon v-if="editable" type="DownOutlined" /></component></template>
+      <template v-else><span class="metadata-identity-type-caption">{{ t('Metadata.field.typeLabel') }}</span><component :is="editable?'button':'span'" :type="editable?'button':undefined" class="metadata-field-cell metadata-identity-type-value" data-field-focus="valueType" :title="record.valueType?.type" :aria-label="editable?t('Metadata.field.editType',{name:displayName}):undefined" @click="editable && emit('edit',$event,'valueType')"><span>{{ getTypeLabel(record.valueType?.type,t) || t('Metadata.field.chooseType') }}</span><AIcon v-if="editable" type="DownOutlined" /></component></template>
       <a-tooltip v-if="inputs && (editable || editor)" :title="t('Metadata.field.requiredHint')"><a-checkbox v-model:checked="record.expands.required" class="metadata-field-required">{{ t('Metadata.field.required') }}</a-checkbox></a-tooltip>
       <span v-else-if="inputs" class="metadata-field-required">{{ t(record.expands?.required?'Metadata.field.required':'Metadata.field.optional') }}</span>
     </div>
@@ -29,6 +29,7 @@ import {useI18n} from 'vue-i18n'
 import {I18nTextEditable,i18nText} from '@jetlinks-web-core/components/I18n'
 import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'
 import TypeSelect from '../Type/index.vue'
+import {getTypeLabel} from '../Type/data'
 import type {MetadataItem} from '../../types'
 import type {objectFieldRules} from './rules'
 import type {MetadataFieldFocus} from '../editorNavigation'

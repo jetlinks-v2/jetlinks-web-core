@@ -221,6 +221,15 @@
   padding: 0 !important;
 }
 
+.ant-table-wrapper {
+  min-width: 0;
+  max-width: 100%;
+
+  .ant-table-content {
+    overflow-x: auto;
+  }
+}
+
 .JSearch-warp {
   background-color: var(--bg-trans-8);
   border-radius: var(--r-6);
@@ -231,9 +240,37 @@
 
 .jtable-body-spin {
   background: transparent;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .jtable-body {
+  min-width: 0;
+  max-width: 100%;
+
+  .jtable-body-header {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+
+    .jtable-body-header-left {
+      max-width: 100%;
+    }
+  }
+
+  .jtable-body-header-right {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .jtable-content-spin,
+  .jtable-box,
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table-wrapper {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .table-body-header-right-button {
     .ant-radio-group {
       border: 1px solid var(--jet-theme-border-color-1);
@@ -274,6 +311,9 @@
 
 .ant-table {
   .j-badge-status {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
     border: 1px solid rgba(#86909C, .2);
     background: rgba(#86909C, .1);
     padding: var(--space-1) var(--space-3);
@@ -285,6 +325,7 @@
 
     .ant-badge-status-text {
       margin-inline-start: 0 !important;
+      white-space: nowrap;
     }
 
     &.processing {

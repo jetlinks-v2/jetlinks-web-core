@@ -61,6 +61,20 @@ test('0, false, null and opaque dotted keys survive editing, restoration and nor
   assert.equal(session.value('amount'), 0)
 })
 
+test('host collection validates a complete editor snapshot without saving or changing its accepted baseline', t => {
+  let saves = 0
+  const view = mount({ fields: [{ ...fields[0], required: true }, ...fields.slice(1)], access: { 'custom.height': 'denied' },
+    values: { enabled: false }, validate: (value, field, values) => field.key === 'amount' && value > 1 ? `maximum:${values.enabled}` : undefined,
+    submit: async () => { saves++ } }); t.after(view.stop)
+  assert.equal(view.session.collect(), undefined)
+  assert.equal(view.session.errors.value.amount, 'required')
+  assert.equal(view.session.collect(false, { amount: 2, enabled: false }), undefined)
+  assert.equal(view.session.errors.value.amount, 'maximum:false')
+  assert.deepEqual(view.session.collect(false, { amount: 0, enabled: false, 'custom.height': 'private', unknown: 'discard' }), { amount: 0, enabled: false })
+  assert.equal(view.session.value('amount'), undefined)
+  assert.equal(view.session.dirty.value, 0); assert.equal(saves, 0)
+})
+
 test('patch mode validates changes while full submission still requires all visible required fields', async t => {
   let submitted
   const overrides = { fields: [{ ...fields[0], required: true }, ...fields.slice(1)], values: { enabled: true }, submit: async changes => { submitted = changes } }

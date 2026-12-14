@@ -21,8 +21,10 @@ export function objectMemberContentGroup(member?: ObjectMember): ObjectContentGr
   if (
     role === 'result' ||
     role === 'value' ||
-    metadata.expands?.semanticTypes?.includes('observation') ||
-    member.sourceSemanticTypes?.includes('observation')
+    [metadata.expands?.semanticTypes, metadata.valueType?.expands?.semanticTypes,
+      metadata.valueType?.type === 'array' ? metadata.valueType.elementType?.expands?.semanticTypes : undefined,
+      member.sourceSemanticTypes]
+      .some(types => types?.some(type => type === 'observation' || type === 'result'))
   )
     return 'observations'
   return 'data'

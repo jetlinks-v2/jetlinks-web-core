@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
-import type { ObjectMemberPresentation, ObjectMemberRef } from '../object-capability/types'
+import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference } from '../object-capability/types'
+import type { ObjectContentEntry } from '../components/ObjectOverview/ObjectContentGroup.vue'
 
 /** Stable source bindings, independent of translated labels and instance values. */
 export interface ObjectSectionRelation {
@@ -11,9 +12,20 @@ export interface ObjectSectionRelation {
 export interface ObjectSectionPresentation {
   id: string
   label: () => string
+  /** Compact hosts select only explicitly declared summary sections. */
+  surface?: 'summary' | 'detail' | 'both'
   /** Omit id to include the declared members of one source and kind, e.g. a dynamic thing model. */
   members?: Array<Omit<ObjectMemberRef, 'type' | 'id'> & { id?: string }>
   relations?: ObjectSectionRelation[]
+  layout?: 'auto' | 'fields' | 'readings' | 'table'
+  /** Body only. The host owns state feedback, visibility, navigation and execution. */
+  component?: Component<ObjectSectionViewProps>
+}
+export interface ObjectSectionViewProps {
+  object?: ObjectReference
+  section: ObjectSectionPresentation
+  entries: readonly ObjectContentEntry[]
+  preview: boolean
 }
 
 /** An owning module supplies the complete authorized hierarchy, never inferred from graph relations. */
@@ -60,6 +72,8 @@ export interface ObjectPresentation {
   fields: ObjectPresentationField[]
   /** Optional member-specific visuals; loading and execution remain with the host runtime. */
   members?: ObjectMemberPresentation[]
+  /** Exact declared semantics; unknown or conflicting matches use the standard value display. */
+  values?: ObjectValuePresentation[]
   /** The host owns the card, reading and execution; business modules contribute meaning and content. */
   sections?: ObjectSectionPresentation[]
   /** Query configuration/formatting belongs to its owner; the host retains execution and persistence. */
@@ -78,7 +92,7 @@ export interface ObjectPresentation {
   >
   /** Secondary directory text from the authorized row; an empty result hides the subtitle. */
   directorySubtitle?: (object: { id: string; [key: string]: unknown }) => string | undefined
-  directory?: { mode: 'tree'; load: () => Promise<ObjectDirectoryNode[]> }
+  directory?: { mode: 'tree'; load: (signal?: AbortSignal) => Promise<ObjectDirectoryNode[]> }
   detail?: {
     component: Component<ObjectDetailPresentationProps>
     available?: (object: { id: string; [key: string]: unknown }) => boolean

@@ -1,6 +1,7 @@
 ﻿<template>
   <div
     ref="bubbleRef"
+    v-if="canUseAi"
     v-show="showAiButton"
     class="ai-float-btn-wrapper"
     :class="[
@@ -59,8 +60,10 @@
     @close="onClose"
     @anchor-drag="handlePanelAnchorDrag"
     @panel-size-change="handlePanelSizeChange"
-    v-if="drawerMounted"
-    :open="showAiDrawer && showAiButton"
+    v-if="(canUseAi && drawerMounted) || localAgentChatView"
+    :open="!!localAgentChatView || (canUseAi && showAiDrawer && showAiButton)"
+    :normal-mounted="canUseAi && drawerMounted"
+    :local-chat="localAgentChatView"
     :agentList="agentList"
     :active-client-id="activeClientId"
     :parameters="parameters"
@@ -76,9 +79,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import AiChatDrawer from './AiChatDrawer.vue'
-import { useAIStore } from '@jetlinks-web-core/store'
+import { useAIStore, useAuthStore } from '@jetlinks-web-core/store'
+import { ACCESS_AI_AGENT_CODE, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
 import { storeToRefs } from 'pinia'
 import { useFloatingBubble } from './useFloatingBubble'
+import { useLocalAgentChatStore } from './useLocalAgentChat'
 import { RobotOutlined } from '@ant-design/icons-vue'
 import {
   hasPendingAiAgentHandoff,
@@ -90,6 +95,11 @@ import './AiChatLauncher.less'
 const { t: $t } = useI18n()
 const route = useRoute()
 const aiStore = useAIStore()
+const authStore = useAuthStore()
+// 所有页面共用个人中心的按钮权限，权限尚未加载时也不挂载会话。
+const canUseAi = computed(() => authStore.hasPermission(`${USER_CENTER_MENU_CODE}:${ACCESS_AI_AGENT_CODE}`))
+const localChat = useLocalAgentChatStore()
+const { view: localAgentChatView } = storeToRefs(localChat)
 const {
   showAiDrawer,
   showAiButton,
@@ -116,14 +126,15 @@ const {
   moveBubbleBy,
 } = useFloatingBubble({
   onDragMove: (delta) => {
-    if (showAiDrawer.value) {
+    if (showAiDrawer.value || localAgentChatView.value) {
       drawerRef.value?.movePanelBy?.(delta)
     }
   },
 })
 
 const onClose = () => {
-  aiStore.setDrawer(false)
+  if (localAgentChatView.value) localChat.close()
+  else aiStore.setDrawer(false)
 }
 
 const onToggle = () => {
@@ -136,7 +147,10 @@ const handleBubbleClick = (event) => {
     event.stopPropagation()
     return
   }
-  onToggle()
+  if (localAgentChatView.value) {
+    localChat.close()
+    aiStore.setDrawer(true)
+  } else onToggle()
 }
 
 const handlePanelAnchorDrag = (delta) => {
@@ -163,8 +177,14 @@ const pendingScopeKey = computed(() => normalizeScopeText(
   || parameters.value?.id,
 ))
 
-watch(showAiDrawer, (value) => {
-  if (value) {
+watch([canUseAi, showAiDrawer], ([allowed, open]) => {
+  if (!allowed) {
+    // 撤权与普通收起不同：卸载旧会话，重新授权后等待用户主动打开。
+    drawerMounted.value = false
+    if (open) aiStore.setDrawer(false)
+    return
+  }
+  if (open) {
     drawerMounted.value = true
     aiStore.clearBubbleUnread()
   }
@@ -189,13 +209,15 @@ const pendingHandoffTarget = computed(() => {
 })
 
 const hasStableTargetAgent = computed(() => (
-  showAiButton.value
+  canUseAi.value
+  && showAiButton.value
   && !pendingClientId.value
   && agentList.value.length > 0
 ))
 
 watch(
   () => [
+    canUseAi.value,
     showAiButton.value,
     activeClientId.value,
     pendingClientId.value,

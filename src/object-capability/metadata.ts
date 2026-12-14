@@ -6,7 +6,7 @@ export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | un
   if (!type) return undefined
   const base = { description: typeof type.description === 'string' ? type.description : undefined }
   switch (type.type) {
-    case 'int': case 'long': return { ...base, type: 'integer' }
+    case 'byte': case 'short': case 'int': case 'long': return { ...base, type: 'integer' }
     case 'float': case 'double': case 'number': return { ...base, type: 'number' }
     case 'boolean': return { ...base, type: 'boolean' }
     case 'object': return { ...base, type: 'object', properties: Object.fromEntries((type.properties || []).flatMap(p => {

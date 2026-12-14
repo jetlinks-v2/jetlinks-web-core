@@ -1,4 +1,5 @@
-import type { ObjectMember, ObjectPropertyMetadata, ObjectReferenceValue, PropertyReferenceMapping } from './types'
+import type { ObjectMember, ObjectPropertyMetadata, ObjectReference, ObjectReferenceValue, PropertyReferenceMapping } from './types'
+import { participationContext, participationLinks } from './participation'
 
 /** Only explicit metadata denotes a reference; field names and modelId never imply one. */
 export function propertyReference(member: ObjectMember): PropertyReferenceMapping | undefined {
@@ -26,15 +27,18 @@ export function defaultObjectMembers(members: ObjectMember[]): ObjectMember[] {
 }
 
 /** Read names in the same source batch; they are authorized snapshots, not proof of target availability. */
-export function referencePropertyKeys(member: ObjectMember): string[] {
+export function referencePropertyKeys(member: ObjectMember, members: readonly ObjectMember[] = []): string[] {
   const label = propertyReference(member)?.labelProperty
-  return label ? [member.ref.id, label] : [member.ref.id]
+  const context = participationContext(member, members)
+  return [...(label ? [member.ref.id, label] : [member.ref.id]), ...(context ? [context.ref.id] : [])]
 }
 
 export function referenceValue(
   member: ObjectMember,
   value: unknown,
-  properties: ReadonlyMap<string, unknown>
+  properties: ReadonlyMap<string, unknown>,
+  record?: ObjectReference,
+  members: readonly ObjectMember[] = []
 ): ObjectReferenceValue | undefined {
   const mapping = propertyReference(member)
   if (!mapping) return undefined
@@ -48,7 +52,9 @@ export function referenceValue(
     return { type: mapping.targetType, id: String(id), name: typeof label === 'string' && label ? label : undefined }
   })
   const display = mapping.displayProperty
+  const links = participationLinks(member, items, properties, record, members)
   return { items: [...new Map(items.map((item) => [item.id, item])).values()], limited: raw.length > rows.length,
+    ...(links ? { links, roleLabel: member.metadata.name } : {}),
     ...(display && typeof display.providerId === 'string' && typeof display.id === 'string' ? { displayProperty: display } : {}) }
 }
 
@@ -59,7 +65,7 @@ export async function resolveReferenceNames(
 ): Promise<ObjectReferenceValue[]> {
   const groups = new Map<string, Set<string>>()
   for (const value of values)
-    for (const item of value.items) {
+    for (const item of [...value.items, ...(value.links?.flatMap(link => link.context ? [link.context] : []) || [])]) {
       if (item.name) continue
       if (!groups.has(item.type)) groups.set(item.type, new Set())
       groups.get(item.type)!.add(item.id)
@@ -82,6 +88,10 @@ export async function resolveReferenceNames(
   )
   return values.map((value) => ({
     ...value,
+    ...(value.links ? { links: value.links.map(link => ({ ...link,
+      related: { ...link.related, ...found.get(key(link.related.type, link.related.id)) },
+      context: link.context ? { ...link.context, ...found.get(key(link.context.type, link.context.id)) } : undefined,
+    })) } : {}),
     items: value.items.map((item) =>
       item.name
         ? item

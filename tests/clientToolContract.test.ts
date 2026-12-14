@@ -7974,6 +7974,69 @@ test('declared source backing enforces source byte limits and does not grant uns
   assert.match(file.outputBindings[0].ref, /^fs:\/\//)
 })
 
+test('complete presentation carriers stay deliverable when the underlying evidence remains partial', async () => {
+  const shape = 'anonymous.selection-result'
+  const mediaType = 'application/vnd.anonymous.selection+json'
+  const source = { results: [], selection: { sourceCount: 4, matchingCount: 0, unknownCount: 4, supportsAbsenceClaim: false } }
+  const presentation = {
+    type: 'anonymous-selection-view', contentType: 'json' as const, mediaType,
+    supportsSessionFile: false, maxInlineBytes: 4096, defaultMode: 'preview' as const,
+    purpose: 'conversation-preview' as const, preferredInputShapes: [shape], deliveryPolicy: 'required' as const,
+  }
+  const artifact = (overrides: Record<string, unknown> = {}) => createAiClientToolArtifact({
+    content: JSON.stringify(source), modelSafeInline: source, preview: { matchingCount: 0, unknownCount: 4 },
+    mimeType: mediaType, bindingName: 'selection', outputShape: shape,
+    complete: true, truncated: false, requestSatisfied: true, exhaustive: false,
+    ...overrides,
+  })
+  const deliver = (data: unknown, output = {
+    name: 'selection', type: 'presentation' as const, shape, mediaType,
+    audience: 'client-presentation' as const, delivery: 'auto' as const,
+  }) => deliverAiClientToolResult({ data, evidence: { supportsAbsenceClaim: false } }, {
+    call: { id: 'partial-selection', toolName: 'anonymous_selection', presentationCapabilities: [presentation] },
+    outputs: [output],
+  }) as Promise<any>
+
+  const delivered = await deliver(artifact())
+  assert.equal(delivered.complete, true)
+  assert.equal(delivered.requestSatisfied, true)
+  assert.equal(delivered.evidence.complete, true)
+  assert.equal(delivered.evidence.requestSatisfied, true)
+  assert.equal(delivered.evidence.exhaustive, false)
+  assert.equal(delivered.evidence.completeness, 'partial')
+  assert.equal(delivered.evidence.supportsAbsenceClaim, false)
+  assert.equal(delivered.outputBindings[0].complete, true)
+  assert.equal(delivered.outputBindings[0].requestSatisfied, true)
+  assert.equal(delivered.outputBindings[0].exhaustive, false)
+  assert.equal(delivered.outputBindings[0].truncated, false)
+
+  for (const value of [
+    artifact({ complete: false, requestSatisfied: false }),
+    artifact({ displayTruncated: true, requestSatisfied: false }),
+  ]) {
+    const rejected = await deliver(value)
+    assert.equal(rejected.complete, false)
+    assert.equal(rejected.outputBindings[0].complete, false)
+    assert.equal(rejected.outputBindings[0].requestSatisfied, false)
+  }
+
+  const nonPresentation = await deliver(artifact(), {
+    name: 'selection', type: 'structured-data', shape, mediaType,
+    audience: 'reusable-source', delivery: 'inline',
+  })
+  assert.equal(nonPresentation.complete, true)
+  assert.equal(nonPresentation.outputBindings[0].complete, true)
+  assert.equal(nonPresentation.outputBindings[0].requestSatisfied, true)
+
+  const previewOnly = await deliver(createAiClientToolArtifact({
+    content: JSON.stringify(source), preview: { matchingCount: 0, unknownCount: 4 },
+    mimeType: mediaType, bindingName: 'selection', outputShape: shape,
+    complete: true, requestSatisfied: true,
+  }))
+  assert.equal(previewOnly.complete, true)
+  assert.equal(previewOnly.outputBindings, undefined)
+})
+
 
 test('artifact delivery preserves bounded producer claims for inline and file carriers', async () => {
   const claims = [{ id: 'record-count', label: 'Returned records', value: 2,
@@ -8144,4 +8207,89 @@ test('real uploaded JSON and NDJSON bytes match the Java verifier fixture', asyn
   } else {
     assert.ok(process.env.SOURCE_DIGEST_VECTOR_OUTPUT, 'Java verifier fixture must exist on normal test runs')
   }
+})
+
+test('bounded analytical measure projection keeps one selected ordering and defaults to the static criterion', async () => {
+  type Args = { measure?: 'passenger_in' | 'passenger_out' | 'passenger_total'; limit?: number }
+  const analytical = defineClientToolBoundedAnalyticalProducer<Args>({
+    producerKey: 'flow.dynamic-rank',
+    factKey: 'line-crossing-events',
+    subjects: ['flow-passage'],
+    measures: [
+      { name: 'passenger_in', aggregations: ['sum'], units: ['crossing-event'] },
+      { name: 'passenger_out', aggregations: ['sum'], units: ['crossing-event'] },
+      { name: 'passenger_total', aggregations: ['sum'], units: ['crossing-event'] },
+    ],
+    dimensions: ['point'], filters: [], grains: [],
+    criterion: {
+      name: 'top_n', measure: 'passenger_total', direction: 'desc', valueField: 'totalCount',
+      measureFields: [
+        { measure: 'passenger_out', valueField: 'outCount' },
+        { measure: 'passenger_in', valueField: 'inCount' },
+        { measure: 'passenger_total', valueField: 'totalCount' },
+      ],
+      coordinateField: 'targetName', axis: 'point',
+    },
+    semanticIntentBindings: [{
+      intent: 'Rank flow points', criterion: 'top_n',
+      measures: ['passenger_in', 'passenger_out', 'passenger_total'], dimensions: ['point'],
+    }],
+    measureSelector: 'measure', boundedBy: 'limit', output: 'ranked-points',
+  })
+  const tool = defineClientTool<Args, Record<string, unknown>, Array<Record<string, unknown>>>({
+    id: 'dynamic_rank',
+    description: { text: 'Rank flow points', capabilities: ['flow.rank'], intents: ['Rank flow points'] },
+    inputs: [
+      { id: 'measure', defaultValue: 'passenger_total', valueType: { type: 'enum', valueType: { type: 'string' }, elements: [
+        { value: 'passenger_in' }, { value: 'passenger_out' }, { value: 'passenger_total' },
+      ] } },
+      { id: 'limit', valueType: { type: 'integer', min: 1, max: 20 }, defaultValue: 2 },
+    ],
+    analytical,
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({
+      name: 'ranked-points', shape: 'flow.ranked-points', recordPath: '$',
+      fields: [
+        { name: 'targetName', type: 'string', role: 'dimension' },
+        { name: 'totalCount', type: 'integer', role: 'measure', measure: 'passenger_total', aggregation: 'sum', unit: 'crossing-event' },
+        { name: 'inCount', type: 'integer', role: 'measure', measure: 'passenger_in', aggregation: 'sum', unit: 'crossing-event' },
+        { name: 'outCount', type: 'integer', role: 'measure', measure: 'passenger_out', aggregation: 'sum', unit: 'crossing-event' },
+      ],
+    }),
+    execute: () => clientToolResult.success([
+      { targetName: 'A', totalCount: 9, inCount: 3, outCount: 6 },
+    ]),
+  })
+  const capability = (toAiClientToolSessionDefinition(tool) as any).expands['x-ai-routing'].analyticalCapability
+  assert.deepEqual(capability.ordering, [
+    { axis: 'passenger_total', direction: 'desc', producerGuaranteed: true },
+    { axis: 'passenger_in', direction: 'desc', producerGuaranteed: true },
+    { axis: 'passenger_out', direction: 'desc', producerGuaranteed: true },
+  ])
+  assert.deepEqual(capability.argumentBindings.find((binding: any) => binding.semantic === 'measure'), {
+    semantic: 'measure', argument: 'measure', valueCardinality: 'exactly-one', encoding: 'single-string',
+  })
+
+  const [mismatchedDefault] = toAiClientToolSessionDefinitions([{
+    ...tool,
+    inputs: tool.inputs.map(input => input.id === 'measure'
+      ? { ...input, defaultValue: 'passenger_in' } : input),
+  }]) as any[]
+  assert.equal(mismatchedDefault.expands?.['x-ai-routing'], undefined)
+
+  const selected = await tool.execute({ measure: 'passenger_in', limit: 2 }, {}, { id: 'in', toolName: tool.id }) as any
+  assert.equal(selected.success, true)
+  assert.deepEqual(selected.outputBindings[0].fields.map((field: any) => field.name), ['targetName', 'inCount'])
+  assert.deepEqual(selected.outputBindings[0].ordering, {
+    keys: [{ field: 'inCount', direction: 'desc' }], producerGuaranteed: true,
+  })
+
+  const defaulted = await tool.execute({ limit: 2 }, {}, { id: 'total', toolName: tool.id }) as any
+  assert.deepEqual(defaulted.outputBindings[0].fields.map((field: any) => field.name), ['targetName', 'totalCount'])
+  assert.deepEqual(defaulted.outputBindings[0].ordering.keys, [{ field: 'totalCount', direction: 'desc' }])
+
+  const unknown = await tool.execute({ measure: 'unknown' as any, limit: 2 }, {}, { id: 'bad', toolName: tool.id }) as any
+  assert.equal(unknown.status, 'partial')
+  assert.notEqual(unknown.complete, true)
+  assert.ok(!unknown.outputBindings?.some((binding: any) => binding.fields?.some((field: any) => field.role === 'measure')))
 })

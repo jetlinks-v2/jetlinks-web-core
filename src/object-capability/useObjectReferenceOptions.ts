@@ -4,14 +4,16 @@ import { useDataCapabilityRequest } from '../data-capability/request'
 import { readReferenceDisplay } from './referenceDisplay'
 import type { PropertyReferenceMapping } from './types'
 import type { RelationObjectData } from '../types/relation'
+import type { ObjectUsageScope } from './usages'
 
 /** A scalar reference stores an object ID. Candidate reads retain the target source's authorization. */
-export function useObjectReferenceOptions(input: () => { reference: PropertyReferenceMapping; value?: string | null }) {
+export function useObjectReferenceOptions(input: () => { reference: PropertyReferenceMapping; value?: string | null; selection?: ObjectUsageScope }) {
   const api = objectCapabilitiesApi({ request: useDataCapabilityRequest() })
   const rows = shallowRef<RelationObjectData[]>([]), keyword = ref(''), loading = ref(false), error = ref(''), hasMore = ref(false)
   const known = shallowRef(new Map<string, RelationObjectData>())
   const displays = shallowRef<Awaited<ReturnType<typeof readReferenceDisplay>>>(new Map())
   let generation = 0, page = -1, controller = new AbortController()
+  let cursor: string | undefined
   const options = computed(() => {
     const value = input().value
     const visible = [...rows.value]
@@ -19,8 +21,8 @@ export function useObjectReferenceOptions(input: () => { reference: PropertyRefe
     return visible.map(row => ({ value: row.id, label: row.name || row.id, row, disabled: !known.value.has(row.id) }))
   })
   async function ensureValue(token = generation) {
-    const { value, reference } = input()
-    if (!value || known.value.has(value) || !reference.targetType) return
+    const { value, reference, selection } = input()
+    if (!value || selection || known.value.has(value) || !reference.targetType) return
     try {
       const found = await api.objects(reference.targetType, [value], controller.signal)
       if (token === generation) known.value = new Map([...known.value, ...found.map(row => [row.id, row] as const)])
@@ -28,23 +30,34 @@ export function useObjectReferenceOptions(input: () => { reference: PropertyRefe
   }
   async function load(reset = false) {
     if (!reset && (loading.value || !hasMore.value && !error.value)) return
-    if (reset) { controller.abort(); controller = new AbortController(); generation++; rows.value = []; hasMore.value = false }
+    if (reset) { controller.abort(); controller = new AbortController(); generation++; rows.value = []; hasMore.value = false; cursor = undefined; page = -1 }
     const token = generation, signal = controller.signal, next = reset ? 0 : page + 1
     const reference = { ...input().reference }
+    const selection = input().selection
     if (!reference.targetType) { loading.value = false; return }
     loading.value = true; error.value = ''
     try {
-      const result = await api.queryObjects(reference.targetType, { pageIndex: next, pageSize: 50, sorts: [{ name: 'id', order: 'asc' }],
-        terms: keyword.value ? [{ column: 'name', termType: 'like', value: `%${keyword.value}%` }] : [] }, signal)
+      let batch: RelationObjectData[], more: boolean, nextCursor: string | undefined
+      if (selection) {
+        const result = await api.usageObjects({ ...selection, objectType: reference.targetType, cursor, keyword: keyword.value || undefined }, signal)
+        batch = result.data.map(row => ({ id: row.objectId, name: row.name }))
+        nextCursor = result.nextCursor || undefined
+        more = !!nextCursor
+      } else {
+        const result = await api.queryObjects(reference.targetType, { pageIndex: next, pageSize: 50, sorts: [{ name: 'id', order: 'asc' }],
+          terms: keyword.value ? [{ column: 'name', termType: 'like', value: `%${keyword.value}%` }] : [] }, signal)
+        batch = result.data
+        more = (next + 1) * 50 < result.total
+      }
       if (token !== generation) return
-      rows.value = [...new Map([...(reset ? [] : rows.value), ...result.data].map(row => [row.id, row])).values()]
-      known.value = new Map([...known.value, ...result.data.map(row => [row.id, row] as const)])
-      page = next; hasMore.value = (next + 1) * 50 < result.total
+      rows.value = [...new Map([...(reset ? [] : rows.value), ...batch].map(row => [row.id, row])).values()]
+      known.value = new Map([...known.value, ...batch.map(row => [row.id, row] as const)])
+      page = next; cursor = nextCursor; hasMore.value = more
       await ensureValue(token)
       if (reference.displayProperty) {
         try {
           const selected = input().value
-          const ids = result.data.map(row => row.id)
+          const ids = batch.map(row => row.id)
           if (selected && known.value.has(selected)) ids.push(selected)
           const values = await readReferenceDisplay(reference.targetType, ids, reference.displayProperty, api, signal)
           if (token === generation) displays.value = new Map([...displays.value, ...values])
@@ -54,7 +67,7 @@ export function useObjectReferenceOptions(input: () => { reference: PropertyRefe
     finally { if (token === generation) loading.value = false }
   }
   function search(value: string) { keyword.value = value.trim(); void load(true) }
-  watch(() => JSON.stringify(input().reference), () => {
+  watch(() => JSON.stringify([input().reference, input().selection]), () => {
     controller.abort(); generation++; rows.value = []; known.value = new Map(); displays.value = new Map(); keyword.value = ''; page = -1
     void load(true)
   }, { immediate: true })

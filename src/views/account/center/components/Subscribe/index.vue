@@ -47,7 +47,7 @@ function handleHeaderAction(type: string) {
           :data-source="providers"
           :no-pagination="true"
           :body-style="{ padding: 0 }"
-          :scroll="{ x: 220 + displayedTypes.length * 130, y: false }"
+          :scroll="{ x: 'max-content', y: false }"
           class="notification-settings__table"
         >
           <template #headerCell="{ column }">

@@ -24,9 +24,9 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined => (
     : undefined
 )
 
-const japaneseText = (value: unknown): string | undefined => {
+const localizedText = (value: unknown, lang: 'en' | 'ja'): string | undefined => {
   const messages = asRecord(value)
-  const text = messages?.ja || messages?.ja_JP
+  const text = lang === 'ja' ? (messages?.ja || messages?.ja_JP) : (messages?.en || messages?.en_US)
   return typeof text === 'string' && text.trim() ? text : undefined
 }
 
@@ -34,10 +34,10 @@ const identity = (item: MenuLocaleItem, field: MenuTextField) => (
   JSON.stringify([item.code, item.name, field, item[field]])
 )
 
-/** 默认菜单仅补齐日文显示；名称或说明已被定制、服务端已有译文时，保留服务端结果。 */
+/** 默认菜单补齐英/日文显示；名称或说明已被定制、服务端已有对应语种译文时，保留服务端结果。 */
 export const createMenuLocaleResolver = (definitions: unknown[], getLocale: () => string) => {
-  const defaults = new Map<string, string>()
-  const ambiguous = new Set<string>()
+  const defaults = { en: new Map<string, string>(), ja: new Map<string, string>() }
+  const ambiguous = { en: new Set<string>(), ja: new Set<string>() }
   const collect = (value: unknown) => {
     if (Array.isArray(value)) {
       value.forEach(collect)
@@ -48,11 +48,14 @@ export const createMenuLocaleResolver = (definitions: unknown[], getLocale: () =
     const item = record as MenuLocaleItem
     if (item.code && item.name) {
       for (const field of ['name', 'describe'] as const) {
-        const translated = japaneseText(item.i18nMessages?.[field])
-        if (!item[field] || !translated) continue
+        if (!item[field]) continue
         const key = identity(item, field)
-        if (defaults.has(key) && defaults.get(key) !== translated) ambiguous.add(key)
-        defaults.set(key, translated)
+        for (const lang of ['en', 'ja'] as const) {
+          const translated = localizedText(item.i18nMessages?.[field], lang)
+          if (!translated) continue
+          if (defaults[lang].has(key) && defaults[lang].get(key) !== translated) ambiguous[lang].add(key)
+          defaults[lang].set(key, translated)
+        }
       }
     }
     collect(record.children)
@@ -62,15 +65,16 @@ export const createMenuLocaleResolver = (definitions: unknown[], getLocale: () =
   return (item: MenuLocaleItem, field: MenuTextField = 'name') => {
     const localized = field === 'name' ? item.i18nName : item.i18nDescribe
     const original = item[field]
-    if (getLocale().split(/[-_]/)[0] !== 'ja') return localized || original
+    const lang = getLocale().split(/[-_]/)[0]
+    if (lang !== 'ja' && lang !== 'en') return localized || original
 
-    const explicit = japaneseText(item.i18nMessages?.[field])
-      || (field === 'name' ? japaneseText(item.i18nMessages) : undefined)
+    const explicit = localizedText(item.i18nMessages?.[field], lang)
+      || (field === 'name' ? localizedText(item.i18nMessages, lang) : undefined)
     if (explicit) return explicit
     if (localized && localized !== original) return localized
 
     const key = identity(item, field)
-    return (!ambiguous.has(key) && defaults.get(key)) || localized || original
+    return (!ambiguous[lang].has(key) && defaults[lang].get(key)) || localized || original
   }
 }
 

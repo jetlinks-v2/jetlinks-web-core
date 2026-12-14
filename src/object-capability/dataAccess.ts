@@ -1,5 +1,12 @@
 import type { ObjectDataAccess, ObjectMember, ObjectPropertyMetadata } from './types'
 
+/** Only interactive readers prepare visible data; ordinary properties and metric consumers stay snapshot-only. */
+export function objectDataPreparation(member: ObjectMember): string | undefined {
+  if (member.ref.kind !== 'property') return
+  const value = (member.metadata as ObjectPropertyMetadata).expands?.dataAccess as { prepare?: unknown } | undefined
+  return typeof value?.prepare === 'string' && value.prepare.trim() ? value.prepare : undefined
+}
+
 /** Capability references come from the source model, never from a field name, unit or business type. */
 export function objectDataAccess(member?: ObjectMember): ObjectDataAccess | undefined {
   if (member?.ref.kind !== 'property') return

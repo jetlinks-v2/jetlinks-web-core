@@ -107,14 +107,11 @@ const props = defineProps({
   }
 })
 
-interface BatchFileUploadExpose {
-  prepareForSave: () => BatchFileUploadItem[] | undefined
-  updateStatus: (index: number, update: BatchFileStatusUpdate) => void
-}
 
 const items = ref<BatchFileUploadItem[]>([])
 let uidSequence = 0
 
+const hasFiles = computed(() => items.value.length > 0)
 const hasError = computed(() => items.value.some(item => item.status === 'error'))
 
 function createUid() {
@@ -226,7 +223,8 @@ watch(() => props.path, (path, previousPath) => {
   if (path !== previousPath) resetProcessingState()
 })
 
-defineExpose<BatchFileUploadExpose>({
+defineExpose({
+  hasFiles,
   prepareForSave,
   updateStatus
 })

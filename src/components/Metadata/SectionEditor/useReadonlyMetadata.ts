@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n'
-import { getTypeMap } from '../components/Type/data'
+import { getTypeLabel } from '../components/Type/data'
 import type { ThingModelContext } from './types'
 import type { MetadataItem, MetadataType } from '../types'
 
@@ -12,7 +12,7 @@ export function useReadonlyMetadata(type: () => MetadataType | undefined, contex
     switch (field) {
       case 'valueType':
       case 'output':
-        return getTypeMap(t)[value?.type] || value?.type || t('ThingModelEditor.typeUnset')
+        return getTypeLabel(value?.type, t) || t('ThingModelEditor.typeUnset')
       case 'inputs':
         return (Array.isArray(value) ? value : []).map((item: { name?: string; id?: string }) => item.name || item.id).filter(Boolean).join(', ') || t('ThingModelEditor.functionNoInputs')
       case 'async':

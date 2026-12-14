@@ -6,18 +6,22 @@ import type { ContentPanelOverrides } from './content-panel'
 import type { AgentConversationProviderManifest } from '../layout/components/AiChat/agentConversationContracts'
 import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition/types'
 import type { ObjectPresentation } from './object-presentation'
+import type { ObjectPageDefinition } from './object-page'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
+import type { ObjectCatalogEntry } from '../api/relation-objects'
 
 export type ModuleResourceRecord<T = unknown> = Record<string, T>
 
-export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectRelationMaintainers'
+export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectPages' | 'objectRelationMaintainers'
 export type ModuleResourceType = KnownModuleResourceType | (string & {})
 
 export interface ModuleResource {
   moduleId: string
   apis?: ModuleResourceRecord
   components?: ModuleResourceRecord<Component>
+  /** 目录提供方负责来源说明、授权读取及导航；宿主仅按 providerId 选择。 */
+  catalogFieldHelp?: ModuleResourceRecord<Component<{ entry: ObjectCatalogEntry }>>
   hooks?: ModuleResourceRecord
   stores?: ModuleResourceRecord
   utils?: ModuleResourceRecord
@@ -27,6 +31,7 @@ export interface ModuleResource {
   assetDimensionFilters?: ModuleResourceRecord<AssetDimensionFilter>
   assetRelationBindings?: ModuleResourceRecord<AssetRelationBinding[]>
   objectPresentations?: ModuleResourceRecord<ObjectPresentation>
+  objectPages?: ModuleResourceRecord<ObjectPageDefinition>
   objectRelationMaintainers?: ModuleResourceRecord<ObjectRelationMaintainer>
   [resourceType: string]: ModuleResourceRecord | string | undefined
 }

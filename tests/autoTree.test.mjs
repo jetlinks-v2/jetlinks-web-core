@@ -84,6 +84,15 @@ test('runtime props reuse every original definition and preserve omitted control
   assert.equal(view.container.children[0].type, 'tree-root', 'no extra DOM wrapper')
 })
 
+test('an undeclared animation does not create temporary expansion nodes and explicit motion stays untouched', async t => {
+  const view = mountTree(); t.after(() => view.app.unmount())
+  assert.equal(view.inner.props.motion, null)
+  const motion = { name: 'caller-motion' }
+  view.state.motion = motion; await nextTick(); assert.equal(view.inner.props.motion, view.state.motion)
+  view.state.motion = undefined; view.state.openAnimation = { name: 'legacy-animation' }; await nextTick()
+  assert.equal(view.inner.props.motion, undefined); assert.equal(view.inner.props.openAnimation.name, 'legacy-animation')
+})
+
 test('every declared event and future event receives its original arguments exactly once', t => {
   const received = []
   const keys = Object.keys(Tree.props).filter(key => /^on[A-Z]/.test(key))

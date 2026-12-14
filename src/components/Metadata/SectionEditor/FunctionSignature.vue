@@ -15,6 +15,7 @@ import { useI18n } from 'vue-i18n'
 import { i18nText } from '@jetlinks-web-core/components/I18n'
 import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'
 import type { ThingModelItem, ThingModelEditingState, ThingModelFocus } from './types'
+import { getTypeLabel } from '../components/Type/data'
 
 const props=defineProps<{record:ThingModelItem;editing:ThingModelEditingState;editable:boolean;popoverOpen?:boolean}>()
 const emit=defineEmits<{(event:'open',focus:ThingModelFocus,anchor?:HTMLElement):void;(event:'identifier-editing',value:boolean):void}>()
@@ -25,7 +26,7 @@ watch(()=>props.editing.active,active=>{if(active)identifierWidth.value=Math.min
 const inputs=computed<ThingModelItem[]>(()=>Array.isArray(props.record.inputs)?props.record.inputs:[])
 const expanded=computed(()=>props.popoverOpen??props.editing.active)
 function open(focus:ThingModelFocus,event?:MouseEvent){emit('open',focus,event?.currentTarget as HTMLElement|undefined)}
-const returnType=computed(()=>{const type=props.record.output?.type;return type?String(type).slice(0,1).toUpperCase()+String(type).slice(1):t('ThingModelEditor.functionNoOutput')})
+const returnType=computed(()=>props.record.output?.type?getTypeLabel(props.record.output.type,t):t('ThingModelEditor.functionNoOutput'))
 const parameterName=(parameter:ThingModelItem,index:number)=>i18nText(parameter?.name,parameter?.expands?.i18nMessages?.name,locale.value)||parameter?.id||t('ThingModelEditor.signatureParameter',{index:index+1})
 watch([()=>props.editing.active,()=>props.editing.focus,()=>props.editing.request],async([active,focus])=>{if(active&&focus==='id'&&props.editable){await nextTick();await identifier.value?.edit()}})
 </script>

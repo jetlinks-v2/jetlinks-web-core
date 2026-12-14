@@ -1,6 +1,7 @@
 import {
   createRouter,
   createWebHashHistory,
+  START_LOCATION,
   type RouteLocationNormalized,
   type NavigationGuardNext
 } from 'vue-router'
@@ -27,6 +28,7 @@ import {
   getProjectRuntimeConfig,
   redirectLegacyProjectHash,
   isProjectRuntime,
+  isCloudTenantRuntime,
   getApplicationRuntimeEntry,
 } from '@jetlinks-web-core/utils/project-runtime'
 import {
@@ -231,6 +233,19 @@ const NoTokenJump = (
   }
 }
 
+// 首次导航提交前 currentRoute 仍为 START_LOCATION；由目标守卫持有回跳地址。
+let initialTenantSession: { to: RouteLocationNormalized; token: string; expired: boolean } | undefined
+
+function redirectExpiredInitialSession(to: RouteLocationNormalized, next: NavigationGuardNext) {
+  const session = initialTenantSession
+  if (!session?.expired || session.to !== to || session.token !== getToken()) return false
+
+  resetSessionStores()
+  removeToken()
+  next({ name: 'Login', query: { redirect: to.fullPath }, replace: true })
+  return true
+}
+
 /**
  * 获取服务端路由（菜单权限）
  */
@@ -240,6 +255,7 @@ const getRoutesByServer = async (
 ) => {
   try {
     const hasAddedMenuRoutes = await ensureMenuRoutes(router, shouldSkipMenuFetch(to))
+    if (redirectExpiredInitialSession(to, next)) return
     if (hasAddedMenuRoutes) {
       // 按路径重新匹配，避免沿用菜单加载前命中的 error 路由名而继续显示 404。
       next({ path: to.path, query: to.query, hash: to.hash, replace: true })
@@ -255,6 +271,7 @@ const getRoutesByServer = async (
 
     next()
   } catch (error) {
+    if (redirectExpiredInitialSession(to, next)) return
     console.error('[Router] 获取服务端路由失败:', error)
     if (handleApplicationStartupError(error, to, next)) return
     next()
@@ -267,17 +284,21 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
   try {
     if (!menu.initialized) {
       await bootstrapSession(false)
+      if (redirectExpiredInitialSession(to, next)) return
       await ensureMenuRoutes(router, false)
+      if (redirectExpiredInitialSession(to, next)) return
     }
-    if (menu.firstMenuPath) {
+    const entryPath = menu.defaultEntryPath || menu.firstMenuPath
+    if (entryPath) {
       const { reason, ...query } = to.query
-      next({ path: menu.firstMenuPath, query, replace: true })
+      next({ path: entryPath, query, replace: true })
     } else if (menu.hasNoAccessibleMenu) {
       next()
     } else {
       next(forbiddenLocation(to.query))
     }
   } catch (error) {
+    if (redirectExpiredInitialSession(to, next)) return
     console.error('[Router] 无菜单状态复核失败:', error)
     next(forbiddenLocation(to.query))
   }
@@ -291,6 +312,7 @@ const needsSessionDocument = (to: RouteLocationNormalized) =>
 
 // ============ 全局守卫 ============
 router.beforeEach((to, from, next) => {
+  initialTenantSession = undefined
   documentIsShare ??= usesShareSession(to.meta)
   if (needsSessionDocument(to)) {
     // 目标组件不会在旧文档挂载；新文档冷启动时正常执行授权、菜单和账号初始化。
@@ -342,6 +364,9 @@ router.beforeEach((to, from, next) => {
   }
 
   const token = getToken()
+  if (token && from === START_LOCATION && isCloudTenantRuntime() && !isPublicRoute(to)) {
+    initialTenantSession = { to, token, expired: false }
+  }
   if (token && isForbiddenRoute(to)) {
     if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next)
     next()
@@ -358,6 +383,7 @@ router.beforeEach((to, from, next) => {
     } else {
       bootstrapSession(!shouldSkipMenuFetch(to))
         .then(redirected => {
+          if (redirectExpiredInitialSession(to, next)) return
           if (redirected) {
             routeLoading.finish()
             next(false)
@@ -383,6 +409,7 @@ router.beforeEach((to, from, next) => {
           getRoutesByServer(to, next)
         })
         .catch(error => {
+          if (redirectExpiredInitialSession(to, next)) return
           console.error('[Router] 初始化会话失败:', error)
           if (error instanceof DefaultApplicationEntryError) {
             next(forbiddenLocation(to.query))
@@ -405,7 +432,13 @@ router.beforeEach((to, from, next) => {
   }
 })
 
+// 异步页面组件加载时，先前发出的账号请求仍可能返回 401。
+router.beforeResolve((to, _from, next) => {
+  if (!redirectExpiredInitialSession(to, next)) next()
+})
+
 router.afterEach((to, _from, failure) => {
+  if (initialTenantSession?.to === to) initialTenantSession = undefined
   if (!failure && needsSessionDocument(to)) {
     changingSessionDocument.value = true
     window.location.reload()
@@ -417,12 +450,14 @@ router.afterEach((to, _from, failure) => {
   useRouteLoadingStore().finishNavigation()
 })
 
-router.onError(() => {
+router.onError((_error, to) => {
+  if (initialTenantSession?.to === to) initialTenantSession = undefined
   useRouteLoadingStore().reset()
 })
 
 
 export interface JumpLoginOptions {
+  expiredToken?: string
   reason?: LoginNavigationReason
   destination?: 'source-page'
 }
@@ -445,6 +480,10 @@ const navigateToSourcePageOrLogin = (loginPath: string) => {
 }
 
 export const jumpLogin = (options: JumpLoginOptions = {}) => {
+  if (initialTenantSession && options.expiredToken === initialTenantSession.token) {
+    initialTenantSession.expired = true
+    return
+  }
   const currentRoute = toValue(router.currentRoute)
 
   // 优化: 使用新的公开路由检查
