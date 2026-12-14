@@ -1,0 +1,55 @@
+# 实体表单扩展
+
+公共入口：`@jetlinks-web-core/entity-form`、`@jetlinks-web-core/field-renderers`、`@jetlinks-web-core/entity-extension`。复用 [Form](../components/Form/README.md) 的草稿、校验、确认、取消与差量提交。业务模块贡献字段组和组件，宿主持有授权读取与一次业务保存。
+
+## 模块接入
+
+将以下资源合并到模块现有 register.ts 的一次注册：
+
+```ts
+import { defineAsyncComponent } from 'vue'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+import type { ModuleResource } from '@jetlinks-web-core/types/module'
+
+const resource = {
+  moduleId: 'maintenance',
+  fieldRenderers: {
+    report: { label: () => '维护说明', valueTypes: ['string'],
+      editor: defineAsyncComponent(() => import('./ReportEditor.vue')) },
+  },
+  entityFormExtensions: {
+    organization: { point: 'entity:org:information', contractVersion: 1,
+      source: { extensionKey: 'maintenance' }, label: () => '维护信息', order: 10,
+      fieldUI: { report: { renderer: 'maintenance/report' } } },
+  },
+} satisfies ModuleResource
+moduleRegistry.register(resource.moduleId, resource)
+```
+
+替换用 `{ override: true }`，卸载用 unregister，资源变化共用原注册单例。扩展点是稳定语义名称，与页面路由无关；组织公开常量在 authentication-manager-ui 的 contracts/organization.ts。分组按 order 和资源 ID 排序；重复贡献同一组时保留展示并禁止冲突字段编辑，不按加载顺序覆盖。
+
+贡献只装饰服务端已授权返回的字段，不增加字段或权限。未被贡献声明的动态 schema 自动进入默认扩展区，新增后端字段无需前端枚举。
+
+## 编辑器契约
+
+FieldEditorProps 提供 modelValue、context、disabled、readonly。编辑器通过 update:modelValue 更新草稿，通过 validation(message | undefined) 报告错误，不请求保存接口。展示组件接收 value 和同一 context，保留原始 metadata、精确路径与 options。
+
+FieldRendererDefinition 可提供 display、editor、validate、validateOptions。公共边界处理异步加载和异常。显式组件缺失、类型不兼容或配置无效时保留值并停止该字段编辑；未指定时使用默认类型编辑器。原 Form 插槽优先级保留。
+
+## 宿主契约
+
+宿主用 bindEntityProperties(properties, providerId) 绑定获准读取的原 PropertyMetadata，将原实体值、逐绑定 access、point、mode 和 submit(patch) 传给 EntityFormExtensions。默认仅查看，列 insertable/updatable 与明确写授权取交集。混合依附表为 binding 指定实际 operation，不能从空值推断记录不存在。
+
+UI key 包含来源身份；`customFields.online.alarm.limit.high` 对应精确路径 `['customFields', 'online', 'alarm.limit.high']`，最后的点仍属于字段名。不同组同名字段互不覆盖。
+
+更新使用 changes → toPatch，FormRenderer 原 full/patch 模式保持完整快照收集和差量保存；collectChanges() 只收差异。创建使用 Form 的 create 模式，收集并提交全部已授权创建值，包含未修改的初始值，排除只读、隐藏和未输入值，允许无改动创建。EntityFormExtensions.collect() 结束编辑并校验后，按创建或更新返回对应业务输入，失败为 undefined，更新无差异为 `{}`。showActions=false 可让原创建弹窗统一确认，仍使用同一草稿和校验。
+
+切换记录应重置或重新挂载表单；离开、切换和刷新前的未保存修改保护归宿主。刷新获准元数据即可发现在线新增字段。
+
+## 动态定义
+
+entity-extension 导出 ExtensionSchema/ExtensionField、createExtensionSchemaApi、useExtensionSchemaEditor 和 FieldRendererSelect。hook 注入 API 与文案函数，保留原 schema 草稿及 expected-version CAS，本体模块沿薄适配使用。
+
+提示持久化为 `field.expands.ui = { renderer: 'moduleId/localKey', options: {} }`，只存 ID 与 JSON 配置。组贡献的 fieldUI 优先于元数据提示。字段定义完成时校验组件类型和配置；后端独立执行定义、授权和数据校验，注册组件不授予 schema 权限。
+
+生产宿主：工作区 `runtime-ui/modules/authentication-manager-ui/views/system/Department/information/`；双模块贡献：`tests/fixtures/entityFormModules.ts`；真实服务运行方式：工作区 `runtime/test-service/README.md`。独立服务模拟身份不代替生产授权验收。
