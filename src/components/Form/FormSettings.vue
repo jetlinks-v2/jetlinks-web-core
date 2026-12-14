@@ -92,9 +92,22 @@ small { color: var(--jet-theme-text-secondary, #697586); font-size: 11px; }
 .fw-setting { margin: 0 0 20px; }
 h4 { font-size: 12px; font-weight: 500; margin: 0 0 10px; color: var(--jet-theme-text-secondary, #697586); }
 .fw-setting :deep(.ant-select), .fw-setting :deep(.ant-segmented) { width: 100%; }
-.fw-setting :deep(.ant-segmented-group) { display: flex; }
+.fw-setting :deep(.ant-segmented) { height: auto; padding: 2px; background: var(--ant-color-fill-quaternary, #f5f7fa); }
+.fw-setting :deep(.ant-segmented-group) { display: flex; align-items: stretch; }
 .fw-setting :deep(.ant-segmented-item) { flex: 1; min-width: 0; }
-.fw-setting :deep(.ant-segmented-item-label) { padding: 5px 6px; font-size: 12px; min-height: 32px; white-space: normal; line-height: 22px; }
+.fw-setting :deep(.ant-segmented-item-selected) { box-shadow: 0 1px 3px #1a25301f; }
+.fw-setting :deep(.ant-segmented-item-label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: calc(var(--jet-segmented-control-height, 32px) - 6px);
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .fw-setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .fw-setting-row label { font-size: 12px; color: var(--jet-theme-text-secondary, #697586); flex-shrink: 0; }
 .fw-setting-row :deep(.ant-select) { width: 148px; }
