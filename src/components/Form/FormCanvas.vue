@@ -1,5 +1,5 @@
 <template>
-  <div class="fw-canvas" :class="{ 'fw-design-canvas': design }">
+  <div class="fw-canvas" :class="{ 'fw-design-canvas': design, 'fw-compact': compact }">
     <section v-for="section in sections" :key="section.id" class="fw-section" :data-section-id="section.id">
       <header v-if="text(section) || $slots['section-title'] || $slots['section-actions']" class="fw-section-head">
         <slot name="section-title" :section="section"><h3>{{ text(section) }}</h3></slot>
@@ -31,6 +31,7 @@ const props = defineProps({
   values: { type: Object as PropType<FormValues>, required: true },
   access: Object as PropType<FormAccess>,
   design: Boolean,
+  compact: Boolean,
   selectedKey: String,
 })
 const emit = defineEmits<{ (event: 'select-field', key: string): void }>()
@@ -68,4 +69,17 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-value { min-width: 0; min-height: 26px; font-size: 14px; line-height: 26px; overflow-wrap: anywhere; }
 @container fw-canvas (max-width: 520px) { .fw-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; } }
 @container fw-canvas (max-width: 600px) { .fw-design-canvas .fw-label { padding-right: 132px; } .fw-field-tools { top: 0; right: 0; opacity: 1; pointer-events: auto; } .fw-field-tools :deep(.ant-btn) { width: 44px; height: 44px; } }
+.fw-compact { --fw-number-font-size: 14px; }
+.fw-compact .fw-section { padding-block: 16px; }
+.fw-compact .fw-section:first-child { padding-top: 0; }
+.fw-compact .fw-section-head { margin-bottom: 12px; }
+.fw-compact .fw-grid { row-gap: var(--fw-field-row-gap, 12px); }
+.fw-compact .fw-label { min-width: 0; margin-bottom: 2px; font-size: 13px; }
+@container fw-canvas (max-width: 720px) {
+  .fw-compact .fw-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container fw-canvas (min-width: 360px) {
+  .fw-compact .fw-field { display: grid; grid-template-columns: clamp(96px, 30cqi, 144px) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  .fw-compact .fw-label { margin-bottom: 0; line-height: 26px; }
+}
 </style>

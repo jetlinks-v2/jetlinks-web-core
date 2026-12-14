@@ -35,7 +35,7 @@ const { t, locale, text } = useFormLocale()
 .fw-options { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .fw-tag { margin: 0; max-width: 100%; border-color: transparent; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; }
 .fw-paragraph { white-space: pre-wrap; }
-.fw-number { display: inline-flex; align-items: baseline; vertical-align: top; max-width: 100%; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 26px; }
+.fw-number { display: inline-flex; align-items: baseline; vertical-align: top; max-width: 100%; font-size: var(--fw-number-font-size, 20px); font-weight: 500; font-variant-numeric: tabular-nums; line-height: 26px; }
 .fw-unit { flex-shrink: 0; margin-left: 5px; color: var(--jet-theme-text-secondary, #697586); font-size: 12px; line-height: normal; }
 .fw-boolean { display: inline-flex; gap: 7px; align-items: center; }
 .fw-yes, .fw-no { width: 6px; height: 6px; border-radius: 50%; background: var(--jet-theme-text-secondary, #8d9399); }

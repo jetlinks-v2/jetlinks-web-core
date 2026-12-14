@@ -12,9 +12,9 @@
         <Button v-if="submit" type="primary" :loading="session.saving.value" :disabled="submission !== 'create' && !session.dirty.value && !active" @click="save">{{ t('save') }}</Button>
       </slot>
     </div>
-    <FormCanvas :fields="fields" :layout="layout" :values="session.values.value" :access="access">
+    <FormCanvas :compact="readonly && compact" :fields="fields" :layout="layout" :values="session.values.value" :access="access">
       <template #label="{ field, item }">
-        <span :title="text(field, 'description')" class="fw-label-text">{{ label(field, item) }}</span>
+        <span :title="text(field, 'description')" class="fw-label-text" :class="{ 'fw-wrap-label': readonly && compact }">{{ label(field, item) }}</span>
         <Button v-if="Object.hasOwn(session.changes.value, field.key)" type="text" size="small" class="fw-change" :disabled="session.saving.value" :aria-label="t('restoreField', { label: label(field, item) })" @pointerdown.prevent @click="restoreField(field.key)"><span class="fw-change-normal">{{ t('changed') }}</span><span class="fw-change-hover">↶ {{ t('restore') }}</span></Button>
       </template>
       <template #value="{ field, item, access: capability, value }">
@@ -68,6 +68,7 @@ const props = defineProps({
   values: { type: Object as PropType<FormValues>, required: true },
   access: Object as PropType<FormAccess>,
   readonly: Boolean,
+  compact: Boolean,
   showActions: { type: Boolean, default: true },
   submit: Function as PropType<FormSubmit>,
   validate: Function as PropType<FormValidate>,
@@ -95,6 +96,7 @@ defineExpose({ collect, collectChanges, save, restore: restoreAll })
 .fw-feedback :deep(.ant-alert) { padding: 0; border: 0; background: transparent; }
 .fw-feedback :deep(.ant-alert-message) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-label-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-wrap-label { white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
 .fw-label-text:has(+ .fw-change) { max-width: calc(100% - 76px); }
 .fw-change.ant-btn { position: absolute; right: 0; top: 0; height: 22px; padding: 0 6px; min-width: 60px; font-size: 11px; line-height: 22px; color: #916820; background: #fff7e6; border: none; }
 .fw-change-hover { display: none; }
