@@ -6,6 +6,8 @@ export type EntityFormMode = 'create' | 'update' | 'view'
 /** Contributes UI for an existing authorized field set, never declares persistence or saves. */
 export interface EntityFormExtension {
   point: string
+  /** Where the field set is stored. Omission preserves existing registrations. */
+  scope?: 'subject' | 'application'
   /** Applies only to these explicit business types; omitted keeps the original entity-wide contribution. */
   businessTypeIds?: readonly string[]
   contractVersion: 1

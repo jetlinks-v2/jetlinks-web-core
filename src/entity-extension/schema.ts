@@ -14,7 +14,10 @@ export interface ExtensionField {
   expands?: Record<string, unknown> & { reference?: PropertyReferenceMapping; semanticRole?: string; participation?: { contextProperty: string }; ui?: { renderer?: string; options?: Record<string, unknown> } }
 }
 export const extensionFieldKind = (field: ExtensionField): ExtensionFieldKind => field.expands?.reference ? 'REFERENCE' : field.type
+export interface ConditionOptions { properties: string[]; operators: string[] }
+export interface ExtensionCondition { terms: Array<Record<string, unknown>> }
 export interface ExtensionSchema {
+  appliesTo?: ExtensionCondition | null
   id: string; schemaKey: string; assetType: string; bindingKey: string; name: string
   enabled: boolean; version: number; storageProviderId?: string
   fields: Record<string, ExtensionField>
@@ -25,11 +28,15 @@ async function result<T>(operation: Promise<unknown>): Promise<T> {
   if (response.status !== 200) throw new Error(response.message || String(response.status))
   return response.result
 }
-export function createExtensionSchemaApi(request: { post(url: string, data: unknown, options?: Record<string, unknown>): Promise<unknown> }) { return {
+export function createExtensionSchemaApi(request: { get?(url: string, params: Record<string, unknown>, options?: Record<string, unknown>): Promise<unknown>; post(url: string, data: unknown, options?: Record<string, unknown>): Promise<unknown> }) { return {
+  conditions: async (target: string) => {
+    if (!request.get) throw new Error('Condition discovery unavailable')
+    return result<ConditionOptions>(request.get('/entity-extension/schema/_conditions', { target }, { hiddenError: true }))
+  },
   list: (target: ExtensionTarget, pageIndex: number) => result<{ data: ExtensionSchema[]; total: number }>(request.post('/entity-extension/schema/_query', {
     pageIndex, pageSize: extensionSchemaPageSize, sorts: [{ name: 'id', order: 'asc' }], terms: [{ column: 'assetType', value: target.target }, { column: 'bindingKey', termType: 'in', value: target.bindingKeys }]
   }, { hiddenError: true, transformResponse: parseJsonResponseWithPrecision })),
-  save: (schema: ExtensionSchema) => result<ExtensionSchema>(request.post('/entity-extension/schema/_definition', schema, { hiddenError: true, transformResponse: parseJsonResponseWithPrecision }))
+  save: (schema: ExtensionSchema) => result<ExtensionSchema>(request.post('/entity-extension/schema/_definition', schema.appliesTo === null ? { ...schema, clearAppliesTo: true } : schema, { hiddenError: true, transformResponse: parseJsonResponseWithPrecision }))
 } }
 export type ExtensionSchemaApi = ReturnType<typeof createExtensionSchemaApi>
 

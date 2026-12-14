@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
+import ObjectExtensionFields from '../src/entity-form/ObjectExtensionFields.vue'
 import ObjectBusinessProfiles from '../src/components/ObjectPage/ObjectBusinessProfiles.vue'
 import ObjectPageHost from '../src/components/ObjectPage/ObjectPageHost.vue'
 import ContentPanel from '../src/components/ContentPanel/index.vue'
@@ -29,11 +30,13 @@ const { values, loading, failed } = useObjectCapabilities(computed(() => target)
 })
 const object = computed(() => ({ ...target, name: typeof values.value[nameKey]?.value === 'string' ? values.value[nameKey].value as string : undefined }))
 const address = computed(() => values.value[addressKey]?.value)
+const fields = ref<InstanceType<typeof ObjectExtensionFields>>()
 const profiles = ref<InstanceType<typeof ObjectBusinessProfiles>>()
 const page = ref<InstanceType<typeof ObjectPageHost>>()
+const writable = ['admin', 'space-editor'].includes(new URLSearchParams(location.search).get('role') || 'admin')
 const overview = new URLSearchParams(location.search).get('page') === 'overview'
 const opened = ref<ObjectReference>()
-async function refresh() { if (overview) page.value?.refresh(); else await profiles.value?.refresh() }
+async function refresh() { if (overview) page.value?.refresh(); else { await fields.value?.refresh(); await profiles.value?.refresh() } }
 </script>
 <template>
   <a-config-provider :locale="zhCN">
@@ -47,6 +50,7 @@ async function refresh() { if (overview) page.value?.refresh(); else await profi
         <a-alert v-if="failed || values[nameKey]?.status === 'failed'" type="warning" :message="fixtureText('loadFailed')" show-icon />
         <a-skeleton v-else-if="loading || values[nameKey]?.status !== 'ready'" active />
         <template v-else>
+          <ObjectExtensionFields v-if="!overview" ref="fields" type="space" :id="object.id" :writable="writable" />
           <ObjectPageHost v-if="overview" ref="page" :page-ref="fixturePages.facility" :object="object" />
           <ObjectBusinessProfiles v-else ref="profiles" :object="object" :source="source" appearance="sections" @open="opened = $event" />
         </template>

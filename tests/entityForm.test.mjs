@@ -68,6 +68,18 @@ test('entity creation collects and saves initial values while updates collect on
   assert.deepEqual(writes[2], { customFields: { maintenance: { report: '' } } })
 })
 
+test('subject and application contributions never compete for the same authorized group', () => {
+  const contributions = ['subject', 'application'].map(scope => ({
+    id: scope, scope, contractVersion: 1, point: 'entity:org:information', label: () => scope, source: { extensionKey: 'a' },
+  }))
+  for (const scope of ['subject', 'application']) {
+    const form = createEntityForm(options({ bindings: [bindings[1]], contributions,
+      context: { subject: { type: 'org', id: '1' }, ...(scope === 'application' ? { application: { businessTypeId: 'a' } } : {}) } }))
+    assert.deepEqual(form.layout.sections.map(section => section.label), [scope])
+    assert.equal(form.conflicts.length, 0)
+  }
+})
+
 test('accepted canonical values remain the form baseline after saving', async t => {
   let reportKey
   const state = host(t, 'update', async () => ({ values: { [reportKey]: 'Canonical report' } }))

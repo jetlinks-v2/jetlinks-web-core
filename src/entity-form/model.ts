@@ -20,7 +20,9 @@ export function entityFormContributions(modules: readonly { moduleId: string; en
 
 /** A pure projection: one metadata model, one value patch, and deterministic ownership of field sets. */
 export function createEntityForm(options: EntityFormOptions) {
+  const scope = options.context?.application || options.businessTypeId ? 'application' : 'subject'
   const contributions = options.contributions.filter(entry => entry.point === options.point && entry.contractVersion === 1
+    && (!entry.scope || entry.scope === scope)
     && (!entry.businessTypeIds || (!!options.businessTypeId && entry.businessTypeIds.includes(options.businessTypeId)))
     && (!entry.modes || entry.modes.includes(options.mode)))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id, 'en'))

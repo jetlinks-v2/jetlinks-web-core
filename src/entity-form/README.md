@@ -4,6 +4,16 @@
 
 嵌入已有业务分区时可设置 `showActions=false`、`hideSingleSectionTitle=true`，使用公开 `save/restore/saving` 将同一编辑会话的操作置于宿主标题区；只隐藏单一内部标题，多组字段保留标题，校验和保存失败反馈继续由原表单承接。默认行为保持兼容。
 
+## 按实例显示对象字段
+
+```vue
+<ObjectExtensionFields type="space" :id="space.id" :writable="canUpdate" ref="extensions" />
+```
+
+从 `@jetlinks-web-core/entity-form` 导入。宿主切换对象前等待 `extensions.beforeLeave()`，变更分类或依赖属性后调用 `refresh()`。只按实例 `providers` 返回的授权属性生成表单。没有字段时不显示空组。主体 `entityEdit` 和属性 `edit` 需指向同一个可用命令且输入路径完全匹配，否则只读。由宿主一次性提交变化的字段，失败保留草稿。基础编辑、地图、树结构和业务档案均有各自的提交入口。
+
+业务注册 `entityFormExtensions` 时，`scope: 'subject'` 只匹配原主体，`scope: 'application'` 只匹配类型应用。省略时沿用已有匹配方式。贡献的 `source.extensionKey` 必须对应服务端返回的组。自定义控件通过 `fieldRenderers` 注册，不能借控件增加属性或授权。需要独立版本或业务流程时走 [objectPages](../components/ObjectPage/README.md)。
+
 ## 模块接入
 
 将以下资源合并到模块现有 register.ts 的一次注册：
