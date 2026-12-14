@@ -172,6 +172,12 @@ export function useStationMessage() {
   watch(() => user.other.tabKey, key => { if (key) selectCategory(key) })
   watch(() => router.params.value?.row, syncNotification)
   watch(() => user.messageInfo, syncNotification)
+  watch(() => user.userInfo?.id, userId => {
+    if (userId) return
+    countVersion++
+    tabs.value = []
+    counts.value = {}
+  })
   watch(() => [user.alarmUpdateCount, user.unreadNoticeCount], () => { if (tabs.value.length) void refreshCounts() })
   useNoticeDataSourceChanges(
     () => tabs.value.flatMap(item => item.children.map(child => child.provider)),
