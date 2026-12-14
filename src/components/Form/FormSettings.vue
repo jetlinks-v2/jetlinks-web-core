@@ -2,6 +2,7 @@
   <aside class="fw-settings" :aria-label="t('settings')">
     <header><div><Button type="text" class="fw-rename" :aria-label="t('rename')" @click="emit('rename')">{{ label(field, item) }} <EditOutlined /></Button><small>{{ t(field.multiple && field.type === 'enum' ? 'type_multiple' : `type_${field.type}`) }}</small></div><Button type="text" :aria-label="t('close')" @click="emit('close')"><CloseOutlined /></Button></header>
     <div class="fw-settings-body">
+      <slot name="field-settings" :field="field" :item="item" />
       <section v-if="displays.length" class="fw-setting">
         <h4>{{ t('appearance') }}</h4>
         <div class="fw-visual-options">

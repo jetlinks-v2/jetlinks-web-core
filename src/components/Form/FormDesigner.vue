@@ -2,17 +2,17 @@
   <div ref="root" class="fw-designer" :class="{ 'fw-dragging': designer.dragging.value }" @pointermove="designer.pointerMove" @pointerup="designer.pointerUp" @pointercancel="designer.clearPointer" @lostpointercapture="designer.clearPointer" @keydown.esc="designer.clearPointer(); designer.selected.value = undefined">
     <div class="fw-designer-toolbar">
       <Popover v-if="!designer.preview.value" v-model:open="designer.libraryOpen.value" trigger="click" placement="bottomLeft">
-        <template #content><div class="fw-library" @pointermove="designer.pointerMove" @pointerup="designer.pointerUp" @pointercancel="designer.clearPointer" @lostpointercapture="designer.clearPointer"><div v-if="!designer.available.value.length" class="fw-library-empty">{{ t('noFields') }}</div><div v-for="field in designer.available.value" :key="field.key" class="fw-library-item" role="button" tabindex="0" @click="designer.addField(field.key)" @keydown.enter="designer.addField(field.key)" @pointerdown="designer.pointerDown($event, field.key)"><span>{{ text(field) }}</span><small>{{ t(field.multiple && field.type === 'enum' ? 'type_multiple' : `type_${field.type}`) }}</small><Button type="text" class="fw-drag-handle" :aria-label="t('drag', { label: text(field) })" @click.stop>⠿</Button></div></div></template>
-        <Button type="text" class="fw-add-field">＋ {{ t('addField') }}</Button>
+        <template #content><div class="fw-library" @pointermove="designer.pointerMove" @pointerup="designer.pointerUp" @pointercancel="designer.clearPointer" @lostpointercapture="designer.clearPointer"><slot name="library" :available="designer.available.value" :add-field="designer.addField"><div v-if="!designer.available.value.length" class="fw-library-empty">{{ t('noFields') }}</div><div v-for="field in designer.available.value" :key="field.key" class="fw-library-item" role="button" tabindex="0" @click="designer.addField(field.key)" @keydown.enter="designer.addField(field.key)" @pointerdown="designer.pointerDown($event, field.key)"><span>{{ text(field) }}</span><small>{{ t(field.multiple && field.type === 'enum' ? 'type_multiple' : `type_${field.type}`) }}</small><Button type="text" class="fw-drag-handle" :aria-label="t('drag', { label: text(field) })" @click.stop>⠿</Button></div></slot></div></template>
+        <Button type="text" class="fw-add-field">＋ {{ libraryLabel || t('addField') }}</Button>
       </Popover>
       <Button v-if="!designer.preview.value" type="text" @click="designer.addSection">＋ {{ t('addSection') }}</Button>
       <Button v-if="!designer.preview.value" type="text" :disabled="!designer.history.value.length" :aria-label="t('undoLayout')" @click="designer.undo">↶</Button>
       <span class="fw-toolbar-spacer" />
-      <Button type="text" @click="designer.togglePreview">{{ t(designer.preview.value ? 'design' : 'preview') }} →</Button>
+      <Button v-if="previewable" type="text" @click="designer.togglePreview">{{ t(designer.preview.value ? 'design' : 'preview') }} →</Button>
     </div>
     <div class="fw-designer-scroll" @click="designer.canvasClick" @scroll="alignSettings">
       <slot name="header" />
-      <FormRenderer v-if="designer.preview.value" :fields="fields" :layout="layout" :values="designer.previewValues.value" @change="emit('sample-change', $event)">
+      <FormRenderer v-if="designer.preview.value" :fields="fields" :layout="layout" :values="designer.previewValues.value" :access="access" @change="emit('sample-change', $event)">
         <template v-for="name in Object.keys($slots).filter(name => name.startsWith('value-') || name.startsWith('editor-'))" #[name]="scope"><slot :name="name" v-bind="scope || {}" /></template>
       </FormRenderer>
       <FormCanvas v-else :fields="fields" :layout="layout" :values="sampleValues" :selected-key="designer.selected.value" design @select-field="designer.select">
@@ -37,14 +37,14 @@
         </template>
         <template #field-overlay="{ field }">
           <Tooltip v-if="!narrow && designer.selected.value === field.key" ref="settingsPopup" :open="true" :trigger="[]" placement="bottomLeft" :arrow="false" overlay-class-name="fw-settings-popover" :get-popup-container="() => root!">
-            <template #title><FormSettings v-bind="settingsProps" v-on="settingsEvents" /></template>
+            <template #title><FormSettings v-bind="settingsProps" v-on="settingsEvents"><template #field-settings="scope"><slot name="field-settings" v-bind="scope" /></template></FormSettings></template>
             <span class="fw-settings-anchor" aria-hidden="true" />
           </Tooltip>
         </template>
         <template #empty-section="{ section }"><div class="fw-drop-empty" :class="{ 'fw-drop-active': designer.drop.value?.section === section.id }" @click="designer.sectionId.value = section.id; designer.libraryOpen.value = true">{{ t('emptySection') }}</div></template>
       </FormCanvas>
     </div>
-    <FormSettings v-if="narrow && !designer.preview.value && designer.selectedField.value && designer.selectedItem.value" :key="designer.selected.value" v-bind="settingsProps" v-on="settingsEvents" />
+    <FormSettings v-if="narrow && !designer.preview.value && designer.selectedField.value && designer.selectedItem.value" :key="designer.selected.value" v-bind="settingsProps" v-on="settingsEvents"><template #field-settings="scope"><slot name="field-settings" v-bind="scope" /></template></FormSettings>
     <I18nTextDialog v-if="designer.translationTarget.value && designer.translationSource.value" visible :title="designer.translationLabel.value" :data="designer.translationSource.value.i18nMessages?.label" :display-value="designer.translationDefault.value" :fallback-messages="designer.translationFallback.value" @update:visible="!$event && (designer.translationTarget.value = undefined)" @confirm="designer.saveTranslations" />
   </div>
 </template>
@@ -62,12 +62,16 @@ import { useFormDesigner } from './useFormDesigner'
 import { useFormLocale } from './locale'
 import I18nInputTrigger from '../I18n/I18nInputTrigger.vue'
 import I18nTextDialog from '../I18n/I18nTextDialog.vue'
-import type { FormField, FormLayout, FormValues } from './types'
+import type { FormAccess, FormField, FormLayout, FormValues } from './types'
 import './form.css'
 const props = defineProps({
   fields: { type: Array as PropType<FormField[]>, required: true },
   layout: { type: Object as PropType<FormLayout>, required: true },
   sampleValues: { type: Object as PropType<FormValues>, default: () => ({}) },
+  previewable: { type: Boolean, default: true },
+  libraryLabel: String,
+  access: Object as PropType<FormAccess>,
+  renameField: Function as PropType<(key: string, name: string, locale: string) => void>,
 })
 const emit = defineEmits<{
   (event: 'update:layout', layout: FormLayout): void
@@ -75,7 +79,7 @@ const emit = defineEmits<{
 }>()
 const root = ref<HTMLElement>()
 const { t, locale, text, label } = useFormLocale()
-const designer = useFormDesigner({ fields: () => props.fields, layout: () => props.layout, sampleValues: () => props.sampleValues, update: layout => emit('update:layout', layout), locale: () => locale.value, sectionLabel: () => ({ label: t('newSection'), i18nMessages: { label: { zh: t('newSection', {}, { locale: 'zh' }), en: t('newSection', {}, { locale: 'en' }) } } }) }, root)
+const designer = useFormDesigner({ fields: () => props.fields, layout: () => props.layout, sampleValues: () => props.sampleValues, update: layout => emit('update:layout', layout), locale: () => locale.value, renameField: props.renameField, sectionLabel: () => ({ label: t('newSection'), i18nMessages: { label: { zh: t('newSection', {}, { locale: 'zh' }), en: t('newSection', {}, { locale: 'en' }) } } }) }, root)
 // 与画布容器断点一致；桌面锚定与手机面板共用设置内容和事件。
 const { width } = useElementSize(root)
 const narrow = computed(() => width.value <= 600)
@@ -84,6 +88,7 @@ const settingsPopup = ref<{ forcePopupAlign: () => void }>()
 function alignSettings() { settingsPopup.value?.forcePopupAlign() }
 watch(width, () => nextTick(alignSettings))
 const settingsProps = computed(() => ({ field: designer.selectedField.value!, item: designer.selectedItem.value!, value: props.sampleValues[designer.selected.value!], sectionId: designer.sectionId.value, sections: props.layout.sections }))
+defineExpose({ addField: designer.addField, select: designer.select })
 const settingsEvents = { update: designer.patchItem, rename: () => designer.editTitle(designer.selected.value!), close: designer.closeSettings, shift: designer.shift, move: designer.moveToSection }
 </script>
 

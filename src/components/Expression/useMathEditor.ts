@@ -8,6 +8,7 @@ import { expressionMath,createMathParser,mathEnumChoices,mathReferenceMacro } fr
 import { editorMessages } from './editorMessages'
 import { mathEditorMessages } from './mathEditorMessages'
 import type { ExpressionEditorContext } from './editor'
+import { expressionReferenceLabels } from './editor'
 import type {StructuredExpression} from './types'
 import semanticStyles from './math-semantic.css?inline'
 import { useMathInsertion, type MathInsertion, type FunctionTarget } from './useMathInsertion'
@@ -58,7 +59,15 @@ const hoverFrame=ref<{left:string;top:string;width:string;height:string}>()
 const hoverHint=shallowRef<{name:string;type?:string;description?:string;context?:string;style:ReturnType<typeof frameStyle>}>()
 const sourcePickerOpen = ref(false)
 const pickerStyle = ref({ left: '0px', top: '0px' })
-const referenceOptions=computed(()=>references.value.flatMap((item,value)=>mode.value === 'source' || insertion.applicable({kind:'value',latex:'',valueType:String(item.schema?.type || 'unknown')}) ? [{value,label:item.displayLabel || item.label,icon:item.icon || 'DatabaseOutlined',description:item.description}] : []))
+const referenceOptions=computed(()=>{
+  const names=expressionReferenceLabels(references.value)
+  return references.value.flatMap((item,value)=>{
+    if(mode.value !== 'source' && !insertion.applicable({kind:'value',latex:'',valueType:String(item.schema?.type || 'unknown')}))return []
+    const name=names.get(JSON.stringify([item.id,...item.path])) || item.label
+    return [{value,label:item.sourceLabel && (!item.group || item.group === item.sourceLabel) && item.displayLabel && name === `${item.sourceLabel} · ${item.displayLabel}` ? item.displayLabel : name,
+      icon:item.icon || 'DatabaseOutlined',description:[item.description,item.unit].filter(Boolean).join(' · ')}]
+  })
+})
 let replacingReference = false
 const sourceText = ref(modelSource.value)
 const invalid = ref(false)
@@ -92,7 +101,7 @@ const candidateKind=computed(()=>referenceSelection.value || sourcePickerOpen.va
 const candidatePlaceholder=computed(()=>t(candidateKind.value === 'variable' ? 'chooseVariable' : candidateKind.value === 'function' ? 'searchFunctions' : candidateKind.value === 'literal' ? 'searchValues' : 'searchConditions'))
 const candidateEmpty=computed(()=>t(candidateKind.value === 'variable' ? 'noVariable' : candidateKind.value === 'function' ? 'noFunction' : 'noCandidate'))
 const candidateGroups=computed<CandidateGroup[]>(()=>{
-  if(candidateKind.value === 'variable')return [...new Set(references.value.map(item=>item.group || ''))].map(group=>({id:group,label:group || undefined,items:referenceOptions.value.filter(item=>(references.value[item.value].group || '') === group).map(item=>({...item,id:item.value,name:item.label}))}))
+  if(candidateKind.value === 'variable')return [...new Set(references.value.map(item=>item.group || item.sourceLabel || ''))].map(group=>({id:group,label:group || undefined,items:referenceOptions.value.filter(item=>(references.value[item.value].group || references.value[item.value].sourceLabel || '') === group).map(item=>({...item,id:item.value,name:item.label}))}))
   if(candidateKind.value === 'function')return ['math','stats','data','other'].map(group=>({id:group,label:t('functionGroup_'+group),icon:group === 'stats' ? 'BarChartOutlined' : group === 'data' ? 'GroupOutlined' : 'FunctionOutlined',items:availableFunctions.value.filter(item=>group === 'other' ? !['math.','stats.','data.'].some(prefix=>item.id.startsWith(prefix)) : item.id.startsWith(group+'.'))}))
   if(candidateKind.value === 'literal')return [{id:'values',items:literalValues.value.map(item=>({...item,id:item.key,name:item.label}))}]
   return [{id:'branches',items:[{id:'branch',name:t(canAddBranch.value ? 'addFormulaBranch' : 'conditionalFunction'),description:t('enterFormulaBranch'),icon:'BranchesOutlined',disabled:!canAddBranch.value && !canInsertValue.value},...(canAddBranch.value ? [{id:'nested',name:t('nestFormulaBranch'),description:t('nestFormulaBranchHint'),icon:'BranchesOutlined',disabled:!canInsertValue.value}] : [])]},
@@ -190,7 +199,7 @@ function chooseAtPoint(event: MouseEvent) {
   const referenceTarget=referenceAtPoint(event)
   const bounds = referenceTarget && info?.latex === `\\${mathReferenceMacro(referenceTarget.index)}` ? referenceTarget.bounds : info?.bounds
   if (!info || !bounds || event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) return
-  const reference = references.value.some((_item,index)=>info.latex === `\\${mathReferenceMacro(index)}`)
+  const reference = !!referenceTarget || references.value.some((_item,index)=>info.latex === `\\${mathReferenceMacro(index)}`)
   if (reference) open(bounds, { ranges: [[start, end]] }, true)
   else if(info.latex?.startsWith('\\placeholder')) {
     // Empty operands belong to native typing; suggestions are explicitly opened from the toolbar/@.
@@ -250,7 +259,7 @@ function referenceAtPoint(event:MouseEvent) {
     const marker=element.dataset?.expressionReferenceIndex
     if(marker === undefined)continue
     const index=Number(marker)
-    if(Number.isInteger(index) && references.value[index])return {index,bounds:element.getBoundingClientRect()}
+    if(Number.isInteger(index) && index >= 0)return {index,bounds:element.getBoundingClientRect()}
   }
 }
 function previewAtPoint(event: PointerEvent) {
@@ -276,7 +285,7 @@ function previewAtPoint(event: PointerEvent) {
   // 参数用受控气泡即时反馈，移除原生 title，避免两种提示叠加。
   if(target) {
     if(hoverHint.value)target.removeAttribute('title')
-    else if(reference) {const item=references.value[reference.index];target.title=[item.label,item.description,item.unit].filter(Boolean).join(' · ')}
+    else if(reference) {const item=references.value[reference.index];target.title=item ? [item.label,item.description,item.unit].filter(Boolean).join(' · ') : t('referenceUnavailableHint')}
   }
   if(field.selection.ranges.some(([start,end])=>start !== end)) {hoverFrame.value=undefined;emit('referenceHover',undefined);return}
   // 数字只描边实际命中的文字元素，避免把分式、分支容器当成单个值。
