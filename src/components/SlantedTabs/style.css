@@ -78,7 +78,10 @@
 }
 
 .slanted-tabs--flush .slanted-tabs__nav {
-  padding: 0;
+  padding: 0 var(--space-1, 4px);
+  box-shadow:
+    inset 0 1px var(--slanted-tabs-top-line-color, transparent),
+    inset 0 -1px var(--slanted-tabs-border-color, var(--shell-border, var(--line, #ececf3)));
 }
 
 .slanted-tabs__viewport {
@@ -255,7 +258,7 @@
   border-radius: var(--r-pill, 999px);
   background: var(
     --slanted-tabs-indicator-color,
-    var(--slanted-tabs-active-color, var(--shell-ink-1, var(--ink-1, #282342)))
+    var(--slanted-tabs-active-color, var(--primary-color, var(--shell-ink-1, #282342)))
   );
   opacity: 0;
   transform: scaleX(0.35);
@@ -268,7 +271,7 @@
 
 .slanted-tabs__tab.is-active .slanted-tabs__label {
   color: var(--slanted-tabs-active-color, var(--shell-ink-1, var(--ink-1, #282342)));
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .slanted-tabs__tab.is-active .slanted-tabs__label::after {
@@ -299,18 +302,29 @@
 }
 
 .slanted-tabs__count {
-  display: inline-block;
-  min-width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.125rem;
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--r-pill, 999px);
+  background: var(--shell-control-bg, #f0f2f4);
   text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--shell-ink-muted, var(--jet-theme-text-secondary, #767892));
-  font-size: 0.857143em;
-  font-weight: 400;
-  transition: color var(--duration-fast, 160ms) var(--ease-out, ease-out);
+  font-size: 0.785714em;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    color var(--duration-fast, 160ms) var(--ease-out, ease-out),
+    background-color var(--duration-fast, 160ms) var(--ease-out, ease-out);
 }
 
 .slanted-tabs__tab.is-active .slanted-tabs__count {
-  color: var(--slanted-tabs-active-color, var(--shell-ink-1, var(--ink-1, #282342)));
+  color: var(--slanted-tabs-active-count-color, var(--primary-color, var(--shell-ink-1, #282342)));
+  background: var(--slanted-tabs-active-count-bg, var(--primary-color-1, #edf4ff));
+  font-weight: 600;
 }
 
 .slanted-tabs__panel,

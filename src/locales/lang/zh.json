@@ -3115,120 +3115,240 @@
       "evening": "晚上好",
       "withName": "{period}，{name}"
     },
-    "views": {
-      "ariaLabel": "工作台视图",
-      "aiAssistant": "AI 助手",
-      "view1": "视图 1",
-      "view2": "视图 2",
-      "customDefault": "视图",
-      "numbered": "视图 {n}",
-      "newView": "新建视图",
-      "settings": "视图设置",
-      "defaultOnOpen": "打开工作台时显示",
-      "lastViewed": "上次看的视图",
-      "accountScopeHint": "视图设置仅对当前账号生效"
+    "common": {
+      "undo": "撤销",
+      "close": "关闭",
+      "retry": "重试",
+      "loadFailed": "数据加载失败，请稍后重试",
+      "loadFailedTitle": "加载失败",
+      "hideBlock": "隐藏「{name}」"
+    },
+    "blocks": {
+      "activity": "活动",
+      "setup": "开始使用",
+      "quickLinks": "快速链接",
+      "mobile": "手机端"
+    },
+    "hero": {
+      "freshProgress": "项目刚开通 · 开始使用 {done} / {total}",
+      "setupProgress": "开始使用 {done} / {total}",
+      "pendingAlarmsWithSevere": "{pending} 条待处理告警 · 严重 {severe} 条",
+      "pendingAlarms": "{pending} 条待处理告警",
+      "noPendingAlarms": "无待处理告警",
+      "offlineDevices": "{count} 台设备离线",
+      "allDevicesOnline": "设备都在线"
+    },
+    "ask": {
+      "placeholder": "向 AI 助手提问：查数据、配置项目、处理告警和工单",
+      "ariaLabel": "向 AI 助手提问",
+      "send": "发送"
     },
     "ai": {
-      "unavailable": "AI 助手模块暂未启用或当前账号无权访问",
-      "sideAriaLabel": "运行总览与应用",
-      "collapseSide": "收起运行总览和应用",
-      "expandSide": "展开运行总览和应用"
+      "drawerTitle": "AI 助手",
+      "unavailable": "AI 助手模块暂未启用或当前账号无权访问"
     },
-    "apps": {
-      "count": "{count} 个",
-      "moreTitle": "更多操作",
-      "moreActions": "「{name}」的更多操作",
-      "openNewTab": "在新窗口打开",
-      "copyLink": "复制访问链接"
+    "alarm": {
+      "title": "告警",
+      "addConfig": "添加告警配置",
+      "configAction": "告警配置",
+      "freshEmptyTitle": "未配置告警",
+      "freshEmptyDesc": "添加告警配置后，设备离线、超阈值、异常告警都在这里看到",
+      "emptyTitle": "没有告警",
+      "pending": "待处理",
+      "severe": "严重",
+      "general": "一般",
+      "recent30d": "近 30 天",
+      "allClearTitle": "没有待处理的告警",
+      "allClearDesc": "近 30 天已处理 {count} 条"
     },
-    "edit": {
-      "customize": "自定义",
-      "aiViewDisabledHint": "AI 助手视图暂不支持卡片自定义",
-      "regionLabel": "自定义视图",
-      "viewNameLabel": "视图名称",
-      "addCard": "添加卡片",
-      "restoreDefault": "恢复默认",
-      "deleteView": "删除视图",
-      "cancel": "取消",
+    "space": {
+      "title": "空间",
+      "createAction": "新建空间",
+      "manageAction": "空间管理",
+      "defaultType": "空间",
+      "topNodes": "顶层空间",
+      "subNodes": "下级节点",
+      "totalNodes": "空间总数",
+      "childCount": "{count} 个下级",
+      "descendantCount": "含 {count} 个子空间",
+      "viewAll": "全部 {count} 个",
+      "guideDesc": "小区、楼栋、单元、楼层、房屋在系统里统称空间，设备、设施、巡检点都挂在空间上，告警和工单据此知道发生在哪里。",
+      "treeCaption": "空间是一棵树",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "小区",
+        "building": "1 栋",
+        "buildingTag": "建筑",
+        "unit": "2 单元",
+        "unitTag": "单元",
+        "floor": "12 层",
+        "floorTag": "楼层",
+        "room": "1201",
+        "roomTag": "房屋"
+      }
+    },
+    "device": {
+      "title": "设备",
+      "addAction": "接入设备",
+      "emptyTitle": "未接入设备",
+      "emptyDesc": "接入网关、传感器、摄像头后，在线状态和最后上报都在这里看到",
+      "filterAria": "设备状态筛选",
+      "tabs": {
+        "all": "全部",
+        "online": "在线",
+        "offline": "离线"
+      },
+      "emptyOnline": "没有在线的设备",
+      "emptyOffline": "没有离线的设备",
+      "columns": {
+        "name": "设备名称",
+        "product": "产品",
+        "space": "所在空间",
+        "status": "状态",
+        "lastReport": "最后上报"
+      },
+      "status": {
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "unboundSpace": "未绑定空间",
+      "neverReported": "从未上报",
+      "viewAll": "查看全部 {count} 台"
+    },
+    "activity": {
+      "title": "活动",
+      "range30d": "近 30 天",
+      "kindAria": "活动类型",
+      "emptyTitle": "没有活动",
+      "emptyDesc": "设备接入、告警和工单产生后，每天的数量在这里看到",
+      "tabs": {
+        "alarm": "告警",
+        "workOrder": "工单"
+      },
+      "workOrderEmptyTitle": "暂无工单数据",
+      "workOrderEmptyDesc": "工单流转统计接入后，将在此展示近 30 天每日新增工单趋势",
+      "alarmSummary": "条告警 · 今天 {today} 条",
+      "chartAria": "近 30 天每天新产生的告警",
+      "axisStart": "30 天前",
+      "axisToday": "今天"
+    },
+    "setup": {
+      "title": "开始使用",
+      "allDoneTitle": "项目配置都完成了",
+      "allDoneDesc": "后续随时可以展开步骤回看或进入对应页面继续调整",
+      "viewSteps": "查看步骤",
+      "collapseSteps": "收起",
+      "markDone": "完成",
+      "markUndone": "标为未完成",
+      "steps": {
+        "space": {
+          "title": "建立空间",
+          "desc": "小区、楼栋、单元、楼层、房屋在系统里统称空间，设备、设施和人员都挂在空间上，告警和工单据此知道发生在哪里。",
+          "actionPrimary": "在空间管理中查看"
+        },
+        "people": {
+          "title": "添加人员和岗位",
+          "desc": "录入管理人员、运维人员与值班员账号，并配置对应角色与权限，方便后续分工处理告警与任务。",
+          "actionUsers": "添加人员",
+          "actionRoles": "设置角色"
+        },
+        "device": {
+          "title": "接入设备",
+          "desc": "接入网关、传感器、摄像头等物联设备，接入后自动显示在线状态，异常时自动产生告警。",
+          "actionDevice": "接入设备",
+          "actionProduct": "产品列表"
+        },
+        "alarm": {
+          "title": "设置告警和通知",
+          "desc": "设定哪些情况产生告警（设备离线、超阈值、异常触发），以及通知谁、用什么方式通知（站内信、短信、邮件等）。",
+          "actionConfig": "告警配置",
+          "actionChannel": "通知渠道"
+        },
+        "inspect": {
+          "title": "排巡检计划",
+          "desc": "按巡查与设施维保模板生成巡检计划，到点自动派给当班人员，在手机上打卡、拍照并记录问题。",
+          "actionPlan": "新建巡检计划",
+          "actionTemplate": "巡检模板"
+        }
+      }
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "全部标为已读",
+      "emptyTitle": "没有未读通知",
+      "defaultCategory": "系统通知"
+    },
+    "quickLinks": {
+      "title": "快速链接",
+      "edit": "编辑",
       "done": "完成",
-      "dragHint": "拖动调整位置",
-      "moveCardAria": "移动「{name}」：拖动或按方向键",
-      "sizeGroupAria": "「{name}」的尺寸",
-      "removeCard": "移除",
-      "removeCardAria": "移除「{name}」"
-    },
-    "sizes": {
-      "s": "小",
-      "m": "中",
-      "t": "高",
-      "l": "大",
-      "w": "通栏",
-      "x": "通栏高"
-    },
-    "cards": {
-      "overviewUnavailable": "概览模块未加载",
-      "kpi": {
-        "title": "运行总览",
-        "desc": "聚合展示设备、资源与今日关键运行指标"
-      },
-      "apps": {
-        "title": "应用",
-        "desc": "全部授权应用的快捷入口，支持按分类与收藏筛选"
-      },
-      "quick": {
-        "title": "快捷入口",
-        "desc": "常用已授权业务页面直达",
-        "empty": "暂无可用快捷入口"
-      },
-      "recent": {
-        "title": "最近访问",
-        "desc": "最近打开过的业务页面"
-      },
-      "resources": {
-        "title": "资源统计",
-        "desc": "物联设备、视频与平台资源在线情况"
-      },
-      "today": {
-        "title": "今日数据",
-        "desc": "今日实时告警、事件与运行增量"
-      },
-      "quotas": {
-        "title": "项目配额",
-        "desc": "当前项目配额与资源用量概览"
-      },
-      "announcements": {
-        "title": "平台公告",
-        "desc": "最新系统通知与平台公告"
-      }
-    },
-    "gallery": {
-      "title": "卡片库",
-      "sizesLabel": "尺寸",
-      "add": "添加",
-      "added": "已添加",
-      "groups": {
-        "common": "常用",
+      "remove": "移除",
+      "removeAria": "移除「{name}」",
+      "empty": "未添加",
+      "addSection": "添加",
+      "items": {
+        "space": "空间管理",
+        "devices": "设备列表",
+        "alarmConfig": "告警配置",
+        "inspection": "巡检计划",
+        "users": "人员",
+        "notify": "消息通知",
+        "products": "产品列表",
+        "video": "视频列表",
+        "alarmList": "告警列表",
+        "scene": "场景联动",
+        "roles": "角色权限",
         "overview": "数据概览",
-        "other": "其他"
+        "messages": "消息中心",
+        "account": "个人中心"
       }
     },
-    "empty": {
-      "editingTitle": "视图中暂无卡片",
-      "viewTitle": "暂无可查看的卡片"
+    "usage": {
+      "title": "使用情况",
+      "emptyTitle": "暂无配额数据",
+      "unlimited": "不限",
+      "staticPlanHint": "项目套餐与额度管理",
+      "renew": "续费",
+      "expand": "扩容"
+    },
+    "mobile": {
+      "title": "手机端",
+      "qrAria": "手机端扫码登录二维码",
+      "appName": "JetLinks App",
+      "desc": "扫码登录，告警、工单、巡检随时处理",
+      "stores": "App Store · 安卓应用市场"
+    },
+    "customize": {
+      "title": "自定义工作台",
+      "hiddenCount": "已隐藏 {count} 块",
+      "toggleAria": "显示「{name}」"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{n} 分钟前",
+      "hoursAgo": "{n} 小时前",
+      "daysAgo": "{n} 天前"
     },
     "toast": {
-      "homeViewSet": "打开工作台时将显示「{name}」",
-      "homeViewLast": "打开工作台时将显示上次看的视图",
-      "viewCreated": "已新建「{name}」",
-      "viewSaved": "「{name}」已保存",
-      "viewDeleted": "已删除「{name}」",
-      "restored": "已恢复默认，点「完成」生效",
-      "cardAdded": "已添加「{name}」",
-      "cardRemoved": "已移除「{name}」",
-      "favorited": "已收藏「{name}」",
-      "unfavorited": "已取消收藏「{name}」",
-      "linkCopied": "已复制「{name}」的访问链接",
-      "linkCopyFailed": "复制失败，请手动复制"
+      "blockHidden": "已隐藏「{name}」，在 自定义工作台 中可恢复",
+      "stepDone": "已完成「{name}」",
+      "routeUnavailable": "当前账号暂无该页面访问权限或模块未启用",
+      "staticInspectionEntry": "巡检功能页面暂为静态入口",
+      "staticRenewHint": "续费入口暂为静态展示，后续将对接套餐续费页",
+      "staticExpandHint": "扩容入口暂为静态展示，后续将对接额度扩容页"
     }
+  },
+  "projectShell": {
+    "navAriaLabel": "主导航",
+    "topbarNavAriaLabel": "页面切换",
+    "back": "返回",
+    "moreTabs": "更多",
+    "openMenu": "展开菜单",
+    "collapseSider": "收起侧栏",
+    "expandSider": "展开侧栏",
+    "emptyMenus": "暂无可访问菜单",
+    "searchPlaceholder": "搜索菜单",
+    "recentVisits": "最近访问"
   }
 }

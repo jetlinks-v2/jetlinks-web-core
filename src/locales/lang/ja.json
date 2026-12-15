@@ -3123,120 +3123,240 @@
       "evening": "こんばんは",
       "withName": "{period}、{name}"
     },
-    "views": {
-      "ariaLabel": "ワークベンチビュー",
-      "aiAssistant": "AI アシスタント",
-      "view1": "ビュー 1",
-      "view2": "ビュー 2",
-      "customDefault": "ビュー",
-      "numbered": "ビュー {n}",
-      "newView": "新規ビュー",
-      "settings": "ビュー設定",
-      "defaultOnOpen": "起動時に表示するビュー",
-      "lastViewed": "前回表示したビュー",
-      "accountScopeHint": "ビュー設定は現在のアカウントにのみ適用されます"
+    "common": {
+      "undo": "元に戻す",
+      "close": "閉じる",
+      "retry": "再試行",
+      "loadFailed": "データの読み込みに失敗しました",
+      "loadFailedTitle": "読み込み失敗",
+      "hideBlock": "「{name}」を非表示"
+    },
+    "blocks": {
+      "activity": "アクティビティ",
+      "setup": "はじめに",
+      "quickLinks": "クイックリンク",
+      "mobile": "モバイルアプリ"
+    },
+    "hero": {
+      "freshProgress": "新規プロジェクト · はじめに {done} / {total}",
+      "setupProgress": "はじめに {done} / {total}",
+      "pendingAlarmsWithSevere": "未処理アラーム {pending} 件 · 重大 {severe} 件",
+      "pendingAlarms": "未処理アラーム {pending} 件",
+      "noPendingAlarms": "未処理アラームなし",
+      "offlineDevices": "オフラインデバイス {count} 台",
+      "allDevicesOnline": "全デバイスオンライン"
+    },
+    "ask": {
+      "placeholder": "AI アシスタントに質問：データ照会、プロジェクト設定、アラーム対応",
+      "ariaLabel": "AI アシスタントに質問",
+      "send": "送信"
     },
     "ai": {
-      "unavailable": "AI アシスタントモジュールが未有効または権限がありません",
-      "sideAriaLabel": "稼働概要とアプリ",
-      "collapseSide": "稼働概要とアプリを折りたたむ",
-      "expandSide": "稼働概要とアプリを展開"
+      "drawerTitle": "AI アシスタント",
+      "unavailable": "AI アシスタントモジュールが未有効または権限がありません"
     },
-    "apps": {
-      "count": "{count} 件",
-      "moreTitle": "その他の操作",
-      "moreActions": "「{name}」のその他の操作",
-      "openNewTab": "新しいウィンドウで開く",
-      "copyLink": "アクセスリンクをコピー"
+    "alarm": {
+      "title": "アラーム",
+      "addConfig": "ルールを追加",
+      "configAction": "アラーム設定",
+      "freshEmptyTitle": "アラーム未設定",
+      "freshEmptyDesc": "アラーム設定を追加すると、オフラインやしきい値超過のアラームがここに表示されます",
+      "emptyTitle": "アラームはありません",
+      "pending": "未処理",
+      "severe": "重大",
+      "general": "一般",
+      "recent30d": "過去 30 日",
+      "allClearTitle": "未処理のアラームはありません",
+      "allClearDesc": "過去 30 日間で {count} 件処理済み"
     },
-    "edit": {
-      "customize": "カスタマイズ",
-      "aiViewDisabledHint": "AI アシスタントビューではカードをカスタマイズできません",
-      "regionLabel": "ビューのカスタマイズ",
-      "viewNameLabel": "ビュー名",
-      "addCard": "カードを追加",
-      "restoreDefault": "初期状態に戻す",
-      "deleteView": "ビューを削除",
-      "cancel": "キャンセル",
+    "space": {
+      "title": "スペース",
+      "createAction": "スペースを作成",
+      "manageAction": "スペース管理",
+      "defaultType": "スペース",
+      "topNodes": "上位スペース",
+      "subNodes": "下位ノード",
+      "totalNodes": "スペース合計",
+      "childCount": "下位 {count} 件",
+      "descendantCount": "子スペース {count} 件",
+      "viewAll": "全 {count} 件を見る",
+      "guideDesc": "施設・棟・フロア・部屋をツリー構造のスペースとして管理し、デバイスやアラームの発生場所を明確にします。",
+      "treeCaption": "スペースの階層構造",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "団地",
+        "building": "1 棟",
+        "buildingTag": "建物",
+        "unit": "2 ユニット",
+        "unitTag": "ユニット",
+        "floor": "12 階",
+        "floorTag": "フロア",
+        "room": "1201",
+        "roomTag": "部屋"
+      }
+    },
+    "device": {
+      "title": "デバイス",
+      "addAction": "デバイス接続",
+      "emptyTitle": "デバイス未接続",
+      "emptyDesc": "ゲートウェイやセンサーを接続すると、オンライン状態と最終レポートが表示されます",
+      "filterAria": "デバイス状態フィルター",
+      "tabs": {
+        "all": "すべて",
+        "online": "オンライン",
+        "offline": "オフライン"
+      },
+      "emptyOnline": "オンラインのデバイスはありません",
+      "emptyOffline": "オフラインのデバイスはありません",
+      "columns": {
+        "name": "デバイス名",
+        "product": "プロダクト",
+        "space": "スペース",
+        "status": "状態",
+        "lastReport": "最終レポート"
+      },
+      "status": {
+        "online": "オンライン",
+        "offline": "オフライン",
+        "notActive": "無効"
+      },
+      "unboundSpace": "未割当",
+      "neverReported": "未レポート",
+      "viewAll": "全 {count} 台を見る"
+    },
+    "activity": {
+      "title": "アクティビティ",
+      "range30d": "過去 30 日",
+      "kindAria": "アクティビティ種別",
+      "emptyTitle": "アクティビティはありません",
+      "emptyDesc": "デバイス接続やアラーム発生後、日別の推移がここに表示されます",
+      "tabs": {
+        "alarm": "アラーム",
+        "workOrder": "作業指示"
+      },
+      "workOrderEmptyTitle": "作業指示データなし",
+      "workOrderEmptyDesc": "作業指示連携後に過去 30 日間の推移が表示されます",
+      "alarmSummary": "件のアラーム · 本日 {today} 件",
+      "chartAria": "過去 30 日間の日別アラーム件数",
+      "axisStart": "30 日前",
+      "axisToday": "今日"
+    },
+    "setup": {
+      "title": "はじめに",
+      "allDoneTitle": "初期設定が完了しました",
+      "allDoneDesc": "手順を展開していつでも設定ページへ戻ることができます",
+      "viewSteps": "手順を表示",
+      "collapseSteps": "折りたたむ",
+      "markDone": "完了",
+      "markUndone": "未完了に戻す",
+      "steps": {
+        "space": {
+          "title": "スペースを作成",
+          "desc": "建物・フロア・部屋などをツリー構造で登録し、デバイスやアラームを紐づけます。",
+          "actionPrimary": "スペース管理を開く"
+        },
+        "people": {
+          "title": "メンバーとロールを追加",
+          "desc": "運用担当者のアカウントとロールを設定し、アラームやタスクを割り当てられるようにします。",
+          "actionUsers": "メンバーを追加",
+          "actionRoles": "ロールを設定"
+        },
+        "device": {
+          "title": "デバイスを接続",
+          "desc": "ゲートウェイ・センサー・カメラを接続すると稼働状況とアラーム監視が始まります。",
+          "actionDevice": "デバイス接続",
+          "actionProduct": "プロダクト一覧"
+        },
+        "alarm": {
+          "title": "アラームと通知を設定",
+          "desc": "アラーム条件と通知チャネルを設定し、異常を速やかに担当者へ知らせます。",
+          "actionConfig": "アラーム設定",
+          "actionChannel": "通知チャネル"
+        },
+        "inspect": {
+          "title": "点検計画を作成",
+          "desc": "定期点検プランを作成し、担当者へ自動配信してモバイルで記録できるようにします。",
+          "actionPlan": "点検計画を作成",
+          "actionTemplate": "点検テンプレート"
+        }
+      }
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "すべて既読にする",
+      "emptyTitle": "未読の通知はありません",
+      "defaultCategory": "システム通知"
+    },
+    "quickLinks": {
+      "title": "クイックリンク",
+      "edit": "編集",
       "done": "完了",
-      "dragHint": "ドラッグで並び替え",
-      "moveCardAria": "「{name}」を移動：ドラッグまたは矢印キー",
-      "sizeGroupAria": "「{name}」のサイズ",
-      "removeCard": "削除",
-      "removeCardAria": "「{name}」を削除"
-    },
-    "sizes": {
-      "s": "小",
-      "m": "中",
-      "t": "縦長",
-      "l": "大",
-      "w": "全幅",
-      "x": "全幅大"
-    },
-    "cards": {
-      "overviewUnavailable": "概要モジュールが読み込まれていません",
-      "kpi": {
-        "title": "稼働概要",
-        "desc": "デバイス・リソース・本日の主要稼働指標"
-      },
-      "apps": {
-        "title": "アプリ",
-        "desc": "カテゴリやお気に入りで切り替えできるアプリ一覧"
-      },
-      "quick": {
-        "title": "クイックアクセス",
-        "desc": "よく使う業務ページへのショートカット",
-        "empty": "利用可能なショートカットがありません"
-      },
-      "recent": {
-        "title": "最近のアクセス",
-        "desc": "最近開いた業務ページ"
-      },
-      "resources": {
-        "title": "リソース統計",
-        "desc": "IoT デバイス・映像・プラットフォームリソースの稼働状況"
-      },
-      "today": {
-        "title": "本日のデータ",
-        "desc": "本日のアラーム・イベント・稼働サマリー"
-      },
-      "quotas": {
-        "title": "プロジェクト上限",
-        "desc": "プロジェクトのリソース使用状況とクォータ"
-      },
-      "announcements": {
-        "title": "お知らせ",
-        "desc": "最新のシステム通知とプラットフォーム告知"
-      }
-    },
-    "gallery": {
-      "title": "カードライブラリ",
-      "sizesLabel": "サイズ",
-      "add": "追加",
-      "added": "追加済み",
-      "groups": {
-        "common": "よく使う",
+      "remove": "削除",
+      "removeAria": "「{name}」を削除",
+      "empty": "未追加",
+      "addSection": "追加",
+      "items": {
+        "space": "スペース管理",
+        "devices": "デバイス一覧",
+        "alarmConfig": "アラーム設定",
+        "inspection": "点検計画",
+        "users": "メンバー",
+        "notify": "メッセージ通知",
+        "products": "プロダクト一覧",
+        "video": "映像一覧",
+        "alarmList": "アラーム一覧",
+        "scene": "シーン連動",
+        "roles": "ロール権限",
         "overview": "データ概要",
-        "other": "その他"
+        "messages": "メッセージセンター",
+        "account": "アカウントセンター"
       }
     },
-    "empty": {
-      "editingTitle": "このビューにカードはありません",
-      "viewTitle": "表示可能なカードがありません"
+    "usage": {
+      "title": "使用状況",
+      "emptyTitle": "クォータデータがありません",
+      "unlimited": "無制限",
+      "staticPlanHint": "プラン・クォータ管理",
+      "renew": "更新",
+      "expand": "拡張"
+    },
+    "mobile": {
+      "title": "モバイルアプリ",
+      "qrAria": "モバイルアプリ QR コード",
+      "appName": "JetLinks App",
+      "desc": "QR をスキャンしてログインし、アラームや点検をモバイルで対応",
+      "stores": "App Store · Android マーケット"
+    },
+    "customize": {
+      "title": "ワークベンチをカスタマイズ",
+      "hiddenCount": "{count} 件非表示",
+      "toggleAria": "「{name}」を表示"
+    },
+    "time": {
+      "justNow": "たった今",
+      "minutesAgo": "{n} 分前",
+      "hoursAgo": "{n} 時間前",
+      "daysAgo": "{n} 日前"
     },
     "toast": {
-      "homeViewSet": "起動時に「{name}」を表示するよう設定しました",
-      "homeViewLast": "起動時に前回表示したビューを開くよう設定しました",
-      "viewCreated": "「{name}」を作成しました",
-      "viewSaved": "「{name}」を保存しました",
-      "viewDeleted": "「{name}」を削除しました",
-      "restored": "初期配置に戻しました。「完了」で確定します",
-      "cardAdded": "「{name}」を追加しました",
-      "cardRemoved": "「{name}」を削除しました",
-      "favorited": "「{name}」をお気に入りに追加しました",
-      "unfavorited": "「{name}」のお気に入りを解除しました",
-      "linkCopied": "「{name}」のアクセスリンクをコピーしました",
-      "linkCopyFailed": "コピーに失敗しました"
+      "blockHidden": "「{name}」を非表示にしました。カスタマイズから復元できます",
+      "stepDone": "「{name}」を完了しました",
+      "routeUnavailable": "このページへのアクセス権限がないか、モジュールが未有効です",
+      "staticInspectionEntry": "点検機能ページは現在静的プレビューです",
+      "staticRenewHint": "更新ボタンは現在静的プレビューです",
+      "staticExpandHint": "拡張ボタンは現在静的プレビューです"
     }
+  },
+  "projectShell": {
+    "navAriaLabel": "メインナビゲーション",
+    "topbarNavAriaLabel": "ページ切替",
+    "back": "戻る",
+    "moreTabs": "その他",
+    "openMenu": "メニューを開く",
+    "collapseSider": "サイドバーを折りたたむ",
+    "expandSider": "サイドバーを展開",
+    "emptyMenus": "アクセス可能なメニューがありません",
+    "searchPlaceholder": "メニューを検索",
+    "recentVisits": "最近のアクセス"
   }
 }

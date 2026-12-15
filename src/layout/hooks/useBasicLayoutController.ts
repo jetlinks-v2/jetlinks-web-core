@@ -1,13 +1,11 @@
-import { computed, h, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
+import { computed, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMediaQuery, useWindowScroll } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { useResponsiveLayoutDimensions } from '@jetlinks-web-core/hooks'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
 import { useSystemStore, type LayoutMode } from '@jetlinks-web-core/store/system'
 import { isWorkspaceHomePath } from '@jetlinks-web-core/utils/menuApp'
-import HeaderWorkspaceNav from '../components/HeaderWorkspaceNav.vue'
 import { getHideHeaderRightConfig, routerFallback } from '@jetlinks-web-core/utils'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -63,7 +61,6 @@ export const useBasicLayoutController = (
   const route = useRoute()
   const systemStore = useSystemStore()
   const menuStore = useMenuStore()
-  const menuAppStore = useMenuAppStore()
   const layoutType = ref('list')
   const hideHeaderRight = getHideHeaderRightConfig()
   const menuSearchKeyword = ref('')
@@ -124,11 +121,7 @@ export const useBasicLayoutController = (
 
   const isProjectLayout = computed(() => layoutVariant.value === 'project')
   const isProjectWorkspaceHome = computed(() => isProjectLayout.value && isWorkspaceHomePath(route.path))
-  const projectAppMenus = computed(() => (
-    isProjectLayout.value
-      ? (isProjectWorkspaceHome.value ? [] : menuAppStore.activeAppMenus)
-      : menuStore.siderMenus
-  ))
+  const projectAppMenus = computed(() => menuStore.siderMenus)
 
   const filteredSiderMenus = computed(() => filterMenusByKeyword(
     projectAppMenus.value,
@@ -289,15 +282,10 @@ export const useBasicLayoutController = (
     theme: theme.value,
     layout: effectiveLayoutMode.value,
     menuData: layoutMenuData.value,
-    // 进入应用时，顶栏展示应用的一级菜单，左侧展示选中一级菜单下的子菜单；工作台/数据概览由 HeaderWorkspaceNav 接管顶栏。
     splitMenus: isProjectLayout.value
       ? (projectHasSider.value && !overlaySidebar.value)
       : (effectiveLayoutMode.value === 'mix' && !overlaySidebar.value),
-    topHeaderMenuRender: isProjectLayout.value
-      ? (isProjectWorkspaceHome.value
-        ? () => h(HeaderWorkspaceNav)
-        : (overlaySidebar.value ? () => null : undefined))
-      : (overlaySidebar.value ? () => null : undefined),
+    topHeaderMenuRender: overlaySidebar.value ? () => null : undefined,
     classNames: {
       'cloud-project': true,
       'cloud-project--collapsed': state.collapsed,

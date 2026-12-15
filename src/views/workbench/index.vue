@@ -1,73 +1,124 @@
 <template>
-  <main class="wb-page">
-    <Transition name="wb-bar-swap" mode="out-in">
-      <WorkbenchEditBar
-        v-if="editing"
-        key="edit"
-        v-model:draft-name="draftName"
-        :is-default-view="false"
-        :can-delete-view="!freshView"
-        @open-gallery="galleryOpen = true"
-        @delete-view="deleteCurrentEditView"
-        @cancel="cancelEdit"
-        @save="saveEdit"
-      />
-
-      <WorkbenchHeroBar
-        v-else
-        key="hero"
-        :views="views"
-        :active-view-id="activeViewId"
-        :home-view-id="homeViewId"
-        :is-ai-view="isAiView"
-        @select-view="selectView"
-        @create-view="createView"
-        @set-home-view="setHomeView"
-        @start-edit="startEdit"
-      />
-    </Transition>
-
-    <Transition :name="viewTransitionName" mode="out-in">
-      <WorkbenchAiView
-        v-if="isAiView"
-        :key="activeViewId"
-        :side-collapsed="aiSideCollapsed"
-        @toggle-side="toggleAiSide"
-        @toast="showToast"
-      />
-
-      <WorkbenchGridView
-        v-else
-        :key="activeViewId"
-        :layout="packedLayout"
-        :editing="editing"
-        @start-edit="startEdit"
-        @open-gallery="galleryOpen = true"
-        @resize-card="resizeCard"
-        @remove-card="removeCard"
-        @move-card="moveCardByOffset"
-        @reorder-card="reorderCard"
-        @toast="showToast"
-      />
-    </Transition>
-
-    <WorkbenchCardDrawer
-      :open="galleryOpen"
-      :draft-cards="draftCards"
-      @close="galleryOpen = false"
-      @add-card="addCard"
+  <main class="wb2-page">
+    <WorkbenchHero
+      :user-name="displayUserName"
+      :chips="statusChips"
+      @chip-click="handleChipClick"
     />
 
-    <Transition name="wb-toast-fade">
-      <div v-if="toast" class="wb-toast" role="status">
+    <div class="wb2-layout">
+      <div class="wb2-col wb2-col--main">
+        <WorkbenchAskBar
+          v-model="askQuery"
+          @submit="submitAskQuery"
+          @register-input="registerAskInput"
+        />
+
+        <div class="wb2-pair">
+          <WorkbenchAlarmCard
+            :section="alarms"
+            :is-fresh="isFresh"
+            @open-list="openTarget(WORKBENCH_TARGETS.alarmList)"
+            @open-config="openTarget(WORKBENCH_TARGETS.alarmConfig)"
+            @open-item="handleOpenAlarm"
+            @retry="reloadAlarms"
+          />
+
+          <WorkbenchSpaceCard
+            :section="spaces"
+            @open-space="openTarget(WORKBENCH_TARGETS.space)"
+            @retry="reloadSpaces"
+          />
+        </div>
+
+        <WorkbenchDeviceCard
+          :section="devices"
+          :filter="deviceFilter"
+          @open-list="handleOpenDeviceList"
+          @add-device="openTarget(WORKBENCH_TARGETS.addDevice)"
+          @open-detail="handleOpenDeviceDetail"
+          @change-filter="setDeviceFilter"
+          @retry="reloadDevices()"
+        />
+
+        <WorkbenchActivityCard
+          v-if="isBlockVisible('act')"
+          :section="activity"
+          :kind="activityKind"
+          :is-fresh="isFresh"
+          @change-kind="setActivityKind"
+          @hide="hideBlock('act')"
+          @retry="reloadActivity"
+        />
+      </div>
+
+      <div class="wb2-col wb2-col--side">
+        <WorkbenchSetupCard
+          v-if="isBlockVisible('setup')"
+          :steps="setupSteps"
+          @action="handleSetupAction"
+          @toggle-complete="setStepCompleted"
+          @hide="hideBlock('setup')"
+        />
+
+        <WorkbenchNoticesCard
+          :section="notices"
+          :marking-all="markingNoticesRead"
+          @open-center="openTarget(WORKBENCH_TARGETS.messageCenter)"
+          @open-item="handleOpenNotice"
+          @mark-all-read="markAllNoticesRead"
+          @retry="reloadNotices"
+        />
+
+        <WorkbenchQuickLinksCard
+          v-if="isBlockVisible('quick')"
+          :active-links="visibleQuickLinks"
+          :available-links="availableQuickLinks"
+          @open="handleOpenQuickLink"
+          @add="addQuickLink"
+          @remove="removeQuickLink"
+          @hide="hideBlock('quick')"
+        />
+
+        <WorkbenchUsageCard
+          v-if="showUsage"
+          :section="usage"
+          @open-usage="openTarget(WORKBENCH_TARGETS.usage)"
+          @renew="handleStaticPlanAction('renew')"
+          @expand="handleStaticPlanAction('expand')"
+          @retry="reloadUsage"
+        />
+
+        <WorkbenchMobileCard
+          v-if="isBlockVisible('mobile')"
+          :seed="mobileQrSeed"
+          @hide="hideBlock('mobile')"
+        />
+
+        <WorkbenchCustomizePanel
+          :hidden-blocks="preferences.hiddenBlocks"
+          @toggle="setBlockVisible"
+        />
+      </div>
+    </div>
+
+    <WorkbenchAiDrawer
+      :open="drawerOpen"
+      :initial-prompt="pendingPrompt"
+      :ai-component="aiWorkspaceComponent"
+      @close="closeDrawer"
+    />
+
+    <Transition name="wb2-toast-fade">
+      <div v-if="toast" class="wb2-toast" role="status">
         <span>{{ toast.text }}</span>
         <button
           v-if="toast.undo"
           type="button"
-          class="wb-toast__undo"
+          class="wb2-toast__undo"
           @click="triggerUndo"
         >
-          {{ $t('projectHeader.appLauncher.undo') }}
+          {{ $t('projectWorkbench.common.undo') }}
         </button>
       </div>
     </Transition>
@@ -75,73 +126,103 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import WorkbenchAiView from './components/WorkbenchAiView.vue'
-import WorkbenchCardDrawer from './components/WorkbenchCardDrawer.vue'
-import WorkbenchEditBar from './components/WorkbenchEditBar.vue'
-import WorkbenchGridView from './components/WorkbenchGridView.vue'
-import WorkbenchHeroBar from './components/WorkbenchHeroBar.vue'
-import { AI_VIEW_ID, useWorkbenchViews } from './useWorkbenchViews'
+import WorkbenchActivityCard from './components/WorkbenchActivityCard.vue'
+import WorkbenchAiDrawer from './components/WorkbenchAiDrawer.vue'
+import WorkbenchAlarmCard from './components/WorkbenchAlarmCard.vue'
+import WorkbenchAskBar from './components/WorkbenchAskBar.vue'
+import WorkbenchCustomizePanel from './components/WorkbenchCustomizePanel.vue'
+import WorkbenchDeviceCard from './components/WorkbenchDeviceCard.vue'
+import WorkbenchHero from './components/WorkbenchHero.vue'
+import WorkbenchMobileCard from './components/WorkbenchMobileCard.vue'
+import WorkbenchNoticesCard from './components/WorkbenchNoticesCard.vue'
+import WorkbenchQuickLinksCard from './components/WorkbenchQuickLinksCard.vue'
+import WorkbenchSetupCard from './components/WorkbenchSetupCard.vue'
+import WorkbenchSpaceCard from './components/WorkbenchSpaceCard.vue'
+import WorkbenchUsageCard from './components/WorkbenchUsageCard.vue'
+import { useWorkbenchActions } from './composables/useWorkbenchActions'
+import { useWorkbenchAiDrawer } from './composables/useWorkbenchAiDrawer'
+import { useWorkbenchData } from './composables/useWorkbenchData'
+import { useWorkbenchPreferences } from './composables/useWorkbenchPreferences'
+import { WORKBENCH_TARGETS } from './constants'
 
 defineOptions({ name: 'ProjectWorkbenchPage' })
 
 const { t: $t } = useI18n()
 
 const {
-  views,
-  activeViewId,
-  homeViewId,
-  aiSideCollapsed,
-  isAiView,
-  editing,
-  draftName,
-  draftCards,
-  freshView,
-  galleryOpen,
-  packedLayout,
+  preferences,
   toast,
+  activeQuickLinkIds,
   showToast,
   triggerUndo,
-  selectView,
-  setHomeView,
-  toggleAiSide,
-  startEdit,
-  createView,
-  cancelEdit,
-  saveEdit,
-  deleteCurrentEditView,
-  addCard,
-  removeCard,
-  resizeCard,
-  moveCardByOffset,
-  reorderCard,
-} = useWorkbenchViews()
+  isBlockVisible,
+  hideBlock,
+  setBlockVisible,
+  addQuickLink,
+  removeQuickLink,
+  setStepCompleted,
+} = useWorkbenchPreferences()
 
-// 按视图标签栏从左到右的顺序决定切换方向，保证空间直觉一致。
-const viewTransitionName = ref<'wb-view-forward' | 'wb-view-backward'>('wb-view-forward')
-const activeViewOrder = computed(() => {
-  if (activeViewId.value === AI_VIEW_ID) return 0
-  const idx = views.value.findIndex(item => item.id === activeViewId.value)
-  return idx >= 0 ? idx + 1 : 1
+const {
+  showUsage,
+  isFresh,
+  alarms,
+  spaces,
+  devices,
+  activity,
+  notices,
+  usage,
+  deviceFilter,
+  activityKind,
+  markingNoticesRead,
+  setupSteps,
+  statusChips,
+  setDeviceFilter,
+  setActivityKind,
+  reloadAlarms,
+  reloadSpaces,
+  reloadDevices,
+  reloadActivity,
+  reloadNotices,
+  reloadUsage,
+  markSingleNoticeRead,
+  markAllNoticesRead,
+} = useWorkbenchData(preferences)
+
+const {
+  askQuery,
+  askInputEl,
+  drawerOpen,
+  pendingPrompt,
+  aiWorkspaceComponent,
+  submitAskQuery,
+  closeDrawer,
+} = useWorkbenchAiDrawer()
+
+const {
+  displayUserName,
+  mobileQrSeed,
+  visibleQuickLinks,
+  availableQuickLinks,
+  openTarget,
+  handleChipClick,
+  handleOpenAlarm,
+  handleOpenDeviceList,
+  handleOpenDeviceDetail,
+  handleSetupAction,
+  handleOpenNotice,
+  handleOpenQuickLink,
+  handleStaticPlanAction,
+} = useWorkbenchActions({
+  activeQuickLinkIds,
+  showToast,
+  markSingleNoticeRead,
 })
 
-watch(activeViewOrder, (next, prev) => {
-  if (prev === undefined || next === prev) return
-  viewTransitionName.value = next > prev ? 'wb-view-forward' : 'wb-view-backward'
-})
-
-const handleEscape = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape') return
-  if (galleryOpen.value) {
-    galleryOpen.value = false
-  } else if (editing.value) {
-    cancelEdit()
-  }
+const registerAskInput = (el: HTMLInputElement | null) => {
+  askInputEl.value = el
 }
-
-onMounted(() => window.addEventListener('keydown', handleEscape))
-onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 </script>
 
 <style lang="less" src="./workbench.less"></style>

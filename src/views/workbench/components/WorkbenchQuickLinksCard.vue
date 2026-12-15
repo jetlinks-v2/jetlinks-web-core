@@ -1,92 +1,99 @@
 <template>
-  <div v-if="links.length" class="wb-quick" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }">
-    <button
-      v-for="item in visibleLinks"
-      :key="item.path"
-      type="button"
-      class="wb-quick__item"
-      :title="item.title"
-      @click="navigate(item.path, item.appCode)"
-    >
-      <span class="wb-quick__icon" aria-hidden="true">
-        <AIcon :type="item.icon || 'LinkOutlined'" />
+  <WorkbenchCard :header="headerConfig" @hide="emit('hide')">
+    <template #extra>
+      <button type="button" class="wb2-link-btn" @click="editing = !editing">
+        {{ editing ? $t('projectWorkbench.quickLinks.done') : $t('projectWorkbench.quickLinks.edit') }}
+      </button>
+    </template>
+
+    <div class="wb2-ql">
+      <template v-if="editing">
+        <span
+          v-for="item in activeLinks"
+          :key="item.id"
+          class="wb2-qi is-editing"
+        >
+          <AIcon :type="item.icon" class="wb2-qi__icon" aria-hidden="true" />
+          <span>{{ $t(item.labelKey) }}</span>
+          <button
+            type="button"
+            class="wb2-qi__del"
+            :aria-label="$t('projectWorkbench.quickLinks.removeAria', { name: $t(item.labelKey) })"
+            :title="$t('projectWorkbench.quickLinks.remove')"
+            @click="emit('remove', item.id)"
+          >
+            ×
+          </button>
+        </span>
+      </template>
+
+      <template v-else>
+        <button
+          v-for="item in activeLinks"
+          :key="item.id"
+          type="button"
+          class="wb2-qi"
+          @click="emit('open', item)"
+        >
+          <AIcon :type="item.icon" class="wb2-qi__icon" aria-hidden="true" />
+          <span>{{ $t(item.labelKey) }}</span>
+        </button>
+      </template>
+
+      <span v-if="!activeLinks.length" class="wb2-nil">
+        {{ $t('projectWorkbench.quickLinks.empty') }}
       </span>
-      <span class="wb-quick__title">{{ item.title }}</span>
-    </button>
-  </div>
-  <div v-else class="wb-card-empty">
-    <span>{{ $t('projectWorkbench.cards.quick.empty') }}</span>
-  </div>
+    </div>
+
+    <WorkbenchCollapse :open="editing && availableLinks.length > 0">
+      <div class="wb2-ql-add-wrap">
+        <div class="wb2-ql-label">{{ $t('projectWorkbench.quickLinks.addSection') }}</div>
+        <div class="wb2-ql">
+          <button
+            v-for="item in availableLinks"
+            :key="item.id"
+            type="button"
+            class="wb2-qi is-add"
+            @click="emit('add', item.id)"
+          >
+            <AIcon type="PlusOutlined" class="wb2-qi__icon" aria-hidden="true" />
+            <span>{{ $t(item.labelKey) }}</span>
+          </button>
+        </div>
+      </div>
+    </WorkbenchCollapse>
+  </WorkbenchCard>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter, type RouteRecordRaw } from 'vue-router'
-import { storeToRefs } from 'pinia'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
-import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
+import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
+import WorkbenchCollapse from './WorkbenchCollapse.vue'
+import type { WorkbenchQuickLinkDefinition } from '../types'
 
 defineOptions({ name: 'WorkbenchQuickLinksCard' })
 
-const props = withDefaults(defineProps<{
-  wide?: boolean
-}>(), {
-  wide: true,
-})
+const props = defineProps<{
+  activeLinks: readonly WorkbenchQuickLinkDefinition[]
+  availableLinks: readonly WorkbenchQuickLinkDefinition[]
+}>()
+
+const emit = defineEmits<{
+  open: [item: WorkbenchQuickLinkDefinition]
+  add: [id: string]
+  remove: [id: string]
+  hide: []
+}>()
 
 const { t: $t } = useI18n()
-const router = useRouter()
-const menuAppStore = useMenuAppStore()
-const { apps } = storeToRefs(menuAppStore)
+const editing = ref(false)
 
-interface QuickLinkItem {
-  title: string
-  path: string
-  icon?: string
-  appCode: string
-}
-
-const collectLeafMenus = (
-  menus: RouteRecordRaw[],
-  appCode: string,
-  out: QuickLinkItem[],
-  seen: Set<string>,
-) => {
-  for (const menu of menus) {
-    if (out.length >= 12) return
-    if (menu.children?.length) {
-      collectLeafMenus(menu.children, appCode, out, seen)
-      continue
-    }
-    const path = typeof menu.path === 'string' ? menu.path : ''
-    const title = String(menu.meta?.title || menu.name || '')
-    if (!path || !title || seen.has(path)) continue
-    seen.add(path)
-    out.push({
-      title,
-      path,
-      icon: typeof menu.meta?.icon === 'string' ? menu.meta.icon : undefined,
-      appCode,
-    })
-  }
-}
-
-const links = computed<QuickLinkItem[]>(() => {
-  const out: QuickLinkItem[] = []
-  const seen = new Set<string>()
-  for (const app of apps.value) {
-    collectLeafMenus(app.menus, app.code, out, seen)
-    if (out.length >= 12) break
-  }
-  return out
-})
-
-const columns = computed(() => (props.wide ? 3 : 1))
-const visibleLinks = computed(() => links.value.slice(0, props.wide ? 6 : 2))
-
-const navigate = (path: string, appCode: string) => {
-  menuAppStore.setPreferredAppCode(appCode)
-  void router.push(path)
-}
+const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
+  icon: 'LinkOutlined',
+  title: $t('projectWorkbench.quickLinks.title'),
+  hideable: !editing.value,
+  hideLabel: $t('projectWorkbench.common.hideBlock', { name: $t('projectWorkbench.blocks.quickLinks') }),
+}))
 </script>

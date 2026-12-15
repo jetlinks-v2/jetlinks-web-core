@@ -3115,120 +3115,240 @@
       "evening": "Good evening",
       "withName": "{period}, {name}"
     },
-    "views": {
-      "ariaLabel": "Workbench views",
-      "aiAssistant": "AI Assistant",
-      "view1": "View 1",
-      "view2": "View 2",
-      "customDefault": "View",
-      "numbered": "View {n}",
-      "newView": "New view",
-      "settings": "View settings",
-      "defaultOnOpen": "Show on workbench open",
-      "lastViewed": "Last viewed",
-      "accountScopeHint": "View settings apply only to your account"
+    "common": {
+      "undo": "Undo",
+      "close": "Close",
+      "retry": "Retry",
+      "loadFailed": "Failed to load data. Please try again.",
+      "loadFailedTitle": "Load failed",
+      "hideBlock": "Hide \"{name}\""
+    },
+    "blocks": {
+      "activity": "Activity",
+      "setup": "Getting Started",
+      "quickLinks": "Quick Links",
+      "mobile": "Mobile App"
+    },
+    "hero": {
+      "freshProgress": "Newly provisioned · Getting started {done} / {total}",
+      "setupProgress": "Getting started {done} / {total}",
+      "pendingAlarmsWithSevere": "{pending} pending alarms · {severe} critical",
+      "pendingAlarms": "{pending} pending alarms",
+      "noPendingAlarms": "No pending alarms",
+      "offlineDevices": "{count} devices offline",
+      "allDevicesOnline": "All devices online"
+    },
+    "ask": {
+      "placeholder": "Ask AI Assistant: query data, configure project, or handle alarms",
+      "ariaLabel": "Ask AI Assistant",
+      "send": "Send"
     },
     "ai": {
-      "unavailable": "AI Assistant module is unavailable or not authorized",
-      "sideAriaLabel": "Overview and applications",
-      "collapseSide": "Collapse overview and apps",
-      "expandSide": "Expand overview and apps"
+      "drawerTitle": "AI Assistant",
+      "unavailable": "AI Assistant module is unavailable or not authorized"
     },
-    "apps": {
-      "count": "{count}",
-      "moreTitle": "More actions",
-      "moreActions": "More actions for {name}",
-      "openNewTab": "Open in new window",
-      "copyLink": "Copy access link"
+    "alarm": {
+      "title": "Alarms",
+      "addConfig": "Add alarm rule",
+      "configAction": "Alarm rules",
+      "freshEmptyTitle": "No alarm rules configured",
+      "freshEmptyDesc": "Configure alarm rules to track offline devices, threshold alerts, and anomalies here.",
+      "emptyTitle": "No alarms",
+      "pending": "Pending",
+      "severe": "Critical",
+      "general": "Normal",
+      "recent30d": "Last 30 days",
+      "allClearTitle": "No pending alarms",
+      "allClearDesc": "{count} handled in the last 30 days"
     },
-    "edit": {
-      "customize": "Customize",
-      "aiViewDisabledHint": "AI Assistant view does not support card customization",
-      "regionLabel": "Customize view",
-      "viewNameLabel": "View name",
-      "addCard": "Add card",
-      "restoreDefault": "Restore default",
-      "deleteView": "Delete view",
-      "cancel": "Cancel",
+    "space": {
+      "title": "Spaces",
+      "createAction": "New space",
+      "manageAction": "Space management",
+      "defaultType": "Space",
+      "topNodes": "Top spaces",
+      "subNodes": "Sub-spaces",
+      "totalNodes": "Total spaces",
+      "childCount": "{count} sub-spaces",
+      "descendantCount": "{count} descendants",
+      "viewAll": "View all {count}",
+      "guideDesc": "Communities, buildings, units, floors, and rooms are organized as spaces so devices, alarms, and tasks map to exact locations.",
+      "treeCaption": "Spaces form a tree",
+      "treeDemo": {
+        "community": "Star River",
+        "communityTag": "Community",
+        "building": "Bldg 1",
+        "buildingTag": "Building",
+        "unit": "Unit 2",
+        "unitTag": "Unit",
+        "floor": "Floor 12",
+        "floorTag": "Floor",
+        "room": "1201",
+        "roomTag": "Room"
+      }
+    },
+    "device": {
+      "title": "Devices",
+      "addAction": "Connect device",
+      "emptyTitle": "No devices connected",
+      "emptyDesc": "Connect gateways, sensors, or cameras to monitor online status and recent reports here.",
+      "filterAria": "Filter by device status",
+      "tabs": {
+        "all": "All",
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "emptyOnline": "No online devices",
+      "emptyOffline": "No offline devices",
+      "columns": {
+        "name": "Device name",
+        "product": "Product",
+        "space": "Space",
+        "status": "Status",
+        "lastReport": "Last reported"
+      },
+      "status": {
+        "online": "Online",
+        "offline": "Offline",
+        "notActive": "Inactive"
+      },
+      "unboundSpace": "Unassigned",
+      "neverReported": "Never reported",
+      "viewAll": "View all {count} devices"
+    },
+    "activity": {
+      "title": "Activity",
+      "range30d": "Last 30 days",
+      "kindAria": "Activity type",
+      "emptyTitle": "No activity yet",
+      "emptyDesc": "Daily alarm and work order trends will appear here once devices are active.",
+      "tabs": {
+        "alarm": "Alarms",
+        "workOrder": "Work orders"
+      },
+      "workOrderEmptyTitle": "No work order data",
+      "workOrderEmptyDesc": "Daily work order creation trends will appear here once enabled.",
+      "alarmSummary": "alarms · {today} today",
+      "chartAria": "Daily new alarms over the last 30 days",
+      "axisStart": "30 days ago",
+      "axisToday": "Today"
+    },
+    "setup": {
+      "title": "Getting Started",
+      "allDoneTitle": "Project setup complete",
+      "allDoneDesc": "You can expand the steps anytime to revisit configuration pages.",
+      "viewSteps": "View steps",
+      "collapseSteps": "Collapse",
+      "markDone": "Complete",
+      "markUndone": "Mark incomplete",
+      "steps": {
+        "space": {
+          "title": "Set up spaces",
+          "desc": "Organize sites, buildings, floors, and rooms into a space tree so devices and alerts map to physical locations.",
+          "actionPrimary": "Open Space Management"
+        },
+        "people": {
+          "title": "Add members & roles",
+          "desc": "Create accounts for operators and assign roles so alarms and tasks can be delegated cleanly.",
+          "actionUsers": "Add members",
+          "actionRoles": "Configure roles"
+        },
+        "device": {
+          "title": "Connect devices",
+          "desc": "Onboard gateways, sensors, and cameras to track real-time connectivity and telemetry.",
+          "actionDevice": "Connect device",
+          "actionProduct": "Products"
+        },
+        "alarm": {
+          "title": "Configure alarms & notifications",
+          "desc": "Define alarm conditions and notification channels so critical issues reach the right people.",
+          "actionConfig": "Alarm rules",
+          "actionChannel": "Notification channels"
+        },
+        "inspect": {
+          "title": "Schedule inspections",
+          "desc": "Create recurring inspection plans to automatically dispatch field checks to on-duty staff.",
+          "actionPlan": "New inspection plan",
+          "actionTemplate": "Inspection templates"
+        }
+      }
+    },
+    "notices": {
+      "title": "Notifications",
+      "markAllRead": "Mark all read",
+      "emptyTitle": "No unread notifications",
+      "defaultCategory": "System notice"
+    },
+    "quickLinks": {
+      "title": "Quick Links",
+      "edit": "Edit",
       "done": "Done",
-      "dragHint": "Drag to reorder",
-      "moveCardAria": "Move {name}: drag or use arrow keys",
-      "sizeGroupAria": "Size options for {name}",
-      "removeCard": "Remove",
-      "removeCardAria": "Remove {name}"
-    },
-    "sizes": {
-      "s": "S",
-      "m": "M",
-      "t": "Tall",
-      "l": "L",
-      "w": "Wide",
-      "x": "Full"
-    },
-    "cards": {
-      "overviewUnavailable": "Overview module is not loaded",
-      "kpi": {
-        "title": "Runtime Overview",
-        "desc": "Key metrics across devices, resources and today status"
-      },
-      "apps": {
-        "title": "Applications",
-        "desc": "Quick launcher for authorized applications with category & favorite filters"
-      },
-      "quick": {
-        "title": "Quick Access",
-        "desc": "Direct links to frequently used pages",
-        "empty": "No quick links available"
-      },
-      "recent": {
-        "title": "Recent Visits",
-        "desc": "Recently visited business pages"
-      },
-      "resources": {
-        "title": "Resources",
-        "desc": "Online status of IoT devices, video and platform assets"
-      },
-      "today": {
-        "title": "Today Metrics",
-        "desc": "Real-time alerts, events and daily runtime totals"
-      },
-      "quotas": {
-        "title": "Project Quotas",
-        "desc": "Quota limits and current project usage"
-      },
-      "announcements": {
-        "title": "Announcements",
-        "desc": "Latest system notices and platform announcements"
+      "remove": "Remove",
+      "removeAria": "Remove \"{name}\"",
+      "empty": "No links added",
+      "addSection": "Add",
+      "items": {
+        "space": "Spaces",
+        "devices": "Devices",
+        "alarmConfig": "Alarm Rules",
+        "inspection": "Inspections",
+        "users": "Members",
+        "notify": "Notifications",
+        "products": "Products",
+        "video": "Video",
+        "alarmList": "Alarm List",
+        "scene": "Scene Linkage",
+        "roles": "Roles",
+        "overview": "Overview",
+        "messages": "Message Center",
+        "account": "Account Center"
       }
     },
-    "gallery": {
-      "title": "Card Library",
-      "sizesLabel": "Sizes",
-      "add": "Add",
-      "added": "Added",
-      "groups": {
-        "common": "Common",
-        "overview": "Data Overview",
-        "other": "Other"
-      }
+    "usage": {
+      "title": "Usage",
+      "emptyTitle": "No quota data",
+      "unlimited": "Unlimited",
+      "staticPlanHint": "Subscription & quotas",
+      "renew": "Renew",
+      "expand": "Expand"
     },
-    "empty": {
-      "editingTitle": "No cards in this view",
-      "viewTitle": "No cards available to display"
+    "mobile": {
+      "title": "Mobile App",
+      "qrAria": "Mobile app QR code",
+      "appName": "JetLinks App",
+      "desc": "Scan to sign in and handle alarms, work orders, and inspections on the go.",
+      "stores": "App Store · Android Market"
+    },
+    "customize": {
+      "title": "Customize Workbench",
+      "hiddenCount": "{count} hidden",
+      "toggleAria": "Show \"{name}\""
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago"
     },
     "toast": {
-      "homeViewSet": "Workbench will open \"{name}\" by default",
-      "homeViewLast": "Workbench will open your last viewed tab",
-      "viewCreated": "Created \"{name}\"",
-      "viewSaved": "Saved \"{name}\"",
-      "viewDeleted": "Deleted \"{name}\"",
-      "restored": "Restored default layout. Click Done to apply.",
-      "cardAdded": "Added \"{name}\"",
-      "cardRemoved": "Removed \"{name}\"",
-      "favorited": "Pinned \"{name}\" to favorites",
-      "unfavorited": "Removed \"{name}\" from favorites",
-      "linkCopied": "Copied access link for \"{name}\"",
-      "linkCopyFailed": "Copy failed, please copy manually"
+      "blockHidden": "Hidden \"{name}\". Restore anytime in Customize Workbench.",
+      "stepDone": "Completed \"{name}\"",
+      "routeUnavailable": "This page is unavailable or not authorized for your account",
+      "staticInspectionEntry": "Inspection entry is currently a static preview",
+      "staticRenewHint": "Renewal entry is currently static preview only",
+      "staticExpandHint": "Expansion entry is currently static preview only"
     }
+  },
+  "projectShell": {
+    "navAriaLabel": "Main navigation",
+    "topbarNavAriaLabel": "Page tabs",
+    "back": "Back",
+    "moreTabs": "More",
+    "openMenu": "Open menu",
+    "collapseSider": "Collapse sidebar",
+    "expandSider": "Expand sidebar",
+    "emptyMenus": "No accessible menus",
+    "searchPlaceholder": "Search menu",
+    "recentVisits": "Recent"
   }
 }
