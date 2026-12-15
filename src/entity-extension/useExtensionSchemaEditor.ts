@@ -10,6 +10,7 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
   const t = options.text, extensionSchemaApi = options.api
   const renderers = useFieldRenderers()
   const schemas = ref<ExtensionSchema[]>([]), draft = ref<ExtensionSchema>(), baseline = shallowRef<ExtensionSchema>()
+  const conditionBlocked = ref(false)
   const fieldId = ref(''), error = ref(''), loading = ref(false), saving = ref(false), pageIndex = ref(0), total = ref(0)
   const fieldEditing = ref(false), fieldKey = ref(''), fieldError = ref('')
   const fieldBackup = shallowRef<ExtensionField>()
@@ -145,7 +146,7 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
     if (editable.value && selectedField.value?.optionSource?.type === 'custom') selectedField.value.optionSource.items.push({ value: crypto.randomUUID(), text: t('newOption'), enabled: true })
   }
   async function save() {
-    if (!draft.value || !dirty.value || !editable.value || !finishGroup() || !finishField()) return false
+    if (conditionBlocked.value || !draft.value || !dirty.value || !editable.value || !finishGroup() || !finishField()) return false
     const token = generation
     saving.value = true; error.value = ''
     try {
@@ -168,7 +169,7 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
   }
   if (typeof window !== 'undefined') window.addEventListener('beforeunload', preventUnload)
   onBeforeUnmount(() => { generation++; if (typeof window !== 'undefined') window.removeEventListener('beforeunload', preventUnload) })
-  return { schemas, collections, draft, baseline, fieldId, selectedField, fieldEditing, fieldKey, fieldError, dirty, editable, error, loading, saving,
+  return { schemas, collections, conditionBlocked, draft, baseline, fieldId, selectedField, fieldEditing, fieldKey, fieldError, dirty, editable, error, loading, saving,
     schemaKey, schemaKeyError, finishGroup,
     pageIndex, pageSize: extensionSchemaPageSize, total, load, select, selectBusiness, create, addField, editField, finishField, cancelField, setSchemaKey, setFieldKey, addOption, save, discard, beforeLeave, movePage }
 }

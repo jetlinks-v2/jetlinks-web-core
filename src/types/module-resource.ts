@@ -1,6 +1,9 @@
 import type { Component } from 'vue'
 import type { FieldRendererDefinition } from '../field-renderers/types'
 import type { EntityFormExtension } from '../entity-form/types'
+import type { ObjectPageDefinition } from './object-page'
+import type { ObjectPresentation } from './object-presentation'
+import type { DataCapabilityProviderManifest } from '../data-capability/types'
 
 export type ModuleResourceRecord<T = unknown> = Record<string, T>
 export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectPages' | 'objectRelationMaintainers' | 'fieldRenderers' | 'entityFormExtensions'
@@ -17,6 +20,9 @@ export interface ModuleResource {
   routes?: ModuleResourceRecord
   fieldRenderers?: ModuleResourceRecord<FieldRendererDefinition>
   entityFormExtensions?: ModuleResourceRecord<EntityFormExtension>
+  objectPages?: ModuleResourceRecord<ObjectPageDefinition>
+  objectPresentations?: ModuleResourceRecord<ObjectPresentation>
+  dataCapabilityProviders?: DataCapabilityProviderManifest
   [resourceType: string]: ModuleResourceRecord | string | undefined
 }
 

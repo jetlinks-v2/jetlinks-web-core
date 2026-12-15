@@ -7,6 +7,7 @@ export interface FieldRenderContext {
   path: ReadonlyArray<string | number>
   options?: Readonly<Record<string, unknown>>
   subject?: { type: string; id?: string }
+  application?: { id: string; businessTypeId: string; modelRevision: number }
 }
 
 export interface FieldDisplayProps {

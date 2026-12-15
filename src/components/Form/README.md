@@ -47,6 +47,8 @@ const submit: FormSubmit = async changes => {
 | `access?: FormAccess` | 每次会话的 `write/read/denied/hidden`；未声明时遵从字段能力。不能通过布局提高权限。 |
 | `readonly?: boolean` | 整页只读；进入只读或撤权清理不可写草稿。 |
 | `showActions?: boolean` | 默认 true。宿主已有整组业务动作时可设 false，隐藏表单工具栏，保留校验错误；通过 collect 接受和校验当前编辑，成功返回当前值，失败返回 undefined，不执行业务保存。 |
+| `hideSingleSectionTitle?: boolean` | 默认 false。宿主已提供业务标题时可隐藏唯一可见的内部标题；多分组标题保持，不影响设计器默认行为。公开 save/restore/saving 可将同一会话操作放入宿主标题区。 |
+| `fieldLayout?: 'stack' \| 'inline'` | 默认 stack 保持原录入布局；资料阅读可用 inline，使标题与值同行、相同字号和行高，以次级颜色区分标题。窄容器回到上下排列，编辑沿同一值槽位。 |
 | `validate?: FormValidate` | 同步纯函数返回错误文字或undefined；必填使用组件基础规则，不另建校验语言。 |
 | `submit?: FormSubmit` | Promise回调，只接收已确认且可写的差异；未提供时仍可本地试填并消费change，默认保存按钮不显示。 |
 | `submission?: 'full' \| 'patch' \| 'create'` | 默认 full，校验所有可写字段后提交差异；patch 仅校验和提交差异。create 校验并提交全部已授权创建值，包含未修改的初始值，允许无改动创建；只读、隐藏和未输入值不提交。 |
