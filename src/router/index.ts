@@ -10,6 +10,7 @@ import microApp from '@micro-zoe/micro-app'
 import { collectCoreRouteOverrides } from './globModules'
 import { resolveCoreRoutes } from './coreRoutes'
 import { RouteSecurityLevel, usesShareSession } from './types'
+import { platformEntryRedirect } from './platform-entry'
 import { DefaultApplicationEntryError } from './default-entry'
 import { shallowRef, toValue } from 'vue'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -40,7 +41,7 @@ import { getProjectStorage, removeProjectStorage } from '@jetlinks-web-core/util
 import { useRouteLoadingStore } from '@jetlinks-web-core/store/route-loading'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { clearLoginTransientState } from '@jetlinks-web-core/views/login/utils/redirect'
+import { canUsePlatformEntry, clearLoginTransientState } from '@jetlinks-web-core/views/login/utils/redirect'
 import {
   ACTIVE_LOGOUT_LOGIN_REASON,
   createLoginNavigationHref,
@@ -85,6 +86,7 @@ const router = createRouter({
 })
 
 microApp.router.setBaseAppRouter(router)
+const hasPlatformEntry = canUsePlatformEntry(router)
 
 // ============ 路由守卫优化 ============
 
@@ -152,12 +154,16 @@ const handleApplicationStartupError = (
 
 const getAdministratorRouteRedirect = (to: RouteLocationNormalized) => {
   const user = useUserStore()
+  const redirect = hasPlatformEntry && platformEntryRedirect(to, user.isPlatformAdmin)
+  if (redirect === '/admin') return { path: redirect, replace: true }
+
   const denied = to.matched.some(({ meta }) => (
     (meta.security === RouteSecurityLevel.SUPER_ADMIN && !user.isSuperAdmin)
     || (meta.security === RouteSecurityLevel.ADMINISTRATOR && !user.isAdmin)
+    || (meta.security === RouteSecurityLevel.PLATFORM_ADMIN && !user.isPlatformAdmin)
   ))
 
-  if (!denied) {
+  if (!denied && !redirect) {
     return
   }
 
@@ -266,7 +272,7 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
   const menu = useMenuStore()
   try {
     if (!menu.initialized) {
-      await bootstrapSession(false)
+      await bootstrapSession(false, hasPlatformEntry)
       await ensureMenuRoutes(router, false)
     }
     if (menu.firstMenuPath) {
@@ -358,7 +364,7 @@ router.beforeEach((to, from, next) => {
       resetRouteStartupState()
       next({ path: '/' })
     } else {
-      bootstrapSession(!shouldSkipMenuFetch(to))
+      bootstrapSession(!shouldSkipMenuFetch(to), hasPlatformEntry)
         .then(redirected => {
           if (redirected) {
             routeLoading.finish()

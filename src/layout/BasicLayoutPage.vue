@@ -4,6 +4,8 @@
 
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { provideBasicLayoutController } from './hooks/basicLayoutContext'
 import { useBasicLayoutController } from './hooks/useBasicLayoutController'
 import { useBasicLayoutVariant } from './hooks/useBasicLayoutVariant'
@@ -21,8 +23,12 @@ const layoutComponents = {
 } satisfies Record<BasicLayoutVariant, Component>
 
 const layoutVariant = useBasicLayoutVariant()
+const user = useUserStore()
 const controller = useBasicLayoutController(layoutVariant)
 const layoutComponent = computed(() => {
+  if (layoutVariant.value === 'tenant' && user.isPlatformAdmin) {
+    return moduleRegistry.getResourceItem<Component>('saas-manager-ui', 'components', 'AdminLayout') ?? TenantLayoutPage
+  }
   return layoutComponents[layoutVariant.value]
 })
 

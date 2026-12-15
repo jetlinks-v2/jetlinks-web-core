@@ -10,6 +10,7 @@ export enum RouteSecurityLevel {
   AUTHENTICATED = 'authenticated',
   /** Administrator identity, including project administrators and project owners. */
   ADMINISTRATOR = 'administrator',
+  PLATFORM_ADMIN = 'platform-admin',
   /** Only the built-in admin account is allowed. */
   SUPER_ADMIN = 'super-admin',
   /** Token and menu permission required (default). */

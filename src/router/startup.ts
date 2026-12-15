@@ -101,7 +101,7 @@ export const ensureSystemBulletinSubscription = (token: string) => {
   })
 }
 
-export const bootstrapSession = async (resolveDefaultEntry = true) => {
+export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatformIdentity = false) => {
   const userStore = useUserStore()
   const systemStore = useSystemStore()
   const applicationStore = useApplication()
@@ -111,9 +111,10 @@ export const bootstrapSession = async (resolveDefaultEntry = true) => {
     ? await initializeBusinessApplicationEntry()
     : undefined
 
-  if (!Object.keys(userStore.userInfo).length) {
+  if (!Object.keys(userStore.userInfo).length || (resolvePlatformIdentity && !userStore.isCurrentSession())) {
     await userStore.getUserInfo()
   }
+  if (resolvePlatformIdentity) await userStore.resolvePlatformAdmin()
 
   if (resolveDefaultEntry && await enterDefaultApplication()) return true
 

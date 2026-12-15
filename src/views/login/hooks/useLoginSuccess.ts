@@ -1,10 +1,12 @@
-import { useRoute } from 'vue-router'
-import { setToken } from '@jetlinks-web/utils'
+import { useRoute, useRouter } from 'vue-router'
+import { getToken, setToken } from '@jetlinks-web/utils'
 import { getInitSet } from '@jetlinks-web-core/api/login'
 import {useAuthStore, useBusinessApplicationStore, useMenuStore, useUserStore} from '@jetlinks-web-core/store'
 import {
+  canUsePlatformEntry,
   takeLoginRedirect,
   toDefaultLoginSuccessHref,
+  toLoginRedirectHref,
   toRuntimeHashHref,
 } from '../utils/redirect'
 import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
@@ -31,6 +33,7 @@ interface LoginSuccessOptions {
 
 export function useLoginSuccess() {
   const route = useRoute()
+  const router = useRouter()
   const userStore = useUserStore()
   const menuStore = useMenuStore()
   const authStore = useAuthStore()
@@ -106,6 +109,10 @@ export function useLoginSuccess() {
       return
     }
 
+    const platformLogin = canUsePlatformEntry(router)
+    const isPlatformAdmin = platformLogin ? await userStore.resolvePlatformAdmin() : false
+    if (platformLogin && getToken() !== token) return
+
     if (options?.redirectTo) {
       window.location.href = options.redirectTo
       return
@@ -119,13 +126,9 @@ export function useLoginSuccess() {
     }
 
     // 会话失效会记录来源地址；主动退出已在登录守卫中清理该状态。
-    const loginRedirect = takeLoginRedirect(route.query.redirect)
+    const loginRedirect = toLoginRedirectHref(takeLoginRedirect(route.query.redirect), isPlatformAdmin)
     if (loginRedirect) {
-      if (loginRedirect.includes('#/')) {
-        window.location.href = loginRedirect
-      } else {
-        window.location.href = toRuntimeHashHref(loginRedirect)
-      }
+      window.location.href = loginRedirect
       return
     }
 
@@ -159,7 +162,7 @@ export function useLoginSuccess() {
     }
     window.location.href = isBusinessApplicationRuntime()
       ? createProjectRuntimeHref(currentProjectCode)
-      : toDefaultLoginSuccessHref()
+      : toDefaultLoginSuccessHref(isPlatformAdmin)
   }
 
   return {

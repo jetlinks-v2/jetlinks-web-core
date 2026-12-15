@@ -1,3 +1,4 @@
+import type { Router } from 'vue-router'
 import {
   createProjectRuntimeHref,
   getProjectRuntimeConfig,
@@ -110,6 +111,17 @@ export const toRuntimeHashHref = (path: string) => {
     : toHashHref(path)
 }
 
-export const toDefaultLoginSuccessHref = () => (
-    toRuntimeHashHref('/')
+export const canUsePlatformEntry = (router: Router) => {
+  if (!router?.hasRoute('saas-admin')) return false
+  const { fixedProject, projectCode } = getProjectRuntimeConfig()
+  return !fixedProject && !projectCode
+}
+
+export const toLoginRedirectHref = (redirect: string, isPlatformAdmin: boolean) => {
+  if (!redirect || (isPlatformAdmin && /^\/console(?:[/?#]|$)/i.test(redirect))) return ''
+  return redirect.includes('#/') ? redirect : toRuntimeHashHref(redirect)
+}
+
+export const toDefaultLoginSuccessHref = (isPlatformAdmin = false) => (
+  toRuntimeHashHref(isPlatformAdmin && !getProjectRuntimeConfig().fixedProject ? '/admin' : '/')
 )
