@@ -3,6 +3,7 @@ import { compareNumber, isNumber } from 'lossless-json'
 import { cloneDeep } from 'lodash-es'
 import type { I18nMessages } from '../I18n/types'
 import type { FormAccess, FormField, FormOption, FormValidate, FormValues } from './types'
+import { fieldAccess } from './model'
 
 export interface FormValueTypeMetadata {
   type: string
@@ -33,6 +34,7 @@ export interface FormMetadataBinding {
   operation?: 'create' | 'update'
   options?: FormOption[]
   renderer?: string
+  rendererOptions?: Readonly<Record<string, unknown>>
   decode?: (value: unknown) => unknown
   encode?: (value: unknown) => unknown
 }
@@ -104,7 +106,8 @@ function field(binding: FormMetadataBinding, operation: 'create' | 'update', val
       if (numericTypes.has(valueType.type)) type = attributes.numericRepresentation === 'decimal' || valueType.type === 'long' ? 'text' : 'number'
   }
   // 引用只提供展示线索，编辑器和关系维护由宿主原能力提供，不能凭引用生成写操作。
-  const renderer = binding.renderer ?? (attributes.reference ? 'reference' : undefined)
+  const ui = attributes.ui as { renderer?: unknown; options?: unknown } | undefined
+  const renderer = binding.renderer ?? (typeof ui?.renderer === 'string' ? ui.renderer : undefined) ?? (attributes.reference ? 'reference' : undefined)
   if (renderer) type = 'custom'
   const source = attributes.optionSource as { items?: Array<{ value: FormOption['value']; text: string; i18nMessages?: unknown }> } | undefined
   const enumMessages = enumType?.expands as { i18nMessages?: I18nMessages } | undefined
@@ -129,6 +132,7 @@ function field(binding: FormMetadataBinding, operation: 'create' | 'update', val
   }
   return {
     key: binding.key, label: property.name || property.id, type, renderer,
+    renderContext: { property, path: binding.path, options: binding.rendererOptions ?? (ui?.options && typeof ui.options === 'object' && !Array.isArray(ui.options) ? ui.options as Record<string, unknown> : undefined) },
     description: property.description,
     unit: typeof attributes.unit === 'string' ? attributes.unit : valueType.unit,
     i18nMessages: messages(attributes.i18nMessages, 'name'),
@@ -182,11 +186,12 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
   const values: FormValues = {}
   for (const binding of bindings) {
     const allowed = options.access?.[binding.key] ?? 'read'
-    const readable = allowed !== 'denied' && allowed !== 'hidden'
+    const readable = typeof allowed === 'object' ? allowed.display !== 'masked' : !['denied', 'hidden', 'masked'].includes(allowed)
     const value = readable ? read(source, binding.path) : undefined
     const current = field(binding, binding.operation ?? options.operation ?? 'update', value)
     fields.push(current)
-    access[current.key] = allowed === 'write' && current.readonly ? 'read' : allowed
+    access[current.key] = typeof allowed === 'object' ? { ...allowed, writable: allowed.writable && !current.readonly }
+      : allowed === 'write' && current.readonly ? 'read' : allowed
     if (readable) {
       Object.defineProperty(values, current.key, { value: decode(binding, current, value), enumerable: true })
     }
@@ -218,7 +223,7 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
     for (const [key, value] of Object.entries(changes)) {
       const binding = registry.get(key)
       const current = fieldByKey.get(key)
-      if (binding && current && access[key] === 'write') write(patch, binding.path, encode(binding, current, value))
+      if (binding && current && ['write', 'replace'].includes(fieldAccess(current, { key }, access))) write(patch, binding.path, encode(binding, current, value))
     }
     return patch
   }

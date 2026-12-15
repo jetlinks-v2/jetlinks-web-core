@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { transformSync } from 'esbuild'
@@ -28,12 +28,35 @@ function load(filename, overrides = {}, cache = new Map()) {
     if (id.endsWith('/operationInputMemory')) return { operationInputMemory: () => ({ key: '', read: () => ({}), remember() {}, forget() {} }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
     if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue', '../Form/FormRenderer.vue'].includes(id)) return { __esModule: true, default: () => null }
-    if (id.startsWith('.')) return load(resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`), overrides, cache)
+    if (id.startsWith('.')) {
+      const target = resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`)
+      return load(existsSync(target) ? target : resolve(dirname(filename), id, 'index.ts'), overrides, cache)
+    }
     return require(id)
   }, module, module.exports)
   return module.exports
 }
 const Content = load(resolve(root, 'ObjectContentGroup.vue')).default
+test('explicit field editors block unavailable or display-only renderers and recover after registration', async t => {
+  const definitions = vue.ref(new Map()), validation = []
+  const Input = load(resolve(root, 'ObjectInputValue.vue'), {
+    '../../field-renderers/useFieldRenderers': { useFieldRenderers: () => vue.computed(() => definitions.value) },
+    '../../field-renderers/FieldRendererEditor.vue': { __esModule: true, default: () => null },
+    '../MetadataValueItem/index.vue': { __esModule: true, default: () => null },
+    './ObjectArrayInput.vue': { __esModule: true, default: () => null },
+    './ObjectFileInput.vue': { __esModule: true, default: () => null },
+  }).default
+  const field = { id: 'notes', valueType: { type: 'string' }, expands: { ui: { renderer: 'sample/report' } } }
+  const h = render(t, () => () => vue.h(Input, { field, modelValue: 'retained', onValidation: error => validation.push(error) }))
+  assert.match(h.text(), /editorUnavailable/)
+  assert.equal(validation.at(-1), 'editorUnavailable')
+  definitions.value = new Map([['sample/report', { valueTypes: ['string'], display: {} }]])
+  await flush()
+  assert.equal(validation.at(-1), 'editorUnavailable')
+  definitions.value = new Map([['sample/report', { valueTypes: ['string'], editor: {} }]])
+  await flush()
+  assert.equal(validation.at(-1), undefined)
+})
 test('unnamed identity sources use localized type declarations without changing provider routing or declared names', async () => {
   const providers = [{ providerId: 'sample-source', name: 'sample-source', identity: true, metadata: {} }, { providerId: 'metrics', name: 'Owner supplied label', identity: false, metadata: {} }]
   const calls = []
