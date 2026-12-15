@@ -12,7 +12,7 @@
         :aria-label="$t('components.LayoutSidebarUser.accountCenter')"
       >
         <a-avatar :size="36" :src="avatar" class="layout-sidebar-user__avatar">
-          <template #icon><span>{{ avatarText }}</span></template>
+          <template #icon><span translate="no" data-no-translate>{{ avatarText }}</span></template>
         </a-avatar>
       </a-button>
 
@@ -20,11 +20,11 @@
         <div class="layout-sidebar-user__menu">
           <div class="layout-sidebar-user__summary">
             <a-avatar :size="48" :src="avatar" class="layout-sidebar-user__avatar layout-sidebar-user__summary-avatar">
-              <template #icon><span>{{ avatarText }}</span></template>
+              <template #icon><span translate="no" data-no-translate>{{ avatarText }}</span></template>
             </a-avatar>
             <div class="layout-sidebar-user__summary-content">
               <div class="layout-sidebar-user__title-row">
-                <span class="layout-sidebar-user__name" :title="displayName">{{ displayName }}</span>
+                <span class="layout-sidebar-user__name" :title="displayName" translate="no" data-no-translate>{{ displayName }}</span>
               </div>
               <div class="layout-sidebar-user__account-row">
                 <span class="layout-sidebar-user__account" :title="`${$t('AccountInfo.basicUsername')}：${account}`">
@@ -60,7 +60,7 @@
               type="text"
               @click="goAccountCenter(entry.key)"
             >
-              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" />
+              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" aria-hidden="true" />
               <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
               <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
             </a-button>
@@ -78,7 +78,7 @@
               :aria-busy="logoutLoading"
               @click="handleLogout"
             >
-              <AIcon v-if="!logoutLoading" class="layout-sidebar-user__menu-icon" type="LogoutOutlined" />
+              <AIcon v-if="!logoutLoading" class="layout-sidebar-user__menu-icon" type="LogoutOutlined" aria-hidden="true" />
               <span class="layout-sidebar-user__menu-text">{{ $t('components.LayoutSidebarUser.logout') }}</span>
             </a-button>
           </div>

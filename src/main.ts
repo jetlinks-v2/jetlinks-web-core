@@ -8,8 +8,10 @@ import components from './components'
 import directive from '@jetlinks-web-core/directive'
 import dayjs from 'dayjs'
 import { loadMicroApp, initAxios, clearVerifyCache } from '@jetlinks-web-core/package'
-import andtv from 'ant-design-vue'
+import andtv, { message } from 'ant-design-vue'
 import '@jetlinks-web-core/style.css'
+
+message.config({ top: '64px' })
 
 import 'vue3-json-viewer/dist/index.css'
 import '@jetlinks-web-core/style/global.less'

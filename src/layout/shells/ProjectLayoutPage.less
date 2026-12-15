@@ -1,7 +1,7 @@
 .project-layout-page {
   --project-secondary-menu-width: var(--layout-project-menu-width, var(--sidebar-w));
 
-  background: var(--layout-workbench-background) center top / cover fixed no-repeat;
+  background: var(--shell-canvas);
 
   :deep(.ant-pro-basicLayout.cloud-project) {
     background: transparent;
@@ -30,7 +30,6 @@
   }
 
   :deep(.ant-pro-basicLayout.cloud-project > .ant-layout > .ant-layout-content) {
-    padding: 0;
     background: transparent;
   }
 
@@ -39,26 +38,17 @@
     box-shadow: none !important;
   }
 
-  :deep(.ant-pro-basicLayout.cloud-project .ant-layout-sider.ant-pro-sider .ant-layout-sider-children) {
-    background: transparent;
-  }
-
-  :deep(.ant-pro-basicLayout.cloud-project .ant-pro-sider-menu) {
-    padding: var(--space-4) var(--space-4) var(--space-2);
-    background: transparent;
-  }
-
   :deep(.ant-pro-basicLayout.cloud-project .project-layout__content) {
-    min-height: calc(100vh - var(--chrome-header-height));
+    min-height: calc(100vh - var(--chrome-header-height) - var(--space-5));
     display: flex;
     flex-direction: column;
     align-items: stretch;
     padding: 0;
-    overflow: visible;
-    background: transparent;
+    overflow: clip;
+    background: var(--shell-surface-solid);
     border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: var(--shell-radius-content);
+    box-shadow:var(--shadow-shell-content);
   }
 
   :deep(.project-secondary-menu) {
@@ -66,7 +56,7 @@
     min-width: var(--project-secondary-menu-width);
     flex: 0 0 var(--project-secondary-menu-width);
     padding: var(--space-4);
-    border-right: var(--jet-theme-stroke-width) solid var(--line);
+    border-right: var(--jet-theme-stroke-width) solid var(--shell-border);
     background: transparent;
   }
 
@@ -92,30 +82,28 @@
 
   :deep(.project-secondary-menu .ant-tabs-tab) {
     width: 100%;
-    min-height: var(--layout-menu-item-height);
-    margin: 0 0 var(--layout-menu-item-gap) !important;
+    min-height: var(--shell-sider-item-height);
+    margin: 0 0 var(--space-1) !important;
     padding: 0 var(--space-4);
-    color: var(--layout-menu-item-color);
-    border: var(--jet-theme-stroke-width) solid transparent;
-    border-radius: var(--layout-menu-item-radius);
+    color: var(--shell-ink-2);
+    border: 0;
+    border-radius: var(--r-pill);
     background: transparent;
     transition:
-      color var(--motion-duration-fast) var(--motion-ease-standard),
-      background var(--motion-duration-fast) var(--motion-ease-standard),
-      border-color var(--motion-duration-fast) var(--motion-ease-standard),
-      box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab:hover) {
-    color: var(--ink-1);
-    background: var(--bg-hover);
+    color: var(--shell-ink-1);
+    background: var(--shell-surface-hover);
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab-active) {
-    color: var(--layout-menu-item-active-color);
-    border-color: var(--layout-menu-item-active-border);
-    background: var(--bg);
-    box-shadow: var(--shadow-2);
+    color: var(--shell-active-ink);
+    background: var(--shell-active-bg);
+    box-shadow:var(--shadow-shell-active);
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab-btn) {
@@ -128,24 +116,24 @@
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab-active .ant-tabs-tab-btn) {
-    color: var(--layout-menu-item-active-color);
-    font-weight: var(--layout-menu-item-active-font-weight);
+    color: var(--shell-active-ink);
+    font-weight: 600;
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab-btn:focus-visible) {
-    border-radius: var(--r-1);
+    border-radius: var(--r-pill);
     outline: 0;
-    box-shadow: var(--chrome-focus-ring);
+    box-shadow:var(--shell-focus-ring);
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab .anticon) {
     margin: 0;
-    color: var(--layout-menu-item-muted-color);
+    color: var(--shell-ink-muted);
     font-size: var(--layout-menu-item-icon-size);
   }
 
   :deep(.project-secondary-menu .ant-tabs-tab-active .anticon) {
-    color: var(--layout-menu-item-active-color);
+    color: var(--shell-active-ink);
   }
 
   :deep(.project-secondary-menu__label) {
@@ -176,9 +164,9 @@
     width: 100%;
     min-width: 0;
     flex: 0 0 auto;
-    padding: 0 var(--space-5);
+    padding: var(--space-3) var(--space-4);
     border-right: 0;
-    border-bottom: var(--jet-theme-stroke-width) solid var(--jet-theme-border-secondary);
+    border-bottom: var(--jet-theme-stroke-width) solid var(--shell-border);
     background: transparent;
   }
 
@@ -194,36 +182,44 @@
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-nav-list) {
     width: auto;
     flex-direction: row;
+    padding: var(--space-1);
+    gap: var(--space-1);
+    border-radius: var(--r-pill);
+    background: var(--shell-control-bg);
   }
 
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-tab) {
     width: auto;
-    min-height: var(--chrome-header-height);
+    min-height: var(--space-8);
     flex: none;
-    margin: 0 var(--space-6) 0 0 !important;
-    padding: 0;
+    margin: 0 !important;
+    padding: var(--space-1) var(--space-3);
     border: 0;
-    border-radius: 0;
+    border-radius: var(--r-pill);
     background: transparent;
+    color: var(--shell-ink-2);
     box-shadow: none;
   }
 
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-tab:hover) {
     background: transparent;
-    color: var(--jet-theme-primary);
+    color: var(--shell-ink-1);
   }
 
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-tab-active) {
     border: 0;
-    background: transparent;
-    color: var(--jet-theme-primary);
-    box-shadow: none;
+    background: var(--shell-surface-solid);
+    color: var(--shell-ink-1);
+    box-shadow:var(--shadow-shell-tab-active);
+  }
+
+  :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-tab-active .ant-tabs-tab-btn),
+  :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-tab-active .anticon) {
+    color: var(--shell-ink-1);
   }
 
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-ink-bar) {
-    display: block;
-    height: var(--layout-menu-item-active-line-width);
-    background: var(--jet-theme-primary);
+    display: none;
   }
 
   :deep(.project-layout__content--settings .project-secondary-menu .ant-tabs-nav-wrap) {
@@ -290,13 +286,13 @@
   }
 }
 
-// 只为显式注册 grouped 的页面排列侧栏，不改变现有导航和设置页。
+// 只为显式注册 grouped 的页面排列侧栏，保留发丝线双栏分隔。
 .project-layout-page {
   :deep(.ant-pro-basicLayout.cloud-project .project-layout__content.project-layout__content--grouped-page-navigation) {
     flex-direction: row;
 
     > .project-secondary-menu {
-      border-right: 0;
+      border-right: var(--jet-theme-stroke-width) solid var(--shell-border);
     }
   }
 }

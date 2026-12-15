@@ -6,13 +6,14 @@
   >
     <a-empty
       :description="!hasSearch && $slots.description ? undefined : resolvedDescription"
-      :image="bigEmptyImg"
+      :image="emptyImage"
       :image-style="mergedImageStyle"
     >
       <template v-if="!hasSearch && $slots.description" #description>
         <slot name="description" />
       </template>
       <slot v-if="showEmptyCreate" />
+      <slot v-else name="search-action" />
     </a-empty>
   </div>
 </template>
@@ -74,6 +75,7 @@ const defaultImageStyle = computed(() => ({
 }))
 
 const mergedImageStyle = computed(() => ({
+  ...defaultImageStyle.value,
   ...props.imageStyle
 }))
 </script>

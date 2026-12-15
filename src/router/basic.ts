@@ -199,6 +199,16 @@ export const Demo: RouteRecordRaw = {
     title: 'Demo'
   }
 }
+
+export const NOT_FOUND_ROUTE: RouteRecordRaw = {
+  path: '/:pathMatch(.*)*',
+  name: 'error',
+  component: () => import('@jetlinks-web-core/views/Error/404.vue'),
+  meta: {
+    title: '404',
+    hideInMenu: true
+  }
+}
 //
 // export const Scene: RouteRecordRaw = {
 //   path: '/scene',
