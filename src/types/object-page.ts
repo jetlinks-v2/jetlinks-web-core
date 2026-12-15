@@ -47,6 +47,8 @@ export interface ObjectPageDefinition {
   icon?: string
   objectTypes?: readonly string[]
   businessTypes?: readonly string[]
+  /** Used only when this is the sole applicable business default and the host has no selected page. */
+  default?: boolean
   /** Explicit profile contract; instance IDs and display names never select pages. */
   businessProfile?: { providerId: string; profileKeys: readonly string[] }
   /** Explicit entries only; metadata and record presence never imply a page action. */

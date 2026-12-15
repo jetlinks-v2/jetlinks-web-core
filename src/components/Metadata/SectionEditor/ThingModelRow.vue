@@ -54,7 +54,6 @@
       <div class="model-panel">
         <p v-if="!state.editable" class="model-readonly-note">{{ context.isInherited?.(state.item) ? context.inheritedHint || t('Metadata.common.inheritedHint') : t('ThingModelEditor.definitionReadonly') }}</p>
         <slot /><slot v-if="detailsVisited" name="extension-settings" :actions-target="extensionActions" :identifier-editing="identifierEditing" />
-        <MetadataSemantics v-if="detailsVisited" :record="state.item" :kind="context.kind" :readonly="!state.editable" />
         <div v-if="detailsVisited && (state.editable || description)" class="model-description model-description-editor">
           <AIcon type="FileTextOutlined" aria-hidden="true" />
           <I18nTextEditable v-if="state.editable" mode="form" v-model:value="state.item.description" v-model:i18n-messages="state.item.expands.i18nMessages" field="description" :label="t('Base.columns.448718-29')" textarea :text-style="{'--input-editable-height':'28px'}" :placeholder="t('ThingModelEditor.addDescription')" :i18n-max-length="200" />
@@ -68,7 +67,6 @@
   </article>
 </template>
 <script setup lang="ts">
-import MetadataSemantics from '../Semantics.vue'
 import { computed, nextTick, provide, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'

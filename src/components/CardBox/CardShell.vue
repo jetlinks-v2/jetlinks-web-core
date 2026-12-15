@@ -14,8 +14,7 @@
     :aria-pressed="interactive ? active : undefined"
     :aria-disabled="disabled || undefined"
     @click="handleClick"
-    @keydown.enter.prevent="handleClick"
-    @keydown.space.prevent="handleClick"
+    @keydown="handleKeydown"
   >
     <slot />
   </div>
@@ -55,6 +54,12 @@ const emit = defineEmits<{
 const handleClick = (event: MouseEvent | KeyboardEvent) => {
   if (props.disabled || !props.interactive) return
   emit('click', event)
+}
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if ((event.key !== 'Enter' && event.key !== ' ') || event.target !== event.currentTarget) return
+  event.preventDefault()
+  handleClick(event)
 }
 </script>
 

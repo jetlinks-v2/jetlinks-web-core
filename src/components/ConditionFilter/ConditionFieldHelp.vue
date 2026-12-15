@@ -25,7 +25,7 @@ const onKeydown = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <a-popover v-if="field?.help" :open="open" :trigger="['hover', 'focus']" placement="bottomLeft"
+  <a-popover v-if="field?.help" :open="open" :trigger="['hover', 'focus']" placement="bottomLeft" :z-index="2147483647"
     :destroy-tooltip-on-hide="true" @open-change="changeOpen">
     <slot :onKeydown="onKeydown" :setTrigger="setTrigger" />
     <template #content>

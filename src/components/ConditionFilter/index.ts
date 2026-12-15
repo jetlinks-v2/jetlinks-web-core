@@ -2,6 +2,7 @@ import ConditionFilter from './ConditionFilter.vue'
 
 export * from './types'
 export * from './schema'
+export * from './duration'
 export * from './utils'
 export * from './option-panel'
 export { useConditionFields } from './useConditionFields'

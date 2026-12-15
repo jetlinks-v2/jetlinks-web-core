@@ -5,7 +5,7 @@ import {
 } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled } from './project-storage'
 import { isPrivateDeployment } from './deployment'
-import { edgeDefaultUrl, isSubApp } from './consts'
+import { edgeDefaultUrl, isCloud, isSubApp } from './consts'
 import { resolveApplicationRuntimeEntry } from './application-scope'
 
 export {
@@ -87,6 +87,11 @@ export const isProjectRuntime = () => {
   const { fixedProject, projectCode } = getProjectRuntimeConfig()
   return (fixedProject && isPrivateDeployment()) || !!projectCode
 }
+
+/** 默认租户导航仅属于云运营端主入口，不扩散到项目、应用或嵌入式运行态。 */
+export const isCloudTenantRuntime = (): boolean => (
+  isCloud && !isProjectRuntime() && !isSubApp
+)
 
 export const normalizeProjectRuntimePath = (path = '') => {
   const nextPath = normalizeProjectHashPath(path)

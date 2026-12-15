@@ -27,3 +27,9 @@ export function objectPageApplies(page: RegisteredObjectPage, context: ObjectPag
 export function businessProfilePages(pages: Iterable<RegisteredObjectPage>, context: ObjectPageContext): RegisteredObjectPage[] {
   return [...pages].filter(page => !!page.businessProfile && !!context.profile && objectPageApplies(page, context))
 }
+
+/** Multiple matches deliberately return to the generic host instead of depending on module load order. */
+export function defaultObjectPage(pages: Iterable<RegisteredObjectPage>, context: ObjectPageContext): RegisteredObjectPage | undefined {
+  const matches = [...pages].filter(page => page.default === true && objectPageApplies(page, context))
+  return matches.length === 1 ? matches[0] : undefined
+}

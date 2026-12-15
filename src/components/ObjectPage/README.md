@@ -6,9 +6,11 @@
 
 `ObjectPageDefinition` 提供国际化 name/description、可选 icon、objectTypes/businessTypes 选择提示及 component。异步页面使用 Vue `defineAsyncComponent`。`settings` 可选，接收 `modelValue/context/disabled`，在原位编辑确认后发出 `update:modelValue` 更新宿主草稿，不自行保存。参数不得包含密钥；业务校验与授权继续归 owner。
 
+`default: true` 可声明未配置对象的业务默认页。宿主仅在没有公共默认页、没有个人页面选择，且用户未明确选择“系统默认”时采用唯一适用声明；同一上下文多个匹配声明时回退通用页面，不能按模块加载顺序选择。`defaultObjectPage()`只负责这个唯一匹配判定，业务模块不应借此覆盖宿主布局或保存页面。
+
 `ObjectPageHost` 传递原对象 `object`、可选 `businessTypeId`、parameters、active、preview、refreshKey，转发 open 导航。预览禁止动作和业务写入，owner 必须按 preview 禁用执行入口；active=false 时暂停后台观察，卸载时释放订阅。refreshKey 仅请求重读，不执行动作。页面可 expose `beforeLeave()` 阻止丢失草稿，宿主在切页和切对象前调用。缺失、不适用和加载失败保留配置引用；冲突页面停止解析，不依赖注册顺序。前端选择提示不授予权限。
 
-整页组合统一 `ObjectMemberValue/ObjectContentGroup/ObjectOperationDialog/ObjectOverview` 与对象 runtime；指标等能力模块通过 `objectPresentations` 贡献成员展示、操作 editor、查询配置和分区。消费者不导入能力模块私有组件，也不在本体内按 provider 名称写分支。业务模型与运行授权仍由原 relation/things/业务来源负责。
+整页可复用公开值组件和对象运行时；业务数据读取、计算、授权与操作仍由业务 owner 负责。指标等能力模块也可通过 `objectPresentations` 贡献成员展示、操作 editor、查询配置和分区。消费者不导入能力模块私有组件，也不在本体内按 provider 名称写分支。
 
 页面可在同一 `objectPages` 定义中声明可选 `headerItems`。`navigation` 提供稳定局部 id、模块 i18n label 和从 `ObjectPageProps` 取得完整 `ObjectReference` 的 target；无目标不显示，点击仅沿 `open` 转发。`operation` 提供原 `ObjectMemberSelection`，标签、输入和 query/action 分类从原实例元数据取得。查询复用 ObjectDataExplorer，修改复用 ObjectActions/ObjectOperationDialog 和原 capability runtime；不接受另一份 schema、权限名或 execute 回调。runtime 保留起点对象上下文，按原 binding 解析目标；parameters 包含页面 parameters 及原 object/profile 上下文，可使用现有 ParameterBinding。局部 id 冲突的入口均不显示；preview 和 inactive 禁止触发。缺少元数据时提示重试，不按字段名推测动作。未声明的页面保持原行为。
 

@@ -29,6 +29,7 @@ function createLoader(stubs) {
     }).outputText
     new Function('require', 'exports', code)(id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
+      if (id === '@jetlinks-web-core/utils/deployment') return { isPrivateDeployment: () => false }
       if (id.endsWith('.less')) return {}
       if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(src, id.slice('@jetlinks-web-core/'.length))
@@ -473,24 +474,36 @@ test('unmount during capability loading cannot create a late runtime or deployme
   assert.equal(h.counts().creations, 0)
 })
 
-test('launcher and lazy drawer stay mounted across visibility and owner transitions', async t => {
+function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
   const h = storeHarness(t)
+  const authStore = createLoader({
+    pinia,
+    '@jetlinks-web-core/api/auth': {},
+  })(resolve(src, 'store/auth.ts')).useAuthStore()
+  if (granted) authStore.setPermission('account-center', ['access-ai-agent-code'])
   let bubbleMounts = 0
   let drawerMounts = 0
   let drawerUnmounts = 0
   const load = createLoader({
+    pinia,
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({}) },
-    '@jetlinks-web-core/store': { useAIStore: () => h.store },
+    '@jetlinks-web-core/store': { useAIStore: () => h.store, useAuthStore: () => authStore },
+    '@jetlinks-web-core/utils/consts': {
+      USER_CENTER_MENU_CODE: 'account-center', ACCESS_AI_AGENT_CODE: 'access-ai-agent-code',
+    },
     '@ant-design/icons-vue': { RobotOutlined: () => null },
     './agentHandoff': {
-      hasPendingAiAgentHandoff: () => false,
+      hasPendingAiAgentHandoff: () => pendingHandoff,
       resolveAiAgentHandoffTarget: value => value,
       resolveAiAgentConversationHandoffKey: () => 'stable',
     },
     './useFloatingBubble': { useFloatingBubble() {
       bubbleMounts += 1
-      return { bubbleRef: vue.ref(), bubbleStyle: vue.ref({}), isBubbleReady: vue.ref(true) }
+      return {
+        bubbleRef: vue.ref(), bubbleStyle: vue.ref({}), isBubbleReady: vue.ref(true),
+        consumeBubbleDragClick: () => false,
+      }
     } },
     './AiChatDrawer.vue': { __esModule: true, default: vue.defineComponent({
       setup() {
@@ -503,24 +516,122 @@ test('launcher and lazy drawer stay mounted across visibility and owner transiti
   const app = renderer().createApp(load(resolve(src, 'layout/components/AiChat/index.vue')).default)
   app.component('a-badge', { setup: (props, { slots }) => () => vue.h('span', slots.default?.()) })
   app.component('AIcon', () => null)
-  app.mount({ children: [] })
+  app.use(pinia.createPinia())
+  const localChat = load(resolve(src, 'layout/components/AiChat/useLocalAgentChat.ts')).useLocalAgentChatStore()
+  const root = { children: [] }
+  app.mount(root)
   h.flush.onCleanup(() => app.unmount())
-  assert.equal(drawerMounts, 0)
+  const findLauncher = (node = root) => node.class?.includes('ai-float-btn-wrapper')
+    ? node : node.children?.map(child => findLauncher(child)).find(Boolean)
+  return {
+    ...h, authStore, findLauncher, localChat,
+    counts: () => ({ bubbleMounts, drawerMounts, drawerUnmounts }),
+  }
+}
+
+test('launcher and lazy drawer stay mounted across visibility and owner transitions', async t => {
+  const h = launcherHarness(t)
+  assert.equal(h.counts().drawerMounts, 0)
   await h.store.queryAgent('global', { subjectId: 'project' })
   h.store.setDrawer(true)
   await vue.nextTick()
-  assert.equal(drawerMounts, 1)
+  assert.equal(h.counts().drawerMounts, 1)
+  h.store.setDrawer(false)
+  await vue.nextTick()
+  assert.equal(h.counts().drawerUnmounts, 0, 'ordinary close retains the conversation')
+  h.store.setDrawer(true)
+  const replacement = vue.defineComponent(() => () => vue.h('div'))
+  const firstOwner = Symbol(), secondOwner = Symbol()
+  h.localChat.open(firstOwner, replacement, { title: 'First' })
+  h.localChat.open(secondOwner, replacement, { title: 'Second' })
+  h.localChat.close(firstOwner)
+  await vue.nextTick()
+  assert.equal(h.localChat.view.props.title, 'Second')
+  assert.equal(h.store.showAiDrawer, true)
+  h.localChat.close(secondOwner)
+  await vue.nextTick()
+  assert.equal(h.localChat.view, undefined)
+  assert.equal(h.store.showAiDrawer, true)
   h.store.releaseAgentConversation('global')
   await vue.nextTick()
   await h.store.queryAgent('page', { subjectId: 'device' })
   h.store.setDrawer(true)
   await vue.nextTick()
-  assert.equal(bubbleMounts, 1)
-  assert.equal(drawerMounts, 1)
-  assert.equal(drawerUnmounts, 0)
+  assert.deepEqual(h.counts(), { bubbleMounts: 1, drawerMounts: 1, drawerUnmounts: 0 })
 })
 
-test('home and project runtimes refresh route-specific capabilities without freezing live getters', t => {
+test('personal center button permission gates the launcher and programmatic drawer opening', async t => {
+  const h = launcherHarness(t, { granted: false })
+  await h.store.queryAgent('global')
+  h.authStore.setPermission('device/Instance', ['access-ai-agent-code'])
+  h.authStore.setPermission('account-center', ['view'])
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerMounts, 0)
+  assert.equal(h.store.showAiDrawer, false)
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.ok(h.findLauncher(), 'late menu authorization creates the launcher')
+  assert.equal(h.counts().drawerMounts, 0, 'authorization alone does not open the drawer')
+  h.findLauncher().onClick({})
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, true)
+  assert.equal(h.counts().drawerMounts, 1)
+})
+
+test('revoking the personal center button unmounts the drawer and regranting waits for a new click', async t => {
+  const h = launcherHarness(t)
+  await h.store.queryAgent('page', { subjectId: 'device' })
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(h.counts().drawerMounts, 1)
+
+  h.authStore.setPermission('account-center', ['view'])
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerUnmounts, 1)
+  assert.equal(h.store.showAiDrawer, false)
+  h.store.setDrawer(true)
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false, 'page code cannot reopen an unauthorized drawer')
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.ok(h.findLauncher())
+  assert.equal(h.counts().drawerMounts, 1)
+  assert.equal(h.store.showAiDrawer, false)
+  h.findLauncher().onClick({})
+  await vue.nextTick()
+  assert.equal(h.counts().drawerMounts, 2, 'reopening creates a fresh conversation host')
+
+  h.authStore.cleanPermission()
+  await vue.nextTick()
+  assert.equal(Boolean(h.findLauncher()), false)
+  assert.equal(h.counts().drawerUnmounts, 2)
+  assert.equal(h.store.showAiDrawer, false)
+})
+
+test('pending page handoff observes the same personal center button permission', async t => {
+  const h = launcherHarness(t, { granted: false, pendingHandoff: true })
+  await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false)
+  assert.equal(h.counts().drawerMounts, 0)
+
+  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, true, 'an authorized pending handoff may open the drawer')
+  assert.equal(h.counts().drawerMounts, 1)
+  h.authStore.cleanPermission()
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false)
+  assert.equal(h.counts().drawerUnmounts, 1)
+})
+
+for (const projectId of [undefined, 'project']) {
+test(`${projectId ? 'project' : 'system'} runtimes refresh route-specific capabilities without freezing live getters`, t => {
   environment(t)
   const route = vue.reactive({ name: 'a', path: '/a', fullPath: '/a' })
   let menus = [{ code: 'a', title: 'A', path: '/a' }, { code: 'b', title: 'B', path: '/b' }]
@@ -564,10 +675,12 @@ test('home and project runtimes refresh route-specific capabilities without free
     },
   })
   const runtime = load(resolve(src, 'layout/components/AiChat/projectGeneralAgentRuntime.ts')).createProjectGeneralAgentRuntime({
-    route, projectId: 'project', menus: () => menus, router: { push: () => {} },
+    route, projectId, menus: () => menus, router: { push: () => {} },
   })
   const handler = runtime.handleClientToolCall
-  assert.equal(runtime.parameters.sessionClientId, 'projectAiSearchHub:project')
+  assert.equal(runtime.parameters.sessionClientId, projectId ? 'projectAiSearchHub:project' : 'projectAiSearchHub')
+  assert.equal(runtime.parameters.subjectType, projectId ? 'project' : 'runtimeHome')
+  assert.equal(runtime.parameters.subjectId, projectId || 'projectAiSearchHub')
   Object.assign(route, { name: 'b', path: '/b', fullPath: '/b' })
   runtime.refreshContext()
   assert.equal(runtime.handleClientToolCall, handler)
@@ -589,6 +702,177 @@ test('home and project runtimes refresh route-specific capabilities without free
   assert.deepEqual(runtime.parameters.workflowGuides, [])
   assert.deepEqual(runtime.skillBindings, [])
 })
+}
+
+function workspaceRuntimeHarness(t, {
+  privateDeployment = false, projectCode = '', extensions = async () => {},
+  query = async () => ({ success: true, result: [{ agentId: 'general-agent', clientType: 'pagePoint' }] }),
+} = {}) {
+  const flush = environment(t)
+  const route = vue.reactive({ name: 'workbench', path: '/workbench', fullPath: '/workbench', params: {}, query: {} })
+  const menu = vue.reactive({ initialized: true, siderMenus: [] })
+  const queries = []
+  const runtimeOptions = []
+  let disposals = 0
+  // The real context resolver, project wrapper and business hook run together;
+  // only module loading, HTTP and the lower-level tool runtime are external fixtures.
+  const load = createLoader({
+    'vue-router': { useRoute: () => route, useRouter: () => ({ push: () => {} }) },
+    '@jetlinks-web-core/locales': i18n,
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
+    '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
+    '@jetlinks-web-core/utils/project-runtime': {
+      getProjectCodeFromLocation: () => projectCode, normalizeProjectRuntimePath: value => value,
+    },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '@jetlinks-web-core/api/comm': { queryAgentList: (...args) => { queries.push(args); return query(...args) } },
+    '@jetlinks-web-core/layout/components/AiChat/generalAgentExtensionLoader': { loadGeneralAgentExtensions: extensions },
+    './generalAgentExtensionLoader': { createGeneralAgentExtensionLoaderTool: () => ({ id: 'load' }) },
+    '@jetlinks-web-core/layout/components/AiChat/homeAgentCapabilities': { HOME_AGENT_CAPABILITY_CHANGE_EVENT: 'capability-change' },
+    './homeAgentCapabilities': {
+      createHomeAgentRuntime: options => {
+        runtimeOptions.push(options)
+        return {
+          parameters: { subjectType: options.subjectType, subjectId: options.subjectId, systemPrompt: options.systemPromptLines.join('\n') },
+          clientTools: [], subscribeClientTools: () => () => {},
+          getContext: () => ({ capabilities: [] }),
+          dispose: () => { disposals += 1 },
+        }
+      },
+    },
+  })
+  let runtime
+  const app = renderer().createApp({ setup() {
+    runtime = load(resolve(src, '../../modules/jetlinks-ai-ui/views/AiDialogue/composables/useProjectGeneralAgentRuntime.ts'))
+      .useProjectGeneralAgentRuntime()
+    return () => null
+  } })
+  app.mount({ children: [] })
+  let mounted = true
+  const unmount = () => { if (mounted) { app.unmount(); mounted = false } }
+  flush.onCleanup(unmount)
+  return { runtime, route, queries, runtimeOptions, load, flush, unmount, disposals: () => disposals }
+}
+
+for (const privateDeployment of [false, true]) {
+  test(`${privateDeployment ? 'private' : 'SaaS root'} workspace initializes without a project using the general deployment and capabilities`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment })
+    assert.equal(await h.runtime.initialize(), true)
+    assert.equal(h.runtime.error.value, '')
+    assert.equal(h.runtime.agentId.value, 'general-agent')
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub')
+    assert.equal(h.runtime.parameters.value.subjectType, 'runtimeHome')
+    assert.equal(h.runtime.parameters.value.subjectId, 'projectAiSearchHub')
+    assert.deepEqual(h.queries, [['pagePoint', 'projectAiSearchHub']])
+    assert.deepEqual(h.runtimeOptions[0].providerScopes, ['general'])
+    assert.match(h.runtime.parameters.value.systemPrompt, /ProjectGeneralAgent.system.scopePrompt/)
+    assert.doesNotMatch(h.runtime.parameters.value.systemPrompt, /ProjectGeneralAgent.scopePrompt/)
+  })
+
+  test(`${privateDeployment ? 'private' : 'SaaS'} workspace honors resolved project identity and route parameter precedence`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment, projectCode: 'configured-project' })
+    assert.equal(await h.runtime.initialize(), true)
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:configured-project')
+    h.route.params.projectId = ' project-b '
+    await h.flush()
+    assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-b')
+    assert.equal(h.runtime.parameters.value.subjectType, 'project')
+    assert.equal(h.runtime.parameters.value.subjectId, 'project-b')
+  })
+}
+
+test('system and project transitions clear previous user context and preserve session identity', async t => {
+  const h = workspaceRuntimeHarness(t)
+  assert.equal(await h.runtime.initialize(), true)
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query system' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.query.projectId = 'project-a'
+  await h.flush()
+  assert.equal(h.runtime.error.value, '')
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-a')
+  assert.equal(h.runtime.parameters.value.subjectType, 'project')
+  assert.equal(h.runtime.parameters.value.subjectId, 'project-a')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query project' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.query.projectId = '   '
+  await h.flush()
+  assert.equal(h.runtime.error.value, '')
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub')
+  assert.equal(h.runtime.parameters.value.subjectType, 'runtimeHome')
+  assert.equal(h.runtime.parameters.value.subjectId, 'projectAiSearchHub')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  assert.equal(h.disposals(), 2)
+})
+
+test('SaaS root workspace without a project reports actual deployment request failures', async t => {
+  const h = workspaceRuntimeHarness(t, { query: async () => { throw new Error('unreachable backend') } })
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'loadFailed')
+  assert.deepEqual(h.queries, [['pagePoint', 'projectAiSearchHub']])
+})
+
+test('project switches clear previous user context', async t => {
+  const h = workspaceRuntimeHarness(t, { projectCode: 'configured-project' })
+  assert.equal(await h.runtime.initialize(), true)
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:configured-project')
+  h.runtime.recordConversationMessage({ type: 'user', content: 'query previous project' })
+  assert.ok(h.runtimeOptions.at(-1).getLatestUserMessage())
+  h.route.params.projectId = 'project-b'
+  await h.flush()
+  assert.equal(h.runtime.clientId.value, 'projectAiSearchHub:project-b')
+  assert.equal(h.runtime.parameters.value.subjectId, 'project-b')
+  assert.equal(h.runtimeOptions.at(-1).getLatestUserMessage(), undefined)
+  assert.equal(h.disposals(), 1)
+})
+
+test('deployment failures remain retryable and absent deployments stay distinct from request failures', async t => {
+  let attempts = 0
+  const h = workspaceRuntimeHarness(t, { query: async () => {
+    if (++attempts === 1) throw new Error('temporary HTTP failure')
+    return { success: true, result: [] }
+  } })
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'loadFailed')
+  assert.equal(h.runtime.loading.value, false)
+  assert.equal(await h.runtime.initialize(), false)
+  assert.equal(h.runtime.error.value, 'unavailable')
+  assert.equal(h.queries.length, 2)
+})
+
+test('unmount while loading workspace extensions cannot create a late runtime or deployment', async t => {
+  const extensions = deferred()
+  const h = workspaceRuntimeHarness(t, { extensions: () => extensions.promise })
+  const pending = h.runtime.initialize()
+  h.unmount()
+  extensions.resolve()
+  assert.equal(await pending, false)
+  assert.equal(h.runtimeOptions.length, 0)
+  assert.equal(h.queries.length, 0)
+})
+
+for (const privateDeployment of [false, true]) {
+  test(`${privateDeployment ? 'private' : 'SaaS'} shared deployment hook handles an empty project identity`, async t => {
+    const h = workspaceRuntimeHarness(t, { privateDeployment })
+    const scope = vue.effectScope()
+    const projectId = vue.ref('')
+    const deployment = scope.run(() => h.load(resolve(src, 'layout/components/AiChat/useProjectGeneralAgentDeployment.ts'))
+      .useProjectGeneralAgentDeployment(projectId))
+    t.after(() => scope.stop())
+    await h.flush()
+    assert.equal(deployment.agentId.value, 'general-agent')
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub')
+    assert.equal(h.queries.length, 1)
+    projectId.value = 'project-a'
+    await h.flush()
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub:project-a')
+    assert.equal(deployment.agentId.value, 'general-agent')
+    projectId.value = ''
+    await h.flush()
+    assert.equal(deployment.clientId.value, 'projectAiSearchHub')
+    assert.equal(deployment.agentId.value, 'general-agent')
+  })
+}
 
 test('drawer identity changes only for agent, client, subject or explicit conversation identity', () => {
   const source = readFileSync(resolve(src, 'layout/components/AiChat/AiChatDrawer.vue'), 'utf8')

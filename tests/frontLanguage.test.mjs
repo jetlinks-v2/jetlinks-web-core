@@ -43,7 +43,7 @@ const flatten = root => [root, ...root.children.flatMap(flatten)]
 const text = root => [root.text, ...root.children.map(text)].join('')
 const flush = async () => { await setImmediate(); await vue.nextTick() }
 
-function fixture({ browser = 'zh-CN', cache = new Map(), project = false, application = false, micro = false, token = '' } = {}) {
+function fixture({ browser = 'zh-CN', cache = new Map(), project = false, application = false, micro = false, token = '', projectStorage = undefined } = {}) {
   const storage = {
     getItem: key => cache.get(key) ?? null,
     setItem: (key, value) => cache.set(key, String(value)),
@@ -92,8 +92,8 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
     },
     '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value },
     '@jetlinks-web-core/utils/login-background': { resolveLoginBackground: () => ({}) },
-    '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => project, isApplicationRuntime: () => application, getProjectCodeFromLocation: pass, getProjectCodeFromPathname: pass },
-    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: pass },
+    '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => project, isApplicationRuntime: () => application, getProjectCodeFromLocation: () => 'project-code', getProjectCodeFromPathname: () => 'app-code' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => projectStorage },
     './businessApplicationContext': { useBusinessApplicationContext: () => ({}) },
     './module-override': { withModuleStoreOverride: store => store },
     './index': i18n,
@@ -364,6 +364,34 @@ test('platform settings save keeps languages alongside the changed title and unc
   assert.deepEqual(payload, [{ scope: 'front', properties: {
     languages: ['ja', 'en'], title: 'New title', logo: '/existing.png',
   } }])
+})
+
+test('project runtime prefers /system/config/scopes front.title and falls back to browser storage when empty', async () => {
+  const f = fixture({
+    project: true,
+    projectStorage: { projectName: 'Cached Project Name', name: 'Fallback Name' },
+  })
+  f.respond(async () => ({ title: 'Synced Project Title', logo: '/logo.png' }))
+  await f.store.queryInfo()
+  assert.equal(f.store.layout.title, 'Synced Project Title')
+
+  f.respond(async () => ({ title: '   ', logo: '/logo.png' }))
+  await f.store.queryInfo()
+  assert.equal(f.store.layout.title, 'Cached Project Name')
+
+  f.respond(async () => ({ logo: '/logo.png' }))
+  await f.store.queryInfo()
+  assert.equal(f.store.layout.title, 'Cached Project Name')
+})
+
+test('application runtime keeps cached application name over project front.title when currentApplication is absent', async () => {
+  const f = fixture({
+    application: true,
+    projectStorage: { name: 'Cached App Name' },
+  })
+  f.respond(async () => ({ title: 'Project Title' }))
+  await f.store.queryInfo()
+  assert.equal(f.store.layout.title, 'Cached App Name')
 })
 
 test('SaaS project login keeps its earlier two-language selector outside the policy', async t => {

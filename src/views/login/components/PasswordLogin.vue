@@ -156,7 +156,13 @@ watch(() => props.image, () => {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
     margin-bottom: 0.125rem;
+
+    :deep(.ant-checkbox-wrapper) {
+      white-space: nowrap;
+    }
   }
 
   .account-links {

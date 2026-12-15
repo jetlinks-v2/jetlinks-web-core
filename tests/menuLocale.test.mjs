@@ -35,13 +35,18 @@ test('custom menu names, descriptions and unknown menus are preserved', () => {
   assert.equal(resolve({ code: 'customer/menu', name: menu.name }), menu.name)
 })
 
-test('Chinese and English retain server localization and the original fallback', () => {
+test('Chinese and English retain server localization and fallback to base menu when defined', () => {
   let language = 'zh'
-  const resolve = createMenuLocaleResolver([[menu]], () => language)
+  const enMenu = {
+    code: 'system/Function', name: '功能管理',
+    i18nMessages: { name: { en: 'Function Management', ja: '機能管理' } },
+  }
+  const resolve = createMenuLocaleResolver([[menu, enMenu]], () => language)
   assert.equal(resolve(menu), menu.name)
   language = 'en'
   assert.equal(resolve({ ...menu, i18nName: 'Product List' }), 'Product List')
   assert.equal(resolve({ code: menu.code, name: menu.name }), menu.name)
+  assert.equal(resolve({ code: enMenu.code, name: enMenu.name, i18nName: enMenu.name }), 'Function Management')
 })
 
 test('conflicting default definitions do not select an arbitrary translation', () => {

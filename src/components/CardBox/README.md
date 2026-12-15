@@ -95,3 +95,5 @@
 - 聚焦类型检查：新增文件及 `src/components/index.ts` 未产生新错误；全量 `vue-tsc` 仍存在仓库既有类型错误。
 - 全量构建：完成 21441 个模块转换并进入 chunk 渲染，最终因本机 esbuild 内存不足失败，错误为 `runtime: cannot allocate memory`。
 - 文件门禁：本次新增 Vue 文件最大 267 行，没有超过 300 行的文件。
+
+卡片的键盘折叠仅响应卡片自身的 Enter/Space；嵌套按钮、输入框及选择器保留各自键盘行为。

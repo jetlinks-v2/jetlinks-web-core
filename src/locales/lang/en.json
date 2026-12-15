@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "Duration",
+  "components.ConditionFilter.duration.end": "Duration upper bound",
+  "components.ConditionFilter.duration.unit": "Duration unit",
+  "components.ConditionFilter.duration.units.day": "day | days",
+  "components.ConditionFilter.duration.units.hour": "hour | hours",
+  "components.ConditionFilter.duration.units.minute": "minute | minutes",
+  "components.ConditionFilter.duration.units.second": "second | seconds",
+  "components.ConditionFilter.duration.units.millisecond": "millisecond | milliseconds",
   "MetadataValueItem.true": "Yes",
   "MetadataValueItem.false": "No",
   "MetadataSemantics.contextProperty": "Context reference field",
@@ -14,7 +22,46 @@
     "failed": "Objects are temporarily unavailable",
     "retry": "Retry"
   },
-  "MetadataSemantics": {"title":"Semantics","semanticId":"Concept identifier","semanticTypes":"Semantic types","semanticRole":"Field role","valueKind":"Value kind","functionKind":"Execution kind","observedAt":"Sample time field","quality":"Quality field","samplePath":"Path in the original record; undeclared information remains unknown.","unset":"Undeclared","query":"Read-only query","action":"Action","model":"Data and operations","source":"Capability source","memberKind":"Member kind","noMembers":"This source declares no model members","types":{"resource":"Resource","record":"Record","observation":"Observation","result":"Result","event":"Event"},"sections":{"properties":"Properties","query":"Queries","action":"Actions","events":"Events","functions":"Other functions"},"cancel":"Cancel","valueKinds":{"observed":"Observed","calculated":"Calculated","forecast":"Forecast","nominal":"Nominal","setpoint":"Setpoint"}},
+  "MetadataSemantics": {
+    "title": "Semantics",
+    "semanticId": "Concept identifier",
+    "semanticTypes": "Semantic types",
+    "semanticRole": "Field role",
+    "valueKind": "Value kind",
+    "functionKind": "Execution kind",
+    "observedAt": "Sample time field",
+    "quality": "Quality field",
+    "samplePath": "Path in the original record; undeclared information remains unknown.",
+    "unset": "Undeclared",
+    "query": "Read-only query",
+    "action": "Action",
+    "model": "Data and operations",
+    "source": "Capability source",
+    "memberKind": "Member kind",
+    "noMembers": "This source declares no model members",
+    "types": {
+      "resource": "Resource",
+      "record": "Record",
+      "observation": "Observation",
+      "result": "Result",
+      "event": "Event"
+    },
+    "sections": {
+      "properties": "Properties",
+      "query": "Queries",
+      "action": "Actions",
+      "events": "Events",
+      "functions": "Other functions"
+    },
+    "cancel": "Cancel",
+    "valueKinds": {
+      "observed": "Observed",
+      "calculated": "Calculated",
+      "forecast": "Forecast",
+      "nominal": "Nominal",
+      "setpoint": "Setpoint"
+    }
+  },
   "components.ConditionFilter.fieldHelp": "View details",
   "components.SearchFilter.multiValue.item": "Value {index}",
   "components.SearchFilter.multiValue.remove": "Remove value {index}",
@@ -821,6 +868,8 @@
   "dashboardCanvas.swapPlacement": "Switch docking side",
   "dashboardCanvas.close": "Close",
   "ProjectGeneralAgent.subjectName": "Project {0}",
+  "ProjectGeneralAgent.system.subjectName": "Current system",
+  "ProjectGeneralAgent.system.scopePrompt": "This conversation only uses menus and module capabilities authorized for the current account in this system. Business data access follows the existing API permissions.",
   "ProjectGeneralAgent.bubbleTooltip": "Open AI Assistant",
   "ProjectGeneralAgent.prompt.currentPage": "What can I do on this page?",
   "ProjectGeneralAgent.prompt.deviceEntry": "Help me find device management",
@@ -1533,7 +1582,7 @@
   "components.Notice.retry": "Retry",
   "components.Notice.unreadCount": "{count} unread",
   "components.Notice.allRead": "No unread notifications",
-  "components.Notice.messageCenter": "Go to message center",
+  "components.Notice.messageCenter": "Go to Message Center",
   "components.Notice.emptyNotifications": "No unread notifications",
   "components.Notice.emptyAnnouncements": "No unread announcements",
   "components.Notice.todayTime": "Today {time}",
@@ -1698,10 +1747,10 @@
   "Login.accountPlaceholder": "Email / phone / account",
   "Login.independentAccountPlaceholder": "Enter account",
   "Login.passwordPlaceholder": "Enter password",
-  "Login.verifyCodePlaceholder": "Enter verification code",
+  "Login.verifyCodePlaceholder": "Verification code",
   "Login.mobilePlaceholder": "Enter phone number",
   "Login.emailPlaceholder": "Enter email",
-  "Login.rememberMe": "Keep me logged in for 7 days",
+  "Login.rememberMe": "Stay signed in (7d)",
   "Login.forgotPassword": "Forgot password",
   "Login.forgotPasswordLink": "Forgot password?",
   "Login.loginButton": "Login",
@@ -1745,15 +1794,15 @@
   "init-home.index.011072-22": "MQTT device",
   "init-home.index.011072-23": "Initialize data",
   "init-home.index.011072-24": "Initialize device access sample data",
-  "CrudTable.index.150716-0": "view",
+  "CrudTable.index.150716-0": "View",
   "CrudTable.index.150716-1": "Add",
   "CrudTable.index.150716-2": "Edit",
   "CrudTable.index.150716-3": "Delete",
   "CrudTable.index.150716-4": "Confirm deletion？",
   "MetadataValueItem.index.6754398-1": "Please input",
   "MetadataValueItem.index.6754398-2": "Please select",
-  "MetadataValueItem.index.6754398-3": "Please input array",
-  "MetadataValueItem.index.6754398-4": "Please input object",
+  "MetadataValueItem.index.6754398-3": "Enter array",
+  "MetadataValueItem.index.6754398-4": "Enter object",
   "BatchImport.index.250528-1": "Batch Import",
   "BatchImport.index.250528-2": "Uploading files",
   "BatchImport.index.250528-3": "Click to upload a file",
@@ -1799,7 +1848,7 @@
   "PersonalToken.TokenCard.515931-5": "Description",
   "PersonalToken.TokenCard.515931-6": "View",
   "PersonalToken.TokenCard.515931-7": "Edit",
-  "PersonalToken.TokenCard.515931-8": "Are you sure to delete this token?",
+  "PersonalToken.TokenCard.515931-8": "Are you sure you want to delete this token?",
   "PersonalToken.TokenCard.515931-9": "Delete",
   "PersonalToken.TokenCard.515931-10": "Invalid reason: User has been disabled",
   "PersonalToken.TokenCard.515931-11": "Invalid reason: Token has expired",
@@ -2272,8 +2321,8 @@
   "PersonalCenter.action": "Actions",
   "PersonalCenter.bindingsCount": "{bound} bound · {total} sign-in methods",
   "PersonalCenter.bindingFailed": "Could not update sign-in bindings. Please try again.",
-  "PersonalCenter.ssoHint": "Once bound, you can use these methods to sign in from the login page without entering a password. An administrator configures sign-in methods under Open & Integrate > Third-Party Login.",
-  "PersonalCenter.noSsoBindings": "No sign-in methods are available. Ask an administrator to check the configuration and status under Open & Integrate > Third-Party Login.",
+  "PersonalCenter.ssoHint": "Once linked, you can use these methods to sign in from the login page without entering a password. An administrator configures sign-in methods under Open & Integration > Third-Party Login.",
+  "PersonalCenter.noSsoBindings": "No sign-in methods are available. Ask an administrator to check the configuration and status under Open & Integration > Third-Party Login.",
   "PersonalCenter.ssoHintOperations": "Once bound, you can use these methods to sign in from the login page without entering a password. An administrator configures sign-in methods under System Management > Application Management.",
   "PersonalCenter.noSsoBindingsOperations": "No sign-in methods are available. Ask an administrator to check the configuration and status under System Management > Application Management.",
   "PersonalCenter.bindingUnsupported": "This sign-in method cannot be bound on this page yet.",
@@ -2360,7 +2409,7 @@
   "PersonalToken.permissions.search": "Search permission names or actions",
   "PersonalToken.permissions.authorizedCount": "{count} authorized actions",
   "PersonalToken.permissions.scopeCount": "{count} selected",
-  "PersonalToken.permissionMode.follow": "Follow account",
+  "PersonalToken.permissionMode.follow": "Inherit account permissions",
   "PersonalToken.permissionMode.followHint": "Same permissions as your account",
   "PersonalToken.permissionMode.readonly": "Read-only",
   "PersonalToken.permissionMode.readonlyHint": "Query only; cannot modify data or issue commands",
@@ -2447,7 +2496,7 @@
   "PersonalCenter.nameRequired": "Enter your name",
   "PersonalCenter.nameTooLong": "Name must not exceed 20 characters; it currently has {count}",
   "PersonalCenter.accountIdLabel": "Account ID",
-  "PersonalCenter.ssoSettingsName": "Open & Integration › Single Sign-On",
+  "PersonalCenter.ssoSettingsName": "Open & Integration › Third-Party Login",
   "PersonalCenter.ssoSettingsNameOperations": "System Management › Application Management",
   "PersonalCenter.goConfigure": "Configure ›",
   "PersonalCenter.channelUnconfiguredAdmin": "Ask an administrator to enable this channel",
@@ -2568,7 +2617,7 @@
   "PlatformSettings.refreshFailed": "Configuration saved, but refresh failed. Retry the refresh without saving again.",
   "PlatformSettings.saveFailed": "Save failed. Your draft is retained for retry.",
   "PlatformSettings.waitUpload": "Finish cropping or uploading images before submitting",
-  "PlatformSettings.initHint": "Review basic settings, menus, roles and initial data, then submit together.",
+  "PlatformSettings.initHint": "Review basic settings, menus and initial data, then submit together.",
   "PlatformSettings.initFailed": "“{step}” did not complete. Later steps stopped. Review and retry.",
   "PlatformSettings.initialize": "Confirm and initialize",
   "PlatformSettings.initialization": "Finalize initialization",
@@ -2946,7 +2995,7 @@
   "Type.index.270840-0": "Please select data type",
   "UnitSelect.index.507061-0": "Please select a unit",
   "Metadata.index.838029-0": "Confirm reset?",
-  "Metadata.index.838029-1": "After resetting, the product's physical model configuration will be used",
+  "Metadata.index.838029-1": "After resetting, the product's thing model configuration will be used",
   "Metadata.index.838029-2": "Reset operation",
   "Metadata.index.838029-3": "Quick import",
   "Metadata.index.838029-4": "Model TSL",
@@ -2978,5 +3027,328 @@
   "Base.columns.448718-43": "file",
   "Base.columns.448718-44": "password",
   "Base.columns.448718-45": "geographical position",
-  "PersonalCenter.notificationTelegram": "Telegram"
+  "PersonalCenter.notificationTelegram": "Telegram",
+  "PlatformSettings.initHintWithoutData": "Review basic settings and menus, then submit together.",
+  "InitMenu.owner.iot": "Base menus",
+  "InitMenu.owner.app": "Application menus",
+  "InitMenu.column.code": "Code",
+  "InitMenu.column.name": "Name",
+  "InitMenu.column.url": "Path",
+  "InitMenu.column.sortIndex": "Sort",
+  "InitMenu.loadFailed": "Failed to load menus. Please retry.",
+  "components.data.091431-20": "Device Alarm Cleared",
+  "components.data.091431-21": "Compliance Alarm",
+  "components.data.091431-22": "Security Alarm",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "Workspace navigation",
+      "workbench": "Workbench",
+      "overview": "Data Overview"
+    },
+    "appLauncher": {
+      "ariaLabel": "All applications",
+      "switchApp": "Switch application",
+      "searchPlaceholder": "Search apps, categories or tags",
+      "filterByTag": "Filter applications by tag",
+      "favorites": "Favorites",
+      "all": "All",
+      "current": "Current",
+      "favorite": "Favorite",
+      "unfavorite": "Remove favorite",
+      "tagsLabel": "Categories / Tags",
+      "newTag": "New tag",
+      "newTagPlaceholder": "Tag name",
+      "tagName": "Tag name",
+      "tagNameRequired": "Please enter a tag name",
+      "tagNameDuplicate": "\"{name}\" already exists",
+      "tagDeleted": "Deleted tag \"{name}\"",
+      "undo": "Undo",
+      "cancel": "Cancel",
+      "save": "Save",
+      "done": "Done",
+      "pickApps": "Select apps",
+      "rename": "Rename",
+      "delete": "Delete",
+      "appCount": "{count} apps",
+      "selectedCount": "{count} selected",
+      "emptySearch": "No apps matching \"{keyword}\"",
+      "emptyFavorites": "No favorite apps yet",
+      "emptyFavoritesHint": "Click the star icon on an app to pin it here",
+      "emptyCategory": "No apps in this category",
+      "emptyCustomTagHint": "Click \"Select apps\" to add apps"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "Default App",
+      "describe": "Uncategorized business and system menus"
+    },
+    "apps": {
+      "device-ops": "Device Ops",
+      "store-ops": "Store Ops",
+      "resources": "Resources",
+      "video": "Video",
+      "alarm": "Alarms",
+      "inspection": "Inspection",
+      "ai": "AI",
+      "rule-engine": "Rule Engine",
+      "ops": "Operations",
+      "open-integration": "Open & Integration",
+      "algorithm": "Algorithms",
+      "system": "System Settings"
+    },
+    "categories": {
+      "daily": "Daily Operations",
+      "monitoring": "Monitoring & Response",
+      "resources": "Resources & Runtime",
+      "ai": "Intelligence & Analytics",
+      "config": "Configuration & Build",
+      "general": "General"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "Good morning",
+      "morning": "Good morning",
+      "noon": "Good afternoon",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "withName": "{period}, {name}"
+    },
+    "common": {
+      "undo": "Undo",
+      "close": "Close",
+      "retry": "Retry",
+      "loadFailed": "Failed to load data. Please try again.",
+      "loadFailedTitle": "Load failed",
+      "hideBlock": "Hide \"{name}\""
+    },
+    "blocks": {
+      "activity": "Activity",
+      "setup": "Getting Started",
+      "quickLinks": "Quick Links",
+      "mobile": "Mobile App"
+    },
+    "hero": {
+      "freshProgress": "Newly provisioned · Getting started {done} / {total}",
+      "setupProgress": "Getting started {done} / {total}",
+      "pendingAlarmsWithSevere": "{pending} pending alarms · {severe} critical",
+      "pendingAlarms": "{pending} pending alarms",
+      "noPendingAlarms": "No pending alarms",
+      "offlineDevices": "{count} devices offline",
+      "allDevicesOnline": "All devices online"
+    },
+    "ask": {
+      "placeholder": "Ask AI Assistant: query data, configure project, or handle alarms",
+      "ariaLabel": "Ask AI Assistant",
+      "send": "Send"
+    },
+    "ai": {
+      "drawerTitle": "AI Assistant",
+      "unavailable": "AI Assistant module is unavailable or not authorized"
+    },
+    "alarm": {
+      "title": "Alarms",
+      "addConfig": "Add alarm rule",
+      "configAction": "Alarm rules",
+      "freshEmptyTitle": "No alarm rules configured",
+      "freshEmptyDesc": "Configure alarm rules to track offline devices, threshold alerts, and anomalies here.",
+      "emptyTitle": "No alarms",
+      "pending": "Pending",
+      "severe": "Critical",
+      "general": "Normal",
+      "recent30d": "Last 30 days",
+      "allClearTitle": "No pending alarms",
+      "allClearDesc": "{count} handled in the last 30 days"
+    },
+    "space": {
+      "title": "Spaces",
+      "createAction": "New space",
+      "manageAction": "Space management",
+      "defaultType": "Space",
+      "topNodes": "Top spaces",
+      "subNodes": "Sub-spaces",
+      "totalNodes": "Total spaces",
+      "childCount": "{count} sub-spaces",
+      "descendantCount": "{count} descendants",
+      "viewAll": "View all {count}",
+      "guideDesc": "Communities, buildings, units, floors, and rooms are organized as spaces so devices, alarms, and tasks map to exact locations.",
+      "treeCaption": "Spaces form a tree",
+      "treeDemo": {
+        "community": "Star River",
+        "communityTag": "Community",
+        "building": "Bldg 1",
+        "buildingTag": "Building",
+        "unit": "Unit 2",
+        "unitTag": "Unit",
+        "floor": "Floor 12",
+        "floorTag": "Floor",
+        "room": "1201",
+        "roomTag": "Room"
+      }
+    },
+    "device": {
+      "title": "Devices",
+      "addAction": "Connect device",
+      "emptyTitle": "No devices connected",
+      "emptyDesc": "Connect gateways, sensors, or cameras to monitor online status and recent reports here.",
+      "filterAria": "Filter by device status",
+      "tabs": {
+        "all": "All",
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "emptyOnline": "No online devices",
+      "emptyOffline": "No offline devices",
+      "columns": {
+        "name": "Device name",
+        "product": "Product",
+        "space": "Space",
+        "status": "Status",
+        "lastReport": "Last reported"
+      },
+      "status": {
+        "online": "Online",
+        "offline": "Offline",
+        "notActive": "Inactive"
+      },
+      "unboundSpace": "Unassigned",
+      "neverReported": "Never reported",
+      "viewAll": "View all {count} devices"
+    },
+    "activity": {
+      "title": "Activity",
+      "range30d": "Last 30 days",
+      "kindAria": "Activity type",
+      "emptyTitle": "No activity yet",
+      "emptyDesc": "Daily alarm and work order trends will appear here once devices are active.",
+      "tabs": {
+        "alarm": "Alarms",
+        "workOrder": "Work orders"
+      },
+      "workOrderEmptyTitle": "No work order data",
+      "workOrderEmptyDesc": "Daily work order creation trends will appear here once enabled.",
+      "alarmSummary": "alarms · {today} today",
+      "chartAria": "Daily new alarms over the last 30 days",
+      "axisStart": "30 days ago",
+      "axisToday": "Today"
+    },
+    "setup": {
+      "title": "Getting Started",
+      "allDoneTitle": "Project setup complete",
+      "allDoneDesc": "You can expand the steps anytime to revisit configuration pages.",
+      "viewSteps": "View steps",
+      "collapseSteps": "Collapse",
+      "markDone": "Complete",
+      "markUndone": "Mark incomplete",
+      "steps": {
+        "space": {
+          "title": "Set up spaces",
+          "desc": "Organize sites, buildings, floors, and rooms into a space tree so devices and alerts map to physical locations.",
+          "actionPrimary": "Open Space Management"
+        },
+        "people": {
+          "title": "Add members & roles",
+          "desc": "Create accounts for operators and assign roles so alarms and tasks can be delegated cleanly.",
+          "actionUsers": "Add members",
+          "actionRoles": "Configure roles"
+        },
+        "device": {
+          "title": "Connect devices",
+          "desc": "Onboard gateways, sensors, and cameras to track real-time connectivity and telemetry.",
+          "actionDevice": "Connect device",
+          "actionProduct": "Products"
+        },
+        "alarm": {
+          "title": "Configure alarms & notifications",
+          "desc": "Define alarm conditions and notification channels so critical issues reach the right people.",
+          "actionConfig": "Alarm rules",
+          "actionChannel": "Notification channels"
+        },
+        "inspect": {
+          "title": "Schedule inspections",
+          "desc": "Create recurring inspection plans to automatically dispatch field checks to on-duty staff.",
+          "actionPlan": "New inspection plan",
+          "actionTemplate": "Inspection templates"
+        }
+      }
+    },
+    "notices": {
+      "title": "Notifications",
+      "markAllRead": "Mark all read",
+      "emptyTitle": "No unread notifications",
+      "defaultCategory": "System notice"
+    },
+    "quickLinks": {
+      "title": "Quick Links",
+      "edit": "Edit",
+      "done": "Done",
+      "remove": "Remove",
+      "removeAria": "Remove \"{name}\"",
+      "empty": "No links added",
+      "addSection": "Add",
+      "items": {
+        "space": "Spaces",
+        "devices": "Devices",
+        "alarmConfig": "Alarm Rules",
+        "inspection": "Inspections",
+        "users": "Members",
+        "notify": "Notifications",
+        "products": "Products",
+        "video": "Video",
+        "alarmList": "Alarm List",
+        "scene": "Scene Linkage",
+        "roles": "Roles",
+        "overview": "Overview",
+        "messages": "Message Center",
+        "account": "Account Center"
+      }
+    },
+    "usage": {
+      "title": "Usage",
+      "emptyTitle": "No quota data",
+      "unlimited": "Unlimited",
+      "staticPlanHint": "Subscription & quotas",
+      "renew": "Renew",
+      "expand": "Expand"
+    },
+    "mobile": {
+      "title": "Mobile App",
+      "qrAria": "Mobile app QR code",
+      "appName": "JetLinks App",
+      "desc": "Scan to sign in and handle alarms, work orders, and inspections on the go.",
+      "stores": "App Store · Android Market"
+    },
+    "customize": {
+      "title": "Customize Workbench",
+      "hiddenCount": "{count} hidden",
+      "toggleAria": "Show \"{name}\""
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago"
+    },
+    "toast": {
+      "blockHidden": "Hidden \"{name}\". Restore anytime in Customize Workbench.",
+      "stepDone": "Completed \"{name}\"",
+      "routeUnavailable": "This page is unavailable or not authorized for your account",
+      "staticInspectionEntry": "Inspection entry is currently a static preview",
+      "staticRenewHint": "Renewal entry is currently static preview only",
+      "staticExpandHint": "Expansion entry is currently static preview only"
+    }
+  },
+  "projectShell": {
+    "navAriaLabel": "Main navigation",
+    "topbarNavAriaLabel": "Page tabs",
+    "back": "Back",
+    "moreTabs": "More",
+    "openMenu": "Open menu",
+    "collapseSider": "Collapse sidebar",
+    "expandSider": "Expand sidebar",
+    "emptyMenus": "No accessible menus",
+    "searchPlaceholder": "Search menu",
+    "recentVisits": "Recent"
+  }
 }

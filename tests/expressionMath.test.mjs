@@ -4,16 +4,76 @@ import { createComponentLoader } from './helpers/componentRuntime.mjs'
 import { effectScope, nextTick } from 'vue'
 const loader=createComponentLoader()
 const {expressionMath,parseMathExpression,createMathParser}=loader('components/Expression/math.ts')
-const {expressionDocument}=loader('components/Expression/document.ts')
+const {expressionDocument,expressionCompletions}=loader('components/Expression/document.ts')
 const {parseExpressionDocument}=loader('components/Expression/parse.ts')
 const {explanationFacts}=loader('components/Expression/presentation.ts')
 const t=key=>key
+
+test('unavailable fields keep readable source labels and distinct identities without entering the candidate catalog',()=>{
+  const old={type:'reference',id:'steps',path:['old-step','output','rows','0','quality','valid']}
+  const another={...old,path:['old-step','output','rows','0','quality','stale']}
+  const ctx={references:[{id:'steps',path:['old-step','output','rows','0'],label:'Read facts · Returned record',sourceLabel:'Read facts',schema:{type:'object'}}],functions:[]}
+  const root={type:'logical',operator:'and',operands:[old,another]}
+  const original=structuredClone({root,ctx})
+  const translate=key=>({referenceUnavailable:'Reference unavailable',referenceUnavailableHint:'Choose an available field'}[key] || key)
+  const document=expressionDocument(root,ctx,translate)
+  const tokens=document.tokens.filter(item=>item.kind === 'reference')
+  assert.deepEqual(tokens.map(item=>item.label),['Read facts · Reference unavailable','Read facts · Reference unavailable · 2'])
+  assert.ok(tokens.every(item=>item.unavailable && item.title === 'Choose an available field'))
+  assert.equal(document.text.includes('old-step'),false)
+  assert.equal(document.text.includes('quality'),false)
+  assert.deepEqual(expressionCompletions(document,ctx.functions,translate).filter(item=>item.type === 'variable').map(item=>item.label),['Read facts · Returned record'])
+  const math=expressionMath(root,ctx,translate)
+  assert.match(math.macros.JLb.def,/is-unavailable/)
+  assert.match(math.macros.JLc.def,/is-unavailable/)
+  assert.deepEqual(parseMathExpression(math.latex,root,ctx,translate),root)
+  assert.deepEqual({root,ctx},original)
+})
+
+test('restored declarations replace unavailable labels without changing the saved reference',()=>{
+  const root={type:'reference',id:'sensor',path:['valid']}
+  const ctx={references:[],functions:[]}
+  assert.equal(expressionDocument(root,ctx,t).tokens[0].unavailable,true)
+  ctx.references.push({...root,label:'Sensor reading · Data valid',displayLabel:'Data valid',sourceLabel:'Sensor reading',schema:{type:'boolean'}})
+  const token=expressionDocument(root,ctx,t).tokens[0]
+  assert.equal(token.unavailable,undefined)
+  assert.equal(token.label,'Sensor reading · Data valid')
+  const math=expressionMath(root,ctx,t)
+  assert.equal(math.macros.JLa.def.includes('is-unavailable'),false)
+  assert.deepEqual(parseMathExpression(math.latex,root,ctx,t),root)
+})
 const literal=(value,valueType='int')=>({type:'literal',valueType,value})
 const read={type:'reference',id:'temperature',path:[]}
 const context={references:[{...read,label:'温度'},{id:'params',path:['limit'],label:'温度阈值'}],functions:[{id:'math.max',name:'最大值',minimumArguments:1,maximumArguments:16},{id:'math.sqrt',name:'平方根',minimumArguments:1,maximumArguments:1}],resultLabels:[{value:2,label:'过热'}]}
 const binary=(operator,left,right)=>({type:'binary',operator,left,right})
 const condition=binary('ge',read,literal('80'))
+
+test('contextual references keep their source in one editable macro and retain stable AST identities',()=>{
+  const first={type:'reference',id:'steps',path:['read','output','value']},second={type:'reference',id:'steps',path:['review','output','value']}
+  const references=[{...first,label:'Read · Returned record · Value',displayLabel:'Reading',sourceLabel:'Read'},
+    {...second,label:'Review · Returned record · Value',displayLabel:'Reading',sourceLabel:'Review'}]
+  const root=binary('gt',first,second),ctx={references,functions:[]}
+  const projected=expressionMath(root,ctx,t)
+  assert.match(projected.macros.JLa.def,/expression-math-reference-source/)
+  assert.ok(projected.macros.JLa.def.includes('Read'))
+  assert.ok(projected.macros.JLb.def.includes('Review'))
+  assert.equal(projected.macros.JLa.captureSelection,true)
+  assert.equal(projected.macros.JLa.def.includes('Returned record'),false)
+  assert.deepEqual(parseMathExpression(projected.latex,root,ctx,t),root)
+  const doc=expressionDocument(root,ctx,t)
+  assert.deepEqual(doc.tokens.filter(token=>token.kind === 'reference').map(token=>token.label),['Read · Reading','Review · Reading'])
+})
 const branch={type:'conditional',condition,whenTrue:literal('2'),whenFalse:{type:'conditional',condition:binary('ge',read,literal('60')),whenTrue:literal('1'),whenFalse:literal('0')}}
+
+test('identical declared labels remain distinguishable without changing reference identity',()=>{
+  const first={type:'reference',id:'first',path:['value']},second={type:'reference',id:'second',path:['value']}
+  const ctx={references:[first,second].map(item=>({...item,label:'Read · Value',displayLabel:'Value',sourceLabel:'Read'})),functions:[]}
+  const root=binary('add',first,second)
+  const document=expressionDocument(root,ctx,t),projection=expressionMath(root,ctx,t)
+  assert.deepEqual(document.tokens.filter(token=>token.kind === 'reference').map(token=>token.label),['Read · Value','Read · Value · 2'])
+  assert.notEqual(projection.macros.JLa.def,projection.macros.JLb.def)
+  assert.deepEqual(parseMathExpression(projection.latex,root,ctx,t),root)
+})
 
 test('当前文档的解析目录可复用，失败输入不污染后续解析；不同目录互不串值',()=>{
   const root=binary('add',read,literal('9007199254740993','long'))
