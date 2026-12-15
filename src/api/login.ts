@@ -141,7 +141,7 @@ export interface IdentityConfirmParams extends IdentityResponseResult {
  * 获取登录方式
  */
 export const getIdentityProviders = () =>
-  userIdentityRequest.get<IdentityProvider[]>(`/providers`, {}, loginRequestConfig)
+  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, loginRequestConfig)
 
 /**
  * 验证邮箱或者手机号等
