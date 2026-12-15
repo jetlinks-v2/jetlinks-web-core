@@ -60,8 +60,10 @@
     @close="onClose"
     @anchor-drag="handlePanelAnchorDrag"
     @panel-size-change="handlePanelSizeChange"
-    v-if="canUseAi && drawerMounted"
-    :open="showAiDrawer && showAiButton"
+    v-if="(canUseAi && drawerMounted) || localAgentChatView"
+    :open="!!localAgentChatView || (canUseAi && showAiDrawer && showAiButton)"
+    :normal-mounted="canUseAi && drawerMounted"
+    :local-chat="localAgentChatView"
     :agentList="agentList"
     :active-client-id="activeClientId"
     :parameters="parameters"
@@ -80,6 +82,7 @@ import AiChatDrawer from './AiChatDrawer.vue'
 import { useAIStore } from '@jetlinks-web-core/store'
 import { storeToRefs } from 'pinia'
 import { useFloatingBubble } from './useFloatingBubble'
+import { useLocalAgentChatStore } from './useLocalAgentChat'
 import { RobotOutlined } from '@ant-design/icons-vue'
 import {
   hasPendingAiAgentHandoff,
@@ -91,7 +94,8 @@ import './AiChatLauncher.less'
 const { t: $t } = useI18n()
 const route = useRoute()
 const aiStore = useAIStore()
-// The store exposes the launcher only after the permission-checked deployment query succeeds.
+const localChat = useLocalAgentChatStore()
+const { view: localAgentChatView } = storeToRefs(localChat)
 const {
   showAiDrawer,
   showAiButton,
@@ -102,6 +106,7 @@ const {
   activeClientId,
   pendingClientId,
 } = storeToRefs(aiStore)
+// The store exposes the launcher only after the permission-checked deployment query succeeds.
 const canUseAi = computed(() => showAiButton.value && agentList.value.length > 0)
 const drawerRef = ref()
 const manualPanelSize = ref()
@@ -119,14 +124,15 @@ const {
   moveBubbleBy,
 } = useFloatingBubble({
   onDragMove: (delta) => {
-    if (showAiDrawer.value) {
+    if (showAiDrawer.value || localAgentChatView.value) {
       drawerRef.value?.movePanelBy?.(delta)
     }
   },
 })
 
 const onClose = () => {
-  aiStore.setDrawer(false)
+  if (localAgentChatView.value) localChat.close()
+  else aiStore.setDrawer(false)
 }
 
 const onToggle = () => {
@@ -139,7 +145,10 @@ const handleBubbleClick = (event) => {
     event.stopPropagation()
     return
   }
-  onToggle()
+  if (localAgentChatView.value) {
+    localChat.close()
+    aiStore.setDrawer(true)
+  } else onToggle()
 }
 
 const handlePanelAnchorDrag = (delta) => {

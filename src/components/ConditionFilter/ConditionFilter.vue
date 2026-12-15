@@ -2850,7 +2850,7 @@ onUnmounted(() => {
     padding: var(--condition-filter-padding-block) 0.625rem;
     background: var(--color-jet-bg-container);
     border: 1px solid var(--jet-theme-border-color-1);
-    border-radius: var(--r-2);
+    border-radius: var(--shell-radius-control-multi, var(--r-2));
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
     &:hover {
@@ -2906,7 +2906,7 @@ onUnmounted(() => {
     font-size: var(--fs-14);
     line-height: 1.5rem;
     border: 1px solid transparent;
-    border-radius: var(--jet-theme-button-r);
+    border-radius: var(--r-pill);
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
   }
 

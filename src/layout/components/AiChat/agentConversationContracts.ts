@@ -423,6 +423,13 @@ export interface AgentConversationMessage {
   inputOptionId?: string;
 }
 
+/** In-memory transcript and input handler. This conversation never creates a transport session. */
+export interface LocalAgentConversation {
+  messages: AgentConversationMessage[];
+  waiting: boolean;
+  send: (content: string) => boolean;
+}
+
 export interface AgentConversationMarkdownLinkPayload {
   href: string;
   text: string;

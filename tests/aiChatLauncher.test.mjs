@@ -24,6 +24,7 @@ async function renderLauncher(overrides) {
     'vue-i18n':{useI18n:()=>({t:key=>key})},
     'vue-router':{useRoute:()=>({name:'Overview',path:'/overview'})},
     '@jetlinks-web-core/store':{useAIStore:()=>state},
+    './useLocalAgentChat':{useLocalAgentChatStore:()=>reactive({view:undefined})},
     pinia:{storeToRefs:store=>toRefs(store)},
     './useFloatingBubble':{useFloatingBubble:()=>({bubbleRef:ref(),bubbleStyle:{},isBubbleReady:true})},
     './agentHandoff':{

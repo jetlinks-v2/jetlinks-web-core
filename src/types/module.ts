@@ -119,11 +119,60 @@ export type MenuButton = {
   [key: string]: unknown
 }
 
+export interface MenuAppI18nMap {
+  zh_CN?: string
+  zh?: string
+  'zh-CN'?: string
+  en_US?: string
+  en?: string
+  'en-US'?: string
+  ja_JP?: string
+  ja?: string
+  'ja-JP'?: string
+  [locale: string]: string | undefined
+}
+
+export interface MenuAppCategoryOption {
+  /** 分类唯一编码 */
+  code: string
+  /** 默认分类名称 */
+  name?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 分类国际化文案 */
+  i18nMessages?: MenuAppI18nMap
+}
+
+export interface MenuAppOption {
+  /** 应用唯一标识；为空或缺失时归入默认应用 */
+  code: string
+  /** 应用默认名称 */
+  name?: string
+  /** 应用描述 */
+  describe?: string
+  /** 图标名称（AIcon/iconfont）或 Logo 图片 URL */
+  icon?: string
+  /** 主题色（Hex），用于圆角渐变图标 */
+  color?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 单个分类（编码或对象） */
+  category?: string | MenuAppCategoryOption
+  /** 多个分类 */
+  categories?: Array<string | MenuAppCategoryOption>
+  /** 应用名称与描述的多语言文案 */
+  i18nMessages?: {
+    name?: MenuAppI18nMap
+    describe?: MenuAppI18nMap
+  }
+}
+
 export type MenuItemOptions = Record<string, unknown> & {
   routeName?: string
   routeTarget?: string
   show?: boolean
   meta?: RouteMeta
+  app?: MenuAppOption
 }
 
 export interface MenuItem {

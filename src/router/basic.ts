@@ -6,6 +6,30 @@ import {
   rememberLoginRedirect,
 } from '@jetlinks-web-core/views/login/utils/redirect'
 
+export const WORKBENCH_ROUTE: RouteRecordRaw = {
+  path: '/workbench',
+  name: 'project/Workbench-parent',
+  redirect: '/workbench',
+  component: () => import('@jetlinks-web-core/layout/BasicLayoutPage.vue'),
+  meta: {
+    title: '工作台',
+    hideInMenu: true,
+    security: RouteSecurityLevel.AUTHENTICATED,
+  },
+  children: [
+    {
+      path: '/workbench',
+      name: 'project/Workbench',
+      meta: {
+        title: '工作台',
+        hideInMenu: true,
+        security: RouteSecurityLevel.AUTHENTICATED,
+      },
+      component: () => import('@jetlinks-web-core/views/workbench/index.vue'),
+    },
+  ],
+}
+
 export const USER_CENTER_ROUTE: RouteRecordRaw = {
   path: '/account',
   name: 'Account',
