@@ -3,6 +3,24 @@ import test from 'node:test'
 import { h } from 'vue'
 import { createComponentLoader, createComponentRenderer, flush } from './helpers/componentRuntime.mjs'
 
+test('共同分类下的同名字段保留来源，按来源分组时使用短名称',async()=>{
+  const previousDocument=globalThis.document;globalThis.document={}
+  class Field {
+    constructor(){this.value='0';this.selection={ranges:[[0,0]]}}
+    get lastOffset(){return 0} getValue(){return this.value} getElementInfo(){return {latex:'',depth:0}}
+    setAttribute(){} addEventListener(){} removeEventListener(){} remove(){} focus(){} executeCommand(){}
+  }
+  const load=createComponentLoader({'vue-i18n':{useI18n:()=>({t:key=>key})},'@vueuse/core':{onClickOutside(){}},mathlive:{MathfieldElement:Field},'mathlive/fonts.css':{},'./math-semantic.css?inline':{__esModule:true,default:''}})
+  const {useMathEditor}=load('components/Expression/useMathEditor.ts')
+  const {renderer,root}=createComponentRenderer();let editor
+  const references=['A','B','C'].map(id=>({id,path:[],label:`${id} · Reading`,sourceLabel:id,displayLabel:'Reading',group:id==='C'?'C':'Data',schema:{type:'double'}}))
+  const app=renderer.createApp({setup(){editor=useMathEditor({modelValue:{version:1,root:{type:'literal',valueType:'int',value:'0'}},context:{references,functions:[]}},()=>{});editor.host.value={appendChild(){}};return()=>h('div')}})
+  try {
+    app.mount(root);await flush()
+    assert.deepEqual(editor.referenceOptions.value.map(item=>item.label),['A · Reading','B · Reading','Reading'])
+  } finally {app.unmount();globalThis.document=previousDocument}
+})
+
 for (const [id, count] of [['math.abs', 1], ['math.min', 2]]) {
   test(`函数菜单接管焦点后仍在原选区插入 ${id}`, async () => {
     let field, editor

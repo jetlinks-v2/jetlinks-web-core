@@ -293,3 +293,19 @@ test('multiline focus can reach its actions, while queued inline blur cannot con
   scope.stop(); await blur
   assert.equal(confirmations, 0)
 })
+
+test('a field definition owner can rename without creating a layout name override', t => {
+  const state = reactive({ fields: [{ key: 'a', label: 'Original', type: 'text' }], layout: { version: 1, sections: [{ id: 's', label: 'Content', items: [{ key: 'a' }] }] } })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const designer = scope.run(() => useFormDesigner({ fields: () => state.fields, layout: () => state.layout, sampleValues: () => ({}),
+    update: layout => { state.layout = layout }, locale: () => 'en', sectionLabel: () => ({ label: 'New' }),
+    renameField: (key, name) => { state.fields.find(field => field.key === key).label = name } }, ref()))
+  designer.editTitle('a')
+  designer.titleDraft.value = 'Renamed'
+  designer.finishTitle()
+  assert.equal(state.fields[0].key, 'a')
+  assert.equal(state.fields[0].label, 'Renamed')
+  assert.equal(state.layout.sections[0].items[0].label, undefined)
+  assert.equal(state.layout.sections[0].items[0].i18nMessages, undefined)
+})
