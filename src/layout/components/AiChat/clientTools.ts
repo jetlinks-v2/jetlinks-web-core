@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import type { AgentConversationSessionFileApi } from './agentConversationContracts';
+import type { AgentConversationClientToolEnvironment, AgentConversationSessionFileApi } from './agentConversationContracts';
 import { withAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request';
 import i18n from '@jetlinks-web-core/locales';
 import { aiClientToolRegistry } from './clientToolRegistry';
@@ -247,6 +247,10 @@ export interface AiClientToolExecutionContext {
   responseId?: string;
   logicalToolCallId?: string;
   turnSeq?: number;
+  /** Server clock at the start of this turn, in epoch milliseconds. */
+  turnStartedAt?: number;
+  /** BCP 47 locale for this answer, independent of the page locale. */
+  locale?: string;
   userMessage?: string;
   userInputResolution?: AiClientToolUserInputResolution;
 }
@@ -257,9 +261,7 @@ export interface AiClientToolCall {
   arguments?: Record<string, any>;
   executionContext?: AiClientToolExecutionContext;
   /** Session-scoped browser facts supplied by the conversation host, never model arguments. */
-  environment?: {
-    timeZone?: string;
-  };
+  environment?: AgentConversationClientToolEnvironment;
   sessionFiles?: AiClientToolSessionFileApi;
   /** Installed renderer contracts for generic post-execution delivery; they never select a producer. */
   presentationCapabilities?: readonly GeneralAgentMarkdownPresentationCapability[];

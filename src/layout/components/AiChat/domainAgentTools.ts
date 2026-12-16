@@ -277,6 +277,14 @@ export interface DomainAgentTimeScopeDescriptions {
   endTime: string
 }
 
+const domainTimeBinding = {
+  rangeArgument: 'timeRange',
+  startArgument: 'startTime',
+  endArgument: 'endTime',
+  customValue: 'custom',
+  encoding: 'date-time',
+} as const
+
 /**
  * Defines one discriminated time scope for model-facing question-data tools.
  * The root constraint is serialized by the shared client-tool adapter, so owning modules never handle `_schema`.
@@ -288,6 +296,7 @@ export const createDomainAgentTimeScopeContract = (
   parameterSchema: AiClientToolParameterSchema
   inputAlternatives: ClientToolInputAlternative[]
   temporal: ClientToolTemporalAuthoring<Record<string, unknown>>
+  temporalArgumentBinding: typeof domainTimeBinding & { semantic: 'temporal' }
 } => ({
   inputs: [
     {
@@ -357,12 +366,9 @@ export const createDomainAgentTimeScopeContract = (
     },
   ],
   temporal: defineClientToolTemporalRange<Record<string, unknown>>({
-    rangeArgument: 'timeRange',
-    startArgument: 'startTime',
-    endArgument: 'endTime',
-    customValue: 'custom',
-    encoding: 'date-time',
+    ...domainTimeBinding, resolveArguments: bindDomainAgentTimeRange,
   }),
+  temporalArgumentBinding: { semantic: 'temporal', ...domainTimeBinding },
 })
 
 const domainAgentProperty = (
@@ -563,6 +569,16 @@ export const resolveDomainAgentTimeRange = (
   }
 
   return { start, end, label }
+}
+
+/** Freeze only declared presets. Explicit user windows and older hosts keep their existing behavior. */
+export const bindDomainAgentTimeRange = (
+  args: Record<string, unknown>,
+  turnStartedAt?: number,
+) => {
+  if (!Number.isFinite(turnStartedAt) || !args.timeRange || args.timeRange === 'custom') return args
+  const { start, end } = resolveDomainAgentTimeRange(args, { now: turnStartedAt })
+  return { ...args, timeRange: 'custom', startTime: start, endTime: end }
 }
 
 export const resolveDomainAgentInteger = (
