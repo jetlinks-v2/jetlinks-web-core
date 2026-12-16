@@ -161,7 +161,8 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     return module.exports
   }
   const load = name => evaluate(resolve(root, 'src', name.endsWith('.ts') ? name : `${name}.ts`))
-  const utils = evaluate(join(dirname(require.resolve('@jetlinks-web/utils/package.json')), 'src/storage.ts'))
+  dependencies['@jetlinks-web/utils/dist/index'] = evaluate(join(dirname(require.resolve('@jetlinks-web/utils/package.json')), 'src/storage.ts'))
+  const utils = load('utils/jetlinks-utils-compat')
   dependencies['@jetlinks-web/utils'] = { ...utils, randomString: () => Math.random().toString(36), onlyMessage() {} }
   const core = evaluate(join(dirname(require.resolve('@jetlinks-web/core/package.json')), 'src/axios.ts'))
   const socketCalls = []
@@ -889,4 +890,38 @@ test('App 启动消费跨源登录参数，业务 query 保留，回跳标记不
   run(...Object.values(bindings))
   assert.deepEqual(replacements, [{ query: { tab: 'all' }, hash: '' }])
   assert.equal(f.storage.getItem('loginRedirect'), null)
+})
+
+for (const fromCloud of [true, false]) {
+  test(`application logout keeps the selected application (cloud source: ${fromCloud})`, async t => {
+    const f = fixture(t, { href: 'http://localhost:9201/app/a/#/overview' })
+    if (fromCloud) f.storage.setItem('pFrom', 'http://localhost:9100')
+    f.storage.setItem(tokenKey, 'root-token')
+    f.storage.setItem('project_a', JSON.stringify({ domain: projectCode, scope: 'a', token: 'app-token' }))
+    f.navigation.jumpLogin({ reason: 'logout' })
+    await delay(5)
+    const target = fromCloud
+      ? 'http://localhost:9100/app/a/#/login?reason=logout&clearToken=true'
+      : 'http://localhost:9201/app/a/#/login?reason=logout'
+    assert.deepEqual(f.navigations, [target])
+    assert.equal(f.storage.getItem(tokenKey), 'root-token')
+    assert.deepEqual(JSON.parse(f.storage.getItem('project_a')), { domain: projectCode, scope: 'a' })
+
+    f.setLocation(target)
+    f.utils.setToken('old-destination-token')
+    f.storage.setItem('jetlinks_verify_cache', 'old-verification')
+    const login = f.load('router/login-session')
+    assert.equal(login.isProjectLoginEntry(), true)
+    assert.equal(login.consumeLogoutLoginEntry(f.packageApi.clearVerifyCache), true)
+    assert.equal(f.utils.getToken(), undefined)
+    assert.equal(f.storage.getItem(tokenKey), 'root-token')
+    assert.equal(f.storage.getItem('jetlinks_verify_cache'), null)
+  })
+}
+
+test('application session expiry preserves its pathname and deep link', async t => {
+  const f = fixture(t, { href: 'http://localhost:9201/app/a/#/overview?view=all' })
+  f.navigation.jumpLogin()
+  await delay(5)
+  assert.deepEqual(f.navigations, ['http://localhost:9201/app/a/#/login?redirect=%2Foverview%3Fview%3Dall'])
 })

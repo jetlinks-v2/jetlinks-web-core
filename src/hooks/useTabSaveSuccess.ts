@@ -2,7 +2,7 @@ import { randomString } from '@jetlinks-web/utils'
 import {isSaaS, isSubApp} from '@jetlinks-web-core/utils/consts'
 import { useMenuStore } from '@jetlinks-web-core/store'
 import {
-  createProjectRuntimeHref,
+  createCurrentRuntimeHref,
   getProjectIdFromLocation,
   getProjectRuntimeConfig,
   isProjectRuntime,
@@ -48,15 +48,13 @@ export const useTabSaveSuccess = (code: string = '', options?: OptionsType) => {
         runtime.fixedProject || (runtime.projectStorageEnabled && isProjectRuntime())
       )
       const domain = getProjectIdFromLocation()
-      // project 模式未固定项目编码时，保留当前地址中的项目，避免跳到租户登录入口。
-      const projectCode = runtime.projectCode || domain
       const beforeHash = isSaaS && domain ? `/${domain}` : ''
       const targetPath = location.hash
         ? useRuntimePath
-          ? createProjectRuntimeHref(projectCode, path)
+          ? createCurrentRuntimeHref(path)
           : `${beforeHash}/#${path}`
         : path
-      const url = [location.origin, targetPath, '?', _params.toString()].join('')
+      const url = [location.origin, targetPath, targetPath.includes('?') ? '&' : '?', _params.toString()].join('')
 
       if (isSubApp) { // 微前端
         const globalData = (window as any).microApp.getGlobalData() as { api: Record<string, any>}

@@ -19,8 +19,15 @@ import {
   setApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
 import { prepareApplicationAccess } from '@jetlinks-web-core/utils/application-access'
-import { createProjectRuntimeHref, getApplicationRuntimeEntry, getProjectCodeFromLocation, getProjectCodeFromPathname, isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
-import { getProjectStorage, isProjectStorageEnabled } from '@jetlinks-web-core/utils/project-storage'
+import {
+  createProjectRuntimeHref,
+  getApplicationRuntimeEntry,
+  getProjectCodeFromLocation,
+  getProjectCodeFromPathname,
+  getProjectIdFromLocation,
+  isProjectRuntime,
+} from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
 import { useMenuStore } from './menu'
 import { FORBIDDEN_PATH, NO_MENU_REASON } from '@jetlinks-web-core/router/forbidden'
@@ -44,7 +51,7 @@ const isProjectEntry = (application?: BusinessApplicationEntry) => (
 
 const getCurrentProjectContext = (projectCodeHint?: string, applicationId = getApplicationRuntimeEntry().applicationId) => {
   const locationCode = normalizeText(projectCodeHint) || getProjectCodeFromLocation()
-    || (isProjectStorageEnabled() ? getProjectCodeFromPathname() : '')
+    || (isProjectStorageEnabled() ? getProjectIdFromLocation() : '')
   const locationStorage = getProjectStorage(locationCode)
   const domain = normalizeText(locationStorage?.domain)
   // 没有父项目会话的应用入口不能把应用 ID 生成为“项目”切换项。
@@ -150,7 +157,7 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     const result = normalizeBusinessApplications<BusinessApplicationEntity>(response)
     const pathApplicationId = resolvePathEntry ? result.find(item => item.id === pathnameCode)?.id : undefined
     const entries = withProjectEntry(result, projectCodeHint, preferredApplicationId || pathApplicationId)
-    // 普通项目入口默认保留项目菜单；子账号登录会显式调用 enterFirstApplication 进入首个业务应用。
+    // 项目入口先保留项目菜单，默认应用由运行端根据角色决定。
     const selected = selectInitialApplication(entries, preferredApplicationId || pathApplicationId)
     if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId) && !selected) {
       throw new ApplicationEntryUnavailableError()
@@ -205,6 +212,15 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       || getCurrentProjectContext(options.currentProjectCode).projectCode
     const path = result.firstMenuPath || `${FORBIDDEN_PATH}?reason=${NO_MENU_REASON}`
 
+    // 直登应用时可能没有父项目会话。只在用户明确切回项目后交接当前凭证。
+    const source = getProjectStorage(getProjectIdFromLocation())
+    if (source?.token && source.domain === projectCode) {
+      setProjectStorage(projectCode, {
+        ...source,
+        scope: undefined,
+        name: source.projectName || projectEntry.name,
+      })
+    }
     currentApplication.value = projectEntry
     setApplicationScope()
     window.location.assign(createProjectRuntimeHref(projectCode, path))

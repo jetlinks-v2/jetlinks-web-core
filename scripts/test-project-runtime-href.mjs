@@ -40,7 +40,7 @@ for (const scenario of scenarios) {
     }],
   })
   globalThis.window = { location: { pathname: '/current-project/' } }
-  const { createProjectRuntimeHref, redirectLegacyProjectHash } = await import(
+  const { createProjectRuntimeHref, createApplicationRuntimeHref, createCurrentRuntimeHref, redirectLegacyProjectHash } = await import(
     `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`
   )
   for (const project of ['p_p9m9b7', 'other-project', '', '项目 A']) {
@@ -54,6 +54,17 @@ for (const scenario of scenarios) {
       assertions += 2
     }
   }
+  const path = '/visualization/preview/draft?mode=preview'
+  const appHref = scenario.environment
+    ? `/app/app%20A/#${path}`
+    : `${scenario.base}#${path}&applicationScope=app+A`
+  assert.equal(createApplicationRuntimeHref('app A', path), appHref)
+  const url = new URL(appHref, 'https://runtime.example')
+  window.location = { pathname: url.pathname, hash: url.hash, search: url.search }
+  window.sessionStorage = { getItem: () => null, setItem() {} }
+  assert.equal(createCurrentRuntimeHref(path), appHref)
+  assertions += 2
+
   assert.equal(redirectLegacyProjectHash('#/project/old/visualization/preview/draft?mode=preview'), true)
   assert.equal(window.location.href, `${!scenario.environment ? scenario.base : '/old/'}#/visualization/preview/draft?mode=preview`)
   assertions += 2

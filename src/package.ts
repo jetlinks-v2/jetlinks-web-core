@@ -221,7 +221,7 @@ export const initPackages = ({ accountOnly = false } = {}) => {
                 .replace(/\/undefined(?=\/|$)/g, '')
                 .replace(/\/$/, '')
             const params = new URLSearchParams({ [tokenKey]: projectStorage.token })
-            const domain = String(projectStorage.domain || projectContext.projectId || '').trim()
+            const domain = getRequestTenantDomain()
             if (domain) params.set('X-Tenant-Domain', domain)
             url = `${api}/messaging/${encodeURIComponent(projectStorage.token)}?${params}`
         }

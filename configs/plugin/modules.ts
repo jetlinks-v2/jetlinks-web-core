@@ -5,7 +5,7 @@ const rootPath = path.resolve(__dirname, "../../../")
 const modulesBasePath = path.resolve(rootPath, 'modules')
 
 function registerModulesAlias() {
-  const modulesAlias = {}
+  const modulesAlias: Record<string, string> = {}
   try {
     const folders = fs.readdirSync(modulesBasePath)
     folders?.map((name) => {
