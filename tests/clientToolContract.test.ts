@@ -7062,6 +7062,28 @@ test('semantic fact profiles cap fields and category cardinality', () => {
   assert.equal(empty.facts, undefined)
 })
 
+test('a private file source does not expose rows when storage is unavailable or rejects the upload', async () => {
+  for (const sessionFiles of [undefined, {
+    toUri: (path: string) => 'fs://' + path,
+    upload: async (path: string) => ({ ok: false, path }),
+  }]) {
+    const stream = createAiClientToolRecordStream({
+      source: createAiClientToolArrayRecordSource([{ payload: 'private-row' }]),
+      schema: { type: 'object' }, bindingName: 'records', outputShape: 'tabular.records',
+      limits: { previewLimit: 0 },
+    })
+    const result = await deliverAiClientToolResult(stream, {
+      call: { id: 'private-export', toolName: 'read', sessionFiles },
+      outputs: [{ name: 'records', shape: 'tabular.records', type: 'structured-data',
+        audience: 'reusable-source', mediaType: 'application/x-ndjson', delivery: 'auto' }],
+    }) as any
+    assert.equal(result.complete, false)
+    assert.deepEqual(result.data.sample, [])
+    assert.equal(JSON.stringify(result).includes('private-row'), false)
+    assert.equal(result.outputBindings, undefined)
+  }
+})
+
 test('file failure degrades to the retained sample with truthful returnedCount', async () => {
   const records = Array.from({ length: 5 }, (_, index) => ({ index }))
   const removals: Array<{ path: string; ignoreMissing?: boolean }> = []
@@ -7245,6 +7267,8 @@ test('record streams share one audience policy and exact NDJSON digest across in
     schema: { type: 'object', properties: { id: { type: 'string', 'x-ai-role': 'identifier' } } },
     bindingName: 'records',
     outputShape: shape,
+    recordPath: '$',
+    fields: [{ name: 'id', type: 'string', role: 'identifier' }],
   })
   const output = (audience: 'model-evidence' | 'client-presentation' | 'reusable-source') => [{
     name: 'records', type: 'structured-data' as const, shape, mediaType, audience, delivery: 'auto' as const,
@@ -7363,6 +7387,10 @@ test('record streams share one audience policy and exact NDJSON digest across in
   assert.equal(reusableFile.data.delivery, 'session-file')
   assert.equal(reusableFile.evidence.complete, true)
   assert.equal(reusableFile.outputBindings[0].sourceDigest, expectedDigest)
+  for (const delivered of [requiredInline, reusableFile]) {
+    assert.equal(delivered.outputBindings[0].recordPath, '$')
+    assert.equal(delivered.outputBindings[0].fields[0].role, 'identifier')
+  }
 })
 
 test('empty record streams keep evidence separate from required carrier admission', async () => {

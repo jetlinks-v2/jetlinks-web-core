@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import test from 'node:test'
 import { effectScope, nextTick, ref } from 'vue'
+import { transformSync } from 'esbuild'
 
-import {
-  useAiChatComposerIntent,
-} from '../src/layout/components/AiChat/useAiChatComposerIntent.ts'
-import {
-  GENERAL_AGENT_COMPOSER_INTENT_EVENT,
-} from '../src/layout/components/AiChat/generalAgentExtensions.ts'
+// Test the composable without loading unrelated business providers through the extensions registry.
+const sourceUrl = new URL('../src/layout/components/AiChat/useAiChatComposerIntent.ts', import.meta.url)
+const extensionsSource = readFileSync(new URL('../src/layout/components/AiChat/generalAgentExtensions.ts', import.meta.url), 'utf8')
+const eventDeclaration = extensionsSource.match(/GENERAL_AGENT_COMPOSER_INTENT_EVENT = '([^']+)'/)
+assert.ok(eventDeclaration)
+const GENERAL_AGENT_COMPOSER_INTENT_EVENT = eventDeclaration[1]
+const require = createRequire(import.meta.url)
+const module = { exports: {} }
+const { code } = transformSync(readFileSync(sourceUrl, 'utf8'), { loader: 'ts', format: 'cjs' })
+new Function('require', 'module', 'exports', code)(
+  id => id === './generalAgentExtensions' ? { GENERAL_AGENT_COMPOSER_INTENT_EVENT } : require(id),
+  module, module.exports,
+)
+const { useAiChatComposerIntent } = module.exports
 
 test('floating composer intent focuses the current input and scopes params to one send', async () => {
   const target = new EventTarget()
