@@ -79,8 +79,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import AiChatDrawer from './AiChatDrawer.vue'
-import { useAIStore, useAuthStore } from '@jetlinks-web-core/store'
-import { ACCESS_AI_AGENT_CODE, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
+import { useAIStore } from '@jetlinks-web-core/store'
 import { storeToRefs } from 'pinia'
 import { useFloatingBubble } from './useFloatingBubble'
 import { useLocalAgentChatStore } from './useLocalAgentChat'
@@ -95,9 +94,6 @@ import './AiChatLauncher.less'
 const { t: $t } = useI18n()
 const route = useRoute()
 const aiStore = useAIStore()
-const authStore = useAuthStore()
-// 所有页面共用个人中心的按钮权限，权限尚未加载时也不挂载会话。
-const canUseAi = computed(() => authStore.hasPermission(`${USER_CENTER_MENU_CODE}:${ACCESS_AI_AGENT_CODE}`))
 const localChat = useLocalAgentChatStore()
 const { view: localAgentChatView } = storeToRefs(localChat)
 const {
@@ -110,6 +106,8 @@ const {
   activeClientId,
   pendingClientId,
 } = storeToRefs(aiStore)
+// The store exposes the launcher only after the permission-checked deployment query succeeds.
+const canUseAi = computed(() => showAiButton.value && agentList.value.length > 0)
 const drawerRef = ref()
 const manualPanelSize = ref()
 const drawerMounted = ref(false)

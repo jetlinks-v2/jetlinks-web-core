@@ -1588,6 +1588,7 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
       name: helpToolId,
       description: i18n.global.t('components.AiChat.toolHelp.description'),
       help: i18n.global.t('components.AiChat.toolHelp.help'),
+      expands: { displayInternal: true },
       ...defineAiClientToolContract({
         routingKind: 'discovery',
         routing: {

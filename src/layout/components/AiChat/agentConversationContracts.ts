@@ -35,6 +35,7 @@ export type AgentConversationProviderManifest = Record<string, AgentConversation
 
 export type AgentConversationMessageType =
   | 'user'
+  | 'user_supplement'
   | 'assistant'
   | 'tool_call'
   | 'tool_result'
