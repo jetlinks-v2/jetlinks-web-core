@@ -11,23 +11,16 @@ const load = createComponentLoader({
 const Tabs = load('components/SlantedTabs/index.vue').default
 
 for (const flush of [false, true]) for (const first of [true, false]) {
-  test(`${flush ? 'flush' : 'default'} ${first ? 'first' : 'internal'} tab renders a complete 1px vector border`, async () => {
+  test(`${flush ? 'flush' : 'default'} ${first ? 'first' : 'internal'} active tab renders flat underline tab without slanted SVG outline`, async () => {
     const app = createSSRApp({ render: () => h(Tabs, {
       flush, activeKey: first ? 'first' : 'second',
       options: [{ key: 'first', label: 'First' }, { key: 'second', label: 'Second' }],
     }) })
     app.component('AIcon', passthrough('icon'))
     const html = await renderToString(app)
-    const outlines = [...html.matchAll(/<svg[^>]*class="slanted-tabs__outline"[\s\S]*?<\/svg>/g)]
-    assert.equal(outlines.length, 1)
-    const outline = outlines[0][0]
-    assert.match(outline, /stroke-width="1"/)
-    assert.match(outline, /vector-effect="non-scaling-stroke"/)
-    assert.match(outline, /aria-hidden="true"/)
-    assert.doesNotMatch(outline, /clip-path|<clipPath/)
-    const path = outline.match(/\sd="([^"]+)"/)[1]
-    assert.equal(path.includes('H'), !flush, 'only standalone tabs draw their own top edge')
-    assert.equal(path.includes('V'), !flush && first, 'only the standalone first tab draws a straight left edge')
-    assert.equal((path.match(/M/g) || []).length, flush && !first ? 2 : 1, 'flush internal tabs keep two separate side edges')
+    assert.doesNotMatch(html, /class="slanted-tabs__outline"/)
+    const activeTabs = [...html.matchAll(/class="slanted-tabs__tab is-active"[^>]*aria-selected="true"/g)]
+    assert.equal(activeTabs.length, 1)
+    assert.match(html, /class="slanted-tabs__label"/)
   })
 }

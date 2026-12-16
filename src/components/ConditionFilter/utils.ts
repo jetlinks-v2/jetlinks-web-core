@@ -1,6 +1,6 @@
 import { randomString } from '@jetlinks-web/utils'
 import type { ConditionFieldSchema, ConditionFilterRouteVersion, ConditionTerm } from './types'
-import { isConditionFieldArrayTermType } from './schema'
+import { isConditionFieldArrayTermType, isNestedConditionTerm } from './schema'
 
 type Token = {
   value: string
@@ -117,7 +117,7 @@ const normalizeLogicType = (type: string | undefined, index: number) => {
 }
 
 export const isConditionGroup = (item: ConditionTerm | undefined): item is ConditionTerm & { terms: ConditionTerm[] } => {
-  return Array.isArray(item?.terms)
+  return Array.isArray(item?.terms) && (!item.column || item.terms.length > 0)
 }
 
 export const isConditionClause = (
@@ -1004,6 +1004,9 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
       })
     }
 
+    if (isNestedConditionTerm(column.search, nextItem.termType) && Array.isArray(nextItem.value)) {
+      nextItem.value = buildOutputTerms(nextItem.value, column.search.nestedFields)
+    }
     const normalizedItem = normalizeOutputTermValue(nextItem)
 
     // 兼容旧 Search：handleTerms 在字段改名、值转换及 like/nlike 处理完成后接收最终条件。

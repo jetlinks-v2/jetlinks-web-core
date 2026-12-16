@@ -17,16 +17,10 @@ import { objectOverviewMessages } from './messages'
 import { selectionKey } from '../../object-capability/dashboard'
 import { objectMemberContentGroup } from '../../object-capability/content'
 import type { DataCapabilityRuntime, OperationEvent } from '../../data-capability/types'
-import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
+import type { ObjectContentEntry } from '../../object-capability/types'
 import type { ObjectMember, ObjectMemberPresentation, ObjectMemberSelection, ObjectReference } from '../../object-capability/types'
 
-export interface ObjectContentEntry {
-  selection: ObjectMemberSelection
-  member?: ObjectMember
-  presentation?: ObjectMemberPresentation
-  state: ObjectMemberState
-  related?: boolean
-}
+export type { ObjectContentEntry } from '../../object-capability/types'
 const props = defineProps<{ title?: string; object?: ObjectReference; section?: ObjectSectionPresentation; entries: ObjectContentEntry[]; openOperation?: (entry: ObjectContentEntry) => void; preview?: boolean; appearance?: 'card' | 'section' | 'embedded'; collapsible?: boolean; position?: ObjectReadingPosition; runtime: () => DataCapabilityRuntime | undefined }>()
 useObjectPresentationRegistry()
 const emit = defineEmits<{ retry: []; add: []; open: [object: ObjectReference]; operation: [event: OperationEvent]; 'content-height': [height: number]; position: [position: ObjectReadingPosition]; visible: [selections: ObjectMemberSelection[]] }>()

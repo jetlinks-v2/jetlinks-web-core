@@ -2,6 +2,7 @@
 export * from './auth'
 export * from './user'
 export * from './menu'
+export * from './menuApp'
 export * from './system'
 export * from './application'
 export * from './businessApplication'

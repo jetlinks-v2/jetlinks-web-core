@@ -5,6 +5,7 @@ import { setParamsValue } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
   getApplicationRuntimeEntry,
+  isApplicationRuntime,
   isFromCloud,
   isProjectRuntime,
   normalizeProjectRuntimePath,
@@ -213,9 +214,13 @@ export const useMenuStore = defineStore('menu', () => {
       const routerRoutes = router.getRoutes()
 
       if (!router.hasRoute('saas-tenant-root')) {
+        const firstPath = getFirstMenuPath(context.menuRoutes)
+        const defaultRootRedirect = firstPath
+          ? (isProjectRuntime() && !isApplicationRuntime() ? '/workbench' : firstPath)
+          : (to => forbiddenLocation(to.query, true))
         context.menuRoutes.push({
           path: '/',
-          redirect: getFirstMenuPath(context.menuRoutes) || (to => forbiddenLocation(to.query, true)),
+          redirect: defaultRootRedirect,
         })
       }
 

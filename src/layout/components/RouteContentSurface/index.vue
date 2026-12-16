@@ -9,7 +9,7 @@
       :background="panel.background"
       :bordered="panel.bordered"
     >
-      <PageRouteView />
+      <PageRouteView transition />
     </ContentPanel>
   </div>
 
@@ -19,7 +19,7 @@
   -->
   <template v-else>
     <div ref="chromeElement" class="route-content-surface__chrome"></div>
-    <PageRouteView />
+    <PageRouteView transition />
   </template>
 </template>
 

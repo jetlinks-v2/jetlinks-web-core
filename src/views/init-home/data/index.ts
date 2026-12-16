@@ -1,34 +1,18 @@
-import proMenu from './baseMenu';
-import {getModulesMenu} from '@jetlinks-web-core/utils/modules'
-import { omit } from 'lodash-es'
-/**
- * 合并菜单数据
- * @param tree1 基础菜单数据
- * @param tree2 云端菜单数据
- * @returns 合并后的菜单数据
- */
-export const mergeTrees = (tree1: any[], tree2: any[]) => {
-  const map = new Map();
+import proMenu from './baseMenu'
+import { getModulesMenu } from '@jetlinks-web-core/utils/modules'
+import type { MenuItem } from '../Menu/utils'
 
-  function addToMap(nodes: any[]) {
-    for (const node of nodes) {
-      if (!map.has(node.code)) {
-        map.set(node.code, { ...node, children: [] });
-      } else {
-        const oldValue = map.get(node.code);
-        map.set(node.code, { ...oldValue, ...omit(node, ['children']) });
-      }
-      const existing = map.get(node.code);
-
-      const mergeChildren = mergeTrees(existing.children || [], node.children || []);
-      existing.children = mergeChildren.length ? mergeChildren : null
-    }
+/** 同归属的菜单可以补充字段和子节点，子菜单省略归属时继承父级。 */
+export const mergeTrees = (tree1: MenuItem[], tree2: MenuItem[], inheritedOwner?: string): MenuItem[] => {
+  const menus = new Map<string, MenuItem>()
+  for (const { children, ...menu } of [...tree1, ...tree2]) {
+    const owner = menu.owner || inheritedOwner
+    const key = JSON.stringify([owner, menu.code])
+    const previous = menus.get(key)
+    const mergedChildren = mergeTrees(previous?.children || [], children || [], owner)
+    menus.set(key, { ...previous, ...menu, children: mergedChildren.length ? mergedChildren : undefined })
   }
-
-  addToMap(tree1);
-  addToMap(tree2);
-
-  return Array.from(map.values());
+  return [...menus.values()]
 }
 
 export const handleMenuOptions = (menus: any[], p: { id: string, name: string}): any[] => menus.map(item => ({
@@ -37,12 +21,6 @@ export const handleMenuOptions = (menus: any[], p: { id: string, name: string}):
   options: { appName: p.id || p.name, ...item.options }
 }))
 
-const BaseMenuFn = () => {
-  const modules = getModulesMenu()
-  let baseModuleMenu: any = [...proMenu]
-  baseModuleMenu = mergeTrees(baseModuleMenu, modules)
-  console.log(baseModuleMenu)
-  return baseModuleMenu
-}
+const BaseMenuFn = (defaultOwner?: string) => mergeTrees(proMenu, getModulesMenu(), defaultOwner)
 
 export default BaseMenuFn

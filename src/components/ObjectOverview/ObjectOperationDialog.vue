@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import ObjectOperationPanel from './ObjectOperationPanel.vue'
-import type { ObjectContentEntry } from './ObjectContentGroup.vue'
+import type { ObjectContentEntry } from '../../object-capability/types'
 import type { ObjectFunctionMetadata, ObjectReference } from '../../object-capability/types'
 import type { DataCapabilityRuntime, OperationEvent, PersistedOperationBinding } from '../../data-capability/types'
 import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'

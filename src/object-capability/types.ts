@@ -62,7 +62,7 @@ export interface ObjectPresentationHints {
 /** Original metadata projection. Execution Schema is derived once, never used to replace it. */
 export interface ObjectValueType {
   type: string
-  expands?: Record<string, unknown> & { semanticTypes?: string[] }
+  expands?: Record<string, unknown> & { appliesTo?: ObjectApplicability; semanticTypes?: string[] }
   unit?: string
   elements?: Array<{ value: unknown; text?: string; textI18n?: Record<string, string> }>
   trueText?: string
@@ -90,12 +90,14 @@ export interface ObjectValueEditorProps {
   modelValue?: unknown
   context?: ObjectValueContext
 }
+/** Ordered predicates describe a candidate. The originating service decides instance membership. */
+export interface ObjectApplicability { terms: Array<Record<string, unknown>> }
 export interface ObjectPropertyMetadata {
   id: string
   name?: string
   description?: string
   valueType: ObjectValueType
-  expands?: Record<string, unknown> & { semanticRole?: string; semanticTypes?: string[]; presentation?: ObjectPresentationHints; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
+  expands?: Record<string, unknown> & { appliesTo?: ObjectApplicability; semanticRole?: string; semanticTypes?: string[]; presentation?: ObjectPresentationHints; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
 }
 /** References to read-only commands in the same logical source; relation owns the wire contract. */
 export interface ObjectDataAccess {
@@ -122,7 +124,7 @@ export interface ObjectFunctionMetadata {
   description?: string
   inputs?: ObjectPropertyMetadata[]
   output?: ObjectValueType
-  expands?: Record<string, unknown>
+  expands?: Record<string, unknown> & { appliesTo?: ObjectApplicability }
 }
 export interface ObjectEventMetadata {
   id: string
@@ -132,7 +134,7 @@ export interface ObjectEventMetadata {
   expands?: Record<string, unknown>
 }
 export interface ObjectModel {
-  expands?: Record<string, unknown> & { semanticTypes?: string[] }
+  expands?: Record<string, unknown> & { appliesTo?: ObjectApplicability; semanticTypes?: string[] }
   properties?: ObjectPropertyMetadata[]
   functions?: ObjectFunctionMetadata[]
   events?: ObjectEventMetadata[]
@@ -145,6 +147,14 @@ export interface ObjectProviderModel {
   identity: boolean
   status?: 'available' | 'unavailable'
   metadata: ObjectModel
+}
+export interface ObjectMemberState { status: 'loading' | 'ready' | 'failed'; value?: unknown; references?: ObjectReferenceValue; refreshError?: boolean }
+export interface ObjectContentEntry {
+  selection: ObjectMemberSelection
+  member?: ObjectMember
+  presentation?: ObjectMemberPresentation
+  state: ObjectMemberState
+  related?: boolean
 }
 export interface ObjectMemberRef {
   type: string
@@ -159,6 +169,7 @@ export interface ObjectMember {
   identitySource?: boolean
   /** Classification of this provider's model fragment, not of the whole business object. */
   sourceSemanticTypes?: string[]
+  sourceAppliesTo?: ObjectApplicability
   description?: string
   metadata: ObjectPropertyMetadata | ObjectFunctionMetadata
   schema?: CapabilitySchema

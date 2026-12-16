@@ -60,7 +60,7 @@
               type="text"
               @click="goAccountCenter(entry.key)"
             >
-              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" />
+              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" aria-hidden="true" />
               <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
               <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
             </a-button>
@@ -78,7 +78,7 @@
               :aria-busy="logoutLoading"
               @click="handleLogout"
             >
-              <AIcon v-if="!logoutLoading" class="layout-sidebar-user__menu-icon" type="LogoutOutlined" />
+              <AIcon v-if="!logoutLoading" class="layout-sidebar-user__menu-icon" type="LogoutOutlined" aria-hidden="true" />
               <span class="layout-sidebar-user__menu-text">{{ $t('components.LayoutSidebarUser.logout') }}</span>
             </a-button>
           </div>

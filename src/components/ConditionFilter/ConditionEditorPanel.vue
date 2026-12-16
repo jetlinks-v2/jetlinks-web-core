@@ -1,12 +1,13 @@
 ﻿<script setup lang="ts">
-import type { PropType } from 'vue'
+import { defineAsyncComponent, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConditionOptionPanel from './ConditionOptionPanel.vue'
 import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import ValueItem from '../Search/Filter/ValueItem.vue'
 import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
-import { isConditionFieldArrayTermType } from './schema'
+import { isConditionFieldArrayTermType, isNestedConditionTerm } from './schema'
+import { buildQueryFilter, cloneTerms } from './utils'
 import { isSetTermType } from '../Search/Filter/setting'
 
 const props = defineProps({
@@ -34,6 +35,7 @@ const { t: $t } = useI18n()
 const columnsMap = useColumnsMap()
 const optionsMap = useColumnItemOptions()
 const draftValue = ref<any>()
+const NestedConditionFilter = defineAsyncComponent(() => import('./ConditionFilter.vue'))
 
 const currentColumn = computed(() => {
   if (!props.column) {
@@ -58,10 +60,11 @@ const currentColumn = computed(() => {
 
 const title = computed(() => currentColumn.value?.title || '')
 const termType = computed(() => props.term?.termType)
+const isNestedMode = computed(() => isNestedConditionTerm(currentColumn.value?.search, termType.value))
 const optionPanelConfig = computed(() => currentColumn.value?.search?.optionPanel)
-const isOptionPanelMode = computed(() => ['select', 'tree', 'treeSelect'].includes(currentColumn.value?.search?.type || '') || !!optionPanelConfig.value?.loadOptions)
+const isOptionPanelMode = computed(() => !isNestedMode.value && (['select', 'tree', 'treeSelect'].includes(currentColumn.value?.search?.type || '') || !!optionPanelConfig.value?.loadOptions))
 const hideTitle = computed(() => optionPanelConfig.value?.hideTitle ?? isOptionPanelMode.value)
-const panelWidth = computed(() => `${optionPanelConfig.value?.width || (isOptionPanelMode.value ? 320 : 280)}px`)
+const panelWidth = computed(() => isNestedMode.value ? 'min(420px, calc(100vw - 32px))' : `${optionPanelConfig.value?.width || (isOptionPanelMode.value ? 320 : 280)}px`)
 const optionPanelValue = computed(() => draftValue.value)
 const optionPanelOptions = computed(() => {
   const options = currentColumn.value?.search?.options
@@ -73,7 +76,7 @@ const resolvedOptionPanelConfig = computed(() => ({
 }))
 
 const cloneValue = (value: any) => {
-  return Array.isArray(value) ? [...value] : value
+  return Array.isArray(value) ? isNestedMode.value ? cloneTerms(value) : [...value] : value
 }
 
 const initDraft = () => {
@@ -92,6 +95,7 @@ const initDraft = () => {
 }
 
 const canApply = computed(() => {
+  if (isNestedMode.value) return Array.isArray(draftValue.value) && buildQueryFilter(draftValue.value, currentColumn.value?.search?.nestedFields).terms.length > 0
   if (!termType.value) {
     return false
   }
@@ -149,7 +153,7 @@ const onSubmit = (options?: ConditionFilterSubmitOptions) => {
 }
 
 const onConfirmKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Enter' && !event.isComposing && !isOptionPanelMode.value && !shouldCloseOnValueUpdate.value) onSubmit()
+  if (event.key === 'Enter' && !event.isComposing && !isNestedMode.value && !isOptionPanelMode.value && !shouldCloseOnValueUpdate.value) onSubmit()
 }
 
 watch(
@@ -180,8 +184,13 @@ watch(
         :setValue="setDraftValue"
         :submit="onSubmit"
       >
+        <div v-if="isNestedMode" class="condition-editor-panel__nested">
+          <NestedConditionFilter :fields="currentColumn?.search?.nestedFields" :model-value="Array.isArray(draftValue) ? draftValue : []"
+            :placeholder="currentColumn?.search?.nestedPlaceholder" @update:model-value="setDraftValue" />
+          <a-button type="primary" size="small" :disabled="!canApply" @click="onSubmit({ close: true, source: 'commit' })">{{ $t('components.SearchFilter.valueItem.confirm') }}</a-button>
+        </div>
         <ConditionOptionPanel
-          v-if="isOptionPanelMode"
+          v-else-if="isOptionPanelMode"
           :value="optionPanelValue"
           :keyword="keyword"
           :options="optionPanelOptions"
@@ -211,6 +220,8 @@ watch(
   border: 1px solid var(--color-jet-border-secondary);
   border-radius: var(--radius-jet-lg);
   box-shadow: var(--jet-theme-shadow);
+
+  &__nested { display: grid; gap: var(--space-3); > .ant-btn { justify-self: end; } }
 
   &--compact {
     padding: var(--space-2);

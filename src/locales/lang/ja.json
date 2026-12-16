@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "継続時間",
+  "components.ConditionFilter.duration.end": "継続時間の上限",
+  "components.ConditionFilter.duration.unit": "時間単位",
+  "components.ConditionFilter.duration.units.day": "日",
+  "components.ConditionFilter.duration.units.hour": "時間",
+  "components.ConditionFilter.duration.units.minute": "分",
+  "components.ConditionFilter.duration.units.second": "秒",
+  "components.ConditionFilter.duration.units.millisecond": "ミリ秒",
   "MetadataValueItem.true": "はい",
   "MetadataValueItem.false": "いいえ",
   "MetadataSemantics.contextProperty": "コンテキスト参照フィールド",
@@ -151,6 +159,8 @@
   "dashboardCanvas.swapPlacement": "ドッキング位置の切り替え",
   "dashboardCanvas.close": "閉じる",
   "ProjectGeneralAgent.subjectName": "プロジェクト {0}",
+  "ProjectGeneralAgent.system.subjectName": "現在のシステム",
+  "ProjectGeneralAgent.system.scopePrompt": "このセッションでは、このシステムで現在のアカウントに許可されたメニューとモジュール機能のみを扱います。業務データのアクセス範囲は既存のAPI権限に従います。",
   "ProjectGeneralAgent.bubbleTooltip": "AIアシスタントを開く",
   "ProjectGeneralAgent.prompt.currentPage": "このページでできることは何ですか？",
   "ProjectGeneralAgent.prompt.deviceEntry": "デバイス管理の入口を探してください",
@@ -3036,5 +3046,317 @@
   "components.PanelResizeHandle.resize": "パネルのサイズを調整",
   "components.PanelResizeHandle.shrink": "パネルを縮小",
   "components.PanelResizeHandle.grow": "パネルを拡大",
-  "components.PanelResizeHandle.reset": "既定のサイズに戻す"
+  "components.PanelResizeHandle.reset": "既定のサイズに戻す",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "ワークスペースナビゲーション",
+      "workbench": "ワークベンチ",
+      "overview": "データ概要"
+    },
+    "appLauncher": {
+      "ariaLabel": "すべてのアプリ",
+      "switchApp": "アプリ切替",
+      "searchPlaceholder": "アプリ名・カテゴリ・タグで検索",
+      "filterByTag": "タグでアプリを絞り込む",
+      "favorites": "お気に入り",
+      "all": "すべて",
+      "current": "現在",
+      "favorite": "お気に入りに追加",
+      "unfavorite": "お気に入り解除",
+      "tagsLabel": "カテゴリ・タグ",
+      "newTag": "新規タグ",
+      "newTagPlaceholder": "タグ名",
+      "tagName": "タグ名",
+      "tagNameRequired": "タグ名を入力してください",
+      "tagNameDuplicate": "「{name}」は既に存在します",
+      "tagDeleted": "タグ「{name}」を削除しました",
+      "undo": "元に戻す",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "done": "完了",
+      "pickApps": "アプリを選択",
+      "rename": "名前変更",
+      "delete": "削除",
+      "appCount": "{count} 件のアプリ",
+      "selectedCount": "{count} 件選択中",
+      "emptySearch": "「{keyword}」に一致するアプリがありません",
+      "emptyFavorites": "お気に入りのアプリはありません",
+      "emptyFavoritesHint": "アプリの星アイコンをクリックして追加できます",
+      "emptyCategory": "このカテゴリにアプリはありません",
+      "emptyCustomTagHint": "「アプリを選択」をクリックして追加してください"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "デフォルトアプリ",
+      "describe": "未分類の業務およびシステムメニュー"
+    },
+    "apps": {
+      "device-ops": "デバイス運用",
+      "store-ops": "店舗運営",
+      "resources": "リソース",
+      "video": "映像",
+      "alarm": "アラーム",
+      "inspection": "巡回点検",
+      "ai": "AI",
+      "rule-engine": "ルールエンジン",
+      "ops": "運用",
+      "open-integration": "オープン連携",
+      "algorithm": "アルゴリズム",
+      "system": "システム設定"
+    },
+    "categories": {
+      "daily": "日常業務",
+      "monitoring": "監視・対応",
+      "resources": "リソース・稼働",
+      "ai": "AI・分析",
+      "config": "設定・構築",
+      "general": "一般"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "おはようございます",
+      "morning": "おはよう",
+      "noon": "こんにちは",
+      "afternoon": "こんにちは",
+      "evening": "こんばんは",
+      "withName": "{period}、{name}"
+    },
+    "common": {
+      "undo": "元に戻す",
+      "close": "閉じる",
+      "retry": "再試行",
+      "loadFailed": "データの読み込みに失敗しました",
+      "loadFailedTitle": "読み込み失敗",
+      "hideBlock": "「{name}」を非表示"
+    },
+    "blocks": {
+      "activity": "アクティビティ",
+      "setup": "はじめに",
+      "quickLinks": "クイックリンク",
+      "mobile": "モバイルアプリ"
+    },
+    "hero": {
+      "freshProgress": "新規プロジェクト · はじめに {done} / {total}",
+      "setupProgress": "はじめに {done} / {total}",
+      "pendingAlarmsWithSevere": "未処理アラーム {pending} 件 · 重大 {severe} 件",
+      "pendingAlarms": "未処理アラーム {pending} 件",
+      "noPendingAlarms": "未処理アラームなし",
+      "offlineDevices": "オフラインデバイス {count} 台",
+      "allDevicesOnline": "全デバイスオンライン"
+    },
+    "ask": {
+      "placeholder": "AI アシスタントに質問：データ照会、プロジェクト設定、アラーム対応",
+      "ariaLabel": "AI アシスタントに質問",
+      "send": "送信"
+    },
+    "ai": {
+      "drawerTitle": "AI アシスタント",
+      "unavailable": "AI アシスタントモジュールが未有効または権限がありません"
+    },
+    "alarm": {
+      "title": "アラーム",
+      "addConfig": "ルールを追加",
+      "configAction": "アラーム設定",
+      "freshEmptyTitle": "アラーム未設定",
+      "freshEmptyDesc": "アラーム設定を追加すると、オフラインやしきい値超過のアラームがここに表示されます",
+      "emptyTitle": "アラームはありません",
+      "pending": "未処理",
+      "severe": "重大",
+      "general": "一般",
+      "recent30d": "過去 30 日",
+      "allClearTitle": "未処理のアラームはありません",
+      "allClearDesc": "過去 30 日間で {count} 件処理済み"
+    },
+    "space": {
+      "title": "スペース",
+      "createAction": "スペースを作成",
+      "manageAction": "スペース管理",
+      "defaultType": "スペース",
+      "topNodes": "上位スペース",
+      "subNodes": "下位ノード",
+      "totalNodes": "スペース合計",
+      "childCount": "下位 {count} 件",
+      "descendantCount": "子スペース {count} 件",
+      "viewAll": "全 {count} 件を見る",
+      "guideDesc": "施設・棟・フロア・部屋をツリー構造のスペースとして管理し、デバイスやアラームの発生場所を明確にします。",
+      "treeCaption": "スペースの階層構造",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "団地",
+        "building": "1 棟",
+        "buildingTag": "建物",
+        "unit": "2 ユニット",
+        "unitTag": "ユニット",
+        "floor": "12 階",
+        "floorTag": "フロア",
+        "room": "1201",
+        "roomTag": "部屋"
+      }
+    },
+    "device": {
+      "title": "デバイス",
+      "addAction": "デバイス接続",
+      "emptyTitle": "デバイス未接続",
+      "emptyDesc": "ゲートウェイやセンサーを接続すると、オンライン状態と最終レポートが表示されます",
+      "filterAria": "デバイス状態フィルター",
+      "tabs": {
+        "all": "すべて",
+        "online": "オンライン",
+        "offline": "オフライン"
+      },
+      "emptyOnline": "オンラインのデバイスはありません",
+      "emptyOffline": "オフラインのデバイスはありません",
+      "columns": {
+        "name": "デバイス名",
+        "product": "プロダクト",
+        "space": "スペース",
+        "status": "状態",
+        "lastReport": "最終レポート"
+      },
+      "status": {
+        "online": "オンライン",
+        "offline": "オフライン",
+        "notActive": "無効"
+      },
+      "unboundSpace": "未割当",
+      "neverReported": "未レポート",
+      "viewAll": "全 {count} 台を見る"
+    },
+    "activity": {
+      "title": "アクティビティ",
+      "range30d": "過去 30 日",
+      "kindAria": "アクティビティ種別",
+      "emptyTitle": "アクティビティはありません",
+      "emptyDesc": "デバイス接続やアラーム発生後、日別の推移がここに表示されます",
+      "tabs": {
+        "alarm": "アラーム",
+        "workOrder": "作業指示"
+      },
+      "workOrderEmptyTitle": "作業指示データなし",
+      "workOrderEmptyDesc": "作業指示連携後に過去 30 日間の推移が表示されます",
+      "alarmSummary": "件のアラーム · 本日 {today} 件",
+      "chartAria": "過去 30 日間の日別アラーム件数",
+      "axisStart": "30 日前",
+      "axisToday": "今日"
+    },
+    "setup": {
+      "title": "はじめに",
+      "allDoneTitle": "初期設定が完了しました",
+      "allDoneDesc": "手順を展開していつでも設定ページへ戻ることができます",
+      "viewSteps": "手順を表示",
+      "collapseSteps": "折りたたむ",
+      "markDone": "完了",
+      "markUndone": "未完了に戻す",
+      "steps": {
+        "space": {
+          "title": "スペースを作成",
+          "desc": "建物・フロア・部屋などをツリー構造で登録し、デバイスやアラームを紐づけます。",
+          "actionPrimary": "スペース管理を開く"
+        },
+        "people": {
+          "title": "メンバーとロールを追加",
+          "desc": "運用担当者のアカウントとロールを設定し、アラームやタスクを割り当てられるようにします。",
+          "actionUsers": "メンバーを追加",
+          "actionRoles": "ロールを設定"
+        },
+        "device": {
+          "title": "デバイスを接続",
+          "desc": "ゲートウェイ・センサー・カメラを接続すると稼働状況とアラーム監視が始まります。",
+          "actionDevice": "デバイス接続",
+          "actionProduct": "プロダクト一覧"
+        },
+        "alarm": {
+          "title": "アラームと通知を設定",
+          "desc": "アラーム条件と通知チャネルを設定し、異常を速やかに担当者へ知らせます。",
+          "actionConfig": "アラーム設定",
+          "actionChannel": "通知チャネル"
+        },
+        "inspect": {
+          "title": "点検計画を作成",
+          "desc": "定期点検プランを作成し、担当者へ自動配信してモバイルで記録できるようにします。",
+          "actionPlan": "点検計画を作成",
+          "actionTemplate": "点検テンプレート"
+        }
+      }
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "すべて既読にする",
+      "emptyTitle": "未読の通知はありません",
+      "defaultCategory": "システム通知"
+    },
+    "quickLinks": {
+      "title": "クイックリンク",
+      "edit": "編集",
+      "done": "完了",
+      "remove": "削除",
+      "removeAria": "「{name}」を削除",
+      "empty": "未追加",
+      "addSection": "追加",
+      "items": {
+        "space": "スペース管理",
+        "devices": "デバイス一覧",
+        "alarmConfig": "アラーム設定",
+        "inspection": "点検計画",
+        "users": "メンバー",
+        "notify": "メッセージ通知",
+        "products": "プロダクト一覧",
+        "video": "映像一覧",
+        "alarmList": "アラーム一覧",
+        "scene": "シーン連動",
+        "roles": "ロール権限",
+        "overview": "データ概要",
+        "messages": "メッセージセンター",
+        "account": "アカウントセンター"
+      }
+    },
+    "usage": {
+      "title": "使用状況",
+      "emptyTitle": "クォータデータがありません",
+      "unlimited": "無制限",
+      "staticPlanHint": "プラン・クォータ管理",
+      "renew": "更新",
+      "expand": "拡張"
+    },
+    "mobile": {
+      "title": "モバイルアプリ",
+      "qrAria": "モバイルアプリ QR コード",
+      "appName": "JetLinks App",
+      "desc": "QR をスキャンしてログインし、アラームや点検をモバイルで対応",
+      "stores": "App Store · Android マーケット"
+    },
+    "customize": {
+      "title": "ワークベンチをカスタマイズ",
+      "hiddenCount": "{count} 件非表示",
+      "toggleAria": "「{name}」を表示"
+    },
+    "time": {
+      "justNow": "たった今",
+      "minutesAgo": "{n} 分前",
+      "hoursAgo": "{n} 時間前",
+      "daysAgo": "{n} 日前"
+    },
+    "toast": {
+      "blockHidden": "「{name}」を非表示にしました。カスタマイズから復元できます",
+      "stepDone": "「{name}」を完了しました",
+      "routeUnavailable": "このページへのアクセス権限がないか、モジュールが未有効です",
+      "staticInspectionEntry": "点検機能ページは現在静的プレビューです",
+      "staticRenewHint": "更新ボタンは現在静的プレビューです",
+      "staticExpandHint": "拡張ボタンは現在静的プレビューです"
+    }
+  },
+  "projectShell": {
+    "navAriaLabel": "メインナビゲーション",
+    "topbarNavAriaLabel": "ページ切替",
+    "back": "戻る",
+    "moreTabs": "その他",
+    "openMenu": "メニューを開く",
+    "collapseSider": "サイドバーを折りたたむ",
+    "expandSider": "サイドバーを展開",
+    "emptyMenus": "アクセス可能なメニューがありません",
+    "searchPlaceholder": "メニューを検索",
+    "recentVisits": "最近のアクセス"
+  }
 }
