@@ -5,7 +5,7 @@ import { tabList } from "@jetlinks-web-core/views/account/center/data";
 import { getToken, LocalStore } from '@jetlinks-web/utils'
 import { onScopeDispose } from 'vue'
 import { pick } from 'lodash-es'
-import { platformAdminFromDimensions } from './platformAdmin'
+import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource } from './platformAdmin'
 
 export interface UserInfo {
   id: string;
@@ -31,10 +31,7 @@ export interface UserInfo {
     text: string;
     value: string;
   };
-  register: {
-    text: string;
-    value: string;
-  };
+  register?: RegistrationSource;
   loginInfo: {
     loginTime?: number;
     loginIp?: string;
@@ -79,7 +76,8 @@ export const useUserStore = defineStore('user', () => {
    */
   const setUserInfo = (data: Partial<UserInfo>) => {
     const token = getToken()
-    if (!data.id || token !== sessionToken || data.id !== userInfo.value.id || data.username !== userInfo.value.username) {
+    if (!data.id || token !== sessionToken || data.id !== userInfo.value.id
+      || data.username !== userInfo.value.username || isSelfRegistered(data.register)) {
       clearPlatformAdmin()
     }
     sessionToken = token
@@ -90,7 +88,7 @@ export const useUserStore = defineStore('user', () => {
   const resolvePlatformAdmin = (): Promise<boolean> => {
     const token = getToken()
     const userId = userInfo.value.id
-    if (!token || token !== sessionToken || !userId) {
+    if (!token || token !== sessionToken || !userId || isSelfRegistered(userInfo.value.register)) {
       clearPlatformAdmin()
       return Promise.resolve(false)
     }

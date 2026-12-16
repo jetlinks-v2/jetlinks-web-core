@@ -100,8 +100,46 @@ test('loading a profile alone never queries SaaS identity; concurrent startup aw
   assert.equal(store.isPlatformAdmin, false)
 })
 
-test('only effective tenant dimensions determine membership, even for admin or project owners', async () => {
-  for (const [username, dimensions, expected] of [
+test('self-registration takes precedence over empty dimensions and the built-in admin fallback', async () => {
+  for (const register of ['myself', { value: 'myself', text: '自主注册' }, { id: ' MySeLf ' }, ' MYSELF ']) {
+    const { store, requests, authorizations } = fixture()
+    const loaded = store.getUserInfo()
+    requests[0].resolve({ success: true, result: { ...profile('user-id', 'admin').result, register } })
+    await loaded
+    const result = store.resolvePlatformAdmin()
+    authorizations[0]?.resolve(authorization([]))
+    assert.equal(await result, false)
+    assert.equal(store.isPlatformAdmin, false)
+    assert.equal(authorizations.length, 0)
+  }
+})
+
+test('a self-registration profile update invalidates cached and pending platform identity', async () => {
+  for (const cached of [true, false]) {
+    const { store, authorizations } = fixture()
+    const user = profile('user-id', 'operator').result
+    store.setUserInfo(user)
+    const previous = store.resolvePlatformAdmin()
+    if (cached) {
+      authorizations[0].resolve(authorization([]))
+      assert.equal(await previous, true)
+    }
+    store.setUserInfo({ ...user, register: 'myself' })
+    assert.equal(store.isPlatformAdmin, false)
+    if (!cached) {
+      authorizations[0].resolve(authorization([]))
+      assert.equal(await previous, false)
+    }
+    assert.equal(await store.resolvePlatformAdmin(), false)
+    assert.equal(authorizations.length, 1)
+  }
+})
+
+test('other registration sources retain tenant dimension checks, even for admin or project owners', async () => {
+  for (const [username, dimensions, expected, register] of [
+    ['admin', [], true],
+    ['operator', [], true, 'backstage'],
+    ['operator', [{ type: 'tenant' }], false, { value: 'backstage' }],
     ['admin', [{ type: 'tenant' }], false],
     ['admin', [null, {}, { type: { id: 'tenant' } }], false],
     ['member', [{ type: {} }, { type: 'tenant' }], false],
@@ -111,7 +149,7 @@ test('only effective tenant dimensions determine membership, even for admin or p
     ['operator', [], true],
   ]) {
     const { store, authorizations } = fixture()
-    store.setUserInfo(profile('user-id', username, 'projectOwner').result)
+    store.setUserInfo({ ...profile('user-id', username, 'projectOwner').result, register })
     const result = store.resolvePlatformAdmin()
     authorizations[0].resolve(authorization(dimensions))
     assert.equal(await result, expected)

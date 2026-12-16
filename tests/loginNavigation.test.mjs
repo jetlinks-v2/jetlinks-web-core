@@ -184,12 +184,28 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const pinia = load('store/pinia').default
   const client = core.getInstance()
   client.defaults.adapter = async config => success(config)
+  const startMain = () => {
+    const app = { provide: () => app, use: () => app, mount() {} }
+    Object.assign(dependencies, {
+      vue: { createApp: () => app, watch() {} },
+      './App.vue': {}, './components': {}, './views/relogin': {},
+      '@jetlinks-web/components': {}, '@jetlinks-web-core/directive': {},
+      '@jetlinks-web-core/package': { clearVerifyCache: packageApi.clearVerifyCache, initAxios() {}, loadMicroApp() {} },
+      '@jetlinks-web-core/utils/modules': { registerModule() {}, getPackageConfig() {} },
+      'ant-design-vue': { message: { config() {} } },
+      dayjs: {}, 'dayjs/locale/zh-cn': {}, 'dayjs/locale/ja': {},
+      '@jetlinks-web-core/style.css': {}, '@jetlinks-web-core/style/global.less': {}, 'vue3-json-viewer/dist/index.css': {},
+    })
+    const setToken = t.mock.method(dependencies['@jetlinks-web/utils'], 'setToken')
+    load('main')
+    return setToken.mock.callCount()
+  }
   return {
     load, storage, window, client, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls, routeLoadingTargets,
     get resets() { return resets },
     get bootstraps() { return bootstraps },
     get routeLoadingFinishes() { return routeLoadingFinishes },
-    setLocation,
+    setLocation, startMain,
   }
 }
 
@@ -713,6 +729,51 @@ test('legacy search parameters are consumed while normal login and authenticated
   assert.equal(sent[0].headers.get('x-verify-key'), 'valid-verify-key')
   assert.equal(sent[0].headers.get('x-verify-token'), 'valid-verify-token')
 })
+
+for (const entry of [
+  '/#/platform/sso/authorize?clearToken=true&token=x&from=y',
+  '/#/organization/sso/authorize?orgId=sample&clearToken=true&reason=logout&applicationAccess=sample',
+  '/platform/sso/authorize?reason=logout&applicationAccess=sample',
+  '/organization/sso/authorize?orgId=sample&clearToken=true&from=a%2Fb',
+]) {
+  test(`authorization entry preserves the original URL and session: ${entry}`, context => {
+    const href = `http://localhost:9100${entry}`
+    const app = fixture(context, { href })
+    app.utils.setToken('platform-session')
+    const { consumeLogoutLoginEntry } = app.load('router/login-session')
+    assert.equal(consumeLogoutLoginEntry(() => assert.fail('unexpected verification reset')), false)
+    assert.equal(app.startMain(), 0)
+    assert.equal(app.window.location.href, href)
+    assert.equal(app.utils.getToken(), 'platform-session')
+  })
+}
+
+for (const path of ['/platform/sso/authorize', '/overview']) {
+  test(`startup only applies cross-origin application access outside authorization: ${path}`, context => {
+    const app = fixture(context)
+    const entry = app.load('utils/application-access').prepareApplicationAccess({
+      applicationId: 'sample-app', domain: 'https://app.example.test', path,
+      accessContext: { token: 'application-session' },
+    })
+    assert.equal(entry.crossOrigin, true)
+    app.setLocation(entry.url)
+    app.utils.setToken('existing-session')
+    const { getProjectStorage } = app.load('utils/project-storage')
+    const original = getProjectStorage('sample-app')
+    const tokenWrites = app.startMain()
+    if (path === '/overview') {
+      assert.equal(tokenWrites, 1)
+      assert.equal(app.window.location.hash, '#/overview?applicationScope=sample-app')
+      assert.equal(getProjectStorage('sample-app')?.scope, 'sample-app')
+      assert.equal(app.utils.getToken(), 'application-session')
+    } else {
+      assert.equal(tokenWrites, 0)
+      assert.equal(app.window.location.href, entry.url)
+      assert.deepEqual(getProjectStorage('sample-app'), original)
+      assert.equal(app.utils.getToken(), 'existing-session')
+    }
+  })
+}
 
 test('a platform logout still clears its own root token and persisted verification before Pinia installation', t => {
   const f = fixture(t, { href: 'http://localhost:9100/#/login?reason=logout&token=old-entry' })

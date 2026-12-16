@@ -26,7 +26,7 @@ export const useRouteLoadingStore = defineStore('route-loading', () => {
     visible.value = false
     loadingComponent.value = meta?.routeLoadingComponent
     loadingQuery.value = loadingComponent.value ? query : undefined
-    loadingPath.value = loadingComponent.value ? path : undefined
+    loadingPath.value = path
     overlay.value = Boolean(loadingComponent.value && meta?.routeLoadingOverlay)
     manualFinish.value = Boolean(overlay.value && meta?.routeLoadingManualFinish)
     clearTimer()

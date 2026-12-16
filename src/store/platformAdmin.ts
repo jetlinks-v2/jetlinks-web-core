@@ -1,5 +1,12 @@
 import type { AuthorizationDimension } from '@jetlinks-web-core/api/auth'
 
+export type RegistrationSource = string | { value?: string; id?: string; text?: string }
+
+export const isSelfRegistered = (register?: RegistrationSource): boolean => {
+  const source = typeof register === 'string' ? register : register?.value ?? register?.id
+  return typeof source === 'string' && source.trim().toLowerCase() === 'myself'
+}
+
 export const platformAdminFromDimensions = (dimensions?: AuthorizationDimension[]): boolean | undefined => {
   if (!Array.isArray(dimensions)) return undefined
   let malformed = false

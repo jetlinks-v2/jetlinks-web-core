@@ -1,18 +1,18 @@
 <template>
   <component
     :is="routeLoading.loadingComponent"
-    v-if="showRouteLoading && routeLoading.visible && routeLoading.loadingComponent"
+    v-if="showLoadingComponent"
     :class="{ 'page-route-loading-overlay': routeLoading.overlay }"
   />
   <RouterView
-    v-if="shouldRenderRouteContent"
+    v-if="!showLoadingComponent || routeLoading.overlay"
     v-slot="{ Component }"
   >
     <PageRouteSkeleton
       v-if="showRouteLoading && routeLoading.visible && !routeLoading.overlay && !Component"
       :variant="skeletonVariant"
     />
-    <Suspense v-else>
+    <Suspense v-else :timeout="skeletonVariant === 'content' ? 0 : -1">
       <component
         :is="Component"
         v-if="Component"
@@ -51,16 +51,14 @@ const props = withDefaults(defineProps<{
 
 const routeLoading = useRouteLoadingStore()
 const route = useRoute()
-const shouldRenderRouteContent = computed(() => (
-  !props.showRouteLoading
-  || !routeLoading.visible
-  || !routeLoading.loadingComponent
-  || routeLoading.overlay
+const showLoadingComponent = computed(() => (
+  props.showRouteLoading && routeLoading.visible && routeLoading.loadingComponent
+  && (props.skeletonVariant === 'content' || routeLoading.overlay)
 ))
 
 // afterEach 会先结束导航 pending，当前路由 meta 继续为异步后代保留同一个 fallback。
 const activeRouteLoadingComponent = computed(() => (
-  routeLoading.loadingComponent || route.meta.routeLoadingComponent
+  props.skeletonVariant === 'content' && (routeLoading.loadingComponent || route.meta.routeLoadingComponent)
 ))
 </script>
 

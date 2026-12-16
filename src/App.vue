@@ -34,7 +34,12 @@ import { usesShareSession } from '@jetlinks-web-core/router/types'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
 import MicroShareDocument from './views/share/MicroShareDocument.vue'
 import { setToken } from "@jetlinks-web/utils";
-import { consumeLogoutLoginEntry, LOGOUT_AUTH_QUERY_KEYS } from '@jetlinks-web-core/router/login-session'
+import {
+  consumeLogoutLoginEntry,
+  isAuthorizationEntryPath,
+  isAuthorizationEntryUrl,
+  LOGOUT_AUTH_QUERY_KEYS,
+} from '@jetlinks-web-core/router/login-session'
 import { installEdgeImageProxy } from '@jetlinks-web-core/utils/edge-image-proxy'
 import {
   getBaseApi,
@@ -216,6 +221,7 @@ const renderEmpty = () => {
 
 watch(() => JSON.stringify(route.query || {}), () => {
   if (changingSessionDocument.value || (isSubApp && usesShareSession(route.meta))) return
+  if (isAuthorizationEntryPath(route.path) || isAuthorizationEntryUrl(window.location)) return
   const routeQuery = route.query || {}
   const query = Object.keys(routeQuery).length ? routeQuery : parseHashQuery()
 

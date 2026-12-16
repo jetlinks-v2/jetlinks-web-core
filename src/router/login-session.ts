@@ -8,6 +8,14 @@ export const LOGOUT_AUTH_QUERY_KEYS = ['clearToken', 'token', 'from', 'applicati
 
 let logoutEntryConsumed = false
 
+export const isAuthorizationEntryPath = (path: string) => (
+  path === '/platform/sso/authorize' || path === '/organization/sso/authorize'
+)
+
+export const isAuthorizationEntryUrl = (url: Pick<URL, 'pathname' | 'hash'>) => (
+  isAuthorizationEntryPath(url.pathname) || isAuthorizationEntryPath(url.hash.slice(1).split('?')[0])
+)
+
 /** 项目登录与云平台主账号会话独立，登录请求不能回退使用主账号凭证。 */
 export const isProjectLoginEntry = () => (
   isProjectStorageEnabled() && isProjectRuntime() && /^#\/login(?:\?|$)/.test(window.location.hash)
@@ -19,6 +27,8 @@ export const isProjectLoginEntry = () => (
  */
 export const consumeLogoutLoginEntry = (clearVerification: () => void): boolean => {
   const url = new URL(window.location.href)
+  if (isAuthorizationEntryUrl(url)) return false
+
   const clearRequested = getRouteQueryParam(url, 'clearToken') === 'true'
   const activeLogout = isActiveLogoutLoginReason(getRouteQueryParam(url, LOGIN_REASON_QUERY_KEY))
   if (!clearRequested && (!activeLogout || logoutEntryConsumed)) return false

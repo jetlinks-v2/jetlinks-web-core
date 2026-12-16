@@ -1,34 +1,29 @@
 import proMenu from './baseMenu';
 import {getModulesMenu} from '@jetlinks-web-core/utils/modules'
-import { omit } from 'lodash-es'
+import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
+import type { MenuItem } from '@jetlinks-web-core/types/module'
+
+type InitMenu = Omit<MenuItem, 'children'> & { children?: InitMenu[] | null }
+
 /**
  * 合并菜单数据
  * @param tree1 基础菜单数据
  * @param tree2 云端菜单数据
+ * @param inheritedOwner 未声明归属时继承的菜单 owner
  * @returns 合并后的菜单数据
  */
-export const mergeTrees = (tree1: any[], tree2: any[]) => {
-  const map = new Map();
+export const mergeTrees = (tree1: InitMenu[], tree2: InitMenu[], inheritedOwner: string = OWNER_KEY || 'iot'): InitMenu[] => {
+  const map = new Map<string, InitMenu>()
 
-  function addToMap(nodes: any[]) {
-    for (const node of nodes) {
-      if (!map.has(node.code)) {
-        map.set(node.code, { ...node, children: [] });
-      } else {
-        const oldValue = map.get(node.code);
-        map.set(node.code, { ...oldValue, ...omit(node, ['children']) });
-      }
-      const existing = map.get(node.code);
-
-      const mergeChildren = mergeTrees(existing.children || [], node.children || []);
-      existing.children = mergeChildren.length ? mergeChildren : null
-    }
+  for (const node of [...tree1, ...tree2]) {
+    const owner = node.owner || inheritedOwner
+    const key = JSON.stringify([owner, node.code])
+    const existing = map.get(key)
+    const children = mergeTrees(existing?.children || [], node.children || [], owner)
+    map.set(key, { ...existing, ...node, owner, children: children.length ? children : null })
   }
 
-  addToMap(tree1);
-  addToMap(tree2);
-
-  return Array.from(map.values());
+  return Array.from(map.values())
 }
 
 export const handleMenuOptions = (menus: any[], p: { id: string, name: string}): any[] => menus.map(item => ({

@@ -22,7 +22,7 @@ import { registerModule, getPackageConfig } from '@jetlinks-web-core/utils/modul
 import { openRelogin } from './views/relogin'
 import { consumeApplicationAccessBootstrap } from '@jetlinks-web-core/utils/application-access'
 import { setToken } from '@jetlinks-web/utils'
-import { consumeLogoutLoginEntry } from '@jetlinks-web-core/router/login-session'
+import { consumeLogoutLoginEntry, isAuthorizationEntryUrl } from '@jetlinks-web-core/router/login-session'
 
 watch(i18n.global.locale, locale => {
   dayjs.locale(locale === 'ja' ? 'ja' : 'zh-cn')
@@ -30,10 +30,12 @@ watch(i18n.global.locale, locale => {
 
 // 先消费退出参数，避免路由、验证码请求或应用入口恢复上一账号的凭证。
 consumeLogoutLoginEntry(clearVerifyCache)
-const applicationBootstrap = consumeApplicationAccessBootstrap()
-if (applicationBootstrap.status === 'applied' && applicationBootstrap.projectStorage.token) {
-  // Cross-Origin tabs have no tenant session yet; router startup still needs the copied project token.
-  setToken(applicationBootstrap.projectStorage.token)
+if (!isAuthorizationEntryUrl(window.location)) {
+  const applicationBootstrap = consumeApplicationAccessBootstrap()
+  if (applicationBootstrap.status === 'applied' && applicationBootstrap.projectStorage.token) {
+    // Cross-Origin tabs have no tenant session yet; router startup still needs the copied project token.
+    setToken(applicationBootstrap.projectStorage.token)
+  }
 }
 
 // 模块扫描会加载各业务模块入口；必须在 package 初始化完成后执行，避免模块入口回引 package 时产生循环初始化。

@@ -104,6 +104,7 @@ Important details:
 - `getSortModules()` eagerly scans `../../../modules/*/index.ts` and sorts by `default.priority`.
 - A module is skipped when it has no default export or `default.filter === true`.
 - `getModulesMenu()` scans `../../../modules/*/baseMenu.ts` and resolves each default export as a function, array, or single menu object.
+- During initialization, `src/views/init-home/data/index.ts` merges sibling menus by effective `owner` and `code`. Roots default to `OWNER_KEY` (`iot`), and children inherit their parent's owner unless explicitly set. After permission filtering, `Menu/index.vue` submits each root owner separately.
 - `registerModule()` calls each active module's `default.register?.()`.
 
 ## Routing And Menus
