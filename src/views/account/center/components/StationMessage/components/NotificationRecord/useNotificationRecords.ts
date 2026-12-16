@@ -312,7 +312,13 @@ export function useNotificationRecords(
   watch(locale, refresh)
   watch(() => user.messageInfo, acceptIncoming, { immediate: true })
   watch(() => router.params.value?.row, acceptIncoming, { immediate: true })
-  watch(() => user.userInfo?.id, refresh)
+  watch(() => user.userInfo?.id, userId => {
+    if (!userId) {
+      requestVersion++
+      return
+    }
+    refresh()
+  })
   useNoticeDataSourceChanges(() => providerIds.value, refresh)
   onUnmounted(() => { disposed = true; requestVersion++ })
 
