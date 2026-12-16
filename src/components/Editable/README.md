@@ -38,6 +38,7 @@
 - 单选 / 日期 / 时间及范围由底层控件的 `change` 确认最终值。弹层内移动焦点不退出，Enter 选择候选或日期，第一次 Esc 关闭弹层，随后 Esc 可取消字段编辑。
 - Select 的 `multiple` / `tags` 模式保留整组草稿，候选浮层内的保存按钮或 Ctrl / Cmd + Enter 确认，取消 / Esc 回退；普通失焦不提交。编辑槽位使用单行文字摘要，标签、候选与确认动作不增加字段高度。
 - componentProps 只透传给对应 Ant Design Vue 控件。
+- `componentProps.onDropdownVisibleChange`（选择器）及 `onOpenChange`（日期／时间）在内部同步弹层状态后调用，保留底层开关通知；回调不确认或保存字段值。
 
 时间范围复用 Ant Design Vue 具名导出的 `TimeRangePicker`。范围控件有两个输入，宿主应通过其 `placeholder` 数组提供含业务上下文的起止名称；不能只凭外层的字段名称认为两个输入都已命名。可清空值的展示插槽应同时处理 `null` / `undefined`，不要直接对范围值调用 `join`。
 
