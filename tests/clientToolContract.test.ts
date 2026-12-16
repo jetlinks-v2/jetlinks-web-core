@@ -3655,6 +3655,22 @@ test('typed claims fail closed when multiple outputs do not identify a binding',
   assert.equal(prepared.evidence.claims[0].binding, 'first-output')
 })
 
+test('inline partial pages drop only the same visible array and preserve independent candidates', async () => {
+  const rows = [{ code: 'x' }]
+  const summary = { rows, candidates: [...rows], nextPage: 2 }
+  const tool = defineClientTool({
+    id: 'anonymous_page',
+    description: { text: 'List results', capabilities: ['test.page'] },
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({ name: 'page', shape: 'tabular.records' }),
+    execute: () => clientToolResult.partial(rows, { summary }),
+  })
+  const result = await tool.execute({}, {}, { id: 'page', toolName: tool.id }) as any
+  assert.deepEqual(result.summary, { candidates: rows, nextPage: 2 })
+  assert.deepEqual(result.__clientToolOutputs.output0, rows)
+  assert.equal(summary.rows, rows)
+})
+
 test('typed partial results retain bounded evidence facts without becoming complete', async () => {
   const tool = defineClientTool({
     id: 'test_partial_aggregate_evidence',

@@ -251,6 +251,8 @@ export interface AgentConversationClientToolExecutionContext extends AiClientToo
 /** Session-scoped browser facts available to client tools, never model-supplied arguments. */
 export interface AgentConversationClientToolEnvironment {
   timeZone?: string;
+  /** Stable clock for relative ranges in one user turn, supplied by the conversation host. */
+  turnStartedAt?: number;
 }
 
 export interface AgentConversationReferenceSkill {
