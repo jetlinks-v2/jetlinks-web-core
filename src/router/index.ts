@@ -24,7 +24,8 @@ import {
   resetSessionStores
 } from './startup'
 import {
-  createProjectRuntimeHref,
+  createCurrentRuntimeHref,
+  getApplicationIdFromLocation,
   getProjectCodeFromLocation,
   getProjectRuntimeConfig,
   redirectLegacyProjectHash,
@@ -212,8 +213,7 @@ const getSubAccountRedirect = (to: RouteLocationNormalized) => {
     }
 
     // 项目端入口由服务端菜单决定，避免继续跳转到已下线的旧项目个人中心壳。
-    const projectCode = getProjectCodeFromLocation()
-    window.location.href = createProjectRuntimeHref(projectCode, PROJECT_RUNTIME_ROOT_PATH)
+    window.location.href = createCurrentRuntimeHref(PROJECT_RUNTIME_ROOT_PATH)
     return false
   }
 
@@ -372,7 +372,9 @@ router.beforeEach((to, from, next) => {
   const locationScope = getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY)
   const navigationScope = entry.applicationId
     ?? (locationScope === '' || isProjectApplicationScope(locationScope) ? locationScope ?? undefined : undefined)
-  const applicationQuery = activeLogout ? to.query : preserveApplicationScopeQuery(to.query, navigationScope)
+  const applicationQuery = activeLogout || getApplicationIdFromLocation()
+    ? to.query
+    : preserveApplicationScopeQuery(to.query, navigationScope)
   if (applicationQuery !== to.query) {
     next({ path: to.path, query: applicationQuery, hash: to.hash, replace: true })
     return

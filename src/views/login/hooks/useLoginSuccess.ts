@@ -12,12 +12,13 @@ import {
 } from '../utils/redirect'
 import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import {
+  createApplicationRuntimeHref,
   createProjectRuntimeHref,
   getApplicationRuntimeEntry,
   getProjectCodeFromLocation,
   getProjectCodeFromPathname,
 } from '@jetlinks-web-core/utils/project-runtime'
-import { createApplicationScopeUrl } from '@jetlinks-web-core/utils/application-scope'
+import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
 import {
   DefaultApplicationEntryError,
@@ -30,6 +31,13 @@ interface LoginSuccessOptions {
   resolveFallbackPath?: () => Promise<string> | string
   redirectTo?: string
   username?: string
+}
+
+// 历史本名可能含 @。后缀只提供候选项目域，应用准入仍由成员接口确认。
+const resolveCandidateProjectCode = (username = '') => {
+  const at = username.lastIndexOf('@')
+  const suffix = at > 0 ? username.slice(at + 1).trim() : ''
+  return suffix.includes('.') ? '' : suffix
 }
 
 export function useLoginSuccess() {
@@ -48,34 +56,35 @@ export function useLoginSuccess() {
   }
 
   const handleLoginSuccess = async (token: string, options?: LoginSuccessOptions) => {
-    setToken(token)
-
-    // 扫码登录与微信回调只传 token，这里必须允许 options 缺省，否则会直接抛 TypeError。
-    const username = options?.username || ''
+    const entry = getApplicationRuntimeEntry()
     const currentProjectCode = getProjectCodeFromLocation() || getProjectCodeFromPathname()
-    const isSubAccess = username.includes('@')
-    let code
+    const code = isProjectStorageEnabled() ? resolveCandidateProjectCode(options?.username) : ''
+    const switchProject = entry.type !== 'application' && code && code !== currentProjectCode
 
-    if (isSubAccess) {
-      code = username.split('@')[1]
-      if (code) {
-        setProjectStorage(code, {
-          domain: code,
-          apiUrl: location.origin + '/api',
-          token: token,
-          name: '',
-          projectName: '',
-          runtime: '',
-          id: '',
-        })
-      }
+    if (entry.type === 'application' && isProjectStorageEnabled()) {
+      const id = entry.applicationId
+      const existing = getProjectStorage(id)
+      setProjectStorage(id, {
+        ...existing,
+        token,
+        apiUrl: existing?.apiUrl || location.origin + '/api',
+        domain: code || (existing?.domain !== id ? existing?.domain : undefined),
+        scope: id,
+      })
+    } else if (switchProject) {
+      setProjectStorage(code, { domain: code, apiUrl: location.origin + '/api', token })
+    } else if (currentProjectCode && isProjectStorageEnabled()) {
+      const existing = getProjectStorage(currentProjectCode)
+      setProjectStorage(currentProjectCode, {
+        ...existing,
+        token,
+        apiUrl: existing?.apiUrl || location.origin + '/api',
+        domain: existing?.domain || currentProjectCode,
+        scope: undefined,
+      })
     }
-    if (isProjectStorageEnabled() && isBusinessApplicationRuntime()
-      && (!code || code === currentProjectCode || getApplicationRuntimeEntry().type === 'application')) {
-      const stored = getProjectStorage(currentProjectCode)
-      // 当前项目凭证优先于全局 token；就地重登录也必须替换它，才能读取新账号的角色。
-      if (stored) setProjectStorage(currentProjectCode, { ...stored, token })
-    }
+    // 跨项目登录不覆盖来源项目或云平台主账号凭证。
+    if (!switchProject) setToken(token)
     await userStore.init()
     await menuStore.init()
     await authStore.init()
@@ -89,7 +98,7 @@ export function useLoginSuccess() {
     }
 
     // 跨项目登录先建立目标 URL 上下文，身份判断交给目标项目的会话启动。
-    if (code && code !== currentProjectCode && getApplicationRuntimeEntry().type !== 'application') {
+    if (switchProject) {
       clearLoginRedirect()
       window.location.href = createProjectRuntimeHref(code)
       return
@@ -104,16 +113,22 @@ export function useLoginSuccess() {
         currentUserId: userStore.userInfo?.id,
         ignoreRedirect: isActiveLogoutLoginReason(route.query.reason),
       })
-      if (await enterDefaultApplication()) return
+      if (entry.type !== 'application' && await enterDefaultApplication()) return
     } catch (error) {
-      if (!(error instanceof DefaultApplicationEntryError)) throw error
+      if (!(error instanceof DefaultApplicationEntryError || error instanceof ApplicationEntryUnavailableError)) throw error
       clearLoginRedirect()
-      window.location.href = createProjectRuntimeHref(currentProjectCode, '/403')
+      window.location.href = entry.type === 'application'
+        ? createApplicationRuntimeHref(entry.applicationId, '/403')
+        : createProjectRuntimeHref(currentProjectCode, '/403')
       return
     }
 
-    if (code && getApplicationRuntimeEntry().type !== 'application') {
-      window.location.href = `${location.origin}/${code}/#/`
+    if (entry.type === 'application') {
+      // 旧回跳可能自带项目路径，只恢复业务路由，入口始终使用本次指定的应用。
+      const path = loginRedirect.includes('#/') ? loginRedirect.slice(loginRedirect.indexOf('#/') + 1) : loginRedirect
+      const href = createApplicationRuntimeHref(entry.applicationId, path || '/')
+      if (loginRedirect) markLoginRedirect(href, userStore.userInfo?.id)
+      window.location.href = href
       return
     }
 
@@ -156,18 +171,6 @@ export function useLoginSuccess() {
       }
     }
 
-    // let url = '/'
-    // if (!menuStore.hasResponeMenu) {
-    //   // const initResp = await getUserInit()
-    //   // const hasInit = initResp.result.some(item => item.type === 'init')
-    //   // url = hasInit ? '/#/home/analysis' : '/#/information'
-    //   url = '/#/console/index'
-    // }
-    const entry = getApplicationRuntimeEntry()
-    if (entry.type === 'application') {
-      window.location.href = createApplicationScopeUrl(`${location.origin}${location.pathname}#/`, entry.applicationId)
-      return
-    }
     window.location.href = isBusinessApplicationRuntime()
       ? createProjectRuntimeHref(currentProjectCode)
       : toDefaultLoginSuccessHref()
