@@ -26,6 +26,10 @@ test('compact object choices preserve declared facts and full hints without inve
   assert.match(choice().props.class, /is-compact/)
   assert.equal(choice().props.title, '北区消防泵房备用机组与消防供水设施\n2129002096344055808\n启用: 否\n数量: 0')
   assert.ok(!textContent(root).includes('hidden'))
+  props.value.hideIdentifier = true
+  await nextTick()
+  assert.equal(choice().props.title, '北区消防泵房备用机组与消防供水设施\n启用: 否\n数量: 0')
+  assert.ok(!textContent(root).includes('2129002096344055808'))
   props.value = { type: 'unknown', compact: false, row: { id: 'asset-01', name: '井盖', state: 'unclassified' } }
   await nextTick()
   assert.doesNotMatch(choice().props.class, /is-compact/)
