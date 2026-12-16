@@ -277,3 +277,12 @@ test('SaaS retains direct login navigation on 401', async t => {
   assert.equal(f.opens, 0)
   assert.equal(f.jumps, 1)
 })
+
+test('private logout 401 reaches the logout API without opening a relogin dialog', async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  const result = observe(f.client.get('/user-token/reset'))
+  await setImmediate()
+  assert.equal(f.opens, 0)
+  assert.equal((await result).error.response.status, 401)
+})

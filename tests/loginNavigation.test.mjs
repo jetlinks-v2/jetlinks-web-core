@@ -705,7 +705,7 @@ test('a fixed private deployment retains its installation base path', t => {
 })
 
 test('project logout preserves the cloud session while login and every ALTCHA step exclude its credentials', async t => {
-  const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&redirect=%2Foverview&pCode=${projectCode}` })
+  const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&loginRedirect=1&applicationScope=old-app&redirect=%2Foverview&pCode=${projectCode}` })
   f.storage.setItem(tokenKey, 'old-root-token')
   f.utils.setToken('old-project-token')
   f.storage.setItem('project_unrelated', JSON.stringify({ token: 'other-project-token' }))
@@ -780,4 +780,113 @@ test('a platform logout still clears its own root token and persisted verificati
   assert.equal(f.storage.getItem(tokenKey), null)
   assert.equal(f.storage.getItem('jetlinks_verify_cache'), null)
   assert.equal(verifyStore.getCache(), null)
+})
+
+const redirectKey = 'saas-manager-ui:login-redirect'
+const ownerKey = redirectKey + '-owner'
+
+test('reset 的真实 HTTP 401 仍完成主动退出，清除上一账号的回跳和应用 Scope', async t => {
+  const f = fixture(t)
+  f.utils.setToken('expired')
+  const scope = f.load('utils/application-scope')
+  scope.setApplicationScope(scope.PROJECT_APPLICATION_SCOPE)
+  sessionStorage.setItem(redirectKey, '/overview')
+  sessionStorage.setItem(ownerKey, 'user-1')
+  sessionStorage.setItem('identity', 'previous')
+  f.client.defaults.adapter = async config => {
+    assert.equal(config.url, '/user-token/reset')
+    throw unauthorized(config)
+  }
+  assert.deepEqual(await f.api.logout(), { success: true })
+  // 即使退出调用方还没跳转，拦截器排队的 401 也必须按主动退出处理。
+  await delay(10)
+  assert.deepEqual(f.navigations, ['http://localhost:9201/#/login?reason=logout'])
+  for (const key of [redirectKey, ownerKey, 'identity']) assert.equal(sessionStorage.getItem(key), null)
+  assert.equal(scope.getApplicationScopeFromLocation(), undefined)
+})
+
+for (const oldScope of ['__jetlinks_project__', 'old-app']) {
+  test(`主动退出登录路由不继承 ${oldScope}，普通应用登录仍保留显式目标`, async t => {
+    const f = fixture(t)
+    const { LOGIN_ROUTE } = f.load('router/basic')
+    f.router.addRoute({ ...LOGIN_ROUTE, component: {} })
+    const scope = f.load('utils/application-scope')
+    f.setLocation(`http://localhost:9201/${projectCode}/#/overview?applicationScope=${oldScope}`)
+    sessionStorage.setItem(redirectKey, '/overview')
+    sessionStorage.setItem(ownerKey, 'user-1')
+    await f.router.push('/login?reason=logout&redirect=/overview')
+    assert.equal(f.router.currentRoute.value.query.applicationScope, undefined)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    f.setLocation(`http://localhost:9201/${projectCode}/#/login?reason=logout`)
+    assert.equal(scope.getApplicationScopeFromLocation(), undefined)
+    f.setLocation('http://localhost:9201/app-b/#/login?applicationScope=app-b')
+    await f.router.push('/login?applicationScope=app-b')
+    assert.equal(f.router.currentRoute.value.query.applicationScope, 'app-b')
+  })
+}
+
+test('401 在重置前保存归属，登录守卫不能把原回跳改为新账号所有', async t => {
+  const f = fixture(t)
+  f.utils.setToken('expired')
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  await assert.rejects(f.client.get('/user/detail'))
+  await delay(10)
+  assert.equal(sessionStorage.getItem(ownerKey), 'user-1')
+  f.user.userInfo.id = 'other'
+  f.setLocation(f.navigations[0])
+  f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+  await f.router.push(f.window.location.hash.slice(1))
+  assert.equal(sessionStorage.getItem(ownerKey), 'user-1')
+  const { takeLoginRedirect } = f.load('views/login/utils/redirect')
+  assert.equal(takeLoginRedirect(f.router.currentRoute.value.query.redirect, { currentUserId: 'other' }), '')
+  assert.equal(sessionStorage.getItem(redirectKey), null)
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+})
+
+test('冷启动 401 从本地账号恢复归属，同账号可重登，主动退出优先于 URL 和缓存', async t => {
+  const f = fixture(t, { environment: 'cloud', href: 'http://localhost:9100/#/overview', coldStart: true })
+  f.user.userInfo = {}
+  f.utils.LocalStore.set('userId', 'saved')
+  f.utils.setToken('expired')
+  f.load('router/startup').bootstrapSession = () => f.client.get('/user/detail')
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  await f.router.push('/overview?tab=1')
+  const { takeLoginRedirect } = f.load('views/login/utils/redirect')
+  assert.equal(sessionStorage.getItem(ownerKey), 'saved')
+  assert.equal(takeLoginRedirect(f.router.currentRoute.value.query.redirect, { currentUserId: 'saved' }), '/overview?tab=1')
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+  sessionStorage.setItem(redirectKey, '/old')
+  assert.equal(takeLoginRedirect('/overview', { ignoreRedirect: true }), '')
+  assert.equal(takeLoginRedirect(), '')
+  assert.equal(takeLoginRedirect('/device-asset/scan?t=123'), '/device-asset/scan?t=123')
+})
+
+test('App 启动消费跨源登录参数，业务 query 保留，回跳标记不写入 localStorage', async t => {
+  const f = fixture(t, {
+    coldStart: true,
+    href: `http://localhost:9201/${projectCode}/#/overview?tab=all&token=new&loginRedirect=1`,
+  })
+  // 仅执行生产 App 的 URL 监听段，隔离主题、语言和页面渲染。
+  const app = readFileSync(resolve(root, 'src/App.vue'), 'utf8')
+  const source = app.slice(app.indexOf('const parseHashQuery'), app.indexOf('installEdgeImageProxy()'))
+  const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
+  const replacements = []
+  const route = { query: {}, hash: '' }
+  const bindings = {
+    ...f.load('router/login-session'),
+    route, router: { replace: value => replacements.push(value) },
+    watch: (_source, callback) => callback(),
+    clearVerifyCache: f.packageApi.clearVerifyCache,
+    changingSessionDocument: { value: false }, isSubApp: false, setToken: f.utils.setToken,
+  }
+  const run = new Function(...Object.keys(bindings), code)
+  run(...Object.values(bindings))
+  assert.equal(f.utils.getToken(), 'new')
+  assert.equal(f.window.location.hash, '#/overview?tab=all')
+  assert.equal(f.storage.getItem('loginRedirect'), null)
+  route.query = { tab: 'all', loginRedirect: '1' }
+  run(...Object.values(bindings))
+  assert.deepEqual(replacements, [{ query: { tab: 'all' }, hash: '' }])
+  assert.equal(f.storage.getItem('loginRedirect'), null)
 })

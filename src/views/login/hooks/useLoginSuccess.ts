@@ -1,8 +1,11 @@
 import { useRoute } from 'vue-router'
 import { setToken } from '@jetlinks-web/utils'
+import { isActiveLogoutLoginReason } from '@jetlinks-web-core/router/login-navigation'
 import { getInitSet } from '@jetlinks-web-core/api/login'
 import {useAuthStore, useBusinessApplicationStore, useMenuStore, useUserStore} from '@jetlinks-web-core/store'
 import {
+  clearLoginRedirect,
+  markLoginRedirect,
   takeLoginRedirect,
   toDefaultLoginSuccessHref,
   toRuntimeHashHref,
@@ -87,16 +90,24 @@ export function useLoginSuccess() {
 
     // 跨项目登录先建立目标 URL 上下文，身份判断交给目标项目的会话启动。
     if (code && code !== currentProjectCode && getApplicationRuntimeEntry().type !== 'application') {
+      clearLoginRedirect()
       window.location.href = createProjectRuntimeHref(code)
       return
     }
 
+    let loginRedirect: string
     try {
       if (isBusinessApplicationRuntime()) await initializeBusinessApplicationEntry()
       await userStore.getUserInfo()
+      // 身份确认后立即消费，默认应用、项目和外部回调优先，均不遗留回跳。
+      loginRedirect = takeLoginRedirect(route.query.redirect, {
+        currentUserId: userStore.userInfo?.id,
+        ignoreRedirect: isActiveLogoutLoginReason(route.query.reason),
+      })
       if (await enterDefaultApplication()) return
     } catch (error) {
       if (!(error instanceof DefaultApplicationEntryError)) throw error
+      clearLoginRedirect()
       window.location.href = createProjectRuntimeHref(currentProjectCode, '/403')
       return
     }
@@ -118,14 +129,14 @@ export function useLoginSuccess() {
       return
     }
 
-    // 会话失效会记录来源地址；主动退出已在登录守卫中清理该状态。
-    const loginRedirect = takeLoginRedirect(route.query.redirect)
     if (loginRedirect) {
-      if (loginRedirect.includes('#/')) {
-        window.location.href = loginRedirect
-      } else {
-        window.location.href = toRuntimeHashHref(loginRedirect)
-      }
+      const href = loginRedirect.includes('#/')
+        ? loginRedirect
+        : isBusinessApplicationRuntime()
+          ? createProjectRuntimeHref(currentProjectCode, loginRedirect)
+          : toRuntimeHashHref(loginRedirect)
+      markLoginRedirect(href, userStore.userInfo?.id)
+      window.location.href = href
       return
     }
 

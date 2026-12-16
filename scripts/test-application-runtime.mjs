@@ -149,7 +149,7 @@ const fixtures = {
   '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
   'basic-routes': `
     export { USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
-    export const Login = { path: '/login', name: 'Login', component: {} }
+    export { LOGIN_ROUTE } from '${source('router/basic.ts')}'
     export const Forbidden = { path: '/403', name: 'Forbidden', component: {}, meta: { skipMenuFetch: true } }
   `,
   'vue-router': `export * from 'vue-router-real'; import { createMemoryHistory } from 'vue-router-real'; export const createWebHashHistory = createMemoryHistory; export const useRoute = () => globalThis.__applicationRuntimeTest.route;`,
@@ -184,6 +184,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
   globalThis.__applicationRuntimeTest = createState()
   const boundaries = { ...fixtures }
   if (options.saas) {
+    boundaries['vue-router'] += 'export const useRouter = () => globalThis.__applicationRuntimeTest.router;'
     const moduleDiscovery = `
       import saas from '${saasEntry}'
       export const modules = () => ({ saas: { name: 'saas-manager-ui', default: saas } })
@@ -208,6 +209,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
         export { useMenuStore } from '${source('store/menu.ts')}'
         export { useAuthStore } from '${source('store/auth.ts')}'
         export { useLoginSuccess } from '${source('views/login/hooks/useLoginSuccess.ts')}'
+        ${options.saas ? `export { useLoginSuccess as useSaasLoginSuccess } from '${path.dirname(saasEntry)}/views/login/hooks/useLoginSuccess.ts'` : ''}
         export { useReloginForm } from '${source('views/relogin/components/useReloginForm.ts')}'
         export { useUserStore as useSessionUserStore } from '${source('store/user.ts')}'
         export { DefaultApplicationEntryError } from '${source('router/default-entry.ts')}'
@@ -1001,6 +1003,117 @@ try {
       assert.equal(runtime.isApplicationRuntime(), false)
       scenarios++
     }
+  }
+
+  const redirectKey = 'saas-manager-ui:login-redirect'
+  const ownerKey = redirectKey + '-owner'
+  // 运营端实际 Login 覆盖与菜单注册一起验证，冷启动扫码不能被其他标签页的账号误认领。
+  if (existsSync(saasEntry)) {
+    const api = await bundle('cloud', 'auto', false, { saas: true, url: cloudRoot })
+    reset(api, cloudRoot)
+    const state = globalThis.__applicationRuntimeTest
+    state.router = api.router
+    state.user = api.useSessionUserStore()
+    state.identity = { id: 'member', username: 'member' }
+    localStorage.removeItem('X-Access-Token')
+    localStorage.setItem('userId', 'another-tab')
+    const scan = '/device-asset/scan?t=scan-123'
+    await withNavigationDeadline(api.router.push(scan))
+    state.route = api.router.currentRoute.value
+    assert.equal(state.route.name, 'Login')
+    assert.equal(state.route.query.redirect, scan)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    await api.useSaasLoginSuccess().handleLoginSuccess('new-token')
+    assert.equal(window.location.hash, '#' + scan)
+    scenarios++
+  }
+
+  const projectRoot = 'http://localhost:9200/project/#/'
+  const loginFixture = async (target, onlyApplications = false) => {
+    const api = await bundle('saas', 'auto')
+    reset(api, projectRoot + target)
+    const state = globalThis.__applicationRuntimeTest
+    state.user = api.useSessionUserStore()
+    state.identity = { id: 'member', username: 'member', type: { id: 'subAccount' } }
+    state.dimensions = [{ type: 'role', options: onlyApplications ? { applicationId } : {} }]
+    state.menus = [{ ...menu, owner: onlyApplications ? 'app' : 'iot' }]
+    localStorage.setItem('project_project', JSON.stringify({ token: 'project-token', domain: 'project' }))
+    return { api, state }
+  }
+
+  for (const scenario of [
+    { reason: 'logout', owner: 'member' },
+    { owner: 'previous' },
+    { owner: 'member', restore: true },
+    { owner: 'member', restore: true, target: '/missing', fallback: true },
+    { owner: 'previous', onlyApplications: true },
+    { reason: 'logout', onlyApplications: true },
+    { owner: 'previous', options: { username: 'member@other' }, expected: '/other/' },
+    { owner: 'member', options: { username: 'member@project' } },
+    { owner: 'member', options: { redirectTo: '/#/callback' }, expected: '/' },
+    { owner: 'member', callback: '/callback?', expected: '/callback' },
+  ]) {
+    const { api, state } = await loginFixture('login', scenario.onlyApplications)
+    const redirect = scenario.target || '/account/center?tab=all'
+    state.route.query = { redirect, reason: scenario.reason }
+    if (scenario.callback) state.route.params.query = scenario.callback
+    sessionStorage.setItem(redirectKey, redirect)
+    sessionStorage.setItem(ownerKey, scenario.owner)
+    if (scenario.reason) {
+      localStorage.removeItem('X-Access-Token')
+      api.scope.setApplicationScope('old-app')
+      await api.router.push({ path: '/login', query: state.route.query })
+      assert.equal(api.router.currentRoute.value.query.applicationScope, undefined)
+      assert.equal(api.scope.getApplicationScopeFromLocation(), undefined)
+    }
+    await api.useLoginSuccess().handleLoginSuccess('new-token', scenario.options)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    if (scenario.onlyApplications) {
+      assert.equal(new URL(state.assignedUrl).pathname, `/${applicationId}/`)
+    } else {
+      assert.equal(window.location.pathname, scenario.expected || '/project/')
+      if (!scenario.expected) {
+        assert.equal(window.location.hash, scenario.restore ? '#' + redirect : '#/')
+        await withNavigationDeadline(api.router.push(window.location.hash.slice(1)))
+        assert.equal(api.router.currentRoute.value.path, scenario.restore && !scenario.fallback ? '/account/center' : '/overview')
+        await api.router.push('/missing?manual=1')
+        assert.equal(api.router.currentRoute.value.name, 'error')
+      }
+    }
+    scenarios++
+  }
+
+  for (const scenario of [
+    { owner: 'previous', target: 'account/center', expected: '/overview' },
+    { owner: 'previous', target: 'old', onlyApplications: true },
+    { owner: 'previous', target: 'old', onlyApplications: true, staleScope: true },
+    { target: '', onlyApplications: true, staleScope: true, rootHandoff: true },
+    { owner: 'member', target: 'account/center', expected: '/account/center' },
+    { owner: 'member', target: 'overview', expected: '/overview' },
+    { owner: 'member', target: 'init-home', expected: '/overview', denied: true },
+    { target: 'invalid', expected: '/overview' },
+    { target: 'invalid', noMenu: true, expected: '/403' },
+    { target: 'invalid', direct: true, expected: '/invalid' },
+  ]) {
+    const target = scenario.target + (scenario.direct ? '' : scenario.rootHandoff ? '?pCode=project&token=new' : '?tab=1&loginRedirect=1&pCode=project&token=new')
+    const { api, state } = await loginFixture(target, scenario.onlyApplications)
+    if (scenario.staleScope) api.scope.setApplicationScope('old-app')
+    if (scenario.owner) sessionStorage.setItem(ownerKey, scenario.owner)
+    if (scenario.noMenu) state.menus = []
+    await withNavigationDeadline(api.router.push('/' + target))
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    if (scenario.onlyApplications) {
+      assert.equal(new URL(state.assignedUrl).pathname, `/${applicationId}/`)
+    } else {
+      const route = api.router.currentRoute.value
+      assert.equal(route.path, scenario.expected)
+      assert.equal(route.query.loginRedirect, undefined)
+      if (scenario.noMenu) assert.equal(route.query.reason, 'no-menu')
+      if (scenario.direct) assert.equal(route.name, 'error')
+      if (scenario.owner === 'member' && !scenario.denied) assert.equal(route.query.tab, '1')
+    }
+    scenarios++
   }
 
   // Real user store, route guard, and login/relogin flows; only the HTTP and UI boundaries are fixtures.
