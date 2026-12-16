@@ -21,6 +21,7 @@ import {
 import { prepareApplicationAccess } from '@jetlinks-web-core/utils/application-access'
 import {
   createProjectRuntimeHref,
+  getApplicationIdFromLocation,
   getApplicationRuntimeEntry,
   getProjectCodeFromLocation,
   getProjectCodeFromPathname,
@@ -159,14 +160,19 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     const entries = withProjectEntry(result, projectCodeHint, preferredApplicationId || pathApplicationId)
     // 项目入口先保留项目菜单，默认应用由运行端根据角色决定。
     const selected = selectInitialApplication(entries, preferredApplicationId || pathApplicationId)
-    if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId) && !selected) {
+    const allowDirectApplicationFallback = Boolean(
+      preferredApplicationId
+      && preferredApplicationId === getApplicationIdFromLocation()
+      && result.length === 0,
+    )
+    if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId) && !selected && !allowDirectApplicationFallback) {
       throw new ApplicationEntryUnavailableError()
     }
 
     applications.value = entries
     currentApplication.value = selected
     scopeSupported.value = true
-    setApplicationScope(selected?.id)
+    setApplicationScope(selected?.id || (allowDirectApplicationFallback ? preferredApplicationId : undefined))
     initialized.value = true
     return selected
   }

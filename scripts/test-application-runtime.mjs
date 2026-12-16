@@ -897,7 +897,9 @@ try {
         assert.equal(scope.getApplicationScopeFromLocation(), applicationId)
         assert.equal(runtime.isProjectRuntime(), true)
         state.user.userInfo = { id: 'member' }
-        if (denied) state.applications = []
+        if (denied) {
+          state.applications = [{ id: 'other-app', name: '其他应用', projectId: 'project', templateId: 'template' }]
+        }
         if (owner || denied) {
           sessionStorage.setItem('saas-manager-ui:login-redirect-owner', owner || 'member')
           state.route.query.redirect = '/overview?tab=1'
@@ -916,6 +918,43 @@ try {
         assert.equal(window.location.pathname, `/app/${applicationId}/`)
         assert.equal(window.location.hash, denied ? '#/403' : owner === 'member' ? '#/overview?tab=1' : '#/')
         assert.equal(sessionStorage.getItem('saas-manager-ui:login-redirect-owner'), null)
+        scenarios++
+      }
+
+      // 通过 /app/{id} 直接登录时，/business-application/me 返回空数组或系统辅助配置失败不拦截，继续请求目标应用菜单。
+      for (const [hasMenu, systemFailure] of [[true, false], [true, true], [false, false]]) {
+        const directUrl = `http://localhost:9100/app/${applicationId}/#/login`
+        const directApi = await bundle(environment, 'project', false, { url: directUrl })
+        reset(directApi, directUrl)
+        const state = globalThis.__applicationRuntimeTest
+        state.user.userInfo = { id: 'member' }
+        state.applications = []
+        state.menus = hasMenu ? [{ ...menu, owner: 'app' }] : []
+        if (systemFailure) {
+          state.system = {
+            ...state.system,
+            isSessionInitializedFor: () => false,
+            async queryVersion() { throw new Error('version unavailable') },
+          }
+        }
+        await directApi.useLoginSuccess().handleLoginSuccess('application-token', { username: 'yy@p_l9696y' })
+        assert.equal(window.location.pathname, `/app/${applicationId}/`)
+        assert.equal(window.location.hash, '#/')
+        const originalError = console.error
+        const loggedErrors = []
+        try {
+          if (systemFailure) console.error = (...args) => loggedErrors.push(args)
+          await withNavigationDeadline(directApi.router.push('/'))
+        } finally {
+          console.error = originalError
+        }
+        if (systemFailure) assert.ok(loggedErrors.length >= 1)
+        const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
+        assert.equal(menuRequests.length, 1)
+        assert.equal(menuRequests[0].headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+        assert.equal(menuRequests[0].data.terms[0]?.value, 'app')
+        assert.equal(directApi.router.currentRoute.value.path, hasMenu ? '/overview' : '/403')
+        assert.equal(directApi.router.currentRoute.value.query.reason, hasMenu ? undefined : 'no-menu')
         scenarios++
       }
     }
