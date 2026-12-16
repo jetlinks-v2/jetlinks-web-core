@@ -351,7 +351,8 @@ function aiHarness() {
   const allowed = vue.ref(false)
   const ai = vue.reactive({
     showAiButton: true, showAiDrawer: false, bubbleConfig: {}, bubbleUnreadCount: 4,
-    agentList: [], parameters: {}, activeClientId: '', pendingClientId: '',
+    agentList: vue.computed(() => allowed.value ? [{ id: 'authorized' }] : []),
+    parameters: {}, activeClientId: '', pendingClientId: '',
     clearBubbleUnread() { this.bubbleUnreadCount = 0 },
     setDrawer(open) {
       this.showAiDrawer = open
@@ -364,11 +365,7 @@ function aiHarness() {
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({}) },
     pinia: { storeToRefs: vue.toRefs },
-    '@jetlinks-web-core/store': {
-      useAIStore: () => ai,
-      useAuthStore: () => ({ hasPermission: code => code === 'account-center:access-ai-agent' && allowed.value }),
-    },
-    '@jetlinks-web-core/utils/consts': { USER_CENTER_MENU_CODE: 'account-center', ACCESS_AI_AGENT_CODE: 'access-ai-agent' },
+    '@jetlinks-web-core/store': { useAIStore: () => ai },
     './useLocalAgentChat': { useLocalAgentChatStore: () => local },
     './useFloatingBubble': {
       useFloatingBubble: () => ({

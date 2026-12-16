@@ -2,8 +2,7 @@ import { computed, ref, unref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { FloatingPanelPosition, FloatingPanelRect, FloatingPanelSize } from './floatingPanelGeometry'
-import { useAIStore, useAuthStore } from '@jetlinks-web-core/store'
-import { ACCESS_AI_AGENT_CODE, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
+import { useAIStore } from '@jetlinks-web-core/store'
 import { storeToRefs } from 'pinia'
 import { useFloatingBubble } from './useFloatingBubble'
 import { useLocalAgentChatStore } from './useLocalAgentChat'
@@ -16,24 +15,26 @@ import {
 /** 两种入口共享权限、局部会话切换和抽屉状态，只有宿主负责挂载及消息交接。 */
 export function useAiChatAction() {
   const aiStore = useAIStore()
-  const authStore = useAuthStore()
-  // 所有页面共用个人中心的按钮权限，权限尚未加载时也不挂载会话。
-  const canUseAi = computed(() => authStore.hasPermission(`${USER_CENTER_MENU_CODE}:${ACCESS_AI_AGENT_CODE}`))
   const localChat = useLocalAgentChatStore()
   const { view: localAgentChatView } = storeToRefs(localChat)
   const {
+    agentList,
     showAiDrawer,
     showAiButton,
     bubbleConfig,
     bubbleUnreadCount,
   } = storeToRefs(aiStore)
 
+  // 全局入口以授权部署查询结果为准，本地会话独立挂载。
+  const hasDeployment = computed(() => agentList.value.length > 0)
+  const canUseAi = computed(() => showAiButton.value && hasDeployment.value)
+  const canToggle = computed(() => hasDeployment.value && (showAiButton.value || !!localAgentChatView.value))
   const active = computed(() => Boolean(
-    localAgentChatView.value || (canUseAi.value && showAiDrawer.value && showAiButton.value)
+    localAgentChatView.value || (canUseAi.value && showAiDrawer.value)
   ))
 
   const toggle = () => {
-    if (!canUseAi.value) return
+    if (!canToggle.value) return
     if (localAgentChatView.value) {
       localChat.close()
       aiStore.setDrawer(true)
@@ -43,7 +44,7 @@ export function useAiChatAction() {
   }
 
   return {
-    aiStore, localChat, localAgentChatView, canUseAi, showAiDrawer, showAiButton,
+    aiStore, localChat, localAgentChatView, agentList, canToggle, canUseAi, showAiDrawer, showAiButton,
     bubbleConfig, bubbleUnreadCount, active, toggle,
   }
 }
@@ -55,8 +56,8 @@ export function useAiChatLauncher(props: {
   const { t: $t } = useI18n()
   const route = useRoute()
   const action = useAiChatAction()
-  const { aiStore, localChat, canUseAi, showAiDrawer, showAiButton, localAgentChatView, bubbleConfig } = action
-  const { agentList, parameters, activeClientId, pendingClientId } = storeToRefs(aiStore)
+  const { aiStore, localChat, canUseAi, showAiDrawer, agentList, localAgentChatView, bubbleConfig } = action
+  const { parameters, activeClientId, pendingClientId } = storeToRefs(aiStore)
   const drawerRef = ref<{ movePanelBy: (delta: FloatingPanelPosition) => void }>()
   const manualPanelSize = ref<FloatingPanelSize>()
   const drawerMounted = ref(false)
@@ -167,15 +168,12 @@ export function useAiChatLauncher(props: {
 
   const hasStableTargetAgent = computed(() => (
     canUseAi.value
-    && showAiButton.value
     && !pendingClientId.value
-    && agentList.value.length > 0
   ))
 
   watch(
     () => [
       canUseAi.value,
-      showAiButton.value,
       activeClientId.value,
       pendingClientId.value,
       agentList.value.length,
@@ -206,7 +204,7 @@ export function useAiChatLauncher(props: {
   )
 
   return {
-    ...action, agentList, parameters, activeClientId, drawerRef, manualPanelSize, drawerMounted,
+    ...action, parameters, activeClientId, drawerRef, manualPanelSize, drawerMounted,
     bubbleAriaLabel, bubbleRef, bubbleStyle, resolvedAnchorRect, bubbleDockSide, isBubbleReady,
     isBubbleDragging, handleBubbleDragStart, handleBubbleClick, onClose, handlePanelAnchorDrag,
     handlePanelSizeChange, handleBackgroundMessage,

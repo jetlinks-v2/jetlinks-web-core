@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createSSRApp, defineComponent, h, reactive, ref, toRefs } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -8,7 +9,9 @@ import { parse, compileScript } from 'vue/compiler-sfc';
 import { transformSync } from 'esbuild';
 
 const require = createRequire(import.meta.url);
-const filename = new URL('../src/layout/components/AiChat/index.vue', import.meta.url).pathname;
+const directory = new URL('../src/layout/components/AiChat/', import.meta.url);
+const filename = fileURLToPath(new URL('index.vue', directory));
+const launcher = readFileSync(new URL('useAiChatLauncher.ts', directory), 'utf8');
 const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename });
 const compiled = compileScript(descriptor, { id:'launcher-test', inlineTemplate:true });
 const placeholder = defineComponent({setup:(_, {slots})=>()=>h('div',slots.default?.())});
@@ -34,10 +37,14 @@ async function renderLauncher(overrides) {
     },
     '@ant-design/icons-vue':{RobotOutlined:placeholder},
   };
-  const module = {exports:{}};
-  new Function('require','module','exports',transformSync(compiled.content,{format:'cjs',loader:'ts'}).code)(
-    id=>dependencies[id]??(id.endsWith('.vue')?placeholder:id.endsWith('.less')?{}:require(id)),module,module.exports);
-  const app=createSSRApp(module.exports.default);
+  function load(source) {
+    const module = {exports:{}};
+    new Function('require','module','exports',transformSync(source,{format:'cjs',loader:'ts'}).code)(
+      id=>dependencies[id]??(id.endsWith('.vue')?placeholder:id.endsWith('.less')?{}:require(id)),module,module.exports);
+    return module.exports;
+  }
+  dependencies['./useAiChatLauncher'] = load(launcher);
+  const app=createSSRApp(load(compiled.content).default);
   app.component('a-badge',placeholder);
   app.component('AIcon',placeholder);
   const html=await renderToString(app);

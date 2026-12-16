@@ -74,172 +74,25 @@
   />
 </template>
 
-<script setup>
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
-import AiChatDrawer from './AiChatDrawer.vue'
-import { useAIStore } from '@jetlinks-web-core/store'
-import { storeToRefs } from 'pinia'
-import { useFloatingBubble } from './useFloatingBubble'
-import { useLocalAgentChatStore } from './useLocalAgentChat'
+<script setup lang="ts">
 import { RobotOutlined } from '@ant-design/icons-vue'
 import AiChatDrawer from './AiChatDrawer.vue'
 import { useAiChatLauncher } from './useAiChatLauncher'
 import './AiChatLauncher.less'
 
-const { t: $t } = useI18n()
-const route = useRoute()
-const aiStore = useAIStore()
-const localChat = useLocalAgentChatStore()
-const { view: localAgentChatView } = storeToRefs(localChat)
-const {
-  showAiDrawer,
-  showAiButton,
-  agentList,
-  parameters,
-  bubbleConfig,
-  bubbleUnreadCount,
-  activeClientId,
-  pendingClientId,
-} = storeToRefs(aiStore)
-// The store exposes the launcher only after the permission-checked deployment query succeeds.
-const canUseAi = computed(() => showAiButton.value && agentList.value.length > 0)
-const drawerRef = ref()
-const manualPanelSize = ref()
-const drawerMounted = ref(false)
-const bubbleAriaLabel = computed(() => bubbleConfig.value.tooltip || $t('components.AiChat.open'))
-const {
-  bubbleRef,
-  bubbleStyle,
-  bubbleAnchorRect,
-  bubbleDockSide,
-  isBubbleReady,
-  isBubbleDragging,
-  handleBubbleDragStart,
-  consumeBubbleDragClick,
-  moveBubbleBy,
-} = useFloatingBubble({
-  onDragMove: (delta) => {
-    if (showAiDrawer.value || localAgentChatView.value) {
-      drawerRef.value?.movePanelBy?.(delta)
-    }
-  },
+const props = withDefaults(defineProps<{
+  hideFloatingLauncher?: boolean
+  externalAnchorEl?: HTMLElement | null
+}>(), {
+  hideFloatingLauncher: false,
+  externalAnchorEl: null,
 })
 
-const onClose = () => {
-  if (localAgentChatView.value) localChat.close()
-  else aiStore.setDrawer(false)
-}
-
-const onToggle = () => {
-  aiStore.setDrawer(!showAiDrawer.value)
-}
-
-const handleBubbleClick = (event) => {
-  if (consumeBubbleDragClick()) {
-    event.preventDefault()
-    event.stopPropagation()
-    return
-  }
-  if (localAgentChatView.value) {
-    localChat.close()
-    aiStore.setDrawer(true)
-  } else onToggle()
-}
-
-const handlePanelAnchorDrag = (delta) => {
-  moveBubbleBy(delta)
-}
-
-const handlePanelSizeChange = (size) => {
-  manualPanelSize.value = size
-}
-
-const handleBackgroundMessage = () => {
-  aiStore.incrementBubbleUnread()
-}
-
-const normalizeScopeText = (value) => String(value || '').trim()
-const pendingHandoffKey = computed(() => normalizeScopeText(parameters.value?.handoffKey))
-
-const pendingScopeKey = computed(() => normalizeScopeText(
-  parameters.value?.scopeKey
-  || parameters.value?.scopeId
-  || parameters.value?.projectId
-  || parameters.value?.draftId
-  || parameters.value?.editorId
-  || parameters.value?.id,
-))
-
-watch([canUseAi, showAiDrawer], ([allowed, open]) => {
-  if (!allowed) {
-    // 撤权与普通收起不同：卸载旧会话，重新授权后等待用户主动打开。
-    drawerMounted.value = false
-    if (open) aiStore.setDrawer(false)
-    return
-  }
-  if (open) {
-    drawerMounted.value = true
-    aiStore.clearBubbleUnread()
-  }
-}, { immediate: true })
-
-const pendingHandoffTarget = computed(() => {
-  const target = resolveAiAgentHandoffTarget({
-    handoffKey: pendingHandoffKey.value,
-    clientId: activeClientId.value || parameters.value?.clientId,
-    subjectType: parameters.value?.subjectType,
-    subjectId: parameters.value?.subjectId,
-    scopeType: parameters.value?.scopeType || parameters.value?.projectType,
-    scopeKey: pendingScopeKey.value,
-    routeName: parameters.value?.routeName,
-    menuCode: parameters.value?.menuCode,
-    path: parameters.value?.path,
-  }, route)
-  return {
-    ...target,
-    handoffKey: resolveAiAgentConversationHandoffKey(target),
-  }
-})
-
-const hasStableTargetAgent = computed(() => (
-  canUseAi.value
-  && showAiButton.value
-  && !pendingClientId.value
-  && agentList.value.length > 0
-))
-
-watch(
-  () => [
-    canUseAi.value,
-    showAiButton.value,
-    activeClientId.value,
-    pendingClientId.value,
-    agentList.value.length,
-    parameters.value?.handoffKey,
-    parameters.value?.subjectType,
-    parameters.value?.subjectId,
-    parameters.value?.scopeType,
-    parameters.value?.scopeKey,
-    parameters.value?.scopeId,
-    parameters.value?.projectId,
-    parameters.value?.draftId,
-    parameters.value?.editorId,
-    parameters.value?.id,
-    parameters.value?.routeName,
-    parameters.value?.menuCode,
-    parameters.value?.path,
-    route.name,
-    route.path,
-  ],
-  () => {
-    const target = pendingHandoffTarget.value
-    if (!hasStableTargetAgent.value || !hasPendingAiAgentHandoff(target)) {
-      return
-    }
-    aiStore.setDrawer(true)
-  },
-  { immediate: true },
-)
+const {
+  canUseAi, showAiButton, showAiDrawer, active, localAgentChatView, agentList, activeClientId,
+  parameters, bubbleConfig, bubbleUnreadCount, bubbleAriaLabel, drawerMounted, drawerRef,
+  bubbleRef, bubbleStyle, resolvedAnchorRect, bubbleDockSide, isBubbleReady, isBubbleDragging,
+  manualPanelSize, handleBubbleDragStart, handleBubbleClick, onClose, handlePanelAnchorDrag,
+  handlePanelSizeChange, handleBackgroundMessage,
+} = useAiChatLauncher(props)
 </script>

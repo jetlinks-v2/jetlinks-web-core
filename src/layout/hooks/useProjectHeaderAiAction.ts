@@ -18,9 +18,8 @@ export function useProjectHeaderAiAnchor() {
 export function useProjectHeaderAiAction() {
   const { t } = useI18n()
   const {
-    canUseAi, showAiButton, localAgentChatView, active, toggle, bubbleConfig, bubbleUnreadCount,
+    canToggle: visible, active, toggle, bubbleConfig, bubbleUnreadCount,
   } = useAiChatAction()
-  const visible = computed(() => canUseAi.value && (showAiButton.value || !!localAgentChatView.value))
   const unreadCount = computed(() => bubbleUnreadCount.value)
   const tooltipText = computed<string>(() => bubbleConfig.value.tooltip || t('projectShell.aiAssistant'))
 
