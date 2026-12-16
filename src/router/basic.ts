@@ -1,8 +1,12 @@
 import type { RouteRecordRaw } from 'vue-router'
+import { LocalStore } from '@jetlinks-web/utils'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { setApplicationScope } from '@jetlinks-web-core/utils/application-scope'
 import { RouteSecurityLevel } from './types'
 import { isActiveLogoutLoginReason } from './login-navigation'
 import {
   clearLoginTransientState,
+  getLoginRedirectOwner,
   rememberLoginRedirect,
 } from '@jetlinks-web-core/views/login/utils/redirect'
 
@@ -43,16 +47,15 @@ export const LOGIN_ROUTE: RouteRecordRaw = {
   beforeEnter: (to, from) => {
     if (isActiveLogoutLoginReason(to.query.reason)) {
       clearLoginTransientState()
+      setApplicationScope()
       return
     }
 
     const { pathname } = window.location
     const cleanPath = pathname.replace(/\/+$/, '')
-    if (cleanPath && cleanPath !== '/') {
-      rememberLoginRedirect(`${cleanPath}/#${from.fullPath}`)
-    } else {
-      rememberLoginRedirect(from.fullPath)
-    }
+    // 失效跳转已重置 Store，不能用另一标签页的账号覆盖原归属。
+    const owner = getLoginRedirectOwner() || useUserStore().userInfo?.id || LocalStore.get('userId')
+    rememberLoginRedirect(cleanPath ? `${cleanPath}/#${from.fullPath}` : from.fullPath, owner)
   },
   meta: {
     title: '登录页',

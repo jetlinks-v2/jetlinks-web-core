@@ -4,6 +4,8 @@ import {
 } from '@jetlinks-web-core/utils/project-runtime'
 
 const LOGIN_REDIRECT_STORAGE_KEY = 'saas-manager-ui:login-redirect'
+const LOGIN_REDIRECT_OWNER_KEY = 'saas-manager-ui:login-redirect-owner'
+const LOGIN_REDIRECT_TARGET_KEY = 'saas-manager-ui:login-redirect-target'
 const LOGIN_IDENTITY_STORAGE_KEY = 'identity'
 const DEVICE_SCAN_TOKEN_STORAGE_KEY = 't'
 const WECHAT_APP_ID_STORAGE_KEY = 'wechatAppId'
@@ -22,7 +24,7 @@ const getPathname = (value: string) => value.split('?')[0].split('#')[0]
 
 const isLoginPath = (value: string) => {
   const pathname = getPathname(value)
-  return pathname === '/login'
+  return /^\/login\/*$/i.test(pathname)
 }
 
 const isPathnameOnlyRootRedirect = (pathname: string, hashPath: string) => {
@@ -48,7 +50,7 @@ export const normalizeLoginRedirect = (value?: RedirectValue) => {
 
     const hashPath = url.hash.startsWith('#/') ? url.hash.slice(1) : ''
     const routePath = hashPath || url.pathname
-    if (isLoginPath(routePath)) {
+    if (isLoginPath(routePath) || routePath.startsWith('//') || url.pathname.startsWith('//')) {
       return ''
     }
 
@@ -68,15 +70,41 @@ export const normalizeLoginRedirect = (value?: RedirectValue) => {
   }
 }
 
-export const rememberLoginRedirect = (value?: RedirectValue) => {
+export const getLoginRedirectOwner = () => sessionStorage.getItem(LOGIN_REDIRECT_OWNER_KEY)
+
+export const rememberLoginRedirect = (value?: RedirectValue, ownerUserId?: string | null) => {
   const redirect = normalizeLoginRedirect(value)
-  if (redirect) {
-    sessionStorage.setItem(LOGIN_REDIRECT_STORAGE_KEY, redirect)
-  }
+  if (!redirect) return
+  sessionStorage.setItem(LOGIN_REDIRECT_STORAGE_KEY, redirect)
+  if (ownerUserId) sessionStorage.setItem(LOGIN_REDIRECT_OWNER_KEY, ownerUserId)
+  else sessionStorage.removeItem(LOGIN_REDIRECT_OWNER_KEY)
 }
 
 export const clearLoginRedirect = () => {
   sessionStorage.removeItem(LOGIN_REDIRECT_STORAGE_KEY)
+  sessionStorage.removeItem(LOGIN_REDIRECT_OWNER_KEY)
+  sessionStorage.removeItem(LOGIN_REDIRECT_TARGET_KEY)
+}
+
+/** 只允许紧接登录的目标路径使用菜单兜底，不能改变后续手动导航的 404。 */
+export const markLoginRedirect = (href: string, owner?: string | null) => {
+  const target = new URL(href, window.location.origin)
+  if (target.origin !== window.location.origin) return
+  const path = target.hash.slice(1).split('?')[0]
+  const marker = new URLSearchParams({ target: `${target.pathname}#${path}` })
+  if (owner) marker.set('owner', owner)
+  sessionStorage.setItem(LOGIN_REDIRECT_TARGET_KEY, marker.toString())
+}
+
+/** 同源使用一次性目标，跨源只传标记，账号归属始终从运行端原标签页读取。 */
+export const consumeLoginRedirectNavigation = (path: string, marker: unknown) => {
+  const pending = new URLSearchParams(sessionStorage.getItem(LOGIN_REDIRECT_TARGET_KEY) || '')
+  sessionStorage.removeItem(LOGIN_REDIRECT_TARGET_KEY)
+  const matches = pending.get('target') === `${window.location.pathname}#${path}`
+  if (marker !== '1' && !matches) return
+  const owner = matches ? pending.get('owner') : getLoginRedirectOwner()
+  clearLoginRedirect()
+  return { owner }
 }
 
 /**
@@ -91,13 +119,20 @@ export const clearLoginTransientState = () => {
   localStorage.removeItem(WECHAT_APP_ID_STORAGE_KEY)
 }
 
-export const takeLoginRedirect = (value?: RedirectValue) => {
-  const queryRedirect = normalizeLoginRedirect(value)
-  const storageRedirect = normalizeLoginRedirect(sessionStorage.getItem(LOGIN_REDIRECT_STORAGE_KEY))
-
+/** 回跳只消费一次。无归属的扫码等冷启动入口仍可在首次登录后恢复。 */
+export const takeLoginRedirect = (
+  value?: RedirectValue,
+  { currentUserId, ignoreRedirect }: { currentUserId?: string; ignoreRedirect?: boolean } = {},
+) => {
+  const owner = getLoginRedirectOwner()
+  const stored = sessionStorage.getItem(LOGIN_REDIRECT_STORAGE_KEY)
   clearLoginRedirect()
-
-  return queryRedirect || storageRedirect
+  if (ignoreRedirect || (owner && owner !== currentUserId)) {
+    // 移动端还有独立的扫码兜底，换号时也不能继续使用旧扫码参数。
+    localStorage.removeItem(DEVICE_SCAN_TOKEN_STORAGE_KEY)
+    return ''
+  }
+  return normalizeLoginRedirect(value) || normalizeLoginRedirect(stored)
 }
 
 export const toHashHref = (path: string) => `/#${path.startsWith('/') ? path : `/${path}`}`
