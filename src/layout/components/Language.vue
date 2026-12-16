@@ -10,12 +10,13 @@
       type="text"
       translate="no"
       data-no-translate
+      :title="`${menuLabel}: ${currentLabel}`"
       :aria-label="`${menuLabel}: ${currentLabel}`"
       :aria-expanded="open"
       @keydown.esc.stop="open = false"
     >
-      <AIcon type="GlobalOutlined" />
-      <span>{{ currentLabel }}</span>
+      <AIcon type="GlobalOutlined" aria-hidden="true" />
+      <span class="language-switch__label">{{ currentLabel }}</span>
     </a-button>
 
     <template #content>
@@ -69,6 +70,8 @@ const { open, options, selected, currentLabel, menuLabel, select, prepare } = us
   color: var(--ink-1);
   font-size: var(--fs-14);
   line-height: 1;
+
+  &__label { display: var(--layout-header-label-display, inline); }
 
   &__menu {
     min-width: 8rem;

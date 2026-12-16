@@ -3,7 +3,7 @@
     <a-dropdown v-model:open="visible" :trigger="['click']" :placement="props.placement" :getPopupContainer="resolvePopupContainer">
       <a-badge size="small" :count="total" :overflow-count="BADGE_OVERFLOW_COUNT" :offset="[-8, 8]">
         <button type="button" class="notice-trigger" :aria-label="$t('PersonalCenter.messagesGroup')" :aria-expanded="visible">
-          <AIcon class="notice-icon" :type="props.icon" />
+          <AIcon class="notice-icon" :type="props.icon" aria-hidden="true" />
         </button>
       </a-badge>
       <template #overlay>
@@ -60,8 +60,9 @@ const resolvePopupContainer = (triggerNode: HTMLElement) => (
 .notice-icon { font-size: var(--fs-16); }
 .notice-panel {
   width: min(23.75rem, calc(100vw - 2rem)); overflow: hidden;
-  border: 1px solid var(--jet-theme-border-secondary); border-radius: var(--r-3);
-  background: var(--jet-theme-bg-container); box-shadow: var(--shadow-pop);
+  border: 1px solid var(--shell-border, var(--jet-theme-border-secondary)); border-radius: var(--shell-radius-popover, var(--r-3));
+  background: var(--jet-theme-bg-container); box-shadow:var(--shadow-shell-island, var(--shadow-pop));
+  overscroll-behavior: contain;
   &__header {
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
     padding: var(--space-3) var(--space-4); color: var(--text-color); font-size: var(--fs-14);
