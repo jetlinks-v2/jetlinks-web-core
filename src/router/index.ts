@@ -253,7 +253,8 @@ const getRoutesByServer = async (
     }
 
     if (to.path !== NOT_FOUND_PATH && !shouldSkipMenuFetch(to) && !isPublicRoute(to)
-      && (to.name === 'account/center' || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
+      && ((to.name === 'account/center' && isProjectRuntime())
+        || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
       && useMenuStore().hasNoAccessibleMenu) {
       next(forbiddenLocation(to.query, true))
       return

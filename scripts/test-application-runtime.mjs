@@ -963,12 +963,35 @@ try {
     scenarios++
   }
 
+  {
+    const api = await bundle('saas', 'tenant')
+    reset(api, 'http://localhost:9200/#/')
+    const state = globalThis.__applicationRuntimeTest
+    state.user.isAdmin = false
+    state.menus = []
+    for (const name of ['account/center', 'account/message']) {
+      api.router.addRoute({ path: `/${name}`, name, component: {}, meta: { security: 'authenticated' } })
+    }
+    for (const path of ['/account/center', '/account/center?tab=PersonalToken', '/account/message']) {
+      await withNavigationDeadline(api.router.push(path))
+      assert.equal(api.useMenuStore().hasNoAccessibleMenu, true)
+      assert.equal(api.router.currentRoute.value.fullPath, path)
+      scenarios++
+    }
+    api.router.addRoute({ path: '/protected', component: {} })
+    await withNavigationDeadline(api.router.push('/protected'))
+    assert.equal(api.router.currentRoute.value.fullPath, '/403?reason=no-menu')
+    scenarios++
+  }
+
   for (const [environment, runtimeScope] of [['', 'project'], ['saas', 'project'], ['saas', 'auto']]) {
     const cases = [
       { name: 'login', login: true },
       { name: 'sub-account login', login: true, subAccount: true },
       { name: 'project root refresh' },
       { name: 'sub-account direct center', subAccount: true, target: '/account/center' },
+      { name: 'empty menu direct center', menus: [], overridePath: 'center', target: '/account/center' },
+      { name: 'empty menu personal token', menus: [], overridePath: 'center', target: '/account/center?tab=PersonalToken' },
       { name: 'hidden static center', subAccount: true, overridePath: 'center' },
       { name: 'overridden static path', subAccount: true, overridePath: 'profile', target: '/account/profile' },
       { name: 'business menu takes priority', subAccount: true, menus: [personalCenterMenu, { ...menu, owner: 'iot' }], expected: '/overview' },
