@@ -868,6 +868,8 @@
   "dashboardCanvas.swapPlacement": "切换停靠位置",
   "dashboardCanvas.close": "关闭",
   "ProjectGeneralAgent.subjectName": "项目 {0}",
+  "ProjectGeneralAgent.system.subjectName": "当前系统",
+  "ProjectGeneralAgent.system.scopePrompt": "当前会话仅处理本系统中当前账号已授权的菜单和模块能力，业务数据范围以现有接口权限为准。",
   "ProjectGeneralAgent.bubbleTooltip": "打开智能助手",
   "ProjectGeneralAgent.prompt.currentPage": "当前页面可以做什么？",
   "ProjectGeneralAgent.prompt.deviceEntry": "帮我找到设备管理入口",
@@ -3036,5 +3038,317 @@
   "InitMenu.loadFailed": "菜单加载失败，请重试",
   "components.data.091431-20": "设备告警解除",
   "components.data.091431-21": "合规告警",
-  "components.data.091431-22": "安全告警"
+  "components.data.091431-22": "安全告警",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "工作台导航",
+      "workbench": "工作台",
+      "overview": "数据概览"
+    },
+    "appLauncher": {
+      "ariaLabel": "全部应用",
+      "switchApp": "切换应用",
+      "searchPlaceholder": "搜索应用名称、分类或标签",
+      "filterByTag": "按标签筛选应用",
+      "favorites": "收藏",
+      "all": "全部",
+      "current": "当前",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "tagsLabel": "分类/标签",
+      "newTag": "新建标签",
+      "newTagPlaceholder": "标签名称",
+      "tagName": "标签名称",
+      "tagNameRequired": "请填写标签名称",
+      "tagNameDuplicate": "已存在「{name}」",
+      "tagDeleted": "已删除标签「{name}」",
+      "undo": "撤销",
+      "cancel": "取消",
+      "save": "保存",
+      "done": "完成",
+      "pickApps": "选择应用",
+      "rename": "重命名",
+      "delete": "删除",
+      "appCount": "{count} 个应用",
+      "selectedCount": "已选 {count} 个应用",
+      "emptySearch": "没有找到与「{keyword}」相关的应用",
+      "emptyFavorites": "暂无收藏的应用",
+      "emptyFavoritesHint": "点击应用右上角的星标收藏",
+      "emptyCategory": "该分类下暂无应用",
+      "emptyCustomTagHint": "点击「选择应用」添加"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "默认应用",
+      "describe": "未归类业务与系统功能菜单"
+    },
+    "apps": {
+      "device-ops": "设备运维",
+      "store-ops": "门店运营",
+      "resources": "资源",
+      "video": "视频",
+      "alarm": "告警",
+      "inspection": "巡检",
+      "ai": "AI",
+      "rule-engine": "规则引擎",
+      "ops": "运维",
+      "open-integration": "开放与集成",
+      "algorithm": "算法",
+      "system": "系统设置"
+    },
+    "categories": {
+      "daily": "日常业务",
+      "monitoring": "监控与处置",
+      "resources": "资源与运行",
+      "ai": "智能与分析",
+      "config": "配置与构建",
+      "general": "默认分类"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "早上好",
+      "morning": "上午好",
+      "noon": "中午好",
+      "afternoon": "下午好",
+      "evening": "晚上好",
+      "withName": "{period}，{name}"
+    },
+    "common": {
+      "undo": "撤销",
+      "close": "关闭",
+      "retry": "重试",
+      "loadFailed": "数据加载失败，请稍后重试",
+      "loadFailedTitle": "加载失败",
+      "hideBlock": "隐藏「{name}」"
+    },
+    "blocks": {
+      "activity": "活动",
+      "setup": "开始使用",
+      "quickLinks": "快速链接",
+      "mobile": "手机端"
+    },
+    "hero": {
+      "freshProgress": "项目刚开通 · 开始使用 {done} / {total}",
+      "setupProgress": "开始使用 {done} / {total}",
+      "pendingAlarmsWithSevere": "{pending} 条待处理告警 · 严重 {severe} 条",
+      "pendingAlarms": "{pending} 条待处理告警",
+      "noPendingAlarms": "无待处理告警",
+      "offlineDevices": "{count} 台设备离线",
+      "allDevicesOnline": "设备都在线"
+    },
+    "ask": {
+      "placeholder": "向 AI 助手提问：查数据、配置项目、处理告警和工单",
+      "ariaLabel": "向 AI 助手提问",
+      "send": "发送"
+    },
+    "ai": {
+      "drawerTitle": "AI 助手",
+      "unavailable": "AI 助手模块暂未启用或当前账号无权访问"
+    },
+    "alarm": {
+      "title": "告警",
+      "addConfig": "添加告警配置",
+      "configAction": "告警配置",
+      "freshEmptyTitle": "未配置告警",
+      "freshEmptyDesc": "添加告警配置后，设备离线、超阈值、异常告警都在这里看到",
+      "emptyTitle": "没有告警",
+      "pending": "待处理",
+      "severe": "严重",
+      "general": "一般",
+      "recent30d": "近 30 天",
+      "allClearTitle": "没有待处理的告警",
+      "allClearDesc": "近 30 天已处理 {count} 条"
+    },
+    "space": {
+      "title": "空间",
+      "createAction": "新建空间",
+      "manageAction": "空间管理",
+      "defaultType": "空间",
+      "topNodes": "顶层空间",
+      "subNodes": "下级节点",
+      "totalNodes": "空间总数",
+      "childCount": "{count} 个下级",
+      "descendantCount": "含 {count} 个子空间",
+      "viewAll": "全部 {count} 个",
+      "guideDesc": "小区、楼栋、单元、楼层、房屋在系统里统称空间，设备、设施、巡检点都挂在空间上，告警和工单据此知道发生在哪里。",
+      "treeCaption": "空间是一棵树",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "小区",
+        "building": "1 栋",
+        "buildingTag": "建筑",
+        "unit": "2 单元",
+        "unitTag": "单元",
+        "floor": "12 层",
+        "floorTag": "楼层",
+        "room": "1201",
+        "roomTag": "房屋"
+      }
+    },
+    "device": {
+      "title": "设备",
+      "addAction": "接入设备",
+      "emptyTitle": "未接入设备",
+      "emptyDesc": "接入网关、传感器、摄像头后，在线状态和最后上报都在这里看到",
+      "filterAria": "设备状态筛选",
+      "tabs": {
+        "all": "全部",
+        "online": "在线",
+        "offline": "离线"
+      },
+      "emptyOnline": "没有在线的设备",
+      "emptyOffline": "没有离线的设备",
+      "columns": {
+        "name": "设备名称",
+        "product": "产品",
+        "space": "所在空间",
+        "status": "状态",
+        "lastReport": "最后上报"
+      },
+      "status": {
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "unboundSpace": "未绑定空间",
+      "neverReported": "从未上报",
+      "viewAll": "查看全部 {count} 台"
+    },
+    "activity": {
+      "title": "活动",
+      "range30d": "近 30 天",
+      "kindAria": "活动类型",
+      "emptyTitle": "没有活动",
+      "emptyDesc": "设备接入、告警和工单产生后，每天的数量在这里看到",
+      "tabs": {
+        "alarm": "告警",
+        "workOrder": "工单"
+      },
+      "workOrderEmptyTitle": "暂无工单数据",
+      "workOrderEmptyDesc": "工单流转统计接入后，将在此展示近 30 天每日新增工单趋势",
+      "alarmSummary": "条告警 · 今天 {today} 条",
+      "chartAria": "近 30 天每天新产生的告警",
+      "axisStart": "30 天前",
+      "axisToday": "今天"
+    },
+    "setup": {
+      "title": "开始使用",
+      "allDoneTitle": "项目配置都完成了",
+      "allDoneDesc": "后续随时可以展开步骤回看或进入对应页面继续调整",
+      "viewSteps": "查看步骤",
+      "collapseSteps": "收起",
+      "markDone": "完成",
+      "markUndone": "标为未完成",
+      "steps": {
+        "space": {
+          "title": "建立空间",
+          "desc": "小区、楼栋、单元、楼层、房屋在系统里统称空间，设备、设施和人员都挂在空间上，告警和工单据此知道发生在哪里。",
+          "actionPrimary": "在空间管理中查看"
+        },
+        "people": {
+          "title": "添加人员和岗位",
+          "desc": "录入管理人员、运维人员与值班员账号，并配置对应角色与权限，方便后续分工处理告警与任务。",
+          "actionUsers": "添加人员",
+          "actionRoles": "设置角色"
+        },
+        "device": {
+          "title": "接入设备",
+          "desc": "接入网关、传感器、摄像头等物联设备，接入后自动显示在线状态，异常时自动产生告警。",
+          "actionDevice": "接入设备",
+          "actionProduct": "产品列表"
+        },
+        "alarm": {
+          "title": "设置告警和通知",
+          "desc": "设定哪些情况产生告警（设备离线、超阈值、异常触发），以及通知谁、用什么方式通知（站内信、短信、邮件等）。",
+          "actionConfig": "告警配置",
+          "actionChannel": "通知渠道"
+        },
+        "inspect": {
+          "title": "排巡检计划",
+          "desc": "按巡查与设施维保模板生成巡检计划，到点自动派给当班人员，在手机上打卡、拍照并记录问题。",
+          "actionPlan": "新建巡检计划",
+          "actionTemplate": "巡检模板"
+        }
+      }
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "全部标为已读",
+      "emptyTitle": "没有未读通知",
+      "defaultCategory": "系统通知"
+    },
+    "quickLinks": {
+      "title": "快速链接",
+      "edit": "编辑",
+      "done": "完成",
+      "remove": "移除",
+      "removeAria": "移除「{name}」",
+      "empty": "未添加",
+      "addSection": "添加",
+      "items": {
+        "space": "空间管理",
+        "devices": "设备列表",
+        "alarmConfig": "告警配置",
+        "inspection": "巡检计划",
+        "users": "人员",
+        "notify": "消息通知",
+        "products": "产品列表",
+        "video": "视频列表",
+        "alarmList": "告警列表",
+        "scene": "场景联动",
+        "roles": "角色权限",
+        "overview": "数据概览",
+        "messages": "消息中心",
+        "account": "个人中心"
+      }
+    },
+    "usage": {
+      "title": "使用情况",
+      "emptyTitle": "暂无配额数据",
+      "unlimited": "不限",
+      "staticPlanHint": "项目套餐与额度管理",
+      "renew": "续费",
+      "expand": "扩容"
+    },
+    "mobile": {
+      "title": "手机端",
+      "qrAria": "手机端扫码登录二维码",
+      "appName": "JetLinks App",
+      "desc": "扫码登录，告警、工单、巡检随时处理",
+      "stores": "App Store · 安卓应用市场"
+    },
+    "customize": {
+      "title": "自定义工作台",
+      "hiddenCount": "已隐藏 {count} 块",
+      "toggleAria": "显示「{name}」"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{n} 分钟前",
+      "hoursAgo": "{n} 小时前",
+      "daysAgo": "{n} 天前"
+    },
+    "toast": {
+      "blockHidden": "已隐藏「{name}」，在 自定义工作台 中可恢复",
+      "stepDone": "已完成「{name}」",
+      "routeUnavailable": "当前账号暂无该页面访问权限或模块未启用",
+      "staticInspectionEntry": "巡检功能页面暂为静态入口",
+      "staticRenewHint": "续费入口暂为静态展示，后续将对接套餐续费页",
+      "staticExpandHint": "扩容入口暂为静态展示，后续将对接额度扩容页"
+    }
+  },
+  "projectShell": {
+    "navAriaLabel": "主导航",
+    "topbarNavAriaLabel": "页面切换",
+    "back": "返回",
+    "moreTabs": "更多",
+    "openMenu": "展开菜单",
+    "collapseSider": "收起侧栏",
+    "expandSider": "展开侧栏",
+    "emptyMenus": "暂无可访问菜单",
+    "searchPlaceholder": "搜索菜单",
+    "recentVisits": "最近访问"
+  }
 }

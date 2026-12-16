@@ -30,6 +30,7 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
     ...(provider.metadata.properties || []).map(metadata => ({
       ref: { type, providerId: provider.providerId, kind: 'property' as const, id: metadata.id },
       name: metadata.name || metadata.id, description: metadata.description, sourceName: provider.name, identitySource: provider.identity,
+      ...(provider.metadata.expands?.appliesTo && { sourceAppliesTo: provider.metadata.expands.appliesTo }),
       metadata, sourceSemanticTypes: provider.metadata.expands?.semanticTypes, schema: objectValueSchema(metadata.valueType),
     })),
     ...(provider.metadata.functions || []).flatMap(metadata => {
@@ -37,6 +38,7 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
       return kind !== 'query' && kind !== 'action' ? [] : [{
         ref: { type, providerId: provider.providerId, kind, id: metadata.id },
         name: metadata.name || metadata.id, description: metadata.description, sourceName: provider.name,
+        ...(provider.metadata.expands?.appliesTo && { sourceAppliesTo: provider.metadata.expands.appliesTo }),
         metadata, schema: objectValueSchema(metadata.output),
       } satisfies ObjectMember]
     }),

@@ -23,20 +23,39 @@
     >
       <template #menuHeaderRender>
         <div ref="headerBrand" class="project-layout__brand" :style="logoWidth">
-          <div v-if="!state.collapsed" class="project-layout__brand-main">
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" />
-            <span class="project-layout__brand-title" data-no-translate>{{ layout.title }}</span>
+          <div class="project-layout__brand-main">
+            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+            <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
           </div>
           <a-button
+            v-if="narrow"
             class="project-layout__brand-collapse"
             type="text"
             :aria-label="$t(state.collapsed ? 'components.LayoutSidebarUser.expand' : 'components.LayoutSidebarUser.collapse')"
+            :aria-expanded="!state.collapsed"
             @click.stop="state.collapsed = !state.collapsed"
           >
             <template #icon>
-              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" />
+              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" aria-hidden="true" />
             </template>
           </a-button>
+        </div>
+      </template>
+      <template #linksRender>
+        <div class="shell-sider-footer">
+          <div class="shell-sider-divider" aria-hidden="true" />
+          <a-tooltip :title="state.collapsed ? $t('components.LayoutSidebarUser.expand') : ''" placement="right">
+            <button
+              type="button"
+              class="shell-sider-collapse"
+              :aria-label="$t(state.collapsed ? 'components.LayoutSidebarUser.expand' : 'components.LayoutSidebarUser.collapse')"
+              :aria-expanded="!state.collapsed"
+              @click="state.collapsed = !state.collapsed"
+            >
+              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" aria-hidden="true" />
+              <span class="shell-sider-collapse__label">{{ $t('components.LayoutSidebarUser.collapse') }}</span>
+            </button>
+          </a-tooltip>
         </div>
       </template>
       <template #leftContentRender>
@@ -54,7 +73,7 @@
           </RegistryComponent>
         </div>
       </template>
-      <div class="project-layout__content">
+      <div id="layout-main-content" tabindex="-1" class="project-layout__content">
         <ContentPanel>
 	        <ProjectSecondaryMenu
 		        v-if="secondaryMenuItems.length"
@@ -64,7 +83,7 @@
 		        @select="handleSecondaryMenuSelect"
 	        />
 	        <div class="project-layout__route-content">
-		        <PageRouteView />
+		        <PageRouteView transition />
 	        </div>
         </ContentPanel>
       </div>
@@ -182,6 +201,7 @@ const {
   layoutOpenKeys,
   layoutType,
   logoWidth,
+  narrow,
   onClick,
   routeLayoutClassName,
   selectVisibleSecondaryItem,

@@ -35,6 +35,7 @@ export interface FormMetadataBinding {
   options?: FormOption[]
   renderer?: string
   rendererOptions?: Readonly<Record<string, unknown>>
+  context?: Pick<import('../../field-renderers/types').FieldRenderContext, 'subject' | 'application'>
   decode?: (value: unknown) => unknown
   encode?: (value: unknown) => unknown
 }
@@ -132,7 +133,7 @@ function field(binding: FormMetadataBinding, operation: 'create' | 'update', val
   }
   return {
     key: binding.key, label: property.name || property.id, type, renderer,
-    renderContext: { property, path: binding.path, options: binding.rendererOptions ?? (ui?.options && typeof ui.options === 'object' && !Array.isArray(ui.options) ? ui.options as Record<string, unknown> : undefined) },
+    renderContext: { ...binding.context, property, path: binding.path, options: binding.rendererOptions ?? (ui?.options && typeof ui.options === 'object' && !Array.isArray(ui.options) ? ui.options as Record<string, unknown> : undefined) },
     description: property.description,
     unit: typeof attributes.unit === 'string' ? attributes.unit : valueType.unit,
     i18nMessages: messages(attributes.i18nMessages, 'name'),

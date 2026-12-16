@@ -1,12 +1,9 @@
 import type { Component } from 'vue'
 import type { AgentPagePointDeclaration } from './agent-page-point'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
-import type { DataCapabilityProviderManifest } from '../data-capability/types'
 import type { ContentPanelOverrides } from './content-panel'
 import type { AgentConversationProviderManifest } from '../layout/components/AiChat/agentConversationContracts'
 import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition/types'
-import type { ObjectPresentation } from './object-presentation'
-import type { ObjectPageDefinition } from './object-page'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
 import type { ObjectCatalogEntry } from '../api/relation-objects'
@@ -17,12 +14,9 @@ declare module './module-resource' {
  interface ModuleResource {
   /** 目录提供方负责来源说明、授权读取及导航；宿主仅按 providerId 选择。 */
   catalogFieldHelp?: ModuleResourceRecord<Component<{ entry: ObjectCatalogEntry }>>
-  dataCapabilityProviders?: DataCapabilityProviderManifest
   agentConversationProviders?: AgentConversationProviderManifest
   assetDimensionFilters?: ModuleResourceRecord<AssetDimensionFilter>
   assetRelationBindings?: ModuleResourceRecord<AssetRelationBinding[]>
-  objectPresentations?: ModuleResourceRecord<ObjectPresentation>
-  objectPages?: ModuleResourceRecord<ObjectPageDefinition>
   objectRelationMaintainers?: ModuleResourceRecord<ObjectRelationMaintainer>
  }
 }
@@ -100,11 +94,60 @@ export type MenuButton = {
   [key: string]: unknown
 }
 
+export interface MenuAppI18nMap {
+  zh_CN?: string
+  zh?: string
+  'zh-CN'?: string
+  en_US?: string
+  en?: string
+  'en-US'?: string
+  ja_JP?: string
+  ja?: string
+  'ja-JP'?: string
+  [locale: string]: string | undefined
+}
+
+export interface MenuAppCategoryOption {
+  /** 分类唯一编码 */
+  code: string
+  /** 默认分类名称 */
+  name?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 分类国际化文案 */
+  i18nMessages?: MenuAppI18nMap
+}
+
+export interface MenuAppOption {
+  /** 应用唯一标识；为空或缺失时归入默认应用 */
+  code: string
+  /** 应用默认名称 */
+  name?: string
+  /** 应用描述 */
+  describe?: string
+  /** 图标名称（AIcon/iconfont）或 Logo 图片 URL */
+  icon?: string
+  /** 主题色（Hex），用于圆角渐变图标 */
+  color?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 单个分类（编码或对象） */
+  category?: string | MenuAppCategoryOption
+  /** 多个分类 */
+  categories?: Array<string | MenuAppCategoryOption>
+  /** 应用名称与描述的多语言文案 */
+  i18nMessages?: {
+    name?: MenuAppI18nMap
+    describe?: MenuAppI18nMap
+  }
+}
+
 export type MenuItemOptions = Record<string, unknown> & {
   routeName?: string
   routeTarget?: string
   show?: boolean
   meta?: RouteMeta
+  app?: MenuAppOption
 }
 
 export interface MenuItem {
