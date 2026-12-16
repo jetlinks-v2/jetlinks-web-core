@@ -7069,7 +7069,7 @@ test('file failure degrades to the retained sample with truthful returnedCount',
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as {
@@ -7110,7 +7110,7 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as { evidence: { outputBindings: Array<{ name: string; ref?: string; path?: string }> } }
@@ -7126,6 +7126,90 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
   assert.equal(inlineResult.evidence.outputBindings[0]?.name, 'records')
   assert.equal(inlineResult.evidence.outputBindings[0]?.path, '$.data.sample')
   assert.equal(inlineResult.evidence.complete, true)
+})
+
+test('auto record streams stay inline under the budget and write one file only past it', async () => {
+  const small = [{ index: 1 }, { index: 2 }]
+  let smallUploads = 0
+  const smallResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(small),
+    schema: { type: 'object', properties: { index: { type: 'number', 'x-ai-role': 'number' } } },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-small',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          smallUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as { evidence: { complete: boolean; outputBindings: Array<{ ref?: string; path?: string }> } }
+  assert.equal(smallUploads, 0)
+  assert.equal(smallResult.evidence.complete, true)
+  assert.equal(smallResult.evidence.outputBindings[0]?.path, '$.data.sample')
+  assert.equal(smallResult.evidence.outputBindings[0]?.ref, undefined)
+
+  const records = Array.from({ length: 80 }, (_, index) => ({ index, value: 'x'.repeat(2048) }))
+  let largeUploads = 0
+  const largeResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-large',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          largeUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    evidence: { recordCount: number; complete: boolean; truncated: boolean; outputBindings: Array<{ ref?: string }> }
+  }
+  assert.equal(largeUploads, 1)
+  assert.equal(largeResult.evidence.recordCount, 80)
+  assert.equal(largeResult.evidence.complete, true)
+  assert.equal(largeResult.evidence.truncated, false)
+  assert.ok(largeResult.evidence.outputBindings[0]?.ref?.startsWith('fs://'))
+
+  const unavailable = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: { id: 'call-auto-large-no-files', toolName: 'records_read' },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    data: { sample: unknown[]; producedFile: boolean; fileUnavailable: boolean }
+    evidence: { truncated: boolean; limitReason: string; complete: boolean }
+  }
+  assert.equal(unavailable.data.producedFile, false)
+  assert.equal(unavailable.data.fileUnavailable, true)
+  assert.ok(unavailable.data.sample.length > 0)
+  assert.equal(unavailable.evidence.truncated, true)
+  assert.equal(unavailable.evidence.limitReason, 'bytes')
+  assert.equal(unavailable.evidence.complete, false)
 })
 
 test('record streams share one audience policy and exact NDJSON digest across inline and file carriers', async () => {
@@ -7481,7 +7565,7 @@ test('record and cancellation limits stay partial or abort without unbounded con
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; truncated: boolean; limitReason: string } }
   assert.equal(limited.evidence.recordCount, 2)
   assert.equal(limited.evidence.truncated, true)
@@ -7528,7 +7612,7 @@ test('in-flight cancellation performs one idempotent compensation delete', async
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   })
   await started
   controller.abort()
@@ -7582,7 +7666,7 @@ test('record streams expose bounded sample and row-size failures structurally', 
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; limitReason: string; truncated: boolean } }
   assert.equal(oversized.evidence.recordCount, 0)
   assert.equal(oversized.evidence.limitReason, 'rowBytes')
@@ -7597,8 +7681,8 @@ test('record streams distinguish file unavailability and byte limits without los
     call: { id: 'call-file-unavailable', toolName: 'records_read' },
     resultDelivery: 'auto',
   }) as any
-  assert.equal(unavailable.data.fileUnavailable, true)
-  assert.equal(unavailable.data.fileErrorCode, 'CLIENT_TOOL_FILE_UNAVAILABLE')
+  assert.equal(unavailable.data.fileUnavailable, false)
+  assert.equal(unavailable.data.delivery, 'inline-sample')
   assert.equal(unavailable.data.sample.length, 1)
   assert.equal(unavailable.evidence.complete, true)
 
@@ -7617,7 +7701,7 @@ test('record streams distinguish file unavailability and byte limits without los
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(byteLimited.evidence.recordCount, 1)
   assert.equal(byteLimited.evidence.limitReason, 'bytes')
@@ -7639,7 +7723,7 @@ test('materialization URI failures degrade to a complete bounded inline result',
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(result.data.fileErrorCode, 'CLIENT_TOOL_FILE_WRITE_FAILED')
   assert.equal(result.data.sample.length, 2)
