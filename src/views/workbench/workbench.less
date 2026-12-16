@@ -1,7 +1,7 @@
 .wb2-page {
   width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 0 0 24px;
   display: flex;
   flex-direction: column;
@@ -84,7 +84,7 @@
 /* ---------- 主体双栏网格 ---------- */
 .wb2-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 26%, 440px);
   gap: 18px;
   align-items: start;
 }

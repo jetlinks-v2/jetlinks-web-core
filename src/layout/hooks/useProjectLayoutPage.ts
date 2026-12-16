@@ -39,7 +39,6 @@ export function useProjectLayoutPage() {
 
   const {
     goBack,
-    headerScrolled,
     hideHeaderRight,
     layout,
     narrow,
@@ -54,6 +53,30 @@ export function useProjectLayoutPage() {
     visibleSecondaryItems,
     visibleSecondarySelectedKey,
   } = controller
+
+  const mainElement = ref<HTMLElement | null>(null)
+  const headerScrolled = ref(false)
+  // 外层正文、分组正文与 ContentPanel 三者只会有一个负责页面滚动。
+  const nestedHost = '.project-layout__content--panel > .project-layout__route-content > .route-content-surface--panel > .route-content-surface__panel, '
+    + '.project-layout__content--grouped-page-navigation:not(.project-layout__content--panel) > .project-layout__route-content'
+
+  // 捕获子区域的 scroll 时只检查事件源，避免滚动树或表格时遍历整个页面。
+  const onMainScroll = (event: Event) => {
+    const target = event.target as HTMLElement | null
+    if (target && (target === mainElement.value || target.matches(nestedHost))) {
+      headerScrolled.value = target.scrollTop > 0
+    }
+  }
+
+  watch(() => route.path, () => {
+    const main = mainElement.value
+    if (main) {
+      main.scrollTop = 0
+      const nested = main.querySelector<HTMLElement>(nestedHost)
+      if (nested) nested.scrollTop = 0
+    }
+    headerScrolled.value = false
+  }, { flush: 'post' })
 
   const projectMenus = computed(() => menuStore.siderMenus as RouteRecordRaw[])
   const workbenchLabel = computed(() => $t('projectHeader.nav.workbench'))
@@ -187,7 +210,7 @@ export function useProjectLayoutPage() {
   })
 
   return {
-    routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
+    mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
     siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
     closeMobileSider, topbarContext, headerState, navigateTab, goBack, onClick, settingsActive,
     routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,

@@ -123,7 +123,9 @@ const bundled = await build({
     context.onLoad({ filter: /\.vue$/ }, async ({ path }) => {
       const { descriptor } = parse(await readFile(path, 'utf8'))
       for (const style of descriptor.styles) {
-        const result = await compileStyleAsync({ source: style.content, filename: path, id: 'auto-tree-harness', scoped: false, preprocessLang: style.lang })
+        const filename = style.src ? resolve(dirname(path), style.src) : path
+        const source = style.src ? await readFile(filename, 'utf8') : style.content
+        const result = await compileStyleAsync({ source, filename, id: 'auto-tree-harness', scoped: false, preprocessLang: style.lang })
         assert.deepEqual(result.errors, [])
         viewStyles.push(result.code)
       }
@@ -132,6 +134,9 @@ const bundled = await build({
     })
   } }],
 })
+// 与应用一样加载全局树样式，测量实际行高和虚拟列表滚动行为。
+const treeStyle = join(coreRoot, 'src/style/components.less')
+viewStyles.push((await require('less').render(await readFile(treeStyle, 'utf8'), { filename: treeStyle })).css)
 const resetStyle = await readFile(require.resolve('ant-design-vue/dist/reset.css'), 'utf8')
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>${resetStyle}\n${viewStyles.join('\n')}\n:root{--space-8:32px;--jet-theme-stroke-width:1px;--line-strong:#ccc}.ant-spin-container{height:100%;min-height:0}html,body{margin:0}#app{width:360px}.frame{margin:20px;padding:12px;border:2px solid #ccc;box-sizing:border-box;width:320px}.header,.footer{box-sizing:border-box}</style></head><body><div id="app"></div><script src="/tree.js"></script></body></html>`
 const server = createServer((request, response) => { response.setHeader('content-type', request.url === '/tree.js' ? 'text/javascript' : 'text/html'); response.end(request.url === '/tree.js' ? bundled.outputFiles[0].text : html) })
@@ -303,7 +308,7 @@ try {
   // 弹层首次展开时 clientHeight 已就绪，但可视尺寸仍可能为零，滚轮须等待实际绘制。
   await waitFor(`document.querySelector(${JSON.stringify(optionsHolder)})?.getBoundingClientRect().height > 100`, 'shared virtual list in Select')
   await evaluate('treeFlush()')
-  results.push({ scenario: 'Select shares the patched virtual list and preserves wheel scrolling', ...await wheel(optionsHolder) })
+  results.push({ scenario: 'Select shares the virtual scroll fallback and preserves wheel scrolling', ...await wheel(optionsHolder) })
   const option = await evaluate(`(() => { const option = document.querySelector('.ant-select-item-option-content'); const label = option.textContent; option.click(); return label.replace('Option ', 'option-') })()`)
   await waitFor('apiState.optionValue === ' + JSON.stringify(option), 'selecting an option after scrolling')
   results.push({ scenario: 'Select selection still works after scrolling' })

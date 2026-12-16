@@ -511,3 +511,59 @@ test('project shell SFCs compile with TypeScript and stay within 300 lines', asy
     }
   }
 })
+
+test('only the project scroll host drives the header and changing path restores the top', async t => {
+  const route = vue.reactive({ path: '/workbench', query: {} })
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({}) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': {},
+    '@jetlinks-web-core/utils/project-storage': {},
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      narrow: vue.ref(false), state: {}, systemInfo: vue.ref({}), headerScrolled: vue.ref(true),
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({}) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({}) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: false }) },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+  let panel = null
+  const main = vue.markRaw({ scrollTop: 120, querySelector: () => panel })
+  view.mainElement.value = main
+  assert.equal(view.headerState.value.scrolled, false)
+  view.onMainScroll({ target: main })
+  assert.equal(view.headerState.value.scrolled, true)
+  view.onMainScroll({ target: { scrollTop: 0, matches: () => false } })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.query = { filter: 'open' }
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 120)
+  route.path = '/overview'
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+  panel = { scrollTop: 10, matches: selector => selector.includes('.route-content-surface__panel') }
+  view.onMainScroll({ target: panel })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.path = '/settings'
+  await vue.nextTick()
+  assert.equal(panel.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+})
+
+test('the project workspace clips both islands at matching insets and the workbench uses all available width', () => {
+  const shell = readFileSync(resolve(src, 'layout/shells/ProjectLayoutPage.less'), 'utf8')
+  assert.match(shell, /height: 100vh;\s*height: 100dvh;/)
+  assert.match(shell, /\.project-shell__workspace\s*\{[^}]*margin: var\(--project-sider-inset\);[^}]*overflow: hidden;[^}]*border-radius: var\(--project-radius-shell\);/)
+  assert.doesNotMatch(shell, /\.is-scrolled\s*\{[^}]*border-radius|position: sticky/)
+  const workbench = readFileSync(resolve(src, 'views/workbench/workbench.less'), 'utf8')
+  assert.match(workbench, /\.wb2-page\s*\{[^}]*width: 100%;\s*max-width: none;\s*margin: 0;/)
+  for (const source of [workbench, readFileSync(resolve(src, 'components/PageRouteSkeleton/style.less'), 'utf8')]) {
+    assert.match(source, /clamp\(360px, 26%, 440px\)/)
+    assert.match(source, /@media \(max-width: 1160px\)/)
+  }
+})

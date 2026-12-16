@@ -5,16 +5,30 @@
     </Input>
     <ContextMenu :enabled="Boolean($slots['root-menu'])">
       <div class="navigation-tree__viewport">
-        <Tree v-bind="treeBindings()" ref="treeRef" @expand="onExpand" @drop="onDrop" @dragenter="onDragEnter" @dragstart="onDragStart">
+        <Tree
+          ref="treeRef"
+          v-bind="treeBindings()"
+          class="jet-tree"
+          :class="{ 'jet-tree--compact': density === 'compact' }"
+          @expand="onExpand"
+          @drop="onDrop"
+          @dragenter="onDragEnter"
+          @dragstart="onDragStart"
+        >
+          <template v-if="!$slots.switcherIcon && props.switcherIcon === undefined" #switcherIcon>
+            <span class="jet-tree-arrow" aria-hidden="true" />
+          </template>
           <template v-for="name in forwardedSlotNames()" #[name]="slotProps"><slot :name="name" v-bind="slotProps || {}" /></template>
           <template #title="node">
             <ContextMenu :enabled="Boolean($slots['node-menu'])">
               <span class="navigation-tree__row" :data-node-draggable="nodeDraggable?.(node)" @contextmenu="onNodeContextMenu">
                 <span class="navigation-tree__main">
                   <NavigationTreeLabel :suppressed="dragging || openMenus.size > 0"><TitleContent :node="node" /></NavigationTreeLabel>
-                  <span v-if="$slots['node-meta']" class="navigation-tree__meta" @click.stop @keydown="onSuffixKeydown"><slot name="node-meta" v-bind="node" /></span>
                 </span>
-                <span v-if="$slots['node-suffix']" class="navigation-tree__suffix" @click.stop @keydown="onSuffixKeydown"><slot name="node-suffix" v-bind="node" /></span>
+                <span v-if="$slots['node-meta'] || $slots['node-suffix']" class="navigation-tree__tail" @click.stop @keydown="onSuffixKeydown">
+                  <span v-if="$slots['node-meta']" class="navigation-tree__meta"><slot name="node-meta" v-bind="node" /></span>
+                  <span v-if="$slots['node-suffix']" class="navigation-tree__suffix"><slot name="node-suffix" v-bind="node" /></span>
+                </span>
               </span>
               <template #overlay><slot name="node-menu" v-bind="node" /></template>
             </ContextMenu>
@@ -71,7 +85,7 @@ const ContextMenu = defineComponent({
 })
 const treeBindings = () => ({
   ...omit(attrs, ['class', 'style']),
-  ...omit(props, ['height', 'treeData', 'expandedKeys', 'onExpand', 'onDrop', 'onDragenter', 'onDragstart', 'onUpdate:expandedKeys', 'defaultExpandDepth', 'searchable', 'nodeDraggable', 'searchNodeKey', 'searchValue', 'searchLabel', 'searchPlaceholder', 'getSearchText', 'class', 'style']),
+  ...omit(props, ['height', 'treeData', 'expandedKeys', 'onExpand', 'onDrop', 'onDragenter', 'onDragstart', 'onUpdate:expandedKeys', 'density', 'defaultExpandDepth', 'searchable', 'nodeDraggable', 'searchNodeKey', 'searchValue', 'searchLabel', 'searchPlaceholder', 'getSearchText', 'class', 'style']),
   prefixCls: 'navigation-tree-native',
   treeData: filtered.value.nodes,
   expandedKeys: expandedKeys.value,
@@ -128,26 +142,35 @@ defineExpose({ treeRef })
 .navigation-tree__search { flex: none; }
 .navigation-tree__viewport { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .navigation-tree :deep(.navigation-tree-native), .navigation-tree :deep(.navigation-tree-native-list-holder-inner) { width: 100%; }
-.navigation-tree :deep(.navigation-tree-native-node-content-wrapper) {
-  min-width: 6rem;
-  border-radius: var(--r-3, 8px);
-  color: var(--shell-ink-2, var(--ink-2));
-  transition: background-color var(--duration-fast, 160ms) var(--ease-out, ease-out), color var(--duration-fast, 160ms) var(--ease-out, ease-out);
-}
-.navigation-tree :deep(.navigation-tree-native-node-content-wrapper:hover:not(.navigation-tree-native-node-selected)) {
-  background: var(--shell-control-bg, var(--bg-hover));
-  color: var(--shell-ink-1, var(--ink-1));
-}
-.navigation-tree :deep(.navigation-tree-native-node-content-wrapper.navigation-tree-native-node-selected) {
-  background: var(--primary-color-1, #edf4ff) !important;
-  color: var(--primary-color, #0a59f7);
-  font-weight: 600;
-}
+.navigation-tree :deep(.navigation-tree-native-treenode:not([aria-hidden="true"]) > .navigation-tree-native-node-content-wrapper) { min-width: 6rem; }
 .navigation-tree :deep(.navigation-tree-native-treenode.dragging::after) { display: none; }
 .navigation-tree :deep(.navigation-tree-native-title) { display: block; width: 100%; min-width: 0; }
 .navigation-tree__row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
 .navigation-tree__main { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; }
-.navigation-tree__meta, .navigation-tree__suffix { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+.navigation-tree__tail { display: grid; flex: none; align-items: center; justify-items: end; }
+.navigation-tree__meta, .navigation-tree__suffix {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.navigation-tree__meta { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--shell-ink-muted); }
+.navigation-tree__suffix:empty, .navigation-tree__meta:empty { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .navigation-tree__meta:not(:empty) + .navigation-tree__suffix { opacity: 0; pointer-events: none; }
+  .navigation-tree__row:is(:hover, :focus-within, :has(.ant-dropdown-open)) .navigation-tree__tail:has(.navigation-tree__suffix:not(:empty)) .navigation-tree__meta {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .navigation-tree__row:is(:hover, :focus-within, :has(.ant-dropdown-open)) .navigation-tree__suffix { opacity: 1; pointer-events: auto; }
+}
+@media (hover: none), (pointer: coarse) {
+  .navigation-tree__tail { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navigation-tree__meta, .navigation-tree__suffix { transition: none; }
+}
 .navigation-tree__empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 @media (pointer: coarse) { .navigation-tree__search :deep(input) { font-size: 16px; } }
 </style>

@@ -1,6 +1,6 @@
 import type { Tree, TreeProps } from 'ant-design-vue'
 import AutoTreeSfc from '../src/components/AutoTree/index.vue'
-import AutoTree from '../src/components/AutoTree'
+import AutoTree, { type AutoTreeProps } from '../src/components/AutoTree'
 
 type AutoProps = InstanceType<typeof AutoTreeSfc>['$props']
 type NativeProps = InstanceType<typeof Tree>['$props']
@@ -18,7 +18,7 @@ declare const wrapped: AutoProps
 const originalCompatible: TreeProps = wrapped
 
 const configured: AutoProps = {
-  height: 320, virtual: true, checkable: true, checkStrictly: true, draggable: true, multiple: true,
+  density: 'compact', height: 320, virtual: true, checkable: true, checkStrictly: true, draggable: true, multiple: true,
   fieldNames: { title: 'label', key: 'id', children: 'nodes' },
   treeData: [{ key: 'root', id: 'root', label: 'Root' }],
   selectedKeys: ['root'], expandedKeys: ['root'], checkedKeys: { checked: ['root'], halfChecked: [] },
@@ -29,6 +29,11 @@ const configured: AutoProps = {
   loadData: async node => { void node.key },
 }
 
+const standard: AutoTreeProps = { density: 'default', virtual: false }
+const compact: InstanceType<typeof AutoTree>['$props'] = { density: 'compact' }
+// @ts-expect-error 不接受未知的密度
+const invalidDensity: AutoProps = { density: 'small' }
+void [standard, compact, invalidDensity]
 const wrongHeight: AutoProps = {
   // @ts-expect-error 与 Tree 一致，height 必须为数值
   height: '300px',
