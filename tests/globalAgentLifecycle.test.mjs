@@ -666,7 +666,7 @@ test(`${projectId ? 'project' : 'system'} runtimes refresh route-specific capabi
         let tools = source()
         return {
           get clientTools() { return tools }, get clientToolsVersion() { return toolVersion },
-          clientToolsName: options.toolsName, clientToolsDescription: options.toolsDescription,
+          clientToolsName: options.toolsName, clientToolsDescription: 'standalone\n\nevidence',
           refreshClientTools() {
             const next = source()
             if (JSON.stringify(next) !== JSON.stringify(tools)) toolVersion += 1
@@ -685,6 +685,8 @@ test(`${projectId ? 'project' : 'system'} runtimes refresh route-specific capabi
   assert.equal(runtime.parameters.sessionClientId, projectId ? 'projectAiSearchHub:project' : 'projectAiSearchHub')
   assert.equal(runtime.parameters.subjectType, projectId ? 'project' : 'runtimeHome')
   assert.equal(runtime.parameters.subjectId, projectId || 'projectAiSearchHub')
+  assert.equal(runtime.parameters.clientToolsDescription, 'standalone')
+  assert.equal(runtime.parameters.systemPrompt.split('\n').filter(line => line === 'evidence').length, 1)
   Object.assign(route, { name: 'b', path: '/b', fullPath: '/b' })
   runtime.refreshContext()
   assert.equal(runtime.handleClientToolCall, handler)
