@@ -12,6 +12,7 @@ export const handleMeta = (item: MenuItem, isApp: boolean): RouteMeta => {
   return {
     ..._meta,
     routeTarget: item.options?.routeTarget,
+    menuApp: item.options?.app,
     id: item.id,
     icon: item.icon,
     desc: getMenuLocaleText(item, 'describe'),

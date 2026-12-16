@@ -1,5 +1,5 @@
 <template>
-  <PageRouteView />
+  <PageRouteView transition />
 </template>
 
 <script setup lang="ts">

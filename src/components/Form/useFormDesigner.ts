@@ -13,6 +13,7 @@ interface DesignerOptions {
   update: (layout: FormLayout) => void
   sectionLabel: () => Pick<FormSection, 'label' | 'i18nMessages'>
   locale: () => string
+  renameField?: (key: string, name: string, locale: string) => void
 }
 
 /** 编排只持有选择、布局撤销和指针状态，不保存字段定义或业务值。 */
@@ -69,7 +70,7 @@ export function useFormDesigner(options: DesignerOptions, root: Ref<HTMLElement 
     nextTick(() => {
       const node = root.value
       if (!node || node.clientWidth > 600) return
-      const cell = [...node.querySelectorAll<HTMLElement>('[data-field-key]')].find(cell => cell.dataset.fieldKey === key)
+      const cell = Array.from(node.querySelectorAll<HTMLElement>('[data-field-key]')).find(cell => cell.dataset.fieldKey === key)
       const scroller = node.querySelector<HTMLElement>('.fw-designer-scroll')
       const panel = node.querySelector<HTMLElement>('.fw-settings')
       if (scroller && cell && panel && cell.getBoundingClientRect().bottom > panel.getBoundingClientRect().top - 16) {
@@ -127,7 +128,8 @@ export function useFormDesigner(options: DesignerOptions, root: Ref<HTMLElement 
   }
   function finishTitle() {
     if (titleKey.value && selectedItem.value && selectedField.value && titleDraft.value.trim() && titleDraft.value.trim() !== formLabel(selectedField.value, selectedItem.value, titleLocale)) {
-      patchItem({ i18nMessages: { ...selectedItem.value.i18nMessages, label: updateI18nText(selectedItem.value.i18nMessages?.label, titleLocale, titleDraft.value) } })
+      if (options.renameField) options.renameField(titleKey.value, titleDraft.value.trim(), titleLocale)
+      else patchItem({ i18nMessages: { ...selectedItem.value.i18nMessages, label: updateI18nText(selectedItem.value.i18nMessages?.label, titleLocale, titleDraft.value) } })
     }
     titleKey.value = undefined
   }
@@ -160,7 +162,7 @@ export function useFormDesigner(options: DesignerOptions, root: Ref<HTMLElement 
   function closeSettings() {
     const key = selected.value
     selected.value = undefined
-    nextTick(() => [...(root.value?.querySelectorAll<HTMLElement>('[data-field-key]') ?? [])].find(cell => cell.dataset.fieldKey === key)?.querySelector<HTMLElement>('.fw-design-target')?.focus({ preventScroll: true }))
+    nextTick(() => Array.from(root.value?.querySelectorAll<HTMLElement>('[data-field-key]') ?? []).find(cell => cell.dataset.fieldKey === key)?.querySelector<HTMLElement>('.fw-design-target')?.focus({ preventScroll: true }))
   }
   function canvasClick(event: MouseEvent) {
     if (!(event.target as Element).closest('[data-field-key], .fw-section-head, .fw-drop-empty, a, button, input')) closeSettings()

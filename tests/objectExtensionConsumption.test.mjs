@@ -7,7 +7,7 @@ import { createComponentRenderer, flush, textContent, walk } from './helpers/com
 test('a business page consumes metric display and operations through public object components only', async t => {
   const modules = new Map(), listeners = new Set(), rendered = [], operations = []
   const registry = { getAllModules: () => modules, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
-  const load = createDashboardLoader({ '../utils/module-registry': { moduleRegistry: registry }, 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
+  const load = createDashboardLoader({ '../utils/module-registry-state': { moduleRegistry: registry }, 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
   const Value = load('components/ObjectOverview/ObjectMemberValue.vue').default
   const Dialog = load('components/ObjectOverview/ObjectOperationDialog.vue').default
   const result = { ref: { type: 'area', providerId: 'metric', kind: 'property', id: 'energy' }, metadata: { valueType: { type: 'double', unit: 'kWh' } } }

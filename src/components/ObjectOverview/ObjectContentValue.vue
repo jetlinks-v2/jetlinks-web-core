@@ -6,7 +6,7 @@ import ObjectMemberValue from './ObjectMemberValue.vue'
 import ObjectReferenceDisplay from './ObjectReferenceDisplay.vue'
 import { objectOverviewMessages } from './messages'
 import { objectMemberContentGroup } from '../../object-capability/content'
-import type { ObjectContentEntry } from './ObjectContentGroup.vue'
+import type { ObjectContentEntry } from '../../object-capability/types'
 import type { ObjectCapabilityValue, ObjectReference } from '../../object-capability/types'
 
 const props = defineProps<{ entry: ObjectContentEntry; object?: ObjectReference; preview?: boolean; compact?: boolean }>()

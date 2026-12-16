@@ -2,7 +2,28 @@ import type { ExpressionNode, ExpressionFunction } from './types'
 
 export type ExpressionPath = (string | number)[]
 export interface ExpressionValueMeaning { schema?:Record<string,unknown>; unit?:string }
-export interface ExpressionReference extends ExpressionValueMeaning { id:string; path:string[]; label:string; displayLabel?:string; icon?:string; description?:string;group?:string }
+export interface ExpressionReference extends ExpressionValueMeaning { id:string; path:string[]; label:string; displayLabel?:string; sourceLabel?:string; icon?:string; description?:string;group?:string }
+
+/** 简称与来源由宿主声明；同名身份使用完整标签，不拆解业务文案猜测路径。 */
+export function expressionReferenceLabels(references:ExpressionReference[]):Map<string,string> {
+  const identities=new Map<string,Set<string>>()
+  const names=references.map(reference=>{
+    const key=JSON.stringify([reference.id,...reference.path])
+    const name=reference.displayLabel ? [reference.sourceLabel,reference.displayLabel].filter(Boolean).join(' · ') : reference.label
+    if(!identities.has(name))identities.set(name,new Set())
+    identities.get(name)!.add(key)
+    return {key,name,reference}
+  })
+  const labels=new Map<string,string>(),used=new Set<string>()
+  for(const {key,name,reference} of names) {
+    if(labels.has(key))continue
+    const base=identities.get(name)!.size === 1 ? name : reference.label
+    let label=base,index=1
+    while(used.has(label))label=`${base} · ${++index}`
+    used.add(label);labels.set(key,label)
+  }
+  return labels
+}
 export interface ExpressionResultLabel { value:string|number|boolean; label:string }
 export interface ExpressionEditorContext { references:ExpressionReference[]; functions:ExpressionFunction[]; resultLabels?:ExpressionResultLabel[]; resultTypes?:import('./validation').ExpressionValueType[]; disabled?:boolean }
 export { expressionNodeType,normalizeExpressionType } from './validation'

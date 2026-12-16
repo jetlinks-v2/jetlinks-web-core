@@ -1,6 +1,7 @@
 import type { Router } from 'vue-router'
 import { getToken } from '@jetlinks-web/utils'
 import { getAllNotice } from '@jetlinks-web-core/api/account/center'
+import { getNoticeDataSource } from '@jetlinks-web-core/layout/components/noticeListHandler'
 import {
   getNoticeList_api,
   save_api,
@@ -52,6 +53,8 @@ export const ensureSystemBulletinSubscription = (token: string) => {
   if (!token || getToken() !== token || !userId) return
   if (bulletinSubscriptionCheck?.token === token && bulletinSubscriptionCheck.userId === userId) return
 
+  const bulletin = getNoticeDataSource([SYSTEM_BULLETIN_PROVIDER])
+  if (!bulletin) return
   bulletinSubscriptionCheck?.controller.abort()
   const check = { token, userId, controller: new AbortController() }
   bulletinSubscriptionCheck = check
@@ -60,6 +63,12 @@ export const ensureSystemBulletinSubscription = (token: string) => {
   const locale = useSystemStore().language
 
   return (async () => {
+    // 与公告收件箱共用部署能力判断，未启用公告时不读取通知渠道。
+    if (bulletin.isSupported && !await bulletin.isSupported()) {
+      if (isCurrent()) bulletinSubscriptionCheck = undefined
+      return
+    }
+    if (!isCurrent()) return
     const catalogue = await getAllNotice(options)
     if (!isCurrent()) return
     if (!catalogue.success || !Array.isArray(catalogue.result)) throw new Error('Notification catalogue unavailable')

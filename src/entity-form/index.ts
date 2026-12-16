@@ -1,0 +1,8 @@
+export type * from './types'
+export type { ClassificationSource, ClassificationChange, ClassificationSelection } from './useObjectClassifications'
+export { default as ObjectClassifications } from './ObjectClassifications.vue'
+export { availableForForm, bindEntityProperties, createEntityForm, entityFieldPath, entityFormContributions } from './model'
+export { useEntityFormExtensions } from './useEntityFormExtensions'
+export { default as EntityFormExtensions } from './EntityFormExtensions.vue'
+export { useObjectInformation } from './useObjectInformation'
+export { default as ObjectExtensionFields } from './ObjectExtensionFields.vue'

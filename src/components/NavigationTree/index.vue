@@ -128,7 +128,21 @@ defineExpose({ treeRef })
 .navigation-tree__search { flex: none; }
 .navigation-tree__viewport { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .navigation-tree :deep(.navigation-tree-native), .navigation-tree :deep(.navigation-tree-native-list-holder-inner) { width: 100%; }
-.navigation-tree :deep(.navigation-tree-native-node-content-wrapper) { min-width: 6rem; }
+.navigation-tree :deep(.navigation-tree-native-node-content-wrapper) {
+  min-width: 6rem;
+  border-radius: var(--r-3, 8px);
+  color: var(--shell-ink-2, var(--ink-2));
+  transition: background-color var(--duration-fast, 160ms) var(--ease-out, ease-out), color var(--duration-fast, 160ms) var(--ease-out, ease-out);
+}
+.navigation-tree :deep(.navigation-tree-native-node-content-wrapper:hover:not(.navigation-tree-native-node-selected)) {
+  background: var(--shell-control-bg, var(--bg-hover));
+  color: var(--shell-ink-1, var(--ink-1));
+}
+.navigation-tree :deep(.navigation-tree-native-node-content-wrapper.navigation-tree-native-node-selected) {
+  background: var(--primary-color-1, #edf4ff) !important;
+  color: var(--primary-color, #0a59f7);
+  font-weight: 600;
+}
 .navigation-tree :deep(.navigation-tree-native-treenode.dragging::after) { display: none; }
 .navigation-tree :deep(.navigation-tree-native-title) { display: block; width: 100%; min-width: 0; }
 .navigation-tree__row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }

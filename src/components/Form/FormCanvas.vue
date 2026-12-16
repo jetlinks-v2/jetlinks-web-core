@@ -1,7 +1,7 @@
 <template>
-  <div class="fw-canvas" :class="{ 'fw-design-canvas': design }">
+  <div class="fw-canvas" :class="{ 'fw-design-canvas': design, 'fw-canvas-inline': fieldLayout === 'inline' }">
     <section v-for="section in sections" :key="section.id" class="fw-section" :data-section-id="section.id">
-      <header v-if="text(section) || $slots['section-title'] || $slots['section-actions']" class="fw-section-head">
+      <header v-if="!(hideSingleSectionTitle && sections.length === 1) && (text(section) || $slots['section-title'] || $slots['section-actions'])" class="fw-section-head">
         <slot name="section-title" :section="section"><h3>{{ text(section) }}</h3></slot>
         <slot name="section-actions" :section="section" />
       </header>
@@ -31,6 +31,8 @@ const props = defineProps({
   values: { type: Object as PropType<FormValues>, required: true },
   access: Object as PropType<FormAccess>,
   design: Boolean,
+  hideSingleSectionTitle: Boolean,
+  fieldLayout: { type: String as PropType<'stack' | 'inline'>, default: 'stack' },
   selectedKey: String,
 })
 const emit = defineEmits<{ (event: 'select-field', key: string): void }>()
@@ -51,6 +53,7 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-canvas { container: fw-canvas / inline-size; min-width: 0; color: var(--jet-theme-text, #1f2429); }
 .fw-section { padding: 22px 0 26px; }
 .fw-section:first-child { padding-top: 12px; }
+.fw-section:only-child:not(:has(> .fw-section-head)) { padding-block:0; }
 .fw-section + .fw-section { border-top: 1px solid var(--line, #edf0f3); }
 .fw-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
 .fw-section-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -66,6 +69,15 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-full { grid-column: 1 / -1; }
 .fw-label { display: flex; align-items: center; min-height: 22px; margin-bottom: 5px; font-size: 12px; line-height: 22px; color: var(--jet-theme-text-secondary, #697586); }
 .fw-value { min-width: 0; min-height: 26px; font-size: 14px; line-height: 26px; overflow-wrap: anywhere; }
+.fw-canvas-inline .fw-grid { gap:var(--space-4, 16px) var(--space-6, 24px); }
+.fw-canvas-inline .fw-field { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 3fr); gap:var(--space-3, 12px); align-items:start; }
+.fw-canvas-inline .fw-label { margin:0; min-height:26px; font-size:14px; line-height:26px; }
+.fw-canvas-inline .fw-value { position:relative; }
+.fw-canvas-inline .fw-label :deep(.fw-label-text) { white-space:normal; overflow-wrap:anywhere; }
+.fw-canvas-inline .fw-label:has(.fw-change) { flex-direction:column; align-items:flex-start; }
+.fw-canvas-inline .fw-label:has(.fw-change) :deep(.fw-label-text) { max-width:100%; }
+.fw-canvas-inline .fw-label :deep(.fw-change) { position:static; flex-shrink:0; }
 @container fw-canvas (max-width: 520px) { .fw-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; } }
+@container fw-canvas (max-width: 320px) { .fw-canvas-inline .fw-field { grid-template-columns:minmax(0, 1fr); gap:var(--space-1, 4px); } }
 @container fw-canvas (max-width: 600px) { .fw-design-canvas .fw-label { padding-right: 132px; } .fw-field-tools { top: 0; right: 0; opacity: 1; pointer-events: auto; } .fw-field-tools :deep(.ant-btn) { width: 44px; height: 44px; } }
 </style>

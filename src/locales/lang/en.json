@@ -868,6 +868,8 @@
   "dashboardCanvas.swapPlacement": "Switch docking side",
   "dashboardCanvas.close": "Close",
   "ProjectGeneralAgent.subjectName": "Project {0}",
+  "ProjectGeneralAgent.system.subjectName": "Current system",
+  "ProjectGeneralAgent.system.scopePrompt": "This conversation only uses menus and module capabilities authorized for the current account in this system. Business data access follows the existing API permissions.",
   "ProjectGeneralAgent.bubbleTooltip": "Open AI Assistant",
   "ProjectGeneralAgent.prompt.currentPage": "What can I do on this page?",
   "ProjectGeneralAgent.prompt.deviceEntry": "Help me find device management",
@@ -3036,5 +3038,317 @@
   "InitMenu.loadFailed": "Failed to load menus. Please retry.",
   "components.data.091431-20": "Device Alarm Cleared",
   "components.data.091431-21": "Compliance Alarm",
-  "components.data.091431-22": "Security Alarm"
+  "components.data.091431-22": "Security Alarm",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "Workspace navigation",
+      "workbench": "Workbench",
+      "overview": "Data Overview"
+    },
+    "appLauncher": {
+      "ariaLabel": "All applications",
+      "switchApp": "Switch application",
+      "searchPlaceholder": "Search apps, categories or tags",
+      "filterByTag": "Filter applications by tag",
+      "favorites": "Favorites",
+      "all": "All",
+      "current": "Current",
+      "favorite": "Favorite",
+      "unfavorite": "Remove favorite",
+      "tagsLabel": "Categories / Tags",
+      "newTag": "New tag",
+      "newTagPlaceholder": "Tag name",
+      "tagName": "Tag name",
+      "tagNameRequired": "Please enter a tag name",
+      "tagNameDuplicate": "\"{name}\" already exists",
+      "tagDeleted": "Deleted tag \"{name}\"",
+      "undo": "Undo",
+      "cancel": "Cancel",
+      "save": "Save",
+      "done": "Done",
+      "pickApps": "Select apps",
+      "rename": "Rename",
+      "delete": "Delete",
+      "appCount": "{count} apps",
+      "selectedCount": "{count} selected",
+      "emptySearch": "No apps matching \"{keyword}\"",
+      "emptyFavorites": "No favorite apps yet",
+      "emptyFavoritesHint": "Click the star icon on an app to pin it here",
+      "emptyCategory": "No apps in this category",
+      "emptyCustomTagHint": "Click \"Select apps\" to add apps"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "Default App",
+      "describe": "Uncategorized business and system menus"
+    },
+    "apps": {
+      "device-ops": "Device Ops",
+      "store-ops": "Store Ops",
+      "resources": "Resources",
+      "video": "Video",
+      "alarm": "Alarms",
+      "inspection": "Inspection",
+      "ai": "AI",
+      "rule-engine": "Rule Engine",
+      "ops": "Operations",
+      "open-integration": "Open & Integration",
+      "algorithm": "Algorithms",
+      "system": "System Settings"
+    },
+    "categories": {
+      "daily": "Daily Operations",
+      "monitoring": "Monitoring & Response",
+      "resources": "Resources & Runtime",
+      "ai": "Intelligence & Analytics",
+      "config": "Configuration & Build",
+      "general": "General"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "Good morning",
+      "morning": "Good morning",
+      "noon": "Good afternoon",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "withName": "{period}, {name}"
+    },
+    "common": {
+      "undo": "Undo",
+      "close": "Close",
+      "retry": "Retry",
+      "loadFailed": "Failed to load data. Please try again.",
+      "loadFailedTitle": "Load failed",
+      "hideBlock": "Hide \"{name}\""
+    },
+    "blocks": {
+      "activity": "Activity",
+      "setup": "Getting Started",
+      "quickLinks": "Quick Links",
+      "mobile": "Mobile App"
+    },
+    "hero": {
+      "freshProgress": "Newly provisioned · Getting started {done} / {total}",
+      "setupProgress": "Getting started {done} / {total}",
+      "pendingAlarmsWithSevere": "{pending} pending alarms · {severe} critical",
+      "pendingAlarms": "{pending} pending alarms",
+      "noPendingAlarms": "No pending alarms",
+      "offlineDevices": "{count} devices offline",
+      "allDevicesOnline": "All devices online"
+    },
+    "ask": {
+      "placeholder": "Ask AI Assistant: query data, configure project, or handle alarms",
+      "ariaLabel": "Ask AI Assistant",
+      "send": "Send"
+    },
+    "ai": {
+      "drawerTitle": "AI Assistant",
+      "unavailable": "AI Assistant module is unavailable or not authorized"
+    },
+    "alarm": {
+      "title": "Alarms",
+      "addConfig": "Add alarm rule",
+      "configAction": "Alarm rules",
+      "freshEmptyTitle": "No alarm rules configured",
+      "freshEmptyDesc": "Configure alarm rules to track offline devices, threshold alerts, and anomalies here.",
+      "emptyTitle": "No alarms",
+      "pending": "Pending",
+      "severe": "Critical",
+      "general": "Normal",
+      "recent30d": "Last 30 days",
+      "allClearTitle": "No pending alarms",
+      "allClearDesc": "{count} handled in the last 30 days"
+    },
+    "space": {
+      "title": "Spaces",
+      "createAction": "New space",
+      "manageAction": "Space management",
+      "defaultType": "Space",
+      "topNodes": "Top spaces",
+      "subNodes": "Sub-spaces",
+      "totalNodes": "Total spaces",
+      "childCount": "{count} sub-spaces",
+      "descendantCount": "{count} descendants",
+      "viewAll": "View all {count}",
+      "guideDesc": "Communities, buildings, units, floors, and rooms are organized as spaces so devices, alarms, and tasks map to exact locations.",
+      "treeCaption": "Spaces form a tree",
+      "treeDemo": {
+        "community": "Star River",
+        "communityTag": "Community",
+        "building": "Bldg 1",
+        "buildingTag": "Building",
+        "unit": "Unit 2",
+        "unitTag": "Unit",
+        "floor": "Floor 12",
+        "floorTag": "Floor",
+        "room": "1201",
+        "roomTag": "Room"
+      }
+    },
+    "device": {
+      "title": "Devices",
+      "addAction": "Connect device",
+      "emptyTitle": "No devices connected",
+      "emptyDesc": "Connect gateways, sensors, or cameras to monitor online status and recent reports here.",
+      "filterAria": "Filter by device status",
+      "tabs": {
+        "all": "All",
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "emptyOnline": "No online devices",
+      "emptyOffline": "No offline devices",
+      "columns": {
+        "name": "Device name",
+        "product": "Product",
+        "space": "Space",
+        "status": "Status",
+        "lastReport": "Last reported"
+      },
+      "status": {
+        "online": "Online",
+        "offline": "Offline",
+        "notActive": "Inactive"
+      },
+      "unboundSpace": "Unassigned",
+      "neverReported": "Never reported",
+      "viewAll": "View all {count} devices"
+    },
+    "activity": {
+      "title": "Activity",
+      "range30d": "Last 30 days",
+      "kindAria": "Activity type",
+      "emptyTitle": "No activity yet",
+      "emptyDesc": "Daily alarm and work order trends will appear here once devices are active.",
+      "tabs": {
+        "alarm": "Alarms",
+        "workOrder": "Work orders"
+      },
+      "workOrderEmptyTitle": "No work order data",
+      "workOrderEmptyDesc": "Daily work order creation trends will appear here once enabled.",
+      "alarmSummary": "alarms · {today} today",
+      "chartAria": "Daily new alarms over the last 30 days",
+      "axisStart": "30 days ago",
+      "axisToday": "Today"
+    },
+    "setup": {
+      "title": "Getting Started",
+      "allDoneTitle": "Project setup complete",
+      "allDoneDesc": "You can expand the steps anytime to revisit configuration pages.",
+      "viewSteps": "View steps",
+      "collapseSteps": "Collapse",
+      "markDone": "Complete",
+      "markUndone": "Mark incomplete",
+      "steps": {
+        "space": {
+          "title": "Set up spaces",
+          "desc": "Organize sites, buildings, floors, and rooms into a space tree so devices and alerts map to physical locations.",
+          "actionPrimary": "Open Space Management"
+        },
+        "people": {
+          "title": "Add members & roles",
+          "desc": "Create accounts for operators and assign roles so alarms and tasks can be delegated cleanly.",
+          "actionUsers": "Add members",
+          "actionRoles": "Configure roles"
+        },
+        "device": {
+          "title": "Connect devices",
+          "desc": "Onboard gateways, sensors, and cameras to track real-time connectivity and telemetry.",
+          "actionDevice": "Connect device",
+          "actionProduct": "Products"
+        },
+        "alarm": {
+          "title": "Configure alarms & notifications",
+          "desc": "Define alarm conditions and notification channels so critical issues reach the right people.",
+          "actionConfig": "Alarm rules",
+          "actionChannel": "Notification channels"
+        },
+        "inspect": {
+          "title": "Schedule inspections",
+          "desc": "Create recurring inspection plans to automatically dispatch field checks to on-duty staff.",
+          "actionPlan": "New inspection plan",
+          "actionTemplate": "Inspection templates"
+        }
+      }
+    },
+    "notices": {
+      "title": "Notifications",
+      "markAllRead": "Mark all read",
+      "emptyTitle": "No unread notifications",
+      "defaultCategory": "System notice"
+    },
+    "quickLinks": {
+      "title": "Quick Links",
+      "edit": "Edit",
+      "done": "Done",
+      "remove": "Remove",
+      "removeAria": "Remove \"{name}\"",
+      "empty": "No links added",
+      "addSection": "Add",
+      "items": {
+        "space": "Spaces",
+        "devices": "Devices",
+        "alarmConfig": "Alarm Rules",
+        "inspection": "Inspections",
+        "users": "Members",
+        "notify": "Notifications",
+        "products": "Products",
+        "video": "Video",
+        "alarmList": "Alarm List",
+        "scene": "Scene Linkage",
+        "roles": "Roles",
+        "overview": "Overview",
+        "messages": "Message Center",
+        "account": "Account Center"
+      }
+    },
+    "usage": {
+      "title": "Usage",
+      "emptyTitle": "No quota data",
+      "unlimited": "Unlimited",
+      "staticPlanHint": "Subscription & quotas",
+      "renew": "Renew",
+      "expand": "Expand"
+    },
+    "mobile": {
+      "title": "Mobile App",
+      "qrAria": "Mobile app QR code",
+      "appName": "JetLinks App",
+      "desc": "Scan to sign in and handle alarms, work orders, and inspections on the go.",
+      "stores": "App Store · Android Market"
+    },
+    "customize": {
+      "title": "Customize Workbench",
+      "hiddenCount": "{count} hidden",
+      "toggleAria": "Show \"{name}\""
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{n}m ago",
+      "hoursAgo": "{n}h ago",
+      "daysAgo": "{n}d ago"
+    },
+    "toast": {
+      "blockHidden": "Hidden \"{name}\". Restore anytime in Customize Workbench.",
+      "stepDone": "Completed \"{name}\"",
+      "routeUnavailable": "This page is unavailable or not authorized for your account",
+      "staticInspectionEntry": "Inspection entry is currently a static preview",
+      "staticRenewHint": "Renewal entry is currently static preview only",
+      "staticExpandHint": "Expansion entry is currently static preview only"
+    }
+  },
+  "projectShell": {
+    "navAriaLabel": "Main navigation",
+    "topbarNavAriaLabel": "Page tabs",
+    "back": "Back",
+    "moreTabs": "More",
+    "openMenu": "Open menu",
+    "collapseSider": "Collapse sidebar",
+    "expandSider": "Expand sidebar",
+    "emptyMenus": "No accessible menus",
+    "searchPlaceholder": "Search menu",
+    "recentVisits": "Recent"
+  }
 }
