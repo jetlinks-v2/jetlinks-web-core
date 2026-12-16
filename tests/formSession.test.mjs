@@ -17,7 +17,122 @@ const { useFormSession } = load('useFormSession')
 const { useFormDesigner } = load('useFormDesigner')
 const { useFormValueEditor } = load('useFormValueEditor')
 const { fieldAccess, moveField, displayValue, selectedOptions } = load('model')
+test('a contributed validator failure stays inside the form and preserves the original value', t => {
+  const definition = { valueTypes: ['string'], editor: {}, validate: () => { throw Error('module failure') } }
+  const { useFormRenderer } = createDashboardLoader({
+    './locale': { useFormLocale: () => ({ t: key => key, text: field => field.label, label: field => field.label }) },
+    '../../field-renderers/useFieldRenderers': { useFieldRenderers: () => ref(new Map([['sample/report', definition]])) },
+  })('components/Form/useFormRenderer.ts')
+  const field = { key: 'note', label: 'Note', type: 'custom', renderer: 'sample/report',
+    renderContext: { property: { id: 'note', valueType: { type: 'string' } }, path: ['note'] } }
+  const props = reactive({ fields: [field], values: { note: 'retained' }, readonly: false,
+    layout: { version: 1, sections: [{ id: 'main', label: 'Main', items: [{ key: 'note' }] }] } })
+  const scope = effectScope()
+  const view = scope.run(() => useFormRenderer(props, {}, { change() {}, saved() {}, dirty() {}, externalChange() {} }))
+  t.after(() => scope.stop())
+  assert.equal(view.collect(), undefined)
+  assert.equal(view.session.errors.value.note, 'editorUnavailable')
+  assert.equal(view.session.value('note'), 'retained')
+})
+test('masked fields cannot be edited or collected', t => {
+  const fields = [{ key: 'secret', label: 'Secret', type: 'text' }, { key: 'note', label: 'Note', type: 'text' }]
+  const form = mount({ fields, layout: { version: 1, sections: [{ id: 'content', label: 'Content', items: fields.map(field => ({ key: field.key })) }] },
+    values: { secret: 'original-value', note: 'visible' }, access: { secret: 'masked', note: 'write' } })
+  t.after(form.stop)
+  assert.equal(fieldAccess(fields[0], { key: 'secret' }, { secret: 'masked' }), 'masked')
+  assert.equal(form.session.canWrite('secret'), false)
+  assert.equal(form.session.commit('secret', 'replacement'), false)
+  assert.deepEqual({ ...form.session.collect() }, { note: 'visible' })
+})
+test('redacted editable fields retain untouched values, validate replacements and distinguish explicit clearing', t => {
+  const secret = { key: 'secret', label: 'Secret', type: 'text', required: true }
+  const form = mount({ fields: [secret], layout: { version: 1, sections: [{ id: 's', label: 'Content', items: [{ key: 'secret' }] }] },
+    values: {}, access: { secret: { display: 'masked', writable: true, filled: true } } })
+  t.after(form.stop)
+  assert.equal(fieldAccess(secret, { key: 'secret' }, form.state.access), 'replace')
+  assert.equal(form.session.canWrite('secret'), true)
+  assert.deepEqual(form.session.collect(), {})
+  assert.equal(form.session.commit('secret', null), false)
+  assert.equal(form.session.commit('secret', 'replacement'), true)
+  assert.deepEqual(form.session.collect(), { secret: 'replacement' })
+  form.session.restore()
+  assert.deepEqual(form.session.collect(), {})
+  form.state.fields[0].required = false
+  assert.equal(form.session.commit('secret', null), true)
+  assert.deepEqual(form.session.collect(), { secret: null })
+  assert.equal(fieldAccess(secret, { key: 'secret', readonly: true }, form.state.access), 'masked')
+})
+test('editing an ordinary field never includes a protected retained value in the submitted form', t => {
+  const fields = [{ key: 'secret', label: 'Secret', type: 'text', required: true }, { key: 'note', label: 'Note', type: 'text' }]
+  const form = mount({ fields, layout: { version: 1, sections: [{ id: 's', label: 'Content', items: fields.map(field => ({ key: field.key })) }] },
+    values: { note: 'Before' }, access: { secret: { display: 'masked', writable: true, filled: true }, note: 'write' } })
+  t.after(form.stop)
+  assert.equal(form.session.commit('note', 'After'), true)
+  assert.deepEqual(JSON.parse(JSON.stringify(form.session.collect())), { note: 'After' })
+  assert.equal(Object.hasOwn(form.session.collect(), 'secret'), false)
+})
+test('collect validates a whole business action even without dirty fields and never submits it', t => {
+  const required = { key: 'answer', label: 'Answer', type: 'text', required: true }
+  const form = mount({ fields: [required], layout: { version: 1, sections: [{ id: 'content', label: 'Content', items: [{ key: 'answer' }] }] }, values: {} })
+  t.after(form.stop)
+  assert.equal(form.session.collect(), undefined)
+  assert.equal(form.session.errors.value.answer, 'required')
+  assert.deepEqual({ ...form.session.collect(true) }, {})
+  assert.equal(form.session.commit('answer', 'Accepted'), true)
+  const collected = form.session.collect()
+  assert.equal(collected.answer, 'Accepted')
+  collected.answer = 'Changed outside'
+  assert.equal(form.session.value('answer'), 'Accepted')
+  const unchanged = mount({ fields: [], values: {}, layout: { version: 1, sections: [] } })
+  t.after(unchanged.stop)
+  assert.deepEqual({ ...unchanged.session.collect() }, {})
+  assert.deepEqual(form.events.filter(([kind]) => kind === 'saved'), [])
+  const constrained = mount({ fields: [required], layout: form.state.layout, values: {}, validate: () => 'source rule' })
+  t.after(constrained.stop)
+  assert.equal(constrained.session.collect(true), undefined)
+  assert.equal(constrained.session.errors.value.answer, 'source rule')
+})
 const fields = [{ key: 'amount', label: 'Amount', type: 'number' }, { key: 'enabled', label: 'Enabled', type: 'boolean' }, { key: 'custom.height', label: 'Height', type: 'text' }]
+test('replacement editing starts without an old value and cancellation preserves the retained value', t => {
+  const { useFormRenderer } = createDashboardLoader({ './locale': { useFormLocale: () => ({ t: key => key, text: field => field.label, label: field => field.label }) } })('components/Form/useFormRenderer.ts')
+  const field = { key: 'secret', label: 'Secret', type: 'text', required: true }
+  const props = reactive({ fields: [field], layout: { version: 1, sections: [{ id: 's', label: 'S', items: [{ key: 'secret' }] }] },
+    values: {}, access: { secret: { display: 'masked', writable: true, filled: true } }, readonly: false })
+  const scope = effectScope(); t.after(() => scope.stop())
+  const view = scope.run(() => useFormRenderer(props, {}, { change() {}, saved() {}, dirty() {}, externalChange() {} }))
+  view.begin(field)
+  assert.equal(view.draft.value, undefined)
+  view.updateDraft('New value'); view.cancel()
+  assert.deepEqual(view.collect(), {})
+  view.begin(field); view.updateDraft('Confirmed value'); view.confirmEditor()
+  assert.deepEqual(view.collect(), { secret: 'Confirmed value' })
+  view.restoreAll()
+  assert.deepEqual(view.collect(), {})
+})
+test('saved replacement values and explicit clears take precedence over the retained-value marker', async t => {
+  const { useFormRenderer } = createDashboardLoader({ './locale': { useFormLocale: () => ({ t: key => key, text: field => field.label, label: field => field.label }) } })('components/Form/useFormRenderer.ts')
+  const field = { key: 'secret', label: 'Secret', type: 'text' }
+  const props = reactive({ fields: [field], layout: { version: 1, sections: [{ id: 's', label: 'S', items: [{ key: 'secret' }] }] },
+    values: {}, access: { secret: { display: 'masked', writable: true, filled: true } }, readonly: false })
+  const scope = effectScope(); t.after(() => scope.stop())
+  const view = scope.run(() => useFormRenderer(props, {}, { change() {}, saved() {}, dirty() {}, externalChange() {} }))
+  assert.equal(view.maskedFilled(field), true)
+  view.clear(field)
+  assert.deepEqual(view.collect(), { secret: null })
+  props.values = { secret: null }; await nextTick()
+  assert.equal(view.session.dirty.value, 0)
+  assert.equal(view.maskedFilled(field), false)
+  props.values = { secret: 'Saved replacement' }; await nextTick()
+  assert.equal(view.maskedFilled(field), true)
+  props.values = {}; await nextTick()
+  assert.equal(view.maskedFilled(field), true)
+  props.access.secret = { display: 'masked', writable: true }
+  assert.equal(view.maskedFilled(field), undefined)
+  assert.equal(view.hasWritableFields.value, true)
+  props.access.secret = { display: 'masked', writable: false, filled: false }
+  assert.equal(view.maskedFilled(field), false)
+  assert.equal(view.hasWritableFields.value, false)
+})
 const layout = { version: 1, sections: [{ id: 'a', label: 'A', items: fields.map(({ key }) => ({ key })) }, { id: 'b', label: 'B', items: [] }] }
 function mount(overrides = {}) {
   const state = reactive({ fields, layout, values: { amount: 1.2345, enabled: false, 'custom.height': '' }, access: {}, readonly: false, ...overrides })
@@ -88,6 +203,36 @@ test('patch mode validates changes while full submission still requires all visi
   await full.session.save()
   assert.equal(full.session.errors.value.amount, 'required')
   assert.equal(full.session.dirty.value, 1)
+})
+test('creation submits authorized initial values without an edit while ordinary full save stays sparse', async t => {
+  const writes = []
+  const view = mount({ submission: 'create', values: { amount: 0, enabled: false, 'custom.height': 'read-only' },
+    access: { amount: 'write', enabled: 'write', 'custom.height': 'read' }, submit: async value => writes.push(value) })
+  t.after(view.stop)
+  assert.deepEqual(view.session.collect(), { amount: 0, enabled: false })
+  await view.session.save()
+  assert.deepEqual(writes, [{ amount: 0, enabled: false }])
+  const full = mount({ values: { amount: 0, enabled: false }, submit: async value => writes.push(value) }); t.after(full.stop)
+  await full.session.save()
+  assert.equal(writes.length, 1)
+  full.session.commit('enabled', true)
+  await full.session.save()
+  assert.deepEqual(writes[1], { enabled: true })
+})
+test('creation keeps null and empty inputs, omits absent inputs, and still enforces required and readonly', async t => {
+  for (const value of [null, '']) {
+    let submitted
+    const view = mount({ submission: 'create', values: { 'custom.height': value }, submit: async values => { submitted = values } }); t.after(view.stop)
+    await view.session.save()
+    assert.deepEqual(submitted, { 'custom.height': value })
+  }
+  let writes = 0
+  const required = mount({ submission: 'create', fields: [{ ...fields[0], required: true }], values: {}, submit: async () => writes++ }); t.after(required.stop)
+  await required.session.save()
+  assert.equal(required.session.errors.value.amount, 'required')
+  const readonly = mount({ submission: 'create', readonly: true, values: { amount: 0 }, submit: async () => writes++ }); t.after(readonly.stop)
+  await readonly.session.save()
+  assert.equal(writes, 0)
 })
 test('access intersection and revocation remove pending patches, errors and invalid layout entries', async t => {
   const view = mount(); t.after(view.stop)

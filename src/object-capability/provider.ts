@@ -15,7 +15,7 @@ const actionPolicy: OperationDefinition['policy'] = {
 }
 interface ObjectBindingConfig { object?: VariableObjectSpec }
 
-async function targets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
+export async function resolveObjectTargets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
   const spec = (config as ObjectBindingConfig | undefined)?.object
   const current = context.attributes?.object as ObjectReference | undefined
   if (!spec) {
@@ -65,7 +65,7 @@ function source(member: ObjectMember): DataSourceDefinition {
       query<T>(request: DataSourceRequest, context: RuntimeContext) {
         return defer(async () => {
           const api = objectCapabilitiesApi(context)
-          const resolved = await targets(config, context, request.signal)
+          const resolved = await resolveObjectTargets(config, context, request.signal)
           const values: ObjectCapabilityValue['values'] = []
           // Resolution is bounded at the original relation service. Sequential reads retain source backpressure.
           for (const object of resolved.objects) {
@@ -125,7 +125,7 @@ function operation(member: ObjectMember): OperationDefinition {
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
-        const result = await targets(config, context, request.signal)
+        const result = await resolveObjectTargets(config, context, request.signal)
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
         if (object.type !== member.ref.type) throw new Error('所选操作不适用于当前对象')

@@ -79,10 +79,11 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   let bootstraps = 0
   let routeLoadingFinishes = 0
   const user = { userInfo: { id: 'user-1' }, isSubAccount: false }
+  const bulletinSource = { isSupported: async () => true }
   const menu = { initialized: true, hasRouteMenu: () => true }
   const environmentConfig = { VITE_APP_ENVIRONMENT: environment, VITE_APP_RUNTIME_SCOPE: scope, BASE_URL: base }
   const dependencies = {
-    vue: Vue, pinia: Pinia, axios, 'lodash-es': { isFunction, isObject },
+    vue: Vue, pinia: Pinia, axios, rxjs: require('rxjs'), 'lodash-es': { isFunction, isObject },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': {
       ...VueRouter,
@@ -116,7 +117,9 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
       useApplication: () => ({ appList: [] }),
       useMenuStore: () => menu,
     },
-    '@jetlinks-web-core/layout/components/noticeListHandler': {},
+    '@jetlinks-web-core/layout/components/noticeListHandler': {
+      getNoticeDataSource: ([provider]) => provider === 'SystemBulletin' ? bulletinSource : undefined,
+    },
   }
   const cache = new Map()
   const stubs = {
@@ -182,7 +185,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const client = core.getInstance()
   client.defaults.adapter = async config => success(config)
   return {
-    load, storage, window, client, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls,
+    load, storage, window, client, bulletinSource, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls,
     get resets() { return resets },
     get bootstraps() { return bootstraps },
     get routeLoadingFinishes() { return routeLoadingFinishes },
@@ -306,6 +309,36 @@ const bulletinTopic = {
   name: '系统公告',
   channels: [{ id: 'inside-mail', channelProvider: 'inside-mail' }],
 }
+
+test('未启用系统公告时，多次导航都不查通知渠道和订阅', async t => {
+  const f = fixture(t, { realStartup: true })
+  f.bulletinSource.isSupported = async () => false
+  const requests = []
+  f.client.defaults.adapter = async config => { requests.push(config.url); return success(config) }
+  f.utils.setToken('bulletin-token')
+  await f.router.push('/overview?navigation=1')
+  await f.router.push('/overview?navigation=2')
+  await delay(0)
+  assert.deepEqual(requests, [])
+})
+
+test('公告能力确认期间换号，不为旧会话请求通知渠道', async t => {
+  const f = fixture(t, { realStartup: true })
+  const pending = deferred()
+  f.bulletinSource.isSupported = () => pending.promise
+  const requests = []
+  f.client.defaults.adapter = async config => { requests.push(config.url); return success(config, []) }
+  f.utils.setToken('old-bulletin-token')
+  await f.router.push('/overview?account=old')
+  f.utils.setToken('new-bulletin-token')
+  f.user.userInfo = { id: 'user-2' }
+  pending.resolve(true)
+  await delay(0)
+  assert.deepEqual(requests, [])
+  await f.router.push('/overview?account=new')
+  await delay(0)
+  assert.deepEqual(requests, ['/notify/channel/all'])
+})
 
 for (const configured of [false, true]) {
   test(configured ? '已绑定系统公告的账号只查询，不重复保存' : '没有可用系统公告配置时不查询个人订阅', async t => {

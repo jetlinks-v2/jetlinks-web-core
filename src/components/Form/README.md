@@ -1,5 +1,7 @@
 # 通用信息页面：FormRenderer / FormDesigner
 
+实体的声明式及动态字段接入、模块 renderer 与统一字段组宿主见 [实体表单扩展](../../entity-form/README.md)。collectChanges() 与 collect() 使用同一确认和校验会话，前者返回差异，后者保留完整快照契约。
+
 同一份布局用于设计、阅读与原位编辑。字段声明、页面布局、业务值和当前用户能力分开传入；组件不认识实体、动态字段、租户、流程变量、API或数据字典。需要更复杂的内容时由宿主提供插槽，不构建自由画布或第二套表单引擎。
 
 ## 接入
@@ -45,9 +47,11 @@ const submit: FormSubmit = async changes => {
 | `access?: FormAccess` | 每次会话的 `write/read/denied/hidden`；未声明时遵从字段能力。不能通过布局提高权限。 |
 | `readonly?: boolean` | 整页只读；进入只读或撤权清理不可写草稿。 |
 | `showActions?: boolean` | 默认 true。宿主已有整组业务动作时可设 false，隐藏表单工具栏，保留校验错误；通过 collect 接受和校验当前编辑，成功返回当前值，失败返回 undefined，不执行业务保存。 |
+| `hideSingleSectionTitle?: boolean` | 默认 false。宿主已提供业务标题时可隐藏唯一可见的内部标题；多分组标题保持，不影响设计器默认行为。公开 save/restore/saving 可将同一会话操作放入宿主标题区。 |
+| `fieldLayout?: 'stack' \| 'inline'` | 默认 stack 保持原录入布局；资料阅读可用 inline，使标题与值同行、相同字号和行高，以次级颜色区分标题。窄容器回到上下排列，编辑沿同一值槽位。 |
 | `validate?: FormValidate` | 同步纯函数返回错误文字或undefined；必填使用组件基础规则，不另建校验语言。 |
 | `submit?: FormSubmit` | Promise回调，只接收已确认且可写的差异；未提供时仍可本地试填并消费change，默认保存按钮不显示。 |
-| `submission?: 'full' \| 'patch'` | 默认 full，保存前校验所有可写字段；patch 仅校验已修改字段，适合动态字段的部分更新。提交回调始终只接收差异。 |
+| `submission?: 'full' \| 'patch' \| 'create'` | 默认 full，校验所有可写字段后提交差异；patch 仅校验和提交差异。create 校验并提交全部已授权创建值，包含未修改的初始值，允许无改动创建；只读、隐藏和未输入值不提交。 |
 
 内置类型：`text/textarea/number/date/datetime/enum/boolean`；复杂JSON、图片、图表、关系选择等使用 `custom` 与宿主插槽。数值为空时提交null；多选为空时提交[]。`0/false/''/null/[]` 保留各自语义，未修改字段不进入差异。日期值为 `YYYY-MM-DD`，日期时间编辑产生本地 `YYYY-MM-DDTHH:mm:ss`；时区和其他日期协议由宿主适配。超过JavaScript安全精度的数字请声明为text或自定义编辑器。选项只支持string/number/boolean，按原类型稳定值匹配；未知选项保留到用户明确移除。
 

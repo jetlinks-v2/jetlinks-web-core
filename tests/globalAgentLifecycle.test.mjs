@@ -474,13 +474,8 @@ test('unmount during capability loading cannot create a late runtime or deployme
   assert.equal(h.counts().creations, 0)
 })
 
-function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
-  const h = storeHarness(t)
-  const authStore = createLoader({
-    pinia,
-    '@jetlinks-web-core/api/auth': {},
-  })(resolve(src, 'store/auth.ts')).useAuthStore()
-  if (granted) authStore.setPermission('account-center', ['access-ai-agent-code'])
+function launcherHarness(t, { queryAgentList, pendingHandoff = false } = {}) {
+  const h = storeHarness(t, queryAgentList)
   let bubbleMounts = 0
   let drawerMounts = 0
   let drawerUnmounts = 0
@@ -488,10 +483,7 @@ function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
     pinia,
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRoute: () => ({}) },
-    '@jetlinks-web-core/store': { useAIStore: () => h.store, useAuthStore: () => authStore },
-    '@jetlinks-web-core/utils/consts': {
-      USER_CENTER_MENU_CODE: 'account-center', ACCESS_AI_AGENT_CODE: 'access-ai-agent-code',
-    },
+    '@jetlinks-web-core/store': { useAIStore: () => h.store },
     '@ant-design/icons-vue': { RobotOutlined: () => null },
     './agentHandoff': {
       hasPendingAiAgentHandoff: () => pendingHandoff,
@@ -524,12 +516,12 @@ function launcherHarness(t, { granted = true, pendingHandoff = false } = {}) {
   const findLauncher = (node = root) => node.class?.includes('ai-float-btn-wrapper')
     ? node : node.children?.map(child => findLauncher(child)).find(Boolean)
   return {
-    ...h, authStore, findLauncher, localChat,
+    ...h, findLauncher, localChat,
     counts: () => ({ bubbleMounts, drawerMounts, drawerUnmounts }),
   }
 }
 
-test('launcher and lazy drawer stay mounted across visibility and owner transitions', async t => {
+test('ordinary close and local views preserve the drawer until the deployment owner releases it', async t => {
   const h = launcherHarness(t)
   assert.equal(h.counts().drawerMounts, 0)
   await h.store.queryAgent('global', { subjectId: 'project' })
@@ -552,28 +544,30 @@ test('launcher and lazy drawer stay mounted across visibility and owner transiti
   await vue.nextTick()
   assert.equal(h.localChat.view, undefined)
   assert.equal(h.store.showAiDrawer, true)
+  assert.deepEqual(h.counts(), { bubbleMounts: 1, drawerMounts: 1, drawerUnmounts: 0 })
   h.store.releaseAgentConversation('global')
   await vue.nextTick()
+  assert.equal(h.counts().drawerUnmounts, 1)
   await h.store.queryAgent('page', { subjectId: 'device' })
   h.store.setDrawer(true)
   await vue.nextTick()
-  assert.deepEqual(h.counts(), { bubbleMounts: 1, drawerMounts: 1, drawerUnmounts: 0 })
+  assert.deepEqual(h.counts(), { bubbleMounts: 1, drawerMounts: 2, drawerUnmounts: 1 })
 })
 
-test('personal center button permission gates the launcher and programmatic drawer opening', async t => {
-  const h = launcherHarness(t, { granted: false })
-  await h.store.queryAgent('global')
-  h.authStore.setPermission('device/Instance', ['access-ai-agent-code'])
-  h.authStore.setPermission('account-center', ['view'])
+test('programmatic opening waits for the authorized deployment, then requires a user click', async t => {
+  const deployment = deferred()
+  const h = launcherHarness(t, { queryAgentList: () => deployment.promise })
+  const loading = h.store.queryAgent('global')
   h.store.setDrawer(true)
   await vue.nextTick()
   assert.equal(Boolean(h.findLauncher()), false)
   assert.equal(h.counts().drawerMounts, 0)
   assert.equal(h.store.showAiDrawer, false)
 
-  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  deployment.resolve({ success: true, result: [{ agentId: 'global' }] })
+  await loading
   await vue.nextTick()
-  assert.ok(h.findLauncher(), 'late menu authorization creates the launcher')
+  assert.ok(h.findLauncher(), 'authorized deployment creates the launcher')
   assert.equal(h.counts().drawerMounts, 0, 'authorization alone does not open the drawer')
   h.findLauncher().onClick({})
   await vue.nextTick()
@@ -581,14 +575,18 @@ test('personal center button permission gates the launcher and programmatic draw
   assert.equal(h.counts().drawerMounts, 1)
 })
 
-test('revoking the personal center button unmounts the drawer and regranting waits for a new click', async t => {
-  const h = launcherHarness(t)
+test('a rejected deployment cannot reuse the previous drawer and regranting waits for a new click', async t => {
+  let granted = true
+  const h = launcherHarness(t, {
+    queryAgentList: async () => ({ success: granted, result: [{ agentId: 'deployment' }] }),
+  })
   await h.store.queryAgent('page', { subjectId: 'device' })
   h.store.setDrawer(true)
   await vue.nextTick()
   assert.equal(h.counts().drawerMounts, 1)
 
-  h.authStore.setPermission('account-center', ['view'])
+  granted = false
+  await h.store.queryAgent('other')
   await vue.nextTick()
   assert.equal(Boolean(h.findLauncher()), false)
   assert.equal(h.counts().drawerUnmounts, 1)
@@ -597,7 +595,8 @@ test('revoking the personal center button unmounts the drawer and regranting wai
   await vue.nextTick()
   assert.equal(h.store.showAiDrawer, false, 'page code cannot reopen an unauthorized drawer')
 
-  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  granted = true
+  await h.store.queryAgent('other')
   await vue.nextTick()
   assert.ok(h.findLauncher())
   assert.equal(h.counts().drawerMounts, 1)
@@ -606,25 +605,30 @@ test('revoking the personal center button unmounts the drawer and regranting wai
   await vue.nextTick()
   assert.equal(h.counts().drawerMounts, 2, 'reopening creates a fresh conversation host')
 
-  h.authStore.cleanPermission()
+  h.store.releaseAgentConversation('other')
   await vue.nextTick()
   assert.equal(Boolean(h.findLauncher()), false)
   assert.equal(h.counts().drawerUnmounts, 2)
   assert.equal(h.store.showAiDrawer, false)
 })
 
-test('pending page handoff observes the same personal center button permission', async t => {
-  const h = launcherHarness(t, { granted: false, pendingHandoff: true })
+test('pending page handoff waits for a non-empty deployment and stops on release', async t => {
+  let deployments = []
+  const h = launcherHarness(t, {
+    pendingHandoff: true,
+    queryAgentList: async () => ({ success: true, result: deployments }),
+  })
   await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
   await vue.nextTick()
   assert.equal(h.store.showAiDrawer, false)
   assert.equal(h.counts().drawerMounts, 0)
 
-  h.authStore.setPermission('account-center', ['access-ai-agent-code'])
+  deployments = [{ agentId: 'page' }]
+  await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
   await vue.nextTick()
   assert.equal(h.store.showAiDrawer, true, 'an authorized pending handoff may open the drawer')
   assert.equal(h.counts().drawerMounts, 1)
-  h.authStore.cleanPermission()
+  h.store.releaseAgentConversation('page')
   await vue.nextTick()
   assert.equal(h.store.showAiDrawer, false)
   assert.equal(h.counts().drawerUnmounts, 1)

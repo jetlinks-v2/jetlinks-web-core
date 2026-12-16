@@ -564,7 +564,7 @@ const resolveMaterializedDeliveryPolicy = (
       allowInline: true,
       requireExactInline: false,
       inlineBytes: DEFAULT_MAX_INLINE_BYTES,
-      preferInline: false,
+      preferInline: true,
     }
   }
   if (output.audience === 'model-evidence') {
@@ -759,7 +759,9 @@ const materializeRecordStream = async <T>(
   let totalBytes = 0
   let count = 0
   let uploaded = false
-  let inlineCandidate = !!output?.audience
+  const forcedFile = mode === 'file'
+  let inlineCandidate = mode !== 'inline'
+    && !forcedFile
     && policy.allowInline
     && (policy.preferInline || !files)
   let usingFile = !!files && !inlineCandidate
@@ -982,7 +984,8 @@ const materializeRecordStream = async <T>(
     const fallbackLimitReason = complete || (producerComplete && !policy.required)
       ? undefined
       : (limitReason || (count > retainedSamples.length ? 'sample' : undefined))
-    const unavailable = policy.allowFile && (!files || !!fileErrorCode)
+    const unavailable = !!fileErrorCode
+      || (policy.allowFile && !files && !sourceExact && !!limitReason)
     return createDeliveryData({
       producedFile: false,
       delivery: 'inline-sample',

@@ -31,6 +31,60 @@ function mount(t, api, initial = {}) {
   return { props, state }
 }
 
+test('parameter references resolve names in one source batch and refresh the same ID with external input', async t => {
+  const calls = []
+  let currentName = '地区一'
+  const props = vue.reactive({ fields: ['area', 'backup'].map(id => ({ id, valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } })),
+    modelValue: { area: 'one', backup: 'one' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: async (type, ids) => { calls.push([type, ids]); return [{ id: 'one', name: currentName }] } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), state = scope.run(() => useObjectParameterReferences(() => props)), names = state.references; t.after(() => scope.stop())
+  await flush(); assert.deepEqual(calls, [['area', ['one']]])
+  assert.equal(names.value.area.items[0].name, '地区一'); assert.equal(names.value.backup.items[0].name, '地区一')
+  props.modelValue = { area: 'one', backup: 'one', unrelated: 'typing' }; await flush(); assert.equal(calls.length, 1)
+  currentName = '新地区名称'; state.refresh(); await flush(); assert.equal(calls.length, 2)
+  assert.equal(names.value.area.items[0].name, '新地区名称')
+  props.modelValue = { area: '', backup: 'one' }; await flush()
+  assert.equal(names.value.area, undefined); assert.equal(props.modelValue.backup, 'one')
+})
+
+test('parameter references retain unavailable IDs and ignore late responses after draft changes', async t => {
+  const pending = [], signals = []
+  const props = vue.reactive({ fields: [{ id: 'area', valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } }], modelValue: { area: 'old' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: (type, ids, signal) => { const task = deferred(); pending.push(task); signals.push(signal); return task.promise } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), names = scope.run(() => useObjectParameterReferences(() => props)).references; t.after(() => scope.stop())
+  props.modelValue.area = 'new'; await flush(); assert.equal(signals[0].aborted, true)
+  pending[1].resolve([]); await flush()
+  assert.equal(names.value.area.items[0].id, 'new'); assert.equal(names.value.area.items[0].unavailable, true)
+  pending[0].resolve([{ id: 'old', name: '过期结果' }]); await flush(); assert.equal(names.value.area.items[0].id, 'new')
+  assert.equal(props.modelValue.area, 'new')
+})
+
+test('parameter references retain the original display property projection and unavailable state', async t => {
+  const property = { providerId: 'area', id: 'fullName' }
+  const metadata = { id: 'fullName', name: '完整地区名称', valueType: { type: 'string' } }
+  const props = vue.reactive({ fields: [{ id: 'area', valueType: { type: 'string' }, expands: { reference: { targetType: 'area', displayProperty: property } } }], modelValue: { area: 'one' } })
+  let allowed = true
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({
+      objects: async () => [{ id: 'one', name: '地区一' }],
+      models: async () => [{ providerId: 'area', identity: true, name: '地区', metadata: { properties: [metadata] } }],
+      properties: async () => { if (!allowed) throw Error('denied'); return [{ property: 'fullName', value: '父地区 / 地区一' }] },
+    }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), state = scope.run(() => useObjectParameterReferences(() => props)), refs = state.references; t.after(() => scope.stop())
+  await flush(); assert.equal(refs.value.area.items[0].display.value, '父地区 / 地区一')
+  allowed = false; state.refresh(); await flush()
+  assert.equal(refs.value.area.items[0].displayUnavailable, true)
+  assert.equal(refs.value.area.items[0].name, '地区一'); assert.equal(props.modelValue.area, 'one')
+})
+
 test('reference popup waits for visible width and keeps ordinary close, reopen and selection behavior', async t => {
   const width = vue.ref(0)
   const select = vue.defineComponent({
@@ -180,6 +234,7 @@ test('failed usage queries retry the same scope without falling back to unfilter
 test('usage API keeps purpose, category and native type in separate request parameters', async () => {
   const calls = []
   const { objectCapabilitiesApi } = load(resolve(root, 'api.ts'), {
+    '../utils/json': { parseJsonResponseWithPrecision: value => value },
     '../data-capability/request': { getDataCapabilityRequest: context => context.request }
   })
   const api = objectCapabilitiesApi({ request: { get: async (...args) => {
