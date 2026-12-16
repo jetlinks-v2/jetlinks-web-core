@@ -90,7 +90,13 @@ export default defineConfig(async ({ mode, command }) => {
       dedupeWatchPlugin(),
       tailwindcss(),
       hasMenuPlugin(),
-      vue(),
+      vue({
+        template: {
+          compilerOptions: {
+            isCustomElement: (tag) => tag === 'altcha-widget',
+          },
+        },
+      }),
       svgLoader({
         defaultImport: 'url',
         svgoConfig: {

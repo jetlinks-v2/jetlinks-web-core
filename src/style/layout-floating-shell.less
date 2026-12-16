@@ -1,0 +1,1102 @@
+/*
+ * Soft Floating Island Shell（柔雾浮岛共享壳层）
+ * 统一规范 Project / Tenant / Application 三端顶栏、浮岛侧栏与大圆角主内容区，
+ * 业务内容区继续沿用系统主色与既有组件 Token。
+ */
+
+.basic-layout-page {
+  --chrome-header-height: var(--shell-header-height);
+  --layout-menu-collapsed-width: var(--shell-sider-collapsed-width);
+  --layout-project-menu-collapsed-width: var(--shell-sider-collapsed-width);
+  background: var(--shell-canvas);
+  color: var(--shell-ink-1);
+
+  .ant-pro-basicLayout.cloud-project {
+    /* 同步固定顶栏及其占位高度，确保内容区与侧栏对齐不重叠 */
+    > .ant-layout > .ant-layout-header,
+    .ant-pro-fixed-header {
+      height: var(--chrome-header-height) !important;
+      line-height: var(--chrome-header-height) !important;
+    }
+
+    .ant-pro-fixed-header {
+      transition:
+        background-color var(--duration-base) var(--ease-out),
+        backdrop-filter var(--duration-base) var(--ease-out);
+    }
+
+    /* 顶栏主容器：统一外缘留白与水平间距，消去 ProLayout 左右内置偏移 */
+    .ant-pro-top-nav-header {
+      padding-inline: var(--space-4) !important;
+      background: transparent !important;
+      border-bottom: 0;
+      box-shadow:none !important;
+    }
+
+    .ant-pro-top-nav-header-main {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      height: var(--chrome-header-height);
+      padding: 0 !important;
+
+      > div:last-child > div {
+        padding-right: 0 !important;
+      }
+    }
+
+    .ant-pro-top-nav-header-main-left {
+      display: flex;
+      align-items: center;
+      min-width: 0 !important;
+      background: transparent !important;
+      padding: 0 !important;
+    }
+
+    .ant-pro-top-nav-header-logo {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-width: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+    }
+
+    .ant-pro-top-nav-header-left-content {
+      margin-inline-end: 0 !important;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    /* 品牌锚点：Logo 直接落于画布无白底包裹，纯净深梅紫字重 */
+    .project-layout__brand {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      height: var(--chrome-header-height);
+      justify-content: flex-start;
+      padding: 0 !important;
+      gap: var(--space-2);
+      border: 0;
+      color: var(--shell-ink-brand);
+      transition:
+        min-width var(--duration-base) var(--ease-out),
+        max-width var(--duration-base) var(--ease-out);
+    }
+
+    .project-layout__brand-main {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+      padding: 0;
+      border-radius: var(--r-2);
+      color: var(--shell-ink-brand);
+      text-decoration: none;
+      transition: opacity var(--duration-fast) var(--ease-out);
+
+      &:focus-visible {
+        outline: 0;
+        box-shadow:var(--shell-focus-ring);
+      }
+    }
+
+    .project-layout__brand-logo {
+      display: block;
+      width: 1.75rem !important;
+      height: 1.75rem !important;
+      flex: none;
+      object-fit: contain;
+    }
+
+    .project-layout__brand-title {
+      overflow: hidden;
+      color: var(--shell-ink-brand);
+      background: none;
+      background-clip: border-box;
+      -webkit-background-clip: border-box;
+      font-size: var(--fs-16);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .project-layout__brand-collapse.ant-btn {
+      width: var(--shell-control-size);
+      height: var(--shell-control-size);
+      border-radius: var(--r-pill);
+      background: var(--shell-surface);
+      color: var(--shell-ink-2);
+      box-shadow:var(--shadow-shell-control);
+      touch-action: manipulation;
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out),
+        transform var(--duration-press) var(--ease-out);
+
+      &:active {
+        transform: scale(var(--press-scale-btn));
+      }
+
+      &:focus-visible {
+        outline: 0;
+        box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+      }
+    }
+
+    /* 顶栏主导航胶囊轨（top / mix 模式） */
+    &.ant-pro-basicLayout-top,
+    &.ant-pro-basicLayout-mix {
+      .ant-pro-top-nav-header-menu {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .ant-menu-horizontal {
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        max-width: 100%;
+        min-width: 0;
+        height: var(--shell-nav-height);
+        padding: var(--space-1);
+        gap: 0;
+        border: 0;
+        border-radius: var(--shell-radius-nav);
+        background: transparent;
+        line-height: var(--shell-nav-item-height);
+
+        /* 菜单项溢出出现「...」时撑满可用槽位，保证窗口拉宽时 ResizeObserver 能感知宽度变化并自动展开 */
+        &:has(> .ant-menu-overflow-item-rest:not([aria-hidden="true"])) {
+          display: flex;
+          width: 100%;
+        }
+
+        &:has(> .ant-menu-item, > .ant-menu-submenu) {
+          background: var(--shell-surface);
+          box-shadow:var(--shadow-shell-island);
+        }
+
+        > .ant-menu-item,
+        > .ant-menu-submenu,
+        > .ant-menu-overflow-item-rest {
+          display: inline-flex;
+          align-items: center;
+          height: var(--shell-nav-item-height);
+          margin: 0;
+          padding-inline: var(--space-4) !important;
+          border-radius: var(--shell-radius-nav-item);
+          color: var(--shell-ink-2) !important;
+          font-size: var(--fs-13);
+          font-weight: 500;
+          line-height: var(--shell-nav-item-height);
+          background: transparent !important;
+          touch-action: manipulation;
+          transition:
+            background-color var(--duration-fast) var(--ease-out),
+            color var(--duration-fast) var(--ease-out),
+            transform var(--duration-press) var(--ease-out);
+
+          &::after {
+            display: none !important;
+          }
+
+          .ant-pro-menu-item,
+          .ant-menu-title-content,
+          a {
+            color: inherit !important;
+          }
+
+          .anticon {
+            color: inherit !important;
+          }
+
+          &:active {
+            transform: scale(var(--press-scale-btn));
+          }
+
+          &:focus-visible {
+            outline: 0;
+            box-shadow:var(--shell-focus-ring);
+          }
+        }
+
+        > .ant-menu-item-selected,
+        > .ant-menu-submenu-selected {
+          background: var(--shell-active-bg) !important;
+          color: var(--shell-active-ink) !important;
+          font-weight: 600;
+          box-shadow:var(--shadow-shell-active);
+
+          &:hover {
+            background: var(--shell-active-bg) !important;
+            color: var(--shell-active-ink) !important;
+          }
+        }
+      }
+    }
+
+    /* 顶栏右侧工具区：统一高度与纯图标圆形浮岛胶囊 */
+    .ant-pro-top-nav-header .right-content {
+      --layout-header-label-display: none;
+      --layout-header-action-size: var(--shell-control-size);
+      --layout-header-action-padding: 0;
+      gap: var(--space-2);
+
+      .menu-search {
+        flex: 0 1 13rem;
+        width: 13rem;
+      }
+
+      .menu-search__input.ant-input-affix-wrapper {
+        height: var(--shell-control-size);
+        padding-inline: var(--space-3);
+        border: 0;
+        border-radius: var(--r-pill);
+        background: var(--shell-surface);
+        box-shadow:var(--shadow-shell-control);
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          box-shadow var(--duration-fast) var(--ease-out);
+
+        &:focus-within,
+        &.ant-input-affix-wrapper-focused {
+          background: var(--shell-surface-solid);
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+
+        .ant-input {
+          color: var(--shell-ink-1);
+          font-size: var(--fs-13);
+
+          &::placeholder {
+            color: var(--shell-ink-muted);
+          }
+        }
+
+        .ant-input-prefix {
+          color: var(--shell-ink-2);
+        }
+      }
+
+      .project-layout__back-workbench {
+        height: var(--shell-control-size);
+        padding-inline: var(--space-4);
+        border: 0;
+        border-radius: var(--r-pill);
+        background: var(--shell-surface);
+        color: var(--shell-ink-1);
+        font-size: var(--fs-13);
+        font-weight: 500;
+        box-shadow:var(--shadow-shell-control);
+        touch-action: manipulation;
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+      }
+
+      .resource-link {
+        width: var(--shell-control-size);
+        height: var(--shell-control-size);
+        padding: 0;
+        border-radius: var(--r-pill);
+        background: var(--shell-accent-sky-bg);
+        color: var(--shell-accent-sky-ink);
+        box-shadow:var(--shadow-shell-control);
+        touch-action: manipulation;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          transform var(--duration-press) var(--ease-out);
+
+        .anticon {
+          color: inherit;
+        }
+
+        &:active {
+          transform: scale(var(--press-scale-btn));
+        }
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+      }
+
+      .language-switch.ant-btn,
+      .document-center-entry.ant-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--shell-control-size);
+        min-width: var(--shell-control-size);
+        height: var(--shell-control-size);
+        padding: 0 !important;
+        gap: 0;
+        border: 0;
+        border-radius: var(--r-pill);
+        background: var(--shell-surface);
+        color: var(--shell-ink-2);
+        font-size: var(--fs-16);
+        box-shadow:var(--shadow-shell-control);
+        touch-action: manipulation;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          transform var(--duration-press) var(--ease-out);
+
+        .anticon,
+        .ant-btn-icon {
+          margin: 0 !important;
+          margin-inline-end: 0 !important;
+          color: inherit;
+          font-size: var(--fs-16);
+        }
+
+        .language-switch__label,
+        .document-center-entry__label {
+          display: none !important;
+        }
+
+        &:active {
+          transform: scale(var(--press-scale-btn));
+        }
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+      }
+
+      .notice-trigger {
+        width: var(--shell-control-size);
+        height: var(--shell-control-size);
+        border-radius: var(--r-pill);
+        background: var(--shell-surface);
+        color: var(--shell-ink-2);
+        box-shadow:var(--shadow-shell-control);
+        touch-action: manipulation;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          transform var(--duration-press) var(--ease-out);
+
+        &:active {
+          transform: scale(var(--press-scale-btn));
+        }
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+      }
+
+      .layout-sidebar-user__card.ant-btn {
+        width: var(--shell-control-size);
+        height: var(--shell-control-size);
+        justify-content: center;
+        padding: var(--space-1);
+        border: 0;
+        border-radius: var(--r-pill);
+        background: var(--shell-surface);
+        box-shadow:var(--shadow-shell-control);
+        touch-action: manipulation;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          transform var(--duration-press) var(--ease-out);
+
+        &:active {
+          transform: scale(var(--press-scale-btn));
+        }
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
+        }
+      }
+
+      .layout-sidebar-user__avatar:not(.ant-avatar-image) {
+        background: var(--shell-control-bg) !important;
+        color: var(--shell-ink-1) !important;
+      }
+
+      .layout-sidebar-user__avatar.ant-avatar-image {
+        background: transparent !important;
+      }
+    }
+
+    /* 左侧浮岛侧栏（side / mix 模式） */
+    &.ant-pro-basicLayout-side,
+    &.ant-pro-basicLayout-mix {
+      .ant-pro-top-nav-header-main-left {
+        flex: 0 0 calc(var(--layout-menu-width) - var(--space-4)) !important;
+      }
+
+      .ant-layout-sider.ant-pro-sider {
+        padding: calc(var(--chrome-header-height) + var(--space-1)) 0 var(--space-4) var(--space-4) !important;
+        background: transparent !important;
+        box-shadow:none !important;
+        overflow: visible !important;
+      }
+
+      .ant-layout-sider-children {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        max-height: 100%;
+        padding: var(--space-2);
+        border-radius: var(--shell-radius-sider);
+        background: var(--shell-surface) !important;
+        box-shadow:var(--shadow-shell-island) !important;
+        overflow: hidden;
+      }
+
+      .ant-pro-sider-body {
+        flex: 0 1 auto !important;
+        min-height: 0;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--shell-divider) transparent;
+      }
+
+      .ant-pro-sider-menu {
+        padding: var(--space-1) 0 !important;
+        background: transparent !important;
+      }
+
+      .ant-pro-sider-menu,
+      .ant-menu-inline {
+        background: transparent;
+        border-inline-end: 0;
+
+        .ant-menu-item,
+        .ant-menu-submenu-title {
+          height: var(--shell-sider-item-height);
+          margin: 0 0 var(--space-1);
+          padding-inline: var(--space-3) !important;
+          border: 0;
+          border-radius: var(--r-pill);
+          color: var(--shell-ink-2);
+          font-size: var(--fs-13);
+          font-weight: 500;
+          line-height: var(--shell-sider-item-height);
+          touch-action: manipulation;
+          transition:
+            background-color var(--duration-fast) var(--ease-out),
+            color var(--duration-fast) var(--ease-out),
+            box-shadow var(--duration-fast) var(--ease-out),
+            transform var(--duration-press) var(--ease-out);
+
+          .anticon {
+            color: var(--shell-ink-muted);
+            font-size: var(--fs-16);
+            transition: color var(--duration-fast) var(--ease-out);
+          }
+
+          &:active {
+            transform: scale(var(--press-scale-btn));
+          }
+
+          &:focus-visible {
+            outline: 0;
+            box-shadow:var(--shell-focus-ring);
+          }
+        }
+
+        .ant-menu-item::before,
+        .ant-menu-item::after {
+          display: none !important;
+        }
+
+        .ant-menu-item-selected {
+          background: var(--shell-sider-active-bg) !important;
+          color: var(--shell-active-ink) !important;
+          font-weight: 600;
+          box-shadow:var(--shadow-shell-sider-active);
+
+          .anticon,
+          a,
+          a .anticon,
+          a .ant-pro-menu-item-title {
+            color: var(--shell-active-ink) !important;
+          }
+        }
+      }
+
+      &:not(.cloud-project--collapsed) {
+        .project-primary-menu-group > .ant-menu-item-group-title {
+          padding: var(--space-2) var(--space-3) var(--space-1) !important;
+          color: var(--shell-ink-muted);
+          font-size: var(--fs-12);
+          font-weight: 600;
+          letter-spacing: 0.02em;
+        }
+
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-submenu-title {
+          color: var(--shell-ink-1);
+          font-weight: 500;
+        }
+
+        .ant-menu-inline > .ant-menu-submenu-selected > .ant-menu-submenu-title {
+          color: var(--shell-ink-1) !important;
+          font-weight: 600;
+          background: transparent !important;
+          box-shadow:none;
+
+          .anticon {
+            color: var(--shell-ink-1);
+          }
+        }
+
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item {
+          padding-inline-start: var(--space-7) !important;
+
+          &:not(.ant-menu-item-selected) a {
+            color: var(--shell-ink-2) !important;
+
+            .anticon {
+              color: var(--shell-ink-muted) !important;
+            }
+          }
+
+          &.ant-menu-item-selected a,
+          &.ant-menu-item-selected a .anticon,
+          &.ant-menu-item-selected a .ant-pro-menu-item-title {
+            color: var(--shell-active-ink) !important;
+          }
+        }
+
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-submenu > .ant-menu-submenu-title {
+          padding-inline-start: var(--space-7) !important;
+          color: var(--shell-ink-2);
+        }
+
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item {
+          padding-inline-start: var(--space-10) !important;
+        }
+      }
+
+      /* 侧栏底部浮岛折叠区 */
+      .ant-pro-sider-links {
+        flex: none;
+        padding: var(--space-1) 0 0 !important;
+        background: transparent !important;
+
+        &:empty {
+          display: none;
+        }
+      }
+
+      .shell-sider-footer {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding-top: var(--space-1);
+      }
+
+      .shell-sider-divider {
+        height: 1px;
+        margin-inline: var(--space-2);
+        background: var(--shell-divider);
+      }
+
+      .shell-sider-collapse {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        width: 100%;
+        height: var(--space-9);
+        padding-inline: var(--space-3);
+        border: 0;
+        border-radius: var(--r-pill);
+        background: transparent;
+        color: var(--shell-ink-muted);
+        font-size: var(--fs-12);
+        font-weight: 500;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          transform var(--duration-press) var(--ease-out);
+
+        .anticon {
+          font-size: var(--fs-14);
+        }
+
+        &:active {
+          transform: scale(var(--press-scale-btn));
+        }
+
+        &:focus-visible {
+          outline: 0;
+          box-shadow:var(--shell-focus-ring);
+        }
+      }
+
+      /* 侧栏折叠态：桌面端顶栏 Logo 与文案保持不收缩，仅侧栏收缩为居中图标浮岛 */
+      &.cloud-project--collapsed {
+        &:not(.cloud-project--narrow) {
+          .ant-pro-top-nav-header-main-left {
+            flex: 0 0 calc(var(--layout-menu-width) - var(--space-4)) !important;
+            width: calc(var(--layout-menu-width) - var(--space-4)) !important;
+            min-width: 0 !important;
+            max-width: calc(var(--layout-menu-width) - var(--space-4)) !important;
+          }
+
+          .project-layout__brand {
+            justify-content: flex-start !important;
+            padding: 0 !important;
+          }
+        }
+
+        .ant-layout-sider-children {
+          padding: var(--space-2) var(--space-1);
+          align-items: stretch;
+        }
+
+        .ant-pro-sider-menu.ant-menu-inline-collapsed {
+          width: 100% !important;
+          padding-inline: 0 !important;
+
+          .ant-menu-item-group-title {
+            display: none !important;
+          }
+
+          .ant-menu-item,
+          .ant-menu-submenu-title {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            width: var(--shell-sider-item-height) !important;
+            height: var(--shell-sider-item-height) !important;
+            margin: 0 auto var(--space-1) !important;
+            padding: 0 !important;
+            border-radius: var(--r-pill);
+            overflow: hidden;
+            text-overflow: clip;
+          }
+
+          .ant-menu-submenu-arrow,
+          .ant-menu-submenu-expand-icon,
+          .layout-menu-badge {
+            display: none !important;
+          }
+
+          .ant-menu-submenu-title:has(> .anticon, > .ant-menu-item-icon) {
+            > .ant-menu-title-content,
+            > .ant-pro-menu-item {
+              display: none !important;
+            }
+          }
+
+          .ant-menu-item > .ant-menu-title-content {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            max-width: none !important;
+            margin: 0 !important;
+            opacity: 1 !important;
+            overflow: visible !important;
+          }
+
+          .ant-menu-item .ant-pro-menu-item {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            gap: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            color: inherit !important;
+
+            &:has(.anticon, .ant-menu-item-icon, img) .ant-pro-menu-item-title {
+              display: none !important;
+            }
+          }
+
+          .anticon,
+          .ant-menu-item-icon {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            width: auto !important;
+            margin: 0 !important;
+            font-size: var(--fs-16) !important;
+            line-height: 1 !important;
+            opacity: 1 !important;
+          }
+
+          .ant-menu-item-selected,
+          .ant-menu-submenu-selected > .ant-menu-submenu-title {
+            background: var(--shell-sider-active-bg) !important;
+            color: var(--shell-active-ink) !important;
+            box-shadow:var(--shadow-shell-sider-active);
+
+            .anticon,
+            .ant-menu-item-icon,
+            a,
+            a .anticon {
+              color: var(--shell-active-ink) !important;
+            }
+          }
+        }
+
+        .shell-sider-collapse {
+          justify-content: center;
+          width: var(--shell-sider-item-height);
+          height: var(--shell-sider-item-height);
+          margin-inline: auto;
+          padding-inline: 0;
+        }
+
+        .shell-sider-collapse__label {
+          display: none;
+        }
+      }
+    }
+
+    /* 主内容浮岛白卡（统一三端 24px 大圆角与 16px 等边留白） */
+    > .ant-layout > .ant-layout > .ant-layout > .ant-layout-content,
+    > .ant-layout > .ant-layout > .ant-layout-content {
+      padding: var(--space-1) var(--space-4) var(--space-4) !important;
+      background: transparent !important;
+    }
+
+    .project-layout__content {
+      min-height: calc(100vh - var(--chrome-header-height) - var(--space-5));
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      border-radius: var(--shell-radius-content);
+      background: var(--shell-surface-solid) !important;
+      box-shadow:var(--shadow-shell-content);
+      overflow: clip;
+
+      &:focus {
+        outline: 0;
+      }
+    }
+
+    .project-layout__route-content {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: var(--space-4);
+      background: transparent !important;
+      border-radius: inherit;
+    }
+
+    /* 消除壳层白卡内部 ContentPanel 重复嵌套阴影与磨砂层 */
+    .project-layout__content--panel > .project-layout__route-content--panel {
+      padding: var(--space-4);
+    }
+
+    .route-content-surface__panel:not(.content-panel--bordered):not(.content-panel--no-background) {
+      background: transparent;
+      backdrop-filter: none;
+      box-shadow:none;
+      border-radius: var(--shell-radius-inner);
+    }
+
+    /* 分组左侧二级导航（双栏工作区，1px 发丝线分隔） */
+    .project-layout__content--grouped-page-navigation {
+      flex-direction: row;
+
+      > .project-secondary-menu {
+        border-right: 1px solid var(--shell-border);
+        background: transparent;
+      }
+
+      .project-secondary-menu .ant-tabs-tab {
+        border: 0;
+        border-radius: var(--shell-radius-inner);
+        color: var(--shell-ink-2);
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out);
+      }
+
+      .project-secondary-menu .ant-tabs-tab-active {
+        background: var(--shell-sider-active-bg);
+        color: var(--shell-active-ink);
+        box-shadow:var(--shadow-shell-sider-active);
+
+        .ant-tabs-tab-btn,
+        .anticon {
+          color: var(--shell-active-ink);
+        }
+      }
+    }
+
+    /* 应用端与设置页顶部分段二级导航 */
+    .project-layout__content--settings .project-secondary-menu,
+    &.cloud-layout-variant-application .project-secondary-menu {
+      padding: var(--space-3) var(--space-4);
+      border-right: 0;
+      border-bottom: 1px solid var(--shell-border);
+      background: transparent;
+
+      .ant-tabs-nav {
+        margin: 0;
+
+        &::before {
+          display: none;
+        }
+      }
+
+      .ant-tabs-nav-list {
+        display: inline-flex;
+        padding: var(--space-1);
+        gap: var(--space-1);
+        border-radius: var(--r-pill);
+        background: var(--shell-control-bg);
+      }
+
+      .ant-tabs-ink-bar {
+        display: none;
+      }
+
+      .ant-tabs-tab {
+        min-height: var(--space-8);
+        margin: 0 !important;
+        padding: var(--space-1) var(--space-3);
+        border: 0;
+        border-radius: var(--r-pill);
+        color: var(--shell-ink-2);
+        font-size: var(--fs-13);
+        font-weight: 500;
+        transition:
+          background-color var(--duration-fast) var(--ease-out),
+          color var(--duration-fast) var(--ease-out),
+          box-shadow var(--duration-fast) var(--ease-out);
+      }
+
+      .ant-tabs-tab-active {
+        background: var(--shell-surface-solid);
+        color: var(--shell-ink-1);
+        box-shadow:var(--shadow-shell-tab-active);
+
+        .ant-tabs-tab-btn,
+        .anticon {
+          color: var(--shell-ink-1);
+          font-weight: 600;
+        }
+      }
+    }
+
+    /* 应用端外壳直属 ContentPanel 去重嵌套 */
+    &.cloud-layout-variant-application .project-layout__content > .content-panel {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: 0;
+      border-radius: inherit;
+      background: transparent;
+      backdrop-filter: none;
+      box-shadow:none;
+    }
+
+    /* 移动端窄屏侧栏抽屉：丝滑滑出 + 清晰遮罩层级 */
+    &.cloud-project--narrow {
+      .ant-layout-sider.ant-pro-sider {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: var(--z-drawer) !important;
+        height: 100dvh;
+        padding: calc(var(--chrome-header-height) + var(--space-2)) var(--space-3) var(--space-4) !important;
+        background: transparent !important;
+        transition:
+          transform var(--duration-base) var(--ease-drawer),
+          visibility var(--duration-base) var(--ease-drawer);
+        transform: translateX(0);
+      }
+
+      &.cloud-project--collapsed .ant-layout-sider.ant-pro-sider {
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateX(-110%);
+      }
+
+      .shell-sider-footer {
+        display: none;
+      }
+    }
+  }
+}
+
+/* 仅在精确指针设备上激活悬停态，避免触屏粘滞悬停 */
+@media (hover: hover) and (pointer: fine) {
+  .basic-layout-page .ant-pro-basicLayout.cloud-project {
+    .project-layout__brand-collapse.ant-btn:hover {
+      background: var(--shell-surface-solid);
+      color: var(--shell-ink-1);
+    }
+
+    &.ant-pro-basicLayout-top,
+    &.ant-pro-basicLayout-mix {
+      .ant-menu-horizontal {
+        > .ant-menu-item:not(.ant-menu-item-selected):hover,
+        > .ant-menu-submenu:not(.ant-menu-submenu-selected):hover,
+        > .ant-menu-overflow-item-rest:hover {
+          background: var(--shell-surface-hover) !important;
+          color: var(--shell-ink-1) !important;
+        }
+      }
+    }
+
+    .ant-pro-top-nav-header .right-content {
+      .menu-search__input.ant-input-affix-wrapper:hover,
+      .project-layout__back-workbench:hover,
+      .language-switch.ant-btn:hover,
+      .document-center-entry.ant-btn:hover,
+      .notice-trigger:hover,
+      .layout-sidebar-user__card.ant-btn:hover {
+        background: var(--shell-surface-solid);
+        color: var(--shell-ink-1);
+      }
+
+      .resource-link:hover {
+        background: var(--shell-accent-sky-bg-hover);
+        color: var(--shell-accent-sky-ink-hover);
+      }
+    }
+
+    &.ant-pro-basicLayout-side,
+    &.ant-pro-basicLayout-mix {
+      .ant-pro-sider-menu,
+      .ant-menu-inline {
+        .ant-menu-item:not(.ant-menu-item-selected):hover,
+        .ant-menu-submenu-title:hover {
+          background: var(--shell-surface-hover) !important;
+          color: var(--shell-ink-1) !important;
+
+          .anticon {
+            color: var(--shell-ink-1) !important;
+          }
+        }
+      }
+
+      &:not(.cloud-project--collapsed) {
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item:not(.ant-menu-item-selected):hover a,
+        .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item:not(.ant-menu-item-selected):hover a .anticon {
+          color: var(--shell-ink-1) !important;
+        }
+      }
+
+      .shell-sider-collapse:hover {
+        background: var(--shell-surface-hover);
+        color: var(--shell-ink-1);
+      }
+    }
+
+    .project-layout__content--grouped-page-navigation .project-secondary-menu .ant-tabs-tab:hover {
+      background: var(--shell-surface-hover);
+      color: var(--shell-ink-1);
+    }
+
+    .project-layout__content--settings .project-secondary-menu .ant-tabs-tab:hover,
+    &.cloud-layout-variant-application .project-secondary-menu .ant-tabs-tab:hover {
+      color: var(--shell-ink-1);
+      background: transparent;
+    }
+  }
+}
+
+/* 滚动离开顶端时为固定顶栏叠加柔和雾化幕布 */
+.basic-layout-page--header-scrolled .ant-pro-basicLayout.cloud-project .ant-pro-fixed-header {
+  background: color-mix(in srgb, var(--shell-canvas) 82%, transparent) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* 下拉浮层（用户菜单、通知、搜索、租户多列导航）统一柔雾圆角与轻阴影 */
+.layout-sidebar-user__menu,
+.ant-pro-menu-popup.tenant-menu-popup > .ant-menu {
+  border-color: var(--shell-border);
+  border-radius: var(--shell-radius-popover);
+  box-shadow:var(--shadow-shell-island);
+}
+
+.ant-pro-menu-popup.tenant-menu-popup {
+  .ant-menu-item {
+    border-radius: var(--r-pill);
+    color: var(--shell-ink-2);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background: var(--shell-surface-hover) !important;
+      color: var(--shell-ink-1);
+    }
+  }
+
+  .ant-menu-item-selected {
+    background: var(--shell-sider-active-bg) !important;
+    color: var(--shell-active-ink) !important;
+    font-weight: 600;
+
+    .anticon {
+      color: var(--shell-active-ink) !important;
+    }
+  }
+}
+
+@media (max-width: 64rem) {
+  .basic-layout-page .ant-pro-basicLayout.cloud-project {
+    .ant-pro-top-nav-header {
+      padding-inline: var(--space-3);
+    }
+
+    .ant-pro-top-nav-header-main {
+      gap: var(--space-2);
+    }
+
+    > .ant-layout > .ant-layout > .ant-layout > .ant-layout-content,
+    > .ant-layout > .ant-layout > .ant-layout-content {
+      padding: var(--space-1) var(--space-3) var(--space-3) !important;
+    }
+
+    .project-layout__content {
+      border-radius: var(--shell-radius-popover);
+    }
+  }
+}
+
+@media (max-width: 48rem) {
+  .basic-layout-page .ant-pro-basicLayout.cloud-project {
+    .shell-sider-footer {
+      display: none;
+    }
+
+    .ant-pro-top-nav-header .right-content {
+      --layout-header-label-display: none;
+      gap: var(--space-1);
+
+      .menu-search {
+        flex: 0 1 9.5rem;
+        width: 9.5rem;
+      }
+
+      .language-switch.ant-btn {
+        padding-inline: 0;
+      }
+    }
+  }
+}

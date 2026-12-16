@@ -28,21 +28,44 @@
     >
       <template #menuHeaderRender>
         <div class="project-layout__brand" :style="layoutMode === 'top' ? undefined : logoWidth">
-          <div v-if="!state.collapsed" class="project-layout__brand-main">
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" />
-            <span class="project-layout__brand-title">{{ layout.title }}</span>
-          </div>
+          <RouterLink
+            class="project-layout__brand-main"
+            :to="brandHomePath"
+            :aria-label="layout.title"
+            :title="layout.title"
+          >
+            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+            <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
+          </RouterLink>
           <a-button
-            v-if="variant !== 'project' || narrow"
+            v-if="narrow"
             class="project-layout__brand-collapse"
             type="text"
             :aria-label="$t(state.collapsed ? 'components.LayoutSidebarUser.expand' : 'components.LayoutSidebarUser.collapse')"
+            :aria-expanded="!state.collapsed"
             @click.stop="state.collapsed = !state.collapsed"
           >
             <template #icon>
-              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" />
+              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" aria-hidden="true" />
             </template>
           </a-button>
+        </div>
+      </template>
+      <template #linksRender>
+        <div class="shell-sider-footer">
+          <div class="shell-sider-divider" aria-hidden="true" />
+          <a-tooltip :title="state.collapsed ? $t('components.LayoutSidebarUser.expand') : ''" placement="right">
+            <button
+              type="button"
+              class="shell-sider-collapse"
+              :aria-label="$t(state.collapsed ? 'components.LayoutSidebarUser.expand' : 'components.LayoutSidebarUser.collapse')"
+              :aria-expanded="!state.collapsed"
+              @click="state.collapsed = !state.collapsed"
+            >
+              <AIcon :type="state.collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'" aria-hidden="true" />
+              <span class="shell-sider-collapse__label">{{ $t('components.LayoutSidebarUser.collapse') }}</span>
+            </button>
+          </a-tooltip>
         </div>
       </template>
       <template #leftContentRender>
@@ -51,6 +74,14 @@
       <template #rightContentRender>
         <div class="right-content">
           <RegistryComponent pageCode="layout" code="headerRight">
+            <RouterLink
+              v-if="variant === 'tenant'"
+              class="project-layout__back-workbench"
+              to="/console/index"
+            >
+              <AIcon type="AppstoreOutlined" aria-hidden="true" />
+              <span>{{ $t('Error404.backToWorkbench') }}</span>
+            </RouterLink>
             <MenuSource />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
@@ -76,6 +107,8 @@
         </div>
       </template>
       <div
+        id="layout-main-content"
+        tabindex="-1"
         class="project-layout__content"
         :class="{
           'project-layout__content--settings': settingsActive,
@@ -104,8 +137,8 @@
 </template>
 
 <script setup lang="ts">
-import { watchEffect, type PropType, type VNode } from 'vue'
-import type { RouteRecordRaw } from 'vue-router'
+import { computed, watchEffect, type PropType, type VNode } from 'vue'
+import { RouterLink, type RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
 import {
   AiChat,
@@ -151,6 +184,8 @@ const props = defineProps({
     default: undefined,
   },
 })
+
+const brandHomePath = computed(() => (props.variant === 'tenant' ? '/console/index' : '/'))
 
 const controller = useBasicLayoutControllerContext(props.layout)
 
