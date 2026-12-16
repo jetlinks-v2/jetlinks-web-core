@@ -3340,6 +3340,7 @@
     }
   },
   "projectShell": {
+    "aiAssistant": "AI 助手",
     "navAriaLabel": "主导航",
     "topbarNavAriaLabel": "页面切换",
     "back": "返回",

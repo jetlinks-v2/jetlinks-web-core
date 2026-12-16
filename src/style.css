@@ -390,6 +390,7 @@ html {
   --shell-input-focus-ring: 0 0 0 0.125rem rgb(40 35 66 / 0.12);
   --shell-active-bg: #282342;
   --shell-sider-active-bg: #282342;
+  --shell-tab-indicator: #282342;
   --shell-active-ink: #ffffff;
   --shell-ink-1: #292544;
   --shell-ink-brand: #2e284d;
@@ -455,6 +456,7 @@ html {
   --shell-input-focus-ring: 0 0 0 0.125rem rgb(22 119 255 / 0.14);
   --shell-active-bg: #282342;
   --shell-sider-active-bg: #282342;
+  --shell-tab-indicator: #282342;
   --shell-active-ink: #ffffff;
   --shell-ink-1: #292544;
   --shell-ink-brand: #24213f;
@@ -577,6 +579,7 @@ html {
   --shell-input-focus-ring: 0 0 0 0.125rem rgb(237 240 246 / 0.16);
   --shell-active-bg: #3a444f;
   --shell-sider-active-bg: #3a444f;
+  --shell-tab-indicator: #e7ebf0;
   --shell-active-ink: #ffffff;
   --shell-ink-1: #e7ebf0;
   --shell-ink-brand: #f2f5f9;

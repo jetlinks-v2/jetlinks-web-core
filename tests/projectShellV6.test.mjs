@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -147,7 +148,7 @@ test('single-area groups flatten into direct sider rows while keeping topbar L3 
   assert.equal(nav.topbarContext.value.activeTabKey, '/space/area')
   assert.equal(nav.openGroupKey.value, '')
 
-  // 单页叶节点不显示胶囊，只显示纯文本标题
+  // 单页叶节点不显示页签，只显示纯文本标题
   route.path = '/overview'
   assert.equal(nav.topbarContext.value.mode, 'title')
   assert.equal(nav.topbarContext.value.title, '数据概览')
@@ -304,4 +305,212 @@ test('project shell provides ProLayout RouteContext with card layoutType and bac
   assert.equal(provided.length, 1)
   assert.equal(provided[0].layoutType, 'card')
   assert.equal(provided[0].headerHeight, 64)
+})
+
+test('sider pins shortcuts and administration without reordering the original navigation', (t) => {
+  const menus = [
+    { path: '/ai-search-hub' },
+    ...sampleMenus(),
+    { path: '/workbench' },
+    { path: '/org' },
+    { path: '/other', name: 'template-center' },
+    { path: '/automation' },
+  ]
+  const { nav, menuRef } = setupNav(t, { menus })
+  const keys = groups => groups.value.map(group => group.key)
+  assert.deepEqual(keys(nav.siderGroups), menus.map(menu => menu.path))
+  assert.deepEqual(keys(nav.pinnedTopGroups), ['/ai-search-hub', '/workbench'])
+  assert.deepEqual(keys(nav.mainSiderGroups), ['/overview', '/resources', '/space', '/automation'])
+  assert.deepEqual(keys(nav.pinnedBottomGroups), ['/system', '/org', '/other'])
+  assert.equal(nav.hasWorkbenchInMenus.value, true)
+  assert.equal(nav.mainSiderGroups.value[1], nav.siderGroups.value[2])
+
+  menuRef.value = [{ path: '/search', name: 'ai-search-hub' }, { path: '/admin', name: 'system' }]
+  assert.deepEqual(keys(nav.pinnedTopGroups), ['/search'])
+  assert.deepEqual(keys(nav.pinnedBottomGroups), ['/admin'])
+  assert.deepEqual(keys(nav.mainSiderGroups), [])
+  assert.equal(nav.hasWorkbenchInMenus.value, false)
+})
+
+test('underlined tabs reserve 28px gaps and 84px for overflow, retaining the active page', () => {
+  const { partitionHeaderContextTabs } = createLoader(runtimeStubs)(resolve(src, 'layout/hooks/useHeaderContextTabs.ts'))
+  const tabs = ['a', 'b', 'c', 'd'].map(key => ({ key }))
+  const widths = new Map(tabs.map(tab => [tab.key, 80]))
+  const options = { gap: 28, padding: 0, moreWidth: 84 }
+  const partition = width => partitionHeaderContextTabs(tabs, 'd', widths, width, options)
+  assert.deepEqual(partition(404).visibleTabs, tabs)
+  assert.deepEqual(partition(403).overflowTabs, [tabs[1], tabs[2]])
+  assert.deepEqual(partition(300).visibleTabs, [tabs[0], tabs[3]])
+  assert.deepEqual(partition(299).visibleTabs, [tabs[3]])
+  assert.deepEqual(partition(40).overflowTabs, tabs.slice(0, 3))
+  widths.set('d', 145)
+  assert.deepEqual(partition(300).visibleTabs, [tabs[3]])
+})
+
+function aiHarness() {
+  const allowed = vue.ref(false)
+  const ai = vue.reactive({
+    showAiButton: true, showAiDrawer: false, bubbleConfig: {}, bubbleUnreadCount: 4,
+    agentList: [], parameters: {}, activeClientId: '', pendingClientId: '',
+    clearBubbleUnread() { this.bubbleUnreadCount = 0 },
+    setDrawer(open) {
+      this.showAiDrawer = open
+      if (open) this.clearBubbleUnread()
+    },
+  })
+  const local = vue.reactive({ view: undefined, close() { this.view = undefined } })
+  const moves = []
+  const load = createLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-router': { useRoute: () => ({}) },
+    pinia: { storeToRefs: vue.toRefs },
+    '@jetlinks-web-core/store': {
+      useAIStore: () => ai,
+      useAuthStore: () => ({ hasPermission: code => code === 'account-center:access-ai-agent' && allowed.value }),
+    },
+    '@jetlinks-web-core/utils/consts': { USER_CENTER_MENU_CODE: 'account-center', ACCESS_AI_AGENT_CODE: 'access-ai-agent' },
+    './useLocalAgentChat': { useLocalAgentChatStore: () => local },
+    './useFloatingBubble': {
+      useFloatingBubble: () => ({
+        bubbleAnchorRect: vue.ref({ x: 900, y: 600, width: 70, height: 70 }),
+        moveBubbleBy: delta => moves.push(delta),
+      }),
+    },
+  })
+  return { ai, local, allowed, moves, load }
+}
+
+test('header AI action shares permissions, unread state and local-to-global switching', () => {
+  const { ai, local, allowed, load } = aiHarness()
+  const { useProjectHeaderAiAction } = load(resolve(src, 'layout/hooks/useProjectHeaderAiAction.ts'))
+  const action = useProjectHeaderAiAction()
+  assert.equal(action.visible.value, false)
+  action.toggle()
+  assert.equal(ai.showAiDrawer, false)
+  allowed.value = true
+  assert.equal(action.visible.value, true)
+  assert.equal(action.unreadCount.value, 4)
+  assert.equal(action.tooltipText.value, 'projectShell.aiAssistant')
+  ai.bubbleConfig.tooltip = 'Ask'
+  assert.equal(action.tooltipText.value, 'Ask')
+  action.toggle()
+  assert.equal(action.active.value, true)
+  assert.equal(action.unreadCount.value, 0)
+  action.toggle()
+  assert.equal(action.active.value, false)
+  ai.showAiButton = false
+  assert.equal(action.visible.value, false)
+  local.view = { id: 1 }
+  assert.equal(action.visible.value, true)
+  assert.equal(action.active.value, true)
+  allowed.value = false
+  assert.equal(action.visible.value, false)
+  allowed.value = true
+  action.toggle()
+  assert.equal(local.view, undefined)
+  assert.equal(ai.showAiDrawer, true)
+  assert.equal(action.active.value, false)
+  ai.showAiButton = true
+  assert.equal(action.active.value, true)
+})
+
+test('AI drawer snapshots the header synchronously on each open and ignores scroll and resize', async (t) => {
+  const { ai, allowed, moves, load } = aiHarness()
+  const scope = vue.effectScope()
+  const previous = globalThis.window
+  globalThis.window = new EventTarget()
+  t.after(() => {
+    scope.stop()
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  })
+  allowed.value = true
+  const { useAiChatLauncher } = load(resolve(src, 'layout/components/AiChat/useAiChatLauncher.ts'))
+  const rect = { left: 880, top: 26, width: 36, height: 36 }
+  const button = { getBoundingClientRect: t.mock.fn(() => rect) }
+  const props = vue.shallowReactive({ hideFloatingLauncher: true, externalAnchorEl: button })
+  const launcher = scope.run(() => useAiChatLauncher(props))
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 0)
+  ai.setDrawer(true)
+  const firstAnchor = launcher.resolvedAnchorRect.value
+  assert.deepEqual(firstAnchor, { x: 880, y: 26, width: 36, height: 36 })
+  await vue.nextTick()
+  assert.equal(launcher.drawerMounted.value, true)
+  const delta = { x: 10, y: 5 }
+  launcher.handlePanelAnchorDrag(delta)
+  assert.deepEqual(moves, [])
+  rect.top = 14
+  window.dispatchEvent(new Event('scroll'))
+  window.dispatchEvent(new Event('resize'))
+  await vue.nextTick()
+  assert.equal(launcher.resolvedAnchorRect.value, firstAnchor)
+  assert.equal(firstAnchor.y, 26)
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 1)
+
+  ai.setDrawer(false)
+  await vue.nextTick()
+  assert.equal(launcher.resolvedAnchorRect.value, undefined)
+  rect.left = 800
+  window.dispatchEvent(new Event('scroll'))
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 1)
+  ai.setDrawer(true)
+  assert.deepEqual(launcher.resolvedAnchorRect.value, { x: 800, y: 14, width: 36, height: 36 })
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 2)
+})
+
+test('local AI chat accepts a late header anchor and floating mode remains draggable', (t) => {
+  const { allowed, local, moves, load } = aiHarness()
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  allowed.value = true
+  const { useAiChatLauncher } = load(resolve(src, 'layout/components/AiChat/useAiChatLauncher.ts'))
+  const props = vue.shallowReactive({ hideFloatingLauncher: true, externalAnchorEl: null })
+  const launcher = scope.run(() => useAiChatLauncher(props))
+  local.view = { id: 1 }
+  assert.equal(launcher.resolvedAnchorRect.value, undefined)
+  props.externalAnchorEl = { getBoundingClientRect: () => ({ left: 800, top: 14, width: 36, height: 36 }) }
+  const anchor = launcher.resolvedAnchorRect.value
+  assert.deepEqual(anchor, { x: 800, y: 14, width: 36, height: 36 })
+  local.view = { id: 2 }
+  assert.equal(launcher.resolvedAnchorRect.value, anchor)
+  props.hideFloatingLauncher = false
+  assert.equal(launcher.resolvedAnchorRect.value.y, 600)
+  const delta = { x: 10, y: 5 }
+  launcher.handlePanelAnchorDrag(delta)
+  assert.deepEqual(moves, [delta])
+})
+
+test('language switch popover explicitly disables its arrow', () => {
+  const source = readFileSync(resolve(src, 'layout/components/Language.vue'), 'utf8')
+  assert.match(source, /<a-popover\b[^>]*\s:arrow="false"/)
+})
+
+test('project shell SFCs compile with TypeScript and stay within 300 lines', async () => {
+  for (const path of [
+    'shells/ProjectLayoutPage.vue',
+    'components/project-shell/ProjectShellHeader.vue',
+    'components/project-shell/ProjectShellSider.vue',
+    'components/project-shell/HeaderContextTabs.vue',
+    'components/project-shell/ProjectHeaderAiAction.vue',
+    'components/LayoutSidebarUser.vue',
+    'components/Language.vue',
+    'components/AiChat/index.vue',
+  ]) {
+    const filename = resolve(src, 'layout', path)
+    const source = readFileSync(filename, 'utf8')
+    assert.ok(source.trimEnd().split(/\r?\n/).length <= 300, path)
+    const { descriptor, errors } = parse(source, { filename })
+    assert.deepEqual(errors, [], path)
+    assert.equal(descriptor.scriptSetup.lang, 'ts', path)
+    const id = 'project-shell-test'
+    assert.doesNotThrow(() => compileScript(descriptor, { id, inlineTemplate: true }), path)
+    for (const style of descriptor.styles) {
+      const file = style.src ? resolve(dirname(filename), style.src) : filename
+      const compiled = await compileStyleAsync({
+        filename: file, id, scoped: style.scoped, preprocessLang: style.lang,
+        source: style.src ? readFileSync(file, 'utf8') : style.content,
+      })
+      assert.deepEqual(compiled.errors, [], file)
+    }
+  }
 })

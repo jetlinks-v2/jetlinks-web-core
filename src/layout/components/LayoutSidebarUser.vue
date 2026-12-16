@@ -1,20 +1,31 @@
 <template>
-  <div class="layout-sidebar-user" :class="{ 'layout-sidebar-user--collapsed': collapsed }">
+  <div
+    class="layout-sidebar-user"
+    :class="{ 'layout-sidebar-user--collapsed': collapsed, 'layout-sidebar-user--sider': variant === 'sider' }"
+  >
     <a-dropdown
       v-model:open="open"
-      placement="bottomRight"
+      :placement="variant === 'sider' ? 'topLeft' : 'bottomRight'"
       :trigger="['click']"
       overlay-class-name="layout-sidebar-user-overlay"
     >
-      <a-button
-        class="layout-sidebar-user__card"
-        :aria-expanded="open ? 'true' : 'false'"
-        :aria-label="$t('components.LayoutSidebarUser.accountCenter')"
-      >
-        <a-avatar :size="36" :src="avatar" class="layout-sidebar-user__avatar">
-          <template #icon><span data-no-translate>{{ avatarText }}</span></template>
-        </a-avatar>
-      </a-button>
+      <a-tooltip :title="variant === 'sider' && collapsed && !open ? displayName : ''" placement="right">
+        <a-button
+          class="layout-sidebar-user__card"
+          :aria-expanded="open"
+          :aria-label="variant === 'sider'
+            ? `${$t('components.LayoutSidebarUser.accountCenter')}：${displayName}`
+            : $t('components.LayoutSidebarUser.accountCenter')"
+        >
+          <a-avatar :size="variant === 'sider' ? 34 : 36" :src="avatar" class="layout-sidebar-user__avatar">
+            <template #icon><span data-no-translate>{{ avatarText }}</span></template>
+          </a-avatar>
+          <span v-if="variant === 'sider' && !collapsed" class="layout-sidebar-user__trigger-info" data-no-translate>
+            <span class="layout-sidebar-user__trigger-name">{{ displayName }}</span>
+            <span class="layout-sidebar-user__trigger-account">{{ account }}</span>
+          </span>
+        </a-button>
+      </a-tooltip>
 
       <template #overlay>
         <div class="layout-sidebar-user__menu">
@@ -89,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BADGE_OVERFLOW_COUNT } from './noticeUtils'
 import { useLayoutSidebarUser } from './useLayoutSidebarUser'
@@ -96,6 +108,10 @@ import { useLayoutSidebarUser } from './useLayoutSidebarUser'
 defineOptions({ name: 'LayoutSidebarUser' })
 
 defineProps({
+  variant: {
+    type: String as PropType<'header' | 'sider'>,
+    default: 'header',
+  },
   collapsed: {
     type: Boolean,
     default: false
@@ -104,7 +120,7 @@ defineProps({
 
 const { t: $t } = useI18n()
 const {
-  open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount,
+  open, logoutLoading, displayName, account, roleList, primaryRole, extraRoleCount,
   avatar, avatarText, menuEntries, goAccountCenter, handleLogout,
 } = useLayoutSidebarUser()
 </script>

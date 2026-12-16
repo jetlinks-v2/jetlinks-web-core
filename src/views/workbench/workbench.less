@@ -2,7 +2,7 @@
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 6px 0 32px;
+  padding: 0 0 24px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -56,15 +56,16 @@
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--shell-control-bg, #f5f6f7);
   font-size: 13px;
   color: var(--shell-ink-1, #1f2329);
   cursor: pointer;
-  transition: box-shadow 0.16s ease, transform 0.16s ease;
+  transition: background-color 0.16s ease;
 
   &:hover {
-    box-shadow: 0 6px 16px rgba(80, 86, 122, 0.08);
-    transform: translateY(-1px);
+    background: var(--shell-control-hover, #e6e9ef);
+    box-shadow: none;
+    transform: none;
   }
 
   &:focus-visible {
@@ -116,8 +117,9 @@
   height: 52px;
   padding: 0 10px 0 18px;
   border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 6px 16px rgba(80, 86, 122, 0.06);
+  background: var(--shell-surface-solid, #fff);
+  border: 1px solid var(--shell-border, #eff0f1);
+  box-shadow: none;
   transition: box-shadow 0.16s ease;
 
   &:focus-within {
@@ -194,7 +196,8 @@
 
 /* ---------- 白卡框架 ---------- */
 .wb2-card {
-  background: #ffffff;
+  background: var(--shell-surface-solid, #fff);
+  border: 1px solid var(--shell-border, #eff0f1);
   border-radius: 24px;
   padding: 20px 22px;
   display: flex;
@@ -1242,7 +1245,8 @@
 .wb2-customize__panel {
   padding: 8px 14px;
   border-radius: 18px;
-  background: #ffffff;
+  background: var(--shell-surface-solid, #fff);
+  border: 1px solid var(--shell-border, #eff0f1);
 }
 
 .wb2-customize__row {

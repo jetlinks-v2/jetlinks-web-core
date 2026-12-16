@@ -1,13 +1,19 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import type { ProjectTopbarTab } from './useProjectShellNavigation'
 
+interface PartitionOptions {
+  gap?: number
+  padding?: number
+  moreWidth?: number
+}
+
 export interface HeaderContextTabsPartition {
   visibleTabs: ProjectTopbarTab[]
   overflowTabs: ProjectTopbarTab[]
 }
 
 /**
- * 纯函数计算顶栏三级胶囊的可见槽位与溢出集合：
+ * 纯函数计算顶栏三级页签的可见槽位与溢出集合：
  * - 优先从左到右放入可用宽度；
  * - 若当前激活页签落入溢出区，则替换可见区最右侧非激活页签，始终保证激活项在顶栏可见。
  */
@@ -16,11 +22,7 @@ export function partitionHeaderContextTabs(
   activeKey: string,
   widths: ReadonlyMap<string, number>,
   availableWidth: number,
-  options?: {
-    gap?: number
-    padding?: number
-    moreWidth?: number
-  },
+  options?: PartitionOptions,
 ): HeaderContextTabsPartition {
   if (!tabs.length) {
     return { visibleTabs: [], overflowTabs: [] }
@@ -95,19 +97,26 @@ export function useHeaderContextTabs(
   tabs: Ref<readonly ProjectTopbarTab[]>,
   activeKey: Ref<string>,
   reserveWidth?: Ref<number>,
+  partitionOptions?: PartitionOptions,
 ) {
   const hostWidth = ref(0)
+  const measuredGap = ref(partitionOptions?.gap)
   const tabWidths = ref<Map<string, number>>(new Map())
   let resizeObserver: ResizeObserver | undefined
 
   const measure = () => {
     const host = hostRef.value
     if (host) {
-      hostWidth.value = Math.max(0, Math.floor(host.clientWidth - (reserveWidth?.value ?? 0)))
+      hostWidth.value = host.clientWidth ? Math.max(1, Math.floor(host.clientWidth - (reserveWidth?.value ?? 0))) : 0
     }
     const measureEl = measureRef.value
     if (!measureEl) return
 
+    // 超宽屏会放大根字号，使用测量轨的实际 rem 间距。
+    if (partitionOptions?.gap !== undefined) {
+      const gap = Number.parseFloat(getComputedStyle(measureEl).columnGap)
+      measuredGap.value = Number.isFinite(gap) ? gap : partitionOptions.gap
+    }
     const nextWidths = new Map<string, number>()
     measureEl.querySelectorAll<HTMLElement>('[data-tab-measure-key]').forEach((el) => {
       const key = el.dataset.tabMeasureKey
@@ -127,11 +136,16 @@ export function useHeaderContextTabs(
     activeKey.value,
     tabWidths.value,
     hostWidth.value,
+    { ...partitionOptions, gap: measuredGap.value },
   ))
 
   const visibleTabs = computed(() => partition.value.visibleTabs)
   const overflowTabs = computed(() => partition.value.overflowTabs)
   const hasOverflow = computed(() => overflowTabs.value.length > 0)
+  const moreOpen = ref(false)
+  watch(hasOverflow, (overflow) => {
+    if (!overflow) moreOpen.value = false
+  })
 
   watch(
     [tabs, activeKey, () => reserveWidth?.value ?? 0],
@@ -156,9 +170,11 @@ export function useHeaderContextTabs(
   })
 
   return {
+    hostWidth,
     visibleTabs,
     overflowTabs,
     hasOverflow,
+    moreOpen,
     measure: scheduleMeasure,
   }
 }

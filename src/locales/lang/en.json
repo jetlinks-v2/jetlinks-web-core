@@ -3340,6 +3340,7 @@
     }
   },
   "projectShell": {
+    "aiAssistant": "AI Assistant",
     "navAriaLabel": "Main navigation",
     "topbarNavAriaLabel": "Page tabs",
     "back": "Back",
