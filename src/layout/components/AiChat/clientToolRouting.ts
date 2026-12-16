@@ -1155,6 +1155,7 @@ export const validateAiClientToolAnalyticalMeasureBinding = (
   source: AiClientToolAnalyticalMeasureBindingSource,
   binding: AiClientToolAnalyticalMeasureArgumentBinding,
   intentMeasures: readonly string[],
+  defaultMeasure?: string,
 ): boolean => {
   if (binding.valueCardinality !== 'exactly-one'
     || binding.encoding !== 'single-string'
@@ -1164,9 +1165,11 @@ export const validateAiClientToolAnalyticalMeasureBinding = (
   const matchingInputs = (source.inputs || []).filter(input => (
     isRecord(input) && normalizeText(input.id, 160) === binding.argument
   ))
-  if (matchingInputs.length !== 1 || hasInputDefault(matchingInputs[0])) return false
+  if (matchingInputs.length !== 1) return false
   const enumValues = exactStringEnumValues(inputValueType(matchingInputs[0]) || {})
   return !!enumValues
+    && (!hasInputDefault(matchingInputs[0])
+      || !!defaultMeasure && matchingInputs[0].defaultValue === defaultMeasure && enumValues.includes(defaultMeasure))
     && enumValues.length === intentMeasures.length
     && enumValues.every(value => intentMeasures.includes(value))
 }
@@ -1922,7 +1925,11 @@ export const validateAiClientToolRoutingMetadata = (
       const intentMeasures = Array.from(new Set(
         (analyticalCapability.semanticIntentBindings || []).flatMap(item => item.measures),
       ))
-      if (!validateAiClientToolAnalyticalMeasureBinding(tool, binding, intentMeasures)) {
+      if (!validateAiClientToolAnalyticalMeasureBinding(tool, binding, intentMeasures,
+        boundedBy && analyticalCapability.criteria.length === 1
+          && analyticalCapability.criteria[0] === 'top_n'
+          && analyticalCapability.ordering[0]?.producerGuaranteed
+          ? analyticalCapability.ordering[0].axis : undefined)) {
         addIssue(
           issues,
           'analytical_measure_binding_malformed',

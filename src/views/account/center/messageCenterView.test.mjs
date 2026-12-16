@@ -259,3 +259,18 @@ test('通知与公告空态展示原型标题说明，筛选空态不误称没�
   assert.match(textContent(empty), /还没有公告/)
   assert.match(textContent(empty), /维护、新功能和安全公告/)
 })
+
+test('退出登录清空 userInfo 时不重新查询站内信列表，切换新用户后恢复刷新', async t => {
+  const { fixture } = mountRecord(t)
+  fixture.user.userInfo = { id: 'user-1' }
+  await flush()
+  const countBeforeLogout = fixture.calls.filter(call => call.method === 'getList_api').length
+
+  fixture.user.userInfo = {}
+  await flush()
+  assert.equal(fixture.calls.filter(call => call.method === 'getList_api').length, countBeforeLogout)
+
+  fixture.user.userInfo = { id: 'user-2' }
+  await flush()
+  assert.equal(fixture.calls.filter(call => call.method === 'getList_api').length, countBeforeLogout + 1)
+})

@@ -79,7 +79,7 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
     vue, 'vue-i18n': { useI18n }, pinia: { defineStore: (name, setup) => () => defineStore(name, setup)(pinia) },
     dayjs, '@jetlinks-web/core': { request }, '@jetlinks-web/utils': { getToken: () => token },
     '@jetlinks-web-core/locales': i18n,
-    '@jetlinks-web-core/utils/consts': { langKey, ruleEditorKey, isSubApp: micro },
+    '@jetlinks-web-core/utils/consts': { langKey, ruleEditorKey, frontLanguagePreferenceKey: 'jetlinks-front-language-preference', isSubApp: micro },
     '@jetlinks-web-core/api/system/calendar': {}, '@jetlinks-web-core/api/account/theme': {
       getThemeStyle_api: async () => { themeCalls.user++; return { success: true, result: { content: 'dark' } } },
     },

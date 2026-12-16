@@ -185,13 +185,28 @@ export function useHeaderNotice() {
     noticeInfoRef.value?.refresh()
   })
   useNoticeDataSourceRealtime(() => tabs.value.flatMap(tab => tab.type), handleRealtimePayload)
-  watch(() => user.userInfo?.id, () => {
+  watch(() => user.userInfo?.id, userId => {
     loginHandlersStarted = false
     subscribed = false
+    if (!userId) {
+      catalogRequestId++
+      countRequestId++
+      channelProviders = []
+      typeProviders = []
+      tabs.value = []
+      providerNames.value = {}
+      total.value = 0
+      catalogLoading.value = false
+      countLoading.value = false
+      catalogFailed.value = false
+      countFailed.value = false
+      visible.value = false
+      return
+    }
     void queryTypeList()
   })
   function handleRead() { visible.value = false; void getList() }
-  watch(() => user.alarmUpdateCount, () => { void getList() })
+  watch(() => user.alarmUpdateCount, count => { if (count > 0) void getList() })
   watch(visible, opened => {
     if (opened) {
       void (tabs.value.length ? getList() : queryTypeList())
@@ -293,7 +308,16 @@ export function useNoticeInfo(props: NoticeInfoProps, action: () => void) {
   }, { immediate: true })
   watch(activeKey, () => { list.value = []; void refresh() })
   watch(locale, () => { void refresh() })
-  watch(() => user.userInfo?.id, () => { void refresh() })
+  watch(() => user.userInfo?.id, userId => {
+    if (!userId) {
+      requestId++
+      list.value = []
+      loading.value = false
+      failed.value = false
+      return
+    }
+    void refresh()
+  })
   onUnmounted(() => { disposed = true; requestId++ })
   return { activeKey, list, loading, failed, openingId, refresh, selectNotice, openMessageCenter }
 }

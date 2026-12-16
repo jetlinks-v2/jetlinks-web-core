@@ -317,3 +317,30 @@ test('renderer routes once and retains query, modified clicks, links and disable
   assert.equal(render({ item: { path: '/a', meta: { target: '_blank' } } }), undefined)
   assert.equal(render({ item: { path: '/soon', meta: { menuBadge: { type: 'comingSoon' } } } }).props.disabled, true)
 })
+
+test('sidebar submenu items truncate long localized labels with ellipsis and expose full title', async () => {
+  const less = require('less')
+  const load = createLoader({
+    '@jetlinks-web-core/locales': { global: { t: assert.fail } },
+  })
+  const { createLayoutMenuItemRenderer } = load(resolve(src, 'layout/utils/projectMenuRender.ts'))
+  const item = { path: '/link/type', name: 'link/Type', meta: { title: 'ネットワークコンポーネント' } }
+  const node = createLayoutMenuItemRenderer(() => {})({ item })
+  assert.equal(node.props.title, 'ネットワークコンポーネント')
+
+  const { css } = await less.render(readFileSync(resolve(src, 'style/layout.less'), 'utf8'), {
+    filename: resolve(src, 'style/layout.less'),
+  })
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;[^}]*min-width:\s*0;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s+\.ant-pro-menu-item-title\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s+\.ant-menu-submenu-title\s*\{[^}]*padding-inline-end:\s*var\(--space-8\)\s*!important;/,
+  )
+})

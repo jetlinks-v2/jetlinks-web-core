@@ -1,4 +1,5 @@
 {
+  "Error.backHome": "ホームに戻る",
   "Error403.noMenus": "このアカウントで利用できるメニューはありません。管理者にメニュー権限の付与を依頼してください。",
   "share.openDocument": "新しいウィンドウで共有ページを開く",
   "share.documentTitle": "共有ページ",

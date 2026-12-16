@@ -315,6 +315,9 @@
 
 .ant-table {
   .j-badge-status {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
     border: 1px solid rgba(#86909C, .2);
     background: rgba(#86909C, .1);
     padding: var(--space-1) var(--space-3);
@@ -326,6 +329,7 @@
 
     .ant-badge-status-text {
       margin-inline-start: 0 !important;
+      white-space: nowrap;
     }
 
     &.processing {

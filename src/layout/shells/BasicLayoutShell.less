@@ -128,6 +128,7 @@
 
 :deep(.basic-layout-menu-placeholder__content) {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
@@ -136,6 +137,9 @@
 :deep(.basic-layout-menu-placeholder__title) {
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :deep(.basic-layout-menu-placeholder.ant-menu-item-disabled) {
