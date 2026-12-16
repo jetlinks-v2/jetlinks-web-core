@@ -98,7 +98,9 @@ const fixture = (t, { privateDeployment = true } = {}) => {
       crateAxios: settings => service.initialize(settings),
       getInstance: () => service.getInstance(), ndJson: { create() {} },
     },
-    '@jetlinks-web-core/router': router, 'ant-design-vue': { notification: { error() {} } },
+    '@jetlinks-web-core/router': router,
+    '@jetlinks-web-core/router/login-session': { isProjectLoginEntry: () => false },
+    'ant-design-vue': { notification: { error() {} } },
     '@jetlinks-web-core/utils/consts': { isSubApp: false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
     '@jetlinks-web-core/views/verify/index.vue': {}, '@jetlinks-web-core/store/pinia': pinia,
@@ -110,7 +112,16 @@ const fixture = (t, { privateDeployment = true } = {}) => {
     '@jetlinks-web-core/utils/application-scope': { applyApplicationScopeHeaders() {} },
     '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({}) },
     '@micro-zoe/micro-app': {}, '@jetlinks-web-core/utils/module-registry': {},
+    '@jetlinks-web-core/utils/websocket-subscriptions': { dispatchSocketSubscriptionError: () => false },
     '@jetlinks-web-core/store/verify': { useVerifyStore: () => ({ clearCache: () => { clears++ } }) },
+    '@jetlinks-web-core/utils/api-error-handler': {
+      clearVerifyCacheState: () => { clears++ },
+      getVerifyHeadersCache: () => null,
+      handleVerifyAndRetry: () => Promise.reject(new Error('unexpected verify')),
+      isSilentErrorRequest: () => false,
+      isVerifyCanceledError: () => false,
+      resolveApiErrorDescription: (description) => String(description || ''),
+    },
   })
   const { openRelogin } = load(sources.relogin, {
     vue: { createApp: component => renderer.createApp(component) }, axios,
