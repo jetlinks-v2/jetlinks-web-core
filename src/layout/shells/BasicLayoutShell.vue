@@ -243,7 +243,7 @@ useShellMenuSlider(shellRootRef, {
   deps: () => [
     route.fullPath,
     layoutSelectedKeys.value.join('|'),
-    layoutOpenKeys.value.join('|'),
+    layoutOpenKeys.value?.join('|'),
     locale.value,
   ],
   snapDeps: () => [
