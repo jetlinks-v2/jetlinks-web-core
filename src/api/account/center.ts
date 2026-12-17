@@ -23,14 +23,21 @@ export const getSsoBindingEvents_api = (appId: string): Observable<SsoBindingEve
 
 type PasswordContext = { permissions: { id: string; actions: string[] }[] }
 
-async function querySelfProfile() {
+function hasAction(permissions: PasswordContext['permissions'], resource: string, action: string) {
+  return permissions.some(({ id, actions }) =>
+    Array.isArray(actions) && (id === resource || id === '*') && (actions.includes(action) || actions.includes('*')))
+}
+
+async function querySelfProfile(isPlatformAdmin: boolean) {
   try {
     const response: AxiosResponseRewrite<PasswordContext> = await request.get(
       '/authorize/context', {}, { projectContext: false, hiddenError: true },
     )
     const permissions = response.result?.permissions
     if (response.success && Array.isArray(permissions)) {
-      return permissions.some(({ id, actions }) => id === 'self-profile' && Array.isArray(actions) && actions.length > 0)
+      const selfProfile = permissions.some(({ id, actions }) => id === 'self-profile' && Array.isArray(actions) && actions.length > 0)
+      if (!selfProfile) return false
+      return !isPlatformAdmin || !hasAction(permissions, 'user', 'update-self-pwd')
     }
   } catch {
     return undefined
@@ -40,6 +47,8 @@ async function querySelfProfile() {
 const passwordRoutes = new WeakMap<object, {
   userId: string
   token: string
+  isSuperAdmin: boolean
+  isPlatformAdmin: boolean
   permissions: ReturnType<typeof useAuthStore>['permissions']
   probe: ReturnType<typeof querySelfProfile>
 }>()
@@ -55,19 +64,28 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
   }
   const { userInfo } = user
   const userId = userInfo?.id
-  if (user.isPlatformAdmin || !userId || !token) return send(false)
+  const isSuperAdmin = user.isSuperAdmin === true
+  const isPlatformAdmin = user.isPlatformAdmin === true
+  if (isSuperAdmin || !userId || !token) return send(false)
   const { permissions } = auth
   let route = passwordRoutes.get(userInfo)
-  if (!route || route.userId !== userId || route.token !== token || route.permissions !== permissions) {
-    route = { userId, token, permissions, probe: querySelfProfile() }
+  if (
+    !route || route.userId !== userId || route.token !== token
+    || route.isSuperAdmin !== isSuperAdmin || route.isPlatformAdmin !== isPlatformAdmin
+    || route.permissions !== permissions
+  ) {
+    route = { userId, token, isSuperAdmin, isPlatformAdmin, permissions, probe: querySelfProfile(isPlatformAdmin) }
     passwordRoutes.set(userInfo, route)
   }
   const consoleProfile = await route.probe
-  if (user.userInfo !== userInfo || user.userInfo.id !== userId || getToken() !== token || auth.permissions !== permissions) {
-    throw new Error('Authorization session changed')
+  if (
+    user.userInfo !== userInfo || user.userInfo.id !== userId || getToken() !== token
+    || user.isSuperAdmin === true || auth.permissions !== permissions
+  ) {
+    throw new Error('')
   }
   if (consoleProfile === undefined && passwordRoutes.get(userInfo) === route) passwordRoutes.delete(userInfo)
-  return send(!user.isPlatformAdmin && consoleProfile === true)
+  return send(consoleProfile === true)
 }
 
 // 修改登录用户信息

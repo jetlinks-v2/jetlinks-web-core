@@ -10,7 +10,7 @@ const legacy = { id: 'user', actions: ['update-self-pwd'] }
 const context = permissions => ({ success: true, result: { permissions } })
 
 function fixture() {
-  const user = { userInfo: { id: 'alice' }, isPlatformAdmin: false }
+  const user = { userInfo: { id: 'alice' }, isPlatformAdmin: false, isSuperAdmin: false }
   const auth = { permissions: {} }
   const state = { token: 'first', probe: () => context([profile]), queries: [], calls: [] }
   const request = {
@@ -47,13 +47,25 @@ async function checkRoutes({ api, state }, consoleProfile) {
   ])
 }
 
-test('平台管理员与未挂载 Pinia 的页面不探测权限，沿用用户密码接口', async () => {
+test('超级管理员与未挂载 Pinia 的页面不探测权限，沿用用户密码接口', async () => {
   const setup = fixture()
+  setup.user.isSuperAdmin = true
   setup.user.isPlatformAdmin = true
   await checkRoutes(setup, false)
   setup.imports['@jetlinks-web-core/store/user'].useUserStore = () => { throw new Error('No active Pinia') }
   await checkRoutes(setup, false)
   assert.equal(setup.state.queries.length, 0)
+})
+
+test('非自注册零角色 SaaS 账号即使 isPlatformAdmin 为 true 仍走控制台密码接口', async () => {
+  const setup = fixture()
+  setup.user.isPlatformAdmin = true
+  setup.user.isSuperAdmin = false
+  await checkRoutes(setup, true)
+  setup.auth.permissions = { user: ['update-self-pwd'] }
+  setup.state.probe = () => context([profile, legacy])
+  await checkRoutes(setup, false)
+  assert.equal(setup.state.queries.length, 2)
 })
 
 test('无角色用户共享一次权限探测，非管理员同时拥有旧权限时仍走控制台', async () => {
