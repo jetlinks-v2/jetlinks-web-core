@@ -137,6 +137,19 @@ export const INIT_HOME: RouteRecordRaw = {
   }
 }
 
+export const APPLICATION_ENTRY_ROUTE: RouteRecordRaw = {
+  path: '/application-entry',
+  name: 'ApplicationEntry',
+  component: () => import('@jetlinks-web-core/views/application-entry/index.vue'),
+  meta: {
+    title: '进入应用',
+    security: RouteSecurityLevel.AUTHENTICATED,
+    preserveLoginRedirect: true,
+    skipMenuFetch: true,
+    hideInMenu: true
+  }
+}
+
 export const FORBIDDEN_ROUTE: RouteRecordRaw = {
   path: '/403',
   name: 'Forbidden',
@@ -211,6 +224,16 @@ export const Demo: RouteRecordRaw = {
   ],
   meta: {
     title: 'Demo'
+  }
+}
+
+export const NOT_FOUND_ROUTE: RouteRecordRaw = {
+  path: '/:pathMatch(.*)*',
+  name: 'error',
+  component: () => import('@jetlinks-web-core/views/Error/404.vue'),
+  meta: {
+    title: '404',
+    hideInMenu: true
   }
 }
 //

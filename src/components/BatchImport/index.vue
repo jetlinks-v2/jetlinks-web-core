@@ -28,7 +28,8 @@
         <span>{{ $t('BatchImport.index.250528-4') }}</span>
       </div>
     </a-upload-dragger>
-    <div class="result" v-if="loading">
+    <a-alert v-if="failureMessage" class="result" type="error" show-icon :message="failureMessage" />
+    <div v-else-if="loading" class="result">
       <div v-if="result.loading">
         <a-spin size="small" style="margin-right: 0.625rem"/>
         {{ $t('BatchImport.index.250528-5') }}
@@ -106,6 +107,7 @@ const emits = defineEmits(['close', 'save'])
 const {t: $t} = useI18n();
 const value = ref()
 const loading = ref(false)
+const failureMessage = ref('')
 const result = reactive({
   loading: false,
   success: 0,
@@ -145,10 +147,10 @@ const submitData = (url) => {
         // }
         // result.success
       },
-      error: err => {
-        console.error('Error:', err)
-        //   result.error
-        // result.errMessage
+      error: () => {
+        failureMessage.value = $t('BatchImport.index.requestFailed')
+        disabled.value = false
+        result.loading = false
       },
       complete: () => {
         console.log('Stream complete')
@@ -162,14 +164,29 @@ const submitData = (url) => {
   }
 }
 
-const uploadChange = async (info) => {
-  disabled.value = true;
-  loading.value = true
-  if (info.file.status === 'done') {
-    const resp = info.file.response?.result || {accessUrl: ''};
-    submitData(resp?.accessUrl || '');
-  } else {
-    disabled.value = false;
+const uploadChange = ({ file }) => {
+  const { status, response } = file
+  if (status === 'uploading') {
+    failureMessage.value = ''
+    loading.value = false
+    disabled.value = true
+    return
+  }
+
+  const accessUrl = response?.result?.accessUrl
+  if (status === 'done' && accessUrl) {
+    failureMessage.value = ''
+    loading.value = true
+    disabled.value = true
+    submitData(accessUrl)
+    return
+  }
+
+  disabled.value = false
+  if (status === 'error' || status === 'done') {
+    failureMessage.value = response?.code === 'out_of_quota' && response?.result?.resource === 'file'
+      ? $t('BatchImport.index.fileQuotaExceeded')
+      : $t('Upload.index.805902-1')
   }
 }
 

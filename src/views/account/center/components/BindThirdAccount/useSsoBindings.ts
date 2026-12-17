@@ -4,6 +4,7 @@ import { BASE_API } from '@jetlinks-web/constants'
 import { getSsoBinds_api, unBind_api, getSsoBindingEvents_api } from '@jetlinks-web-core/api/account/center'
 import { DingTalk, WeixinCorp } from '@jetlinks-web-core/assets/notice'
 import { InternalStandalone, ThirdParty } from '@jetlinks-web-core/assets/apply'
+import { getApplicationSsoLoginUrl } from '@jetlinks-web-core/utils/application-sso'
 import { canBindSso } from './ssoBindingCapability'
 
 export interface SsoBinding {
@@ -57,7 +58,7 @@ export function useSsoBindings() {
     if (!['wechat-official-account', 'dingtalk-ent-app'].includes(item.provider)) {
       localStorage.setItem('onBind', 'false')
       localStorage.setItem('onLogin', 'yes')
-      window.open(BASE_API + '/application/sso/' + encodeURIComponent(item.id) + '/login?autoCreateUser=false')
+      window.open(getApplicationSsoLoginUrl(BASE_API, item.id, { autoCreateUser: 'false' }))
       return
     }
     closeBinding()

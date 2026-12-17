@@ -31,11 +31,11 @@
         <div class="layout-sidebar-user__menu">
           <div class="layout-sidebar-user__summary">
             <a-avatar :size="48" :src="avatar" class="layout-sidebar-user__avatar layout-sidebar-user__summary-avatar">
-              <template #icon><span data-no-translate>{{ avatarText }}</span></template>
+              <template #icon><span translate="no" data-no-translate>{{ avatarText }}</span></template>
             </a-avatar>
             <div class="layout-sidebar-user__summary-content">
               <div class="layout-sidebar-user__title-row">
-                <span class="layout-sidebar-user__name" :title="displayName" data-no-translate>{{ displayName }}</span>
+                <span class="layout-sidebar-user__name" :title="displayName" translate="no" data-no-translate>{{ displayName }}</span>
               </div>
               <div class="layout-sidebar-user__account-row">
                 <span class="layout-sidebar-user__account" :title="`${$t('AccountInfo.basicUsername')}：${account}`">
@@ -64,20 +64,19 @@
           </div>
           <div class="layout-sidebar-user__divider" />
           <div class="layout-sidebar-user__menu-content">
-            <a-button
-              v-for="entry in menuEntries"
-              :key="entry.key"
-              class="layout-sidebar-user__menu-item"
-              type="text"
-              @click="goAccountCenter(entry.key)"
-            >
-              <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" aria-hidden="true" />
-              <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
-              <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
-            </a-button>
-          </div>
-          <div class="layout-sidebar-user__extensions">
-            <RegistryComponent pageCode="layout" code="sidebarUserMenu" @click="open = false" />
+            <RegistryComponent pageCode="layout" code="sidebarUserMenu" @click="open = false">
+              <a-button
+                v-for="entry in menuEntries"
+                :key="entry.key"
+                class="layout-sidebar-user__menu-item"
+                type="text"
+                @click="goAccountCenter(entry.key)"
+              >
+                <AIcon v-if="entry.icon" class="layout-sidebar-user__menu-icon" :type="entry.icon" aria-hidden="true" />
+                <span class="layout-sidebar-user__menu-text">{{ entry.label }}</span>
+                <a-badge v-if="entry.count" size="small" :count="entry.count" :overflow-count="BADGE_OVERFLOW_COUNT" />
+              </a-button>
+            </RegistryComponent>
           </div>
           <div class="layout-sidebar-user__divider" />
           <div class="layout-sidebar-user__footer">

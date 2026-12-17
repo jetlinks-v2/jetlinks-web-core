@@ -125,7 +125,12 @@ const fixtures = {
     export const isAiClientToolSilentRequest = () => false
     export const getPackageConfig = () => ({})
   `,
-  '@jetlinks-web-core/utils/modules': `export const modules = () => ({})`,
+  '@jetlinks-web-core/utils/menuLocale': `
+    export const getMenuLocaleText = (item, field) => item[field]
+    export const retainMenuSourceLabels = (meta) => meta ?? {}
+    export const getMenuSourceTexts = () => new Set()
+  `,
+  '@jetlinks-web-core/utils/modules': `export const modules = () => ({}); export const getModulesMenu = () => [];`,
   '@jetlinks-web-core/utils/module-registry': `export const moduleRegistry = { getPackageConfig: () => ({}) }`,
   '@jetlinks-web-core/store/verify': `export const useVerifyStore = () => ({})`,
   '@jetlinks-web-core/store/application': `
@@ -175,6 +180,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
   localStorage.setItem('X-Access-Token', 'test-token')
   globalThis.window = {
     location: new URL(options.url || applicationUrl), sessionStorage: memoryStorage(),
+    addEventListener() {}, removeEventListener() {},
     __MICRO_APP_ENVIRONMENT__: subApp,
     microApp: { getGlobalData: () => ({ api: {} }) },
   }
@@ -253,6 +259,8 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
           }
           let key = args.path
           if (key.startsWith('@/')) key = `@jetlinks-web-core/${key.slice(2)}`
+          if (args.path === './menuLocale') key = '@jetlinks-web-core/utils/menuLocale'
+          if (args.path === '../utils/modules') key = '@jetlinks-web-core/utils/modules'
           if (args.path === './application' && importer.includes('/store/')) key = '@jetlinks-web-core/store/application'
           if (args.path === './globModules' && importer.endsWith('/router/index.ts')) key = '@jetlinks-web-core/router/globModules'
           if (args.path === './basic' && importer.endsWith('/router/coreRoutes.ts')) key = 'basic-routes'
@@ -1484,6 +1492,24 @@ try {
     })
     void api.router.push('/account/legacy')
     assert.equal(await withNavigationDeadline(redirected), 'http://localhost:9200/project/#/')
+    scenarios++
+  }
+
+  // 公开企业授权页需先显示；标记不能让受保护路由绕过会话初始化。
+  {
+    const api = await bundle('saas', 'tenant')
+    reset(api, 'http://localhost:9100/#/')
+    const state = globalThis.__applicationRuntimeTest
+    state.user.userInfo = {}
+    let bootstraps = 0
+    state.user.getUserInfo = async () => { bootstraps++; state.user.userInfo = { id: 'user' } }
+    api.router.addRoute({ path: '/enterprise-public-test', name: 'enterprise-public-test', component: {}, meta: { security: 'public', deferSessionBootstrap: true } })
+    await api.router.push('/enterprise-public-test')
+    assert.equal(api.router.currentRoute.value.path, '/enterprise-public-test')
+    assert.equal(bootstraps, 0, 'public intermediary must not bootstrap before it renders')
+    api.router.addRoute({ path: '/enterprise-private-test', name: 'enterprise-private-test', component: {}, meta: { security: 'authenticated', deferSessionBootstrap: true, skipMenuFetch: true } })
+    await api.router.push('/enterprise-private-test')
+    assert.equal(bootstraps, 1, 'private route must still bootstrap')
     scenarios++
   }
 

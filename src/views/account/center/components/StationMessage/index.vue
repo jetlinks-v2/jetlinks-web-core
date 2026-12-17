@@ -4,6 +4,7 @@ import SlantedTabs from '@jetlinks-web-core/components/SlantedTabs'
 import NotificationRecord from './components/NotificationRecord/index.vue'
 import { useStationMessage } from './useStationMessage'
 
+defineProps<{ inlineTabs?: boolean }>()
 const emit = defineEmits<{ (event: 'notification-settings'): void }>()
 const {
   tabs, tabOptions, activeKey, activeGroup, hasProviders, loading, failed, operationFailed, markingAll,
@@ -12,21 +13,27 @@ const {
 </script>
 
 <template>
-  <PageChrome v-if="tabs.length" flush>
+  <component
+    :is="inlineTabs ? 'div' : PageChrome"
+    v-if="tabs.length"
+    :class="{ 'station-message__inline-tabs': inlineTabs }"
+    :flush="inlineTabs ? undefined : true"
+  >
     <SlantedTabs
       class="station-message__tabs"
       :active-key="activeKey"
       :options="tabOptions"
       @change="selectCategory"
     />
-  </PageChrome>
+  </component>
+  <slot v-else-if="loading" name="loading-tabs" />
   <div class="station-message">
     <div class="station-message__body">
       <a-alert v-if="failed" type="error" show-icon :message="$t('PersonalCenter.messagesFailed')">
         <template #action><a-button type="link" @click="load">{{ $t('AccountCenter.retry') }}</a-button></template>
       </a-alert>
       <a-alert v-if="operationFailed" type="error" show-icon :message="$t('PersonalCenter.messageOperationFailed')" />
-      <a-spin v-if="loading && !tabs.length" />
+      <slot v-if="loading && !tabs.length" name="loading"><a-spin /></slot>
       <NotificationRecord
         v-else-if="activeGroup"
         :key="activeGroup.key"
@@ -37,6 +44,7 @@ const {
         @type-filter-applied="clearRequestedType"
         @notification-settings="emit('notification-settings')"
       >
+        <template v-if="$slots['loading-records']" #loading><slot name="loading-records" /></template>
         <template #actions>
           <j-permission-button
             type="primary"
@@ -57,6 +65,10 @@ const {
 <style scoped>
 .station-message { width: 100%; min-width: 0; }
 .station-message__body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.station-message__inline-tabs {
+  --slanted-tabs-border-color: var(--line);
+  --slanted-tabs-active-bg: var(--bg);
+}
 .station-message__tabs {
   --slanted-tabs-background: transparent;
 }

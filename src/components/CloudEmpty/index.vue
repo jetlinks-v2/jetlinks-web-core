@@ -6,7 +6,7 @@
   >
     <a-empty
       :description="!hasSearch && (heading || $slots.description) ? undefined : resolvedDescription"
-      :image="bigEmptyImg"
+      :image="emptyImage"
       :image-style="mergedImageStyle"
     >
       <template v-if="!hasSearch && (heading || $slots.description)" #description>
@@ -16,6 +16,7 @@
         </slot>
       </template>
       <slot v-if="showEmptyCreate" />
+      <slot v-else name="search-action" />
     </a-empty>
   </div>
 </template>
@@ -77,11 +78,11 @@ const resolvedDescription = computed(() => hasSearch.value
 const emptyImage = computed(() => props.type === 'page' ? bigEmptyImg : emptyImg)
 
 const defaultImageStyle = computed(() => ({
-  height: props.type === 'page' ? '180px' : '60px'
+  height: props.type === 'page' ? '180px' : props.type === 'compact' ? '64px' : '60px'
 }))
 
 const mergedImageStyle = computed(() => ({
-  ...(props.type === 'compact' ? { height: '64px' } : {}),
+  ...defaultImageStyle.value,
   ...props.imageStyle
 }))
 </script>

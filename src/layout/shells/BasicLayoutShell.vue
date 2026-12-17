@@ -34,10 +34,10 @@
           :style="variant === 'project' || layoutMode === 'top' ? undefined : logoWidth"
         >
           <AppQuickSwitcher v-if="variant === 'project'" />
-          <div v-else class="project-layout__brand-main">
+          <RouterLink v-else class="project-layout__brand-main" :to="brandHomePath" :aria-label="layout.title" :title="layout.title">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
-          </div>
+          </RouterLink>
           <a-button
             v-if="narrow && (variant !== 'project' || projectHasSider)"
             class="project-layout__brand-collapse"
@@ -75,6 +75,14 @@
       <template #rightContentRender>
         <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
+            <RouterLink
+              v-if="variant === 'tenant'"
+              class="project-layout__back-workbench"
+              to="/console/index"
+            >
+              <AIcon type="AppstoreOutlined" aria-hidden="true" />
+              <span>{{ $t('Error404.backToWorkbench') }}</span>
+            </RouterLink>
             <MenuSource />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
@@ -131,8 +139,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, toRef, watchEffect, type PropType, type VNode } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, toRef, watchEffect, type PropType, type VNode } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
 import type { RouteRecordRaw } from 'vue-router'
@@ -188,6 +196,8 @@ const props = defineProps({
     default: undefined,
   },
 })
+
+const brandHomePath = computed(() => (props.variant === 'tenant' ? '/console/index' : '/'))
 
 const controller = useBasicLayoutControllerContext(props.layout)
 
