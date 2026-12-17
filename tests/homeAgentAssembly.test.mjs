@@ -127,6 +127,9 @@ for (const entry of entries) {
     const result = await invoke(toolsFor(ctx).find(tool => tool.id === 'device_instance_search'), ctx)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, '/device-instance/detail/_query')
+    assert.deepEqual(calls[0].data.context, {
+      includeTags: false, includeBind: false, includeRelations: false, includeFirmwareInfos: false, includeParent: false,
+    })
     assert.equal(result.summary.menu.path, entry.path)
     assert.equal(result.summary.menu.code, entry.code)
     const item = result.__clientToolOutputs.output1[0]
@@ -389,6 +392,26 @@ test('home and general navigation reuse registered device types, route parameter
   } finally {
     registry.unregister('navigation-type-test')
     navigationRoutes.delete(routeName)
+  }
+})
+
+test('device lists publish the same scalar columns without losing dictionaries and navigation', async () => {
+  const ctx = context([entries[0]])
+  const general = load(resolve(device, 'agentCapabilities/deviceAnalysis/tools.ts')).createDeviceAnalysisTools()
+    .find(tool => tool.id === 'device_search').build()
+  const record = { id: '1000000000000000001', name: 'Node', state: { value: 'offline', text: 'Offline' },
+    status: 'offline', connectionStatus: 'offline', productName: 'Sensor' }
+  respond = () => ({ total: 1, data: [record] })
+  for (const tool of [toolsFor(ctx).find(item => item.id === 'device_instance_search'), general]) {
+    const result = await invoke(tool, ctx)
+    const binding = result.outputBindings.find(item => item.name === 'device-records')
+    assert.equal(binding.recordPath, '$')
+    assert.deepEqual(binding.fields.map(item => item.name), ['name', 'id', 'stateText', 'productName', 'deviceTypeText'])
+    const [row] = result.__clientToolOutputs.output1
+    assert.equal(row.id, record.id)
+    assert.equal(row.state.value, 'offline')
+    assert.equal(row.stateText, 'IotDeviceDetail.connection.status.offline')
+    assert.ok(row.detailLink || row.navigation)
   }
 })
 
