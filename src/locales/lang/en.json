@@ -2330,6 +2330,7 @@
   "PersonalCenter.notificationNoEnabledTypes": "No notification types are available. Ask an administrator to enable message templates and grant access.",
   "PersonalCenter.notificationReceivingMethods": "Delivery methods",
   "PersonalCenter.notificationTypeUnavailable": "No channels available",
+  "PersonalCenter.notificationTelegram": "Telegram",
   "PersonalCenter.notificationChannelUnavailable": "This message type cannot be received through this channel.",
   "PersonalCenter.notificationFillContact": "Link ›",
   "PersonalCenter.notificationBindReceiver": "Link ›",

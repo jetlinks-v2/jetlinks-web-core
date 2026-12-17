@@ -26,7 +26,7 @@ const contextKey = '__personalCenterFlowTest'
 const stubs = {
   '@jetlinks-web/constants': 'export const BASE_API="/api"',
   '@jetlinks-web/core': 'export const request={}',
-  '@jetlinks-web-core/assets/notice': 'export const DingTalk="";export const WeixinCorp=""',
+  '@jetlinks-web-core/assets/notice': 'export const DingTalk="";export const WeixinCorp="";export const Telegram="/assets/telegram.png"',
   '@jetlinks-web-core/assets/apply': 'export const InternalStandalone="";export const ThirdParty=""',
   'vue-i18n': 'export const useI18n=()=>({t:(key,params)=>key==="EditPassword.currentPasswordNotVerified"?`${key}: ${params.reason}`:key,locale:ctx.locale})',
   '@jetlinks-web/utils': 'export const onlyMessage=(...args)=>ctx.messages.push(args);export const randomString=()=>"fixture"',
@@ -1632,4 +1632,21 @@ test('无效渠道查询响应不能当作空配置或生成错误跳转', async
     hook.openChannelSettings('notifier-dingTalk')
     assert.equal(ctx.calls.some(call => ['openChannel', 'openTemplate', 'jumpPage'].includes(call.method)), false)
   }
+})
+
+test('Telegram fixed Chat ID channels follow the backend explicit policy and cannot create personal subscriptions', async t => {
+  const channel = { id: 'telegram-business', name: 'Telegram', channelProvider: 'notifier-telegram', channelConfiguration: { templateId: 'telegram-template', notifierId: 'telegram-bot' } }
+  const row = { id: 'alarm-config', provider: 'alarm-device', name: 'Device alarm', channels: [channel] }
+  const { hook, ctx } = await mount(t, 'useNotificationSettings', [], {
+    getAllNotice: () => [row],
+    getNotificationChannelDefinitions_api: () => [{ id: 'notifier-telegram', name: 'Telegram', receiverPolicy: 'explicit' }],
+    getNotificationNotifierConfigs_api: () => [{ id: 'telegram-bot', type: 'telegram', provider: 'bot' }],
+  })
+  assert.equal(hook.channelTypes.value.includes('notifier-telegram'), false)
+  assert.equal(hook.displayedTypes.value.includes('notifier-telegram'), false)
+  assert.equal(hook.channelIcon('notifier-telegram'), '/assets/telegram.png')
+  assert.equal(hook.channelUnavailable(channel), 'PersonalCenter.notificationPersonalSubscriptionUnsupported')
+  await hook.toggle(row, channel, true)
+  assert.equal(ctx.calls.some(call => call.method === 'save_api'), false)
+  assert.equal(hook.pendingBinding.value, undefined)
 })

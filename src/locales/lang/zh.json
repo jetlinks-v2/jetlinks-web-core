@@ -2330,6 +2330,7 @@
   "PersonalCenter.notificationNoEnabledTypes": "暂无可接收的通知类型，请联系管理员启用消息模板并授权",
   "PersonalCenter.notificationReceivingMethods": "接收方式",
   "PersonalCenter.notificationTypeUnavailable": "暂无可用渠道",
+  "PersonalCenter.notificationTelegram": "Telegram",
   "PersonalCenter.notificationChannelUnavailable": "此类消息暂不支持通过该渠道接收",
   "PersonalCenter.notificationFillContact": "去绑定 ›",
   "PersonalCenter.notificationBindReceiver": "去绑定 ›",
