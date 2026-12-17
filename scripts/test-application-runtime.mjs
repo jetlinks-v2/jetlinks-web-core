@@ -197,7 +197,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
     `
     boundaries['@jetlinks-web-core/utils'] = fixtures['@jetlinks-web-core/utils']
       .replace('export const modules = () => ({})', moduleDiscovery)
-    boundaries['@jetlinks-web-core/utils/modules'] = moduleDiscovery
+    boundaries['@jetlinks-web-core/utils/modules'] = moduleDiscovery + '\nexport const getModulesMenu = () => [];'
     boundaries['@jetlinks-web-core/router/globModules'] = `
       import saas from '${saasEntry}'
       export const collectCoreRouteOverrides = () => saas.getCoreRouteOverrides()
@@ -207,6 +207,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
   const built = await build({
     stdin: {
       contents: `
+        export { default as router } from '${source('router/index.ts')}'
         export * as scope from '${source('utils/application-scope.ts')}'
         export * as runtime from '${source('utils/project-runtime.ts')}'
         export * as context from '${source('utils/request-context.ts')}'
@@ -223,7 +224,6 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
         export { useBasicLayoutVariant } from '${source('layout/hooks/useBasicLayoutVariant.ts')}'
         export { initAxios } from '${source('package.ts')}'
         export { prepareApplicationAccess } from '${source('utils/application-access.ts')}'
-        export { default as router } from '${source('router/index.ts')}'
         export { resolveCoreRoutes } from '${source('router/coreRoutes.ts')}'
       `,
       resolveDir: root,

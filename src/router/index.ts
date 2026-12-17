@@ -407,6 +407,7 @@ router.beforeEach((to, from, next) => {
   const token = getToken()
   // 仅公开授权中间页可延迟会话初始化。
   if (isPublicRoute(to) && to.meta.deferSessionBootstrap) {
+    routeLoading.finish()
     next()
     return
   }

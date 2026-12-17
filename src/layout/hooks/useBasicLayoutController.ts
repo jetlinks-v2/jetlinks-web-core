@@ -101,7 +101,6 @@ export const useBasicLayoutController = (
     primarySelectedKeys,
     projectSidebarMenus,
     projectSidebarSelectedKeys,
-    mixSelectedKeys,
     projectMixSelectedKeys,
     topSelectedKeys,
     secondaryItems,
@@ -144,7 +143,7 @@ export const useBasicLayoutController = (
         ? projectMixSelectedKeys.value
         : topSelectedKeys.value
     }
-    if (layoutMode.value === 'mix') return mixSelectedKeys.value
+    if (layoutMode.value === 'mix') return projectMixSelectedKeys.value
     return layoutMode.value === 'top' ? topSelectedKeys.value : primarySelectedKeys.value
   })
   // mix/top 均需保留完整树，确保顶部一级域与左侧多级菜单联动。

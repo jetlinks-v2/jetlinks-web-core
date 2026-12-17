@@ -83,7 +83,7 @@
               <AIcon type="AppstoreOutlined" aria-hidden="true" />
               <span>{{ $t('Error404.backToWorkbench') }}</span>
             </RouterLink>
-            <MenuSource />
+            <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
               <Language key="Language" />
@@ -253,7 +253,7 @@ useShellMenuSlider(shellRootRef, {
   deps: () => [
     route.fullPath,
     layoutSelectedKeys.value.join('|'),
-    layoutOpenKeys.value.join('|'),
+    layoutOpenKeys.value?.join('|'),
     locale.value,
   ],
   snapDeps: () => [

@@ -142,7 +142,7 @@ export const APPLICATION_ENTRY_ROUTE: RouteRecordRaw = {
   name: 'ApplicationEntry',
   component: () => import('@jetlinks-web-core/views/application-entry/index.vue'),
   meta: {
-    title: '进入应用',
+    title: 'applicationEntry.loading',
     security: RouteSecurityLevel.AUTHENTICATED,
     preserveLoginRedirect: true,
     skipMenuFetch: true,

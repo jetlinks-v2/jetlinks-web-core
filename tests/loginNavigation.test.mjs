@@ -920,10 +920,10 @@ test('App 启动消费跨源登录参数，业务 query 保留，回跳标记不
   const source = app.slice(app.indexOf('const parseHashQuery'), app.indexOf('installEdgeImageProxy()'))
   const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
   const replacements = []
-  const route = { query: {}, hash: '' }
+  const route = { query: {}, hash: '', meta: {} }
   const bindings = {
     ...f.load('router/login-session'),
-    route, router: { replace: value => replacements.push(value) },
+    route, router: { resolve: f.router.resolve, replace: value => replacements.push(value) },
     watch: (_source, callback) => callback(),
     clearVerifyCache: f.packageApi.clearVerifyCache,
     changingSessionDocument: { value: false }, isSubApp: false, setToken: f.utils.setToken,
