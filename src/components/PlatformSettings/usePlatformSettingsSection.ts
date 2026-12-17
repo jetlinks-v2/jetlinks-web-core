@@ -1,12 +1,12 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { sameSettingValue, settingsFieldScopes, visibleSettingsKeys } from './model'
-import type { PlatformSettingKey, PlatformSettingsPatch, PlatformSettingsSectionProps } from './types'
+import type { PlatformSettingKey, PlatformSettingsPatch, PlatformSettingsScopes, PlatformSettingsSectionProps } from './types'
 
 /** 区块只管理编辑事务；持久化、权限和已保存基线仍由配置容器提供。 */
 export function usePlatformSettingsSection(
   props: PlatformSettingsSectionProps,
-  scope: 'front' | 'amap',
+  scope: keyof PlatformSettingsScopes,
   emitChange: (patch: PlatformSettingsPatch) => void,
   emitUploading?: (key: string, busy: boolean) => void,
 ) {

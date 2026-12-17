@@ -221,7 +221,7 @@ export const initPackages = ({ accountOnly = false } = {}) => {
                 .replace(/\/undefined(?=\/|$)/g, '')
                 .replace(/\/$/, '')
             const params = new URLSearchParams({ [tokenKey]: projectStorage.token })
-            const domain = String(projectStorage.domain || projectContext.projectId || '').trim()
+            const domain = getRequestTenantDomain()
             if (domain) params.set('X-Tenant-Domain', domain)
             url = `${api}/messaging/${encodeURIComponent(projectStorage.token)}?${params}`
         }
@@ -288,6 +288,8 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
               if (requestToken && requestToken !== token && (isCreateTokenRefresh || isCloudTenantRuntime())) {
                   throw new CanceledError('session_changed')
               }
+              // 注销 401 直接交给 logout 处理，私有化续登不能弹窗或重放注销请求。
+              if (isCreateTokenRefresh && err?.config?.url === '/user-token/reset') throw err
               if(!token || !isCreateTokenRefresh){
                   clearVerifyCache()
                   jumpLogin({ expiredToken: typeof requestToken === 'string' ? requestToken : undefined })
