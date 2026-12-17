@@ -146,7 +146,7 @@ const fixtures = {
     export { useBusinessApplicationStore } from '${source('store/businessApplication.ts')}'
     export { useMenuStore } from '${source('store/menu.ts')}'
   `,
-  '@jetlinks-web-core/router/globModules': `export const collectCoreRouteOverrides = () => []; export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })`,
+  '@jetlinks-web-core/router/globModules': `export const collectCoreRouteOverrides = () => globalThis.__applicationRuntimeTest.coreRouteOverrides; export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })`,
   '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
   'basic-routes': `
     export { USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
@@ -171,7 +171,7 @@ const createState = () => ({
   },
 })
 
-const bundle = async (environment, runtimeScope = 'project', subApp = false) => {
+const bundle = async (environment, runtimeScope = 'project', subApp = false, coreRouteOverrides = []) => {
   globalThis.localStorage = memoryStorage()
   localStorage.setItem('X-Access-Token', 'test-token')
   globalThis.window = {
@@ -183,7 +183,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false) => 
   globalThis.sessionStorage = window.sessionStorage
   globalThis.location = window.location
   globalThis.document = { title: '' }
-  globalThis.__applicationRuntimeTest = createState()
+  globalThis.__applicationRuntimeTest = { ...createState(), coreRouteOverrides }
   const built = await build({
     stdin: {
       contents: `
@@ -960,6 +960,22 @@ try {
     assert.equal(api.context.getRequestHeaders()[api.scope.APPLICATION_SCOPE_HEADER], undefined)
     await api.useMenuStore().queryMenus()
     assert.equal(globalThis.__applicationRuntimeTest.requests.at(-1).headers[api.scope.APPLICATION_SCOPE_HEADER], undefined)
+    scenarios++
+  }
+
+  {
+    const api = await bundle('saas', 'tenant', false, [
+      { name: 'saas-tenant-root', path: '/', redirect: '/console/index', meta: { skipMenuFetch: true, security: 'authenticated' } },
+      { name: 'saas-console/index', path: '/console/index', component: {}, meta: { security: 'authenticated' } },
+    ])
+    reset(api, 'http://localhost:9100/#/')
+    const state = globalThis.__applicationRuntimeTest
+    state.user.isAdmin = false
+    state.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.fullPath, '/console/index')
+    assert.equal(api.useMenuStore().hasNoAccessibleMenu, true)
+    assert.deepEqual(api.router.getRoutes().filter(route => route.path === '/').map(route => route.name), ['saas-tenant-root'])
     scenarios++
   }
 

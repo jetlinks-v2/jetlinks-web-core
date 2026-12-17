@@ -84,7 +84,7 @@ security: RouteSecurityLevel.AUTHORIZED
 
 ### 删除路由
 
-如果不需要某个路由，可以将 `component` 设置为 `undefined`：
+带 `path` 的纯 `redirect` 路由或含非空 `children` 的父路由也会保留；只有既无 `component` / `components`，也无上述目标时，才按名称删除路由：
 
 ```typescript
 {
