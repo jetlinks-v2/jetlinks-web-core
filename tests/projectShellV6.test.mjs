@@ -249,7 +249,7 @@ test('partitionHeaderContextTabs overflows excess sibling pages while keeping ac
   assert.equal(narrow.visibleTabs.length + narrow.overflowTabs.length, 8)
 })
 
-test('project shell WQ1 Morandi theme tokens apply in light mode and yield in dark mode', () => {
+test('project shell WQ1 porcelain theme tokens apply in light mode and yield in dark mode', () => {
   const load = createLoader({
     ...runtimeStubs,
     '@jetlinks-web-core/store': { useSystemStore: () => ({ themeStyle: 'light' }) },
@@ -263,18 +263,91 @@ test('project shell WQ1 Morandi theme tokens apply in light mode and yield in da
   assert.ok(lightTheme)
   assert.equal(lightTheme.token.colorPrimary, '#1677FF')
   assert.equal(lightTheme.token.colorLink, '#1677FF')
-  assert.equal(lightTheme.token.colorBgLayout, '#F6F5FA')
+  assert.equal(lightTheme.token.colorBgLayout, '#F5F6F7')
   assert.equal(lightTheme.token.colorBgContainer, '#FFFFFF')
-  assert.equal(lightTheme.token.colorText, '#292544')
-  assert.equal(lightTheme.token.colorSuccess, '#579C80')
-  assert.equal(lightTheme.token.colorError, '#CF1322')
-  assert.equal(lightTheme.components.Table.headerBg, '#EEF0F2')
-  assert.equal(lightTheme.components.Tree.nodeSelectedBg, '#E6F4FF')
+  assert.equal(lightTheme.token.colorText, '#1F2329')
+  assert.equal(lightTheme.token.colorTextSecondary, '#4E5969')
+  assert.equal(lightTheme.token.colorTextTertiary, '#8F959E')
+  assert.equal(lightTheme.token.colorSuccess, '#00803A')
+  assert.equal(lightTheme.token.colorWarning, '#B25900')
+  assert.equal(lightTheme.token.colorError, '#CB2634')
+  assert.equal(lightTheme.token.colorPrimaryBg, '#E8F3FF')
+  assert.equal(lightTheme.token.colorBorder, '#E5E6EB')
+  assert.deepEqual(lightTheme.components.Button, {
+    borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
+  })
+  assert.deepEqual(lightTheme.components.Table, {
+    headerBg: 'transparent', headerColor: '#8F959E', headerSplitColor: 'transparent',
+    rowHoverBg: '#FAFBFC', rowSelectedBg: '#F7FAFF', rowSelectedHoverBg: '#EDF4FF',
+    borderColor: '#F2F3F5', footerBg: '#FFFFFF', colorFillAlter: '#FAFBFC',
+    controlItemBgActive: '#F7FAFF', controlItemBgActiveHover: '#EDF4FF', colorBorderSecondary: '#F2F3F5',
+  })
+  assert.deepEqual(lightTheme.components.Tree, {
+    nodeSelectedBg: '#EFF0F1', nodeHoverBg: '#F5F6F7',
+    directoryNodeSelectedBg: '#EFF0F1', directoryNodeSelectedColor: '#1F2329',
+    controlItemBgActive: '#EFF0F1', controlItemBgHover: '#F5F6F7',
+  })
   assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#282342')
-  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#E6F4FF')
-  assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#1677FF')
+  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#282342')
+  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#383259')
+  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#1D1933')
+  assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#FFFFFF')
 
   assert.equal(buildProjectShellAntdTheme(true), undefined)
+})
+
+test('small and large buttons use the shell radius in both themes except for circle buttons', async () => {
+  const filename = resolve(src, 'style/controls-floating.less')
+  const { errors, rawResult } = await compileStyleAsync({
+    filename, source: readFileSync(filename, 'utf8'), id: 'data-v-controls', scoped: false, preprocessLang: 'less',
+  })
+  assert.deepEqual(errors, [])
+  for (const size of ['sm', 'lg']) {
+    const selector = '.ant-btn.ant-btn-' + size + ':not(.ant-btn-circle)'
+    const rule = rawResult.root.nodes.find(node => node.selectors?.includes(selector))
+    assert.equal(rule?.nodes.find(node => node.prop === 'border-radius')?.value, 'var(--shell-radius-control)', selector)
+  }
+})
+
+test('status pill text meets AA on default, project and dark surfaces', () => {
+  const css = readFileSync(resolve(src, 'style.css'), 'utf8')
+  function luminance(hex) {
+    assert.match(hex, /^#[0-9a-f]{6}$/i)
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+      const c = parseInt(pair, 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const selector of [':root', ':root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"])', ':root[data-theme-style="dark"]']) {
+    const block = css.split(selector + ' {')[1].split('}')[0]
+    const tokens = Object.fromEntries([...block.matchAll(/--shell-status-([\w-]+): ([^;]+);/g)].map(([, key, value]) => [key, value]))
+    for (const tone of ['success', 'warning', 'error', 'disabled', 'info']) {
+      const text = tone === 'info' ? tokens['info-text'] : tokens[tone + '-ink']
+      const fg = luminance(text === 'var(--shell-status-info-ink)' ? tokens['info-ink'] : text)
+      const bg = luminance(tokens[tone + '-bg'])
+      const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+      assert.ok(ratio >= 4.5, selector + ' ' + tone + ' contrast ' + ratio)
+    }
+  }
+})
+
+test('legacy badges and StatusTag compile the same borderless semantic pills', async () => {
+  for (const [path, prefix] of [['style/components.less', '.j-badge-status.'], ['components/StatusTag/index.vue', '.status-tag--']]) {
+    const filename = resolve(src, path)
+    const file = readFileSync(filename, 'utf8')
+    const scoped = path.endsWith('.vue')
+    const source = scoped ? parse(file, { filename }).descriptor.styles[0].content : file
+    const { code, errors } = await compileStyleAsync({ filename, source, id: 'data-v-pill', scoped, preprocessLang: 'less' })
+    assert.deepEqual(errors, [])
+    for (const tone of ['success', 'warning', 'error', 'info', 'processing']) {
+      const rule = code.split(prefix + tone)[1]?.split('}')[0]
+      const token = tone === 'processing' ? 'info' : tone
+      assert.ok(rule?.includes('--shell-status-' + token + '-bg'), path + ' ' + tone)
+      assert.ok(rule.includes('--shell-status-' + token + (token === 'info' ? '-text' : '-ink')))
+    }
+    assert.match(code, /--shell-status-disabled-bg[^}]*min-height: 1.5rem;[^}]*border: 0;[^}]*border-radius: var\(--r-pill, 999px\)/)
+  }
 })
 
 test('project shell provides ProLayout RouteContext with card layoutType and back handler', () => {
@@ -509,5 +582,61 @@ test('project shell SFCs compile with TypeScript and stay within 300 lines', asy
       })
       assert.deepEqual(compiled.errors, [], file)
     }
+  }
+})
+
+test('only the project scroll host drives the header and changing path restores the top', async t => {
+  const route = vue.reactive({ path: '/workbench', query: {} })
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({}) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': {},
+    '@jetlinks-web-core/utils/project-storage': {},
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      narrow: vue.ref(false), state: {}, systemInfo: vue.ref({}), headerScrolled: vue.ref(true),
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({}) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({}) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: false }) },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+  let panel = null
+  const main = vue.markRaw({ scrollTop: 120, querySelector: () => panel })
+  view.mainElement.value = main
+  assert.equal(view.headerState.value.scrolled, false)
+  view.onMainScroll({ target: main })
+  assert.equal(view.headerState.value.scrolled, true)
+  view.onMainScroll({ target: { scrollTop: 0, matches: () => false } })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.query = { filter: 'open' }
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 120)
+  route.path = '/overview'
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+  panel = { scrollTop: 10, matches: selector => selector.includes('.route-content-surface__panel') }
+  view.onMainScroll({ target: panel })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.path = '/settings'
+  await vue.nextTick()
+  assert.equal(panel.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+})
+
+test('the project workspace clips both islands at matching insets and the workbench uses all available width', () => {
+  const shell = readFileSync(resolve(src, 'layout/shells/ProjectLayoutPage.less'), 'utf8')
+  assert.match(shell, /height: 100vh;\s*height: 100dvh;/)
+  assert.match(shell, /\.project-shell__workspace\s*\{[^}]*margin: var\(--project-sider-inset\);[^}]*overflow: hidden;[^}]*border-radius: var\(--project-radius-shell\);/)
+  assert.doesNotMatch(shell, /\.is-scrolled\s*\{[^}]*border-radius|position: sticky/)
+  const workbench = readFileSync(resolve(src, 'views/workbench/workbench.less'), 'utf8')
+  assert.match(workbench, /\.wb2-page\s*\{[^}]*width: 100%;\s*max-width: none;\s*margin: 0;/)
+  for (const source of [workbench, readFileSync(resolve(src, 'components/PageRouteSkeleton/style.less'), 'utf8')]) {
+    assert.match(source, /clamp\(360px, 26%, 440px\)/)
+    assert.match(source, /@media \(max-width: 1160px\)/)
   }
 })

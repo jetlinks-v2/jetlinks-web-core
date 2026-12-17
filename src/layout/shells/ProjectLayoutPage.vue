@@ -23,6 +23,7 @@
           {
             'project-shell--collapsed': state.collapsed && !narrow,
             'project-shell--narrow': narrow,
+            'project-shell--has-topbar-back': topbarContext.canGoBack,
             'cloud-project--collapsed': state.collapsed,
             'cloud-project--narrow': narrow,
           },
@@ -50,7 +51,7 @@
             @layout-registry-click="onClick"
           />
 
-          <div class="project-shell__main">
+          <div ref="mainElement" class="project-shell__main" @scroll.capture.passive="onMainScroll">
             <div
               id="layout-main-content"
               tabindex="-1"
@@ -98,7 +99,7 @@ import { useProjectProLayoutContext } from '../hooks/useProjectProLayoutContext'
 defineOptions({ name: 'ProjectLayoutPage' })
 
 const {
-  routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
+  mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
   siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
   closeMobileSider, topbarContext, headerState, navigateTab, goBack, onClick, settingsActive,
   routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,

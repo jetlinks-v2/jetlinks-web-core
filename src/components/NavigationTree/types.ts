@@ -5,6 +5,7 @@ export type NavigationTreeNode = NonNullable<TreeProps['treeData']>[number]
 export type NavigationTreeExpandInfo = Parameters<NonNullable<TreeProps['onExpand']>>[1]
 
 export interface NavigationTreeOptions {
+  density?: 'default' | 'compact'
   /** 初始展示的业务层数；搜索范围根不计层级。 */
   defaultExpandDepth?: number
   searchable?: boolean

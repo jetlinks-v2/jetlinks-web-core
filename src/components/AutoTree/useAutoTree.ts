@@ -1,6 +1,7 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, onUpdated, shallowRef } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import type { Tree } from 'ant-design-vue'
+import type { AutoTreeProps } from './index'
 
 type TreeInstance = InstanceType<typeof Tree>
 
@@ -34,7 +35,7 @@ function followingHeight(branch: HTMLElement, parentStyle: CSSStyleDeclaration, 
  * 保留 Tree 根节点与实例接口，在调用方未指定 height 时推导现有布局的可用高度。
  * 测量时短暂收起列表视口，在同一帧内恢复，区分容器分配的高度与树自身撑出的高度。
  */
-export function useAutoTree(explicitHeight: () => number | undefined) {
+export function useAutoTree(props: AutoTreeProps) {
   const treeRef = shallowRef<TreeInstance>()
   const measuredHeight = shallowRef(1)
   let targets: HTMLElement[] = []
@@ -44,7 +45,18 @@ export function useAutoTree(explicitHeight: () => number | undefined) {
   let frame: number | undefined
   let disposed = false
 
-  const treeHeight = computed(() => explicitHeight() ?? measuredHeight.value)
+  const treeProps = computed(() => {
+    const { density, ...native } = props
+    return {
+      ...native,
+      height: props.height ?? measuredHeight.value,
+      // 虚拟高度包含相邻行之间的 2px 间距。显式高度始终由调用方控制。
+      itemHeight: props.itemHeight ?? (density === 'compact' ? 34 : 38),
+      // Ant 4.x 未声明动画时也会插入临时节点，禁用空过渡以支持连续展开。
+      motion: props.motion === undefined && props.openAnimation === undefined ? null : props.motion,
+    }
+  })
+
   // 使用访问代理保留 scrollTo、treeRef 和各类 keys 等原 Tree 的公开接口。
   const treeApi = new Proxy({} as TreeInstance, {
     get(target, key) {
@@ -150,7 +162,7 @@ export function useAutoTree(explicitHeight: () => number | undefined) {
     const root = getRoot()
     if (!root?.isConnected) return
     connect(root)
-    if (explicitHeight() != null || !root.getClientRects().length) return
+    if (props.height != null || !root.getClientRects().length) return
 
     // Ant 4.x 的 TreeContext 是 Fragment，最后一个元素为列表容器，其首元素为视口。
     const list = root.lastElementChild
@@ -189,5 +201,5 @@ export function useAutoTree(explicitHeight: () => number | undefined) {
     if (frame !== undefined) cancelAnimationFrame(frame)
   })
 
-  return { treeRef, treeHeight, treeApi }
+  return { treeRef, treeProps, treeApi }
 }
