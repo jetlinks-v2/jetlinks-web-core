@@ -1288,6 +1288,7 @@ const prepareMaterializedValue = <TResult>(
       bindingName: output.name,
       ...(label ? { bindingLabel: label } : {}),
       outputShape: output.shape,
+      ...(output.recordPath ? { recordPath: output.recordPath } : {}),
       ...(fields?.length ? { fields: fields.map(field => ({ ...field })) } : {}),
       ...(ordering ? { ordering } : {}),
     })

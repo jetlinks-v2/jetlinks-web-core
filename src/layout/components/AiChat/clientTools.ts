@@ -127,6 +127,8 @@ export {
   withAiClientToolEvidence,
 } from './clientToolResult';
 export {
+  cleanupPartialFile,
+  isAcceptedFileWrite,
   createAiClientToolArrayRecordSource,
   createAiClientToolRecordStream,
   createAiClientToolResultPath,
