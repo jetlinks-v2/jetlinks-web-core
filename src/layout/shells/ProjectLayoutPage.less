@@ -931,29 +931,39 @@
   }
 }
 
-/* 项目端表格采用 WQ1 圆角浅雾灰表头与紫墨粗体字，去竖向分割刺 */
+/* 表头仅保留底部分隔线，固定列滚动时由实色衬底遮住下方文字。 */
 .project-shell :deep(.ant-table-thead > tr > th),
 .project-shell :deep(.ant-table-thead > tr > td) {
-  background: var(--shell-table-head-bg, var(--shell-surface-solid));
-  color: var(--shell-table-head-ink, var(--shell-ink-1));
-  font-weight: 600;
-  border-bottom-color: var(--shell-border);
-
-  &::before {
-    display: none;
-  }
+  background: var(--shell-table-head-bg, transparent);
+  color: var(--shell-table-head-ink, var(--shell-ink-muted));
+  font-size: 0.78125rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--shell-divider, #eff0f1);
 }
 
-.project-shell :deep(.ant-table-thead > tr:first-child > th:first-child) {
-  border-start-start-radius: 0.625rem;
+.project-shell :deep(.ant-table-thead > tr > :is(th, td)::before) {
+  display: none;
 }
 
-.project-shell :deep(.ant-table-thead > tr:first-child > th:last-child) {
-  border-start-end-radius: 0.625rem;
+.project-shell :deep(.ant-table-container table > thead > tr:first-child > :is(th, td):first-child) {
+  border-start-start-radius: 0;
+}
+
+.project-shell :deep(.ant-table-container table > thead > tr:first-child > :is(th, td):last-child) {
+  border-start-end-radius: 0;
+}
+
+.project-shell :deep(.ant-table-thead > tr > :is(.ant-table-cell-fix-left, .ant-table-cell-fix-right)),
+.project-shell :deep(.ant-table-footer) {
+  background: var(--shell-surface-solid);
 }
 
 .project-shell :deep(.ant-table-tbody > tr > td) {
   border-bottom-color: var(--shell-border);
+}
+
+.project-shell :deep(.ant-table-tbody > tr:last-child > td) {
+  border-bottom-color: transparent;
 }
 
 .project-layout-page .project-shell.ant-pro-basicLayout.cloud-project .project-layout__route-content {
@@ -977,7 +987,7 @@
     gap: 0;
   }
 
-  .route-content-surface__chrome:not(:empty):not(:has(> .page-chrome--flush)) {
+  .route-content-surface__chrome:has(> :not(:empty)):not(:has(> .page-chrome--flush)) {
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--shell-border);
   }
@@ -1004,6 +1014,22 @@
 /* 消除存量页面 <j-page-container> 注入的空壳 PageHeader 占位与默认 24px 外边距 */
 .project-shell :deep(.ant-pro-page-container-wrap > .ant-page-header) {
   &:not(:has(.ant-page-header-heading, .ant-page-header-content, .ant-page-header-footer)) {
+    display: none;
+  }
+}
+
+.project-shell--has-topbar-back :deep(.ant-pro-page-container-wrap > .ant-page-header) {
+  .ant-page-header-back {
+    display: none;
+  }
+
+  &:not(:has(
+    .ant-page-header-heading-title,
+    .ant-page-header-heading-sub-title,
+    .ant-page-header-heading-extra,
+    .ant-page-header-content,
+    .ant-page-header-footer
+  )) {
     display: none;
   }
 }

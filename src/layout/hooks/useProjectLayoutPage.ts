@@ -13,6 +13,7 @@ import type {
 import { useBasicLayoutControllerContext } from './basicLayoutContext'
 import { useProjectShellNavigation } from './useProjectShellNavigation'
 import { useProjectShellTheme } from './useProjectShellTheme'
+import { provideShellBack } from './useShellBack'
 import { useRouteContentPanel } from './useRouteContentPanel'
 
 const COLLAPSE_STORAGE_KEY = 'jl.projectShell.siderCollapsed'
@@ -104,6 +105,14 @@ export function useProjectLayoutPage() {
     router,
     workbenchLabel,
   })
+
+  const shellBackActive = computed(() => !state.pure && topbarContext.value.canGoBack)
+  const shellBack = provideShellBack(shellBackActive)
+  const handleBack = () => shellBack.triggerBack(goBack)
+  const headerContext = computed(() => ({
+    ...topbarContext.value,
+    backLabel: shellBack.label.value,
+  }))
 
   const brandInfo = computed<ProjectShellBrand>(() => {
     const code = getProjectCodeFromLocation()
@@ -212,7 +221,8 @@ export function useProjectLayoutPage() {
   return {
     mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
     siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
-    closeMobileSider, topbarContext, headerState, navigateTab, goBack, onClick, settingsActive,
+    closeMobileSider, topbarContext: headerContext, headerState, navigateTab, goBack: handleBack,
+    onClick, settingsActive,
     routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,
     effectiveSecondarySelectedKey, handleSecondarySelect,
   }

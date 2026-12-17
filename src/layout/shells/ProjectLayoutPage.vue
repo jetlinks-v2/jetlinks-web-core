@@ -23,6 +23,7 @@
           {
             'project-shell--collapsed': state.collapsed && !narrow,
             'project-shell--narrow': narrow,
+            'project-shell--has-topbar-back': topbarContext.canGoBack,
             'cloud-project--collapsed': state.collapsed,
             'cloud-project--narrow': narrow,
           },

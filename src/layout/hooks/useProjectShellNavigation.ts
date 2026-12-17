@@ -73,6 +73,7 @@ export interface ProjectTopbarContext {
   isDetail: boolean
   detailTitle: string
   canGoBack: boolean
+  backLabel?: string
 }
 
 export interface UseProjectShellNavigationOptions {

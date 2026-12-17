@@ -1,10 +1,10 @@
 <template>
   <div ref="hostRef" class="header-context-tabs">
-    <a-tooltip v-if="context.canGoBack" :title="$t('projectShell.back')">
+    <a-tooltip v-if="context.canGoBack" :title="context.backLabel || $t('projectShell.back')">
       <button
         type="button"
         class="header-context-tabs__back"
-        :aria-label="$t('projectShell.back')"
+        :aria-label="context.backLabel || $t('projectShell.back')"
         @click="emit('back')"
       >
         <AIcon type="ArrowLeftOutlined" aria-hidden="true" />

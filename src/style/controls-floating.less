@@ -17,6 +17,11 @@
     box-shadow var(--duration-fast) var(--ease-out),
     transform var(--duration-press) var(--ease-out);
 
+  &.ant-btn-sm:not(.ant-btn-circle),
+  &.ant-btn-lg:not(.ant-btn-circle) {
+    border-radius: var(--shell-radius-control);
+  }
+
   &:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
     padding-inline: var(--space-4);
   }
@@ -203,10 +208,15 @@
   }
 }
 
+/* 表单字段与组合控件外角一起收紧，工具栏与独立筛选器保持胶囊。 */
+.ant-form {
+  --shell-field-radius: var(--shell-radius-inner, 0.75rem);
+}
+
 /* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
 input.ant-input,
 .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -246,7 +256,7 @@ input.ant-input,
 
 .ant-input-number,
 .ant-input-number-affix-wrapper {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   overflow: hidden;
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -285,7 +295,7 @@ input.ant-input,
 
 .ant-select-single:not(.ant-select-customize-input) {
   .ant-select-selector {
-    border-radius: var(--shell-radius-control) !important;
+    border-radius: var(--shell-field-radius, var(--shell-radius-control)) !important;
     padding-inline: var(--space-3) !important;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -316,7 +326,7 @@ input.ant-input,
 }
 
 .ant-picker {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -416,8 +426,8 @@ textarea.ant-input,
 /* 4. 组合输入与紧凑按钮组（外端胶囊、拼接内缝保持平直） */
 .ant-input-group-wrapper .ant-input-wrapper {
   > .ant-input-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -427,8 +437,8 @@ textarea.ant-input,
   > .ant-input-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -453,15 +463,15 @@ textarea.ant-input,
   .ant-input-search-button {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
   }
 }
 
 .ant-input-number-group-wrapper .ant-input-number-wrapper {
   > .ant-input-number-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -471,8 +481,8 @@ textarea.ant-input,
   > .ant-input-number-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -666,6 +676,16 @@ textarea.ant-input,
 }
 
 .ant-pagination {
+  font-variant-numeric: tabular-nums;
+
+  .ant-pagination-item > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    line-height: 1;
+  }
+
   .ant-pagination-item,
   .ant-pagination-prev .ant-pagination-item-link,
   .ant-pagination-next .ant-pagination-item-link {
@@ -685,7 +705,6 @@ textarea.ant-input,
   }
 }
 
-/* 下拉面板圆角与控件语言保持协调 */
 input.ant-input::placeholder,
 textarea.ant-input::placeholder,
 .ant-input-number-input::placeholder,
@@ -702,8 +721,28 @@ textarea.ant-input::placeholder,
   scrollbar-width: none;
 }
 
+/* 浮层只修饰内容面板，定位和虚拟列表尺寸交给 Ant。 */
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container,
-.ant-dropdown .ant-dropdown-menu {
-  border-radius: var(--shell-radius-inner);
+.ant-dropdown .ant-dropdown-menu,
+.ant-dropdown-menu-submenu-popup .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  border-radius: 1rem;
+  box-shadow: var(--shadow-shell-menu);
+}
+
+.ant-dropdown-menu .ant-dropdown-menu-item,
+.ant-dropdown-menu .ant-dropdown-menu-submenu-title,
+.ant-select-dropdown .ant-select-item,
+.ant-picker-dropdown .ant-picker-time-panel-cell-inner {
+  border-radius: 0.625rem;
+}
+
+.ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-select-dropdown .rc-virtual-list-holder,
+.ant-select-dropdown .ant-select-tree-list-holder,
+.ant-picker-dropdown .ant-picker-time-panel-column,
+.ant-popover .ant-popover-inner-content {
+  overscroll-behavior: contain;
 }

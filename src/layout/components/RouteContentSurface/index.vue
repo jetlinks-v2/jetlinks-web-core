@@ -82,7 +82,8 @@ providePageChromeTarget(chromeElement)
 .route-content-surface__chrome {
   flex: 0 0 auto;
 
-  &:empty {
+  &:empty,
+  &:not(:has(> :not(:empty))) {
     display: none;
   }
 }

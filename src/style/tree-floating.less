@@ -52,10 +52,16 @@
 
         > .@{prefix}-node-content-wrapper.@{prefix}-node-selected {
           color: var(--shell-ink-1);
-          font-weight: 500;
-          background: var(--shell-control-bg);
+          font-weight: 600;
+          background: var(--shell-tree-selected-bg, #eff0f1);
         }
       }
+    }
+
+    // DirectoryTree 自带整行蓝色伪元素，选中底色统一交给内容节点。
+    &.@{prefix}-directory .@{prefix}-treenode {
+      &::before { content: none; }
+      &-selected > .@{prefix}-switcher { color: var(--shell-ink-2); }
     }
 
     .@{prefix}-switcher {
