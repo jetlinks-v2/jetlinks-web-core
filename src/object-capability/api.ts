@@ -5,6 +5,7 @@ import type { ObjectSpec } from '../types/relation'
 import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
 import type { RelationObjectType, RelationObjectPage } from '../types/relation'
 import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
+import type { BusinessTypeDefinition } from './businessTypes'
 
 /** All calls retain the host's request identity, locale and deployment context. */
 export function objectCapabilitiesApi(context: CapabilityContext) {
@@ -19,6 +20,12 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
   const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
   return {
     queryObjects,
+    businessTypes: (query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<BusinessTypeDefinition[]>(http.post('/ontology/object-types/_query', query, { signal, hiddenError: true })),
+    businessTypeDeclarations: (signal?: AbortSignal) =>
+      read<BusinessTypeDefinition[]>(http.get('/ontology/object-types/_declarations', undefined, { signal, hiddenError: true })),
+    businessType: (id: string, signal?: AbortSignal) =>
+      read<BusinessTypeDefinition>(http.get(`/ontology/object-types/${part(id)}`, undefined, { signal, hiddenError: true })),
     usageTypes: (usageId: string, cursor?: string, signal?: AbortSignal) =>
       read<ObjectUsagePage<ObjectUsageType>>(http.get('/ontology/object-usages/_types', { usageId, cursor, limit: 50 }, { signal, hiddenError: true })),
     usageObjects: (scope: ObjectUsageScope & { objectType: string; cursor?: string; keyword?: string }, signal?: AbortSignal) =>

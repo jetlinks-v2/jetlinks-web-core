@@ -21,6 +21,7 @@
           v-for="tab in context.tabs"
           :key="tab.key"
           :data-tab-measure-key="tab.key"
+          :class="{ 'is-active': tab.key === context.activeTabKey }"
           class="header-context-tabs__item"
         >
           <span class="header-context-tabs__label">{{ tab.label }}</span>
@@ -61,6 +62,7 @@
 
         <a-dropdown
           v-if="hasOverflow"
+          v-model:open="moreOpen"
           placement="bottomRight"
           :trigger="['hover', 'click']"
           overlay-class-name="header-context-tabs-overflow-overlay"
@@ -69,13 +71,15 @@
             type="button"
             class="header-context-tabs__more"
             :aria-label="$t('projectShell.moreTabs')"
+            :aria-expanded="moreOpen"
+            aria-haspopup="menu"
           >
             <span>{{ $t('projectShell.moreTabs') }}</span>
             <span class="header-context-tabs__more-count">{{ overflowTabs.length }}</span>
             <AIcon type="DownOutlined" class="header-context-tabs__more-caret" aria-hidden="true" />
           </button>
           <template #overlay>
-            <a-menu class="header-context-tabs__overflow-menu">
+            <a-menu class="header-context-tabs__overflow-menu" @click="moreOpen = false">
               <a-menu-item
                 v-for="tab in overflowTabs"
                 :key="tab.key"
@@ -137,12 +141,13 @@ const reserveWidth = computed(() => (
   + (props.context.isDetail && props.context.detailTitle ? 160 : 0)
 ))
 
-const { visibleTabs, overflowTabs, hasOverflow } = useHeaderContextTabs(
+const { visibleTabs, overflowTabs, hasOverflow, hostWidth, moreOpen } = useHeaderContextTabs(
   hostRef,
   measureRef,
   tabsRef,
   activeKeyRef,
   reserveWidth,
+  { gap: 28, padding: 0, moreWidth: 84 },
 )
 
 const {
@@ -154,6 +159,7 @@ const {
     props.context.activeTabKey,
     visibleTabs.value.map(item => item.key).join('|'),
     locale.value,
+    hostWidth.value,
   ],
 })
 </script>

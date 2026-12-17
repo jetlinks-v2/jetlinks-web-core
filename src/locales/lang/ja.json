@@ -3348,6 +3348,7 @@
     }
   },
   "projectShell": {
+    "aiAssistant": "AIアシスタント",
     "navAriaLabel": "メインナビゲーション",
     "topbarNavAriaLabel": "ページ切替",
     "back": "戻る",

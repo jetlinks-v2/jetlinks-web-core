@@ -28,8 +28,8 @@
           v-if="brand.logo"
           :src="brand.logo"
           alt=""
-          width="32"
-          height="32"
+          width="34"
+          height="34"
           class="project-shell-sider__logo"
         />
         <span v-else class="project-shell-sider__logo-fallback" aria-hidden="true">
@@ -83,66 +83,65 @@
       />
     </div>
 
-    <nav class="project-shell-sider__scroll" :aria-label="$t('projectShell.navAriaLabel')">
-      <div
-        v-if="navigation.loading && !navigation.groups.length"
-        class="project-shell-sider__skeleton"
-        aria-busy="true"
-      >
+    <component
+      v-for="section in sections"
+      :key="section.position"
+      :is="section.position === 'scroll' ? 'nav' : 'div'"
+      :class="`project-shell-sider__${section.position}`"
+      :aria-label="section.position === 'scroll' ? $t('projectShell.navAriaLabel') : undefined"
+    >
+      <div v-if="section.position === 'bottom'" class="project-shell-sider__divider" role="separator" />
+      <a-tooltip v-if="section.showWorkbench" :title="isRailMode ? $t('projectHeader.nav.workbench') : ''" placement="right">
+        <button
+          type="button"
+          class="project-sider-row project-sider-row--top"
+          :class="{ 'is-active': navigation.workbenchActive }"
+          :aria-label="$t('projectHeader.nav.workbench')"
+          :aria-current="navigation.workbenchActive ? 'page' : undefined"
+          @click="handleWorkbenchClick"
+        >
+          <span class="project-sider-row__icon-box" aria-hidden="true">
+            <AIcon type="AppstoreOutlined" />
+          </span>
+          <span v-if="!isRailMode" class="project-sider-row__label">
+            {{ $t('projectHeader.nav.workbench') }}
+          </span>
+        </button>
+      </a-tooltip>
+
+      <div v-if="section.loading" class="project-shell-sider__skeleton" aria-busy="true">
         <span v-for="row in 7" :key="row" class="project-shell-sider__skeleton-row" />
       </div>
+      <div v-else-if="section.error" class="project-shell-sider__empty" role="alert">
+        {{ $t('InitMenu.loadFailed') }}
+      </div>
+      <div v-else-if="section.empty" class="project-shell-sider__empty" role="status">
+        {{ $t('projectShell.emptyMenus') }}
+      </div>
+      <ProjectSiderMenuItem
+        v-for="group in section.groups"
+        :key="group.key"
+        :group="group"
+        :state="itemState"
+        @select-group="handleGroupSelect"
+        @select-area="handleAreaSelect"
+      />
+      <div v-if="section.divider" class="project-shell-sider__divider" role="separator" />
+    </component>
 
-      <template v-else>
-        <div v-if="navigation.showWorkbench" class="project-shell-sider__pinned">
-          <a-tooltip :title="isRailMode ? $t('projectHeader.nav.workbench') : ''" placement="right">
-            <button
-              type="button"
-              class="project-sider-row project-sider-row--top"
-              :class="{ 'is-active': navigation.workbenchActive }"
-              :aria-current="navigation.workbenchActive ? 'page' : undefined"
-              @click="handleWorkbenchClick"
-            >
-              <span class="project-sider-row__icon-box" aria-hidden="true">
-                <AIcon type="AppstoreOutlined" />
-              </span>
-              <span v-if="!isRailMode" class="project-sider-row__label">
-                {{ $t('projectHeader.nav.workbench') }}
-              </span>
-            </button>
-          </a-tooltip>
-        </div>
-
-        <div
-          v-if="navigation.showWorkbench && navigation.groups.length"
-          class="project-shell-sider__divider"
-          role="separator"
-        />
-
-        <div v-if="navigation.groups.length" class="project-shell-sider__groups">
-          <ProjectSiderMenuItem
-            v-for="group in navigation.groups"
-            :key="group.key"
-            :group="group"
-            :state="itemState"
-            @select-group="handleGroupSelect"
-            @select-area="handleAreaSelect"
-          />
-        </div>
-
-        <div v-else-if="!isRailMode" class="project-shell-sider__empty">
-          {{ $t('projectShell.emptyMenus') }}
-        </div>
-      </template>
-    </nav>
+    <div class="project-shell-sider__footer">
+      <LayoutSidebarUser variant="sider" :collapsed="isRailMode" />
+    </div>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
+import LayoutSidebarUser from '../LayoutSidebarUser.vue'
 import MenuSearch from '../MenuSearch.vue'
-import ProjectSiderMenuItem, { type ProjectSiderItemState } from './ProjectSiderMenuItem.vue'
+import ProjectSiderMenuItem from './ProjectSiderMenuItem.vue'
+import { useProjectShellSider } from '../../hooks/useProjectShellSider'
 import type { ProjectSiderArea, ProjectSiderGroup } from '../../hooks/useProjectShellNavigation'
 
 export interface ProjectShellBrand {
@@ -151,13 +150,16 @@ export interface ProjectShellBrand {
 }
 
 export interface ProjectShellSiderNavigation {
-  groups: ProjectSiderGroup[]
+  pinnedTopGroups: ProjectSiderGroup[]
+  mainSiderGroups: ProjectSiderGroup[]
+  pinnedBottomGroups: ProjectSiderGroup[]
   activeGroupKey: string
   activeAreaKey: string
   openGroupKey: string
   showWorkbench: boolean
   workbenchActive: boolean
   loading: boolean
+  error: boolean
 }
 
 export interface ProjectShellSiderLayout {
@@ -165,59 +167,28 @@ export interface ProjectShellSiderLayout {
   narrow: boolean
 }
 
-defineOptions({ name: 'ProjectShellSider' })
-
-const props = defineProps<{
+export interface ProjectSiderProps {
   brand: ProjectShellBrand
   navigation: ProjectShellSiderNavigation
   layout: ProjectShellSiderLayout
-}>()
+}
 
-const emit = defineEmits<{
+export interface ProjectSiderEmit {
   (event: 'toggle-collapse'): void
   (event: 'expand'): void
   (event: 'navigate-workbench'): void
   (event: 'select-group', group: ProjectSiderGroup): void
   (event: 'select-area', area: ProjectSiderArea): void
   (event: 'close-mobile'): void
-}>()
+}
 
+defineOptions({ name: 'ProjectShellSider' })
+
+const props = defineProps<ProjectSiderProps>()
+const emit = defineEmits<ProjectSiderEmit>()
 const { t: $t } = useI18n()
-const menuSearchRef = ref<InstanceType<typeof MenuSearch>>()
-
-const isRailMode = computed(() => props.layout.collapsed && !props.layout.narrow)
-
-const brandInitial = computed(() => (props.brand.title || 'J').trim().charAt(0).toUpperCase())
-
-const itemState = computed<ProjectSiderItemState>(() => ({
-  activeGroupKey: props.navigation.activeGroupKey,
-  activeAreaKey: props.navigation.activeAreaKey,
-  openGroupKey: props.navigation.openGroupKey,
-  collapsed: isRailMode.value,
-}))
-
-const handleExpandAndFocus = async () => {
-  emit('expand')
-  await nextTick()
-  menuSearchRef.value?.focusInput?.()
-}
-
-const handleSearchSelect = () => {
-  if (props.layout.narrow) emit('close-mobile')
-}
-
-const handleWorkbenchClick = () => {
-  emit('navigate-workbench')
-  if (props.layout.narrow) emit('close-mobile')
-}
-
-const handleGroupSelect = (group: ProjectSiderGroup) => {
-  emit('select-group', group)
-  if (props.layout.narrow && group.kind === 'single') emit('close-mobile')
-}
-
-const handleAreaSelect = (area: ProjectSiderArea) => {
-  emit('select-area', area)
-  if (props.layout.narrow) emit('close-mobile')
-}
+const {
+  menuSearchRef, isRailMode, brandInitial, itemState, sections, handleExpandAndFocus,
+  handleSearchSelect, handleWorkbenchClick, handleGroupSelect, handleAreaSelect,
+} = useProjectShellSider(props, emit)
 </script>

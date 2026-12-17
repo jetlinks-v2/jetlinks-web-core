@@ -3655,6 +3655,22 @@ test('typed claims fail closed when multiple outputs do not identify a binding',
   assert.equal(prepared.evidence.claims[0].binding, 'first-output')
 })
 
+test('inline partial pages drop only the same visible array and preserve independent candidates', async () => {
+  const rows = [{ code: 'x' }]
+  const summary = { rows, candidates: [...rows], nextPage: 2 }
+  const tool = defineClientTool({
+    id: 'anonymous_page',
+    description: { text: 'List results', capabilities: ['test.page'] },
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({ name: 'page', shape: 'tabular.records' }),
+    execute: () => clientToolResult.partial(rows, { summary }),
+  })
+  const result = await tool.execute({}, {}, { id: 'page', toolName: tool.id }) as any
+  assert.deepEqual(result.summary, { candidates: rows, nextPage: 2 })
+  assert.deepEqual(result.__clientToolOutputs.output0, rows)
+  assert.equal(summary.rows, rows)
+})
+
 test('typed partial results retain bounded evidence facts without becoming complete', async () => {
   const tool = defineClientTool({
     id: 'test_partial_aggregate_evidence',
@@ -7046,6 +7062,28 @@ test('semantic fact profiles cap fields and category cardinality', () => {
   assert.equal(empty.facts, undefined)
 })
 
+test('a private file source does not expose rows when storage is unavailable or rejects the upload', async () => {
+  for (const sessionFiles of [undefined, {
+    toUri: (path: string) => 'fs://' + path,
+    upload: async (path: string) => ({ ok: false, path }),
+  }]) {
+    const stream = createAiClientToolRecordStream({
+      source: createAiClientToolArrayRecordSource([{ payload: 'private-row' }]),
+      schema: { type: 'object' }, bindingName: 'records', outputShape: 'tabular.records',
+      limits: { previewLimit: 0 },
+    })
+    const result = await deliverAiClientToolResult(stream, {
+      call: { id: 'private-export', toolName: 'read', sessionFiles },
+      outputs: [{ name: 'records', shape: 'tabular.records', type: 'structured-data',
+        audience: 'reusable-source', mediaType: 'application/x-ndjson', delivery: 'auto' }],
+    }) as any
+    assert.equal(result.complete, false)
+    assert.deepEqual(result.data.sample, [])
+    assert.equal(JSON.stringify(result).includes('private-row'), false)
+    assert.equal(result.outputBindings, undefined)
+  }
+})
+
 test('file failure degrades to the retained sample with truthful returnedCount', async () => {
   const records = Array.from({ length: 5 }, (_, index) => ({ index }))
   const removals: Array<{ path: string; ignoreMissing?: boolean }> = []
@@ -7069,7 +7107,7 @@ test('file failure degrades to the retained sample with truthful returnedCount',
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as {
@@ -7110,7 +7148,7 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as { evidence: { outputBindings: Array<{ name: string; ref?: string; path?: string }> } }
@@ -7126,6 +7164,90 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
   assert.equal(inlineResult.evidence.outputBindings[0]?.name, 'records')
   assert.equal(inlineResult.evidence.outputBindings[0]?.path, '$.data.sample')
   assert.equal(inlineResult.evidence.complete, true)
+})
+
+test('auto record streams stay inline under the budget and write one file only past it', async () => {
+  const small = [{ index: 1 }, { index: 2 }]
+  let smallUploads = 0
+  const smallResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(small),
+    schema: { type: 'object', properties: { index: { type: 'number', 'x-ai-role': 'number' } } },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-small',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          smallUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as { evidence: { complete: boolean; outputBindings: Array<{ ref?: string; path?: string }> } }
+  assert.equal(smallUploads, 0)
+  assert.equal(smallResult.evidence.complete, true)
+  assert.equal(smallResult.evidence.outputBindings[0]?.path, '$.data.sample')
+  assert.equal(smallResult.evidence.outputBindings[0]?.ref, undefined)
+
+  const records = Array.from({ length: 80 }, (_, index) => ({ index, value: 'x'.repeat(2048) }))
+  let largeUploads = 0
+  const largeResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-large',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          largeUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    evidence: { recordCount: number; complete: boolean; truncated: boolean; outputBindings: Array<{ ref?: string }> }
+  }
+  assert.equal(largeUploads, 1)
+  assert.equal(largeResult.evidence.recordCount, 80)
+  assert.equal(largeResult.evidence.complete, true)
+  assert.equal(largeResult.evidence.truncated, false)
+  assert.ok(largeResult.evidence.outputBindings[0]?.ref?.startsWith('fs://'))
+
+  const unavailable = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: { id: 'call-auto-large-no-files', toolName: 'records_read' },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    data: { sample: unknown[]; producedFile: boolean; fileUnavailable: boolean }
+    evidence: { truncated: boolean; limitReason: string; complete: boolean }
+  }
+  assert.equal(unavailable.data.producedFile, false)
+  assert.equal(unavailable.data.fileUnavailable, true)
+  assert.ok(unavailable.data.sample.length > 0)
+  assert.equal(unavailable.evidence.truncated, true)
+  assert.equal(unavailable.evidence.limitReason, 'bytes')
+  assert.equal(unavailable.evidence.complete, false)
 })
 
 test('record streams share one audience policy and exact NDJSON digest across inline and file carriers', async () => {
@@ -7145,6 +7267,8 @@ test('record streams share one audience policy and exact NDJSON digest across in
     schema: { type: 'object', properties: { id: { type: 'string', 'x-ai-role': 'identifier' } } },
     bindingName: 'records',
     outputShape: shape,
+    recordPath: '$',
+    fields: [{ name: 'id', type: 'string', role: 'identifier' }],
   })
   const output = (audience: 'model-evidence' | 'client-presentation' | 'reusable-source') => [{
     name: 'records', type: 'structured-data' as const, shape, mediaType, audience, delivery: 'auto' as const,
@@ -7263,6 +7387,10 @@ test('record streams share one audience policy and exact NDJSON digest across in
   assert.equal(reusableFile.data.delivery, 'session-file')
   assert.equal(reusableFile.evidence.complete, true)
   assert.equal(reusableFile.outputBindings[0].sourceDigest, expectedDigest)
+  for (const delivered of [requiredInline, reusableFile]) {
+    assert.equal(delivered.outputBindings[0].recordPath, '$')
+    assert.equal(delivered.outputBindings[0].fields[0].role, 'identifier')
+  }
 })
 
 test('empty record streams keep evidence separate from required carrier admission', async () => {
@@ -7481,7 +7609,7 @@ test('record and cancellation limits stay partial or abort without unbounded con
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; truncated: boolean; limitReason: string } }
   assert.equal(limited.evidence.recordCount, 2)
   assert.equal(limited.evidence.truncated, true)
@@ -7528,7 +7656,7 @@ test('in-flight cancellation performs one idempotent compensation delete', async
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   })
   await started
   controller.abort()
@@ -7582,7 +7710,7 @@ test('record streams expose bounded sample and row-size failures structurally', 
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; limitReason: string; truncated: boolean } }
   assert.equal(oversized.evidence.recordCount, 0)
   assert.equal(oversized.evidence.limitReason, 'rowBytes')
@@ -7597,8 +7725,8 @@ test('record streams distinguish file unavailability and byte limits without los
     call: { id: 'call-file-unavailable', toolName: 'records_read' },
     resultDelivery: 'auto',
   }) as any
-  assert.equal(unavailable.data.fileUnavailable, true)
-  assert.equal(unavailable.data.fileErrorCode, 'CLIENT_TOOL_FILE_UNAVAILABLE')
+  assert.equal(unavailable.data.fileUnavailable, false)
+  assert.equal(unavailable.data.delivery, 'inline-sample')
   assert.equal(unavailable.data.sample.length, 1)
   assert.equal(unavailable.evidence.complete, true)
 
@@ -7617,7 +7745,7 @@ test('record streams distinguish file unavailability and byte limits without los
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(byteLimited.evidence.recordCount, 1)
   assert.equal(byteLimited.evidence.limitReason, 'bytes')
@@ -7639,7 +7767,7 @@ test('materialization URI failures degrade to a complete bounded inline result',
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(result.data.fileErrorCode, 'CLIENT_TOOL_FILE_WRITE_FAILED')
   assert.equal(result.data.sample.length, 2)

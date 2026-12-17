@@ -17,6 +17,7 @@ import {
   type AiClientToolCanonicalOutputField,
   type AiClientToolClaim,
   type AiClientToolFailureOptions,
+  type AiClientToolOutputBinding,
   type AiClientToolOutputField,
   type AiClientToolOrdering,
 } from './clientToolResult'
@@ -285,9 +286,11 @@ export interface ClientToolTemporalRangeDefinition<
   endArgument: Extract<keyof TArgs, string>
   customValue: string
   encoding: AiClientToolAnalyticalTemporalArgumentBinding['encoding']
+  /** Execution-only normalization owned by the time scope. Never sent to the model. */
+  resolveArguments?: (args: Record<string, unknown>, turnStartedAt?: number) => Record<string, unknown>
 }
 
-/** Opaque input-semantic edge created by shared time-scope helpers and consumed only by the analytical compiler. */
+/** Opaque input-semantic edge created by shared time-scope helpers for binding metadata and execution. */
 export interface ClientToolTemporalAuthoring<TArgs extends Record<string, unknown>> {
   readonly [CLIENT_TOOL_TEMPORAL_AUTHORING]: TArgs
 }
@@ -549,6 +552,8 @@ interface ClientToolOutputBase<TResult> {
   recordPath?: string
   label?: string
   fields?: readonly AiClientToolOutputField[]
+  /** Localize display metadata only. The selected fields and their semantic identities remain producer-owned. */
+  fieldLabels?: (field: AiClientToolOutputField, locale: string) => Pick<AiClientToolOutputField, 'label' | 'unitLabel'> | undefined
   /** Renderer-neutral ordering guaranteed by the producer. */
   ordering?: AiClientToolOrdering
   /**
@@ -1283,6 +1288,7 @@ const prepareMaterializedValue = <TResult>(
       bindingName: output.name,
       ...(label ? { bindingLabel: label } : {}),
       outputShape: output.shape,
+      ...(output.recordPath ? { recordPath: output.recordPath } : {}),
       ...(fields?.length ? { fields: fields.map(field => ({ ...field })) } : {}),
       ...(ordering ? { ordering } : {}),
     })
@@ -2349,6 +2355,7 @@ const adaptExecutionResult = async <TResult>(
   outputs: readonly ClientToolOutput<TResult>[],
   contract: AiClientToolContractFragment,
   analytical: CompiledClientToolAnalyticalAuthoring | undefined,
+  locale?: string,
 ) => {
   if (isExecutionResult<TResult>(result) && result.outcome === 'failure') {
     return createAiClientToolFailureResult(result.failure)
@@ -2503,6 +2510,14 @@ const adaptExecutionResult = async <TResult>(
       : axisBoundState)
   })
 
+  // Complete results may become opaque resources. Mixed audiences can redact an entire envelope.
+  // Only remove the identical inline page, never separately authored candidates or previews.
+  let summary = execution.summary
+  if (summary && !execution.complete && !materialized && selected.every(({ output }) => output.audience === 'model-evidence')) {
+    const pages = selected.filter(({ output }) => output.kind === 'recordSet')
+    summary = Object.fromEntries(Object.entries(summary).filter(([, item]) =>
+      !Array.isArray(item) || !item.length || !pages.some(({ value }) => value === item)))
+  }
   const selectedOutputNames = new Set(selected.map(({ output }) => output.name))
   const claims = (execution.claims || []).flatMap((claim) => {
     const binding = String(claim.binding || '').trim()
@@ -2520,7 +2535,7 @@ const adaptExecutionResult = async <TResult>(
     ...(execution.exhaustive !== undefined ? { exhaustive: execution.exhaustive } : {}),
     ...(execution.displayTruncated !== undefined ? { displayTruncated: execution.displayTruncated } : {}),
     __clientToolOutputs: inlineValues,
-    ...(execution.summary ? { summary: execution.summary } : {}),
+    ...(summary ? { summary } : {}),
     ...(materialized ? { data: materialized } : {}),
   }
   const resultWithEvidence = withAiClientToolContractEvidence(envelope, contract, {
@@ -2542,29 +2557,34 @@ const adaptExecutionResult = async <TResult>(
     resultStatus: execution.status,
     outputs: inlineStates,
   })
-  if (analytical?.status !== 'bounded'
-    && (analytical?.status !== 'standard' || analytical.validationMode !== 'execution-authored')) {
+  const dynamic = analytical?.status === 'bounded'
+    || analytical?.status === 'standard' && analytical.validationMode === 'execution-authored' ? analytical : undefined
+  const executionOutput = dynamic && selected.find(({ output }) => output.name === dynamic.output)
+  if (!resultWithEvidence.outputBindings || (!executionOutput && !(locale && outputs.some(output => output.fieldLabels)))) {
     return resultWithEvidence
   }
-  const executionOutput = selected.find(({ output }) => output.name === analytical.output)
-  if (!executionOutput || !resultWithEvidence.outputBindings) return resultWithEvidence
-  const outputBindings = normalizeAiClientToolOutputBindings(resultWithEvidence.outputBindings.map(binding => (
-    binding.name !== analytical.output
-      ? binding
-      : (() => {
-          const { fields: _fields, ordering: _ordering, ...baseBinding } = binding
-          const fields = analytical.status === 'bounded' ? boundedOutput?.fields : executionOutput.fields
-          return fields
-            ? {
-                ...baseBinding,
-                fields: fields.map(field => ({ ...field })),
-                ordering: analytical.status === 'bounded' ? executionOutput.ordering : executionOutput.output.resolveOrdering
-                  ? executionOutput.ordering
-                  : executionOutput.output.ordering,
-              }
-            : baseBinding
-        })()
-  )), { maxFields: analytical.capability.output.fieldSet?.maxFields })
+  const outputBindings = normalizeAiClientToolOutputBindings(resultWithEvidence.outputBindings.map(binding => {
+    let resolved: AiClientToolOutputBinding = binding
+    if (executionOutput && binding.name === executionOutput.output.name) {
+      const { fields: _fields, ordering: _ordering, ...base } = binding
+      const fields = dynamic?.status === 'bounded' ? boundedOutput?.fields : executionOutput.fields
+      resolved = fields ? {
+        ...base,
+        fields: fields.map(field => ({ ...field })),
+        ordering: dynamic?.status === 'bounded' || executionOutput.output.resolveOrdering
+          ? executionOutput.ordering : executionOutput.output.ordering,
+      } : base
+    }
+    const labels = outputs.find(output => output.name === binding.name)?.fieldLabels
+    if (!labels || !locale || !resolved.fields) return resolved
+    return {
+      ...resolved,
+      fields: resolved.fields.map(field => {
+        const display = labels(field, locale)
+        return display ? { ...field, label: display.label ?? field.label, unitLabel: display.unitLabel ?? field.unitLabel } : field
+      }),
+    }
+  }), { maxFields: dynamic?.capability.output.fieldSet?.maxFields })
   if (outputBindings.length !== resultWithEvidence.outputBindings.length) return resultWithEvidence
   return {
     ...resultWithEvidence,
@@ -2717,6 +2737,9 @@ export const defineClientTool = <
     effect: definition.effect.kind,
     outputCount: outputs.length,
   }
+  const resolveTemporal = definition.temporal
+    ? clientToolTemporalAuthoringDefinitions.get(definition.temporal)?.resolveArguments
+    : undefined
   const compiled: AiClientToolDefinition<TContext> = {
     id,
     name: id,
@@ -2750,14 +2773,11 @@ export const defineClientTool = <
         await definition.prepare!(args as TArgs, context, call),
       ),
     } : {}),
-    execute: async (args, context, call) => adaptExecutionResult(
-      id,
-      args,
-      await definition.execute(args as TArgs, context, call),
-      outputs,
-      contract,
-      analytical,
-    ),
+    execute: async (args, context, call) => {
+      const resolved = resolveTemporal?.(args, call?.environment?.turnStartedAt) ?? args
+      const result = await definition.execute(resolved as TArgs, context, call)
+      return adaptExecutionResult(id, args, result, outputs, contract, analytical, call?.executionContext?.locale)
+    },
   }
   compiled._meta!.executionHandlers = [compiled.prepare, compiled.execute, definition.prepare, definition.execute]
   return compiled

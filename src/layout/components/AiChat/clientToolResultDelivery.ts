@@ -92,6 +92,8 @@ export interface AiClientToolRecordStreamOptions<T> {
   outputShape?: string
   timeRange?: JsonRecord
   summary?: JsonRecord
+  /** Record collection relative to the delivered value, independent of its file or inline location. */
+  recordPath?: string
   /** Producer-owned field semantics copied by the contract compiler for materialized records. */
   fields?: readonly AiClientToolOutputField[]
   /** Producer-guaranteed record order; never inferred by the delivery layer. */
@@ -358,7 +360,11 @@ const resolveSessionFiles = (
   return files
 }
 
-const cleanupPartialFile = async (
+/** A successful legacy receipt can omit ok. Explicit rejection cannot commit an artifact. */
+export const isAcceptedFileWrite = (receipt: { ok?: boolean } | null | undefined) =>
+  receipt != null && receipt.ok !== false
+
+export const cleanupPartialFile = async (
   files: AiClientToolSessionFileApi | undefined,
   path: string,
   state: SessionFileDeliveryState,
@@ -564,7 +570,7 @@ const resolveMaterializedDeliveryPolicy = (
       allowInline: true,
       requireExactInline: false,
       inlineBytes: DEFAULT_MAX_INLINE_BYTES,
-      preferInline: false,
+      preferInline: true,
     }
   }
   if (output.audience === 'model-evidence') {
@@ -694,7 +700,7 @@ const materializeArtifact = async <TPreview>(
     })
     deliveryState = 'opened'
     if (options.call.signal?.aborted) throw createAbortError()
-    if (uploaded?.ok === false) throw new Error('session file upload was rejected')
+    if (!isAcceptedFileWrite(uploaded)) throw new Error('session file upload was rejected')
     const fileRef = uploaded?.uri || files.toUri(path)
     if (sourceBackingPolicy && (!fileRef?.startsWith('fs://') || fileRef !== files.toUri(path))) {
       throw new Error('session source upload returned a different reference')
@@ -744,9 +750,10 @@ const materializeRecordStream = async <T>(
   const previewLimit = clampInteger(limits.previewLimit, 0, 10, DEFAULT_PREVIEW_LIMIT)
   const fallbackSampleLimit = clampInteger(
     limits.fallbackSampleLimit,
-    1,
+    0,
     20,
-    DEFAULT_FALLBACK_SAMPLE_LIMIT,
+    // Zero previews also suppress failure samples unless the producer explicitly opts in.
+    previewLimit === 0 ? 0 : DEFAULT_FALLBACK_SAMPLE_LIMIT,
   )
   const retainedSampleLimit = Math.max(previewLimit, fallbackSampleLimit)
   const encoder = new TextEncoder()
@@ -759,7 +766,9 @@ const materializeRecordStream = async <T>(
   let totalBytes = 0
   let count = 0
   let uploaded = false
-  let inlineCandidate = !!output?.audience
+  const forcedFile = mode === 'file'
+  let inlineCandidate = mode !== 'inline'
+    && !forcedFile
     && policy.allowInline
     && (policy.preferInline || !files)
   let usingFile = !!files && !inlineCandidate
@@ -793,7 +802,7 @@ const materializeRecordStream = async <T>(
         maxBytes,
         signal: uploadController.signal,
       })
-      if (result?.ok === false) throw new Error('session file upload was rejected')
+      if (!isAcceptedFileWrite(result)) throw new Error('session file upload was rejected')
     } catch (error) {
       throw new RecordFileWriteError(error)
     }
@@ -894,7 +903,7 @@ const materializeRecordStream = async <T>(
             maxBytes,
             signal: uploadController.signal,
           })
-          if (result?.ok === false) throw new RecordFileWriteError(
+          if (!isAcceptedFileWrite(result)) throw new RecordFileWriteError(
             new Error('session file upload was rejected'),
           )
           uploaded = true
@@ -982,7 +991,8 @@ const materializeRecordStream = async <T>(
     const fallbackLimitReason = complete || (producerComplete && !policy.required)
       ? undefined
       : (limitReason || (count > retainedSamples.length ? 'sample' : undefined))
-    const unavailable = policy.allowFile && (!files || !!fileErrorCode)
+    const unavailable = !!fileErrorCode
+      || (policy.allowFile && !files && !sourceExact && !!limitReason)
     return createDeliveryData({
       producedFile: false,
       delivery: 'inline-sample',
@@ -1090,6 +1100,7 @@ const mergeDeliveryResult = <T>(
           truncated: data.truncated,
           returned: data.count,
         },
+        ...(stream.recordPath ? { recordPath: stream.recordPath } : {}),
         ...(bindingFields.length ? { fields: bindingFields } : {}),
         ...(stream.ordering ? { ordering: stream.ordering } : {}),
       }]
@@ -1116,6 +1127,7 @@ const mergeDeliveryResult = <T>(
           truncated: data.truncated,
           returned: data.sample.length,
         },
+        ...(stream.recordPath ? { recordPath: stream.recordPath } : {}),
         ...(bindingFields.length ? { fields: bindingFields } : {}),
         ...(stream.ordering ? { ordering: stream.ordering } : {}),
       }]
