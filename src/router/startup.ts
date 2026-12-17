@@ -17,7 +17,7 @@ import {
   useUserStore,
 } from '@jetlinks-web-core/store'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import { getApplicationIdFromLocation, getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
 import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isSubApp, OpenMicroApp } from '@jetlinks-web-core/utils/consts'
 import { enterDefaultApplication, initializeBusinessApplicationEntry } from './default-entry'
@@ -129,11 +129,16 @@ export const bootstrapSession = async (resolveDefaultEntry = true) => {
   const userKey = userStore.userInfo.id || userStore.userInfo.username
 
   if (!systemStore.isSessionInitializedFor(userKey)) {
-    await systemStore.queryVersion()
-    await systemStore.getShowThreshold()
-    await systemStore.queryInfo()
-    await systemStore.setMircoData()
-    systemStore.markSessionInitialized(userKey)
+    try {
+      await systemStore.queryVersion()
+      await systemStore.getShowThreshold()
+      await systemStore.queryInfo()
+      await systemStore.setMircoData()
+      systemStore.markSessionInitialized(userKey)
+    } catch (error) {
+      // 辅助系统配置失败不应阻断应用菜单加载；401 仍由外层会话失效逻辑处理。
+      console.error('[Router] 初始化系统配置失败:', error)
+    }
   }
 
   if (!isSubApp && !applicationStore.appList.length && OpenMicroApp) {
@@ -182,10 +187,17 @@ export const ensureMenuRoutes = async (
   menuRoutePromise = (async () => {
     const businessApplicationStore = useBusinessApplicationStore()
     const entry = getApplicationRuntimeEntry()
+    const allowDirectApplicationFallback = Boolean(
+      entry.type === 'application'
+      && entry.applicationId === getApplicationIdFromLocation()
+      && businessApplicationStore.initialized
+      && businessApplicationStore.scopeSupported
+      && businessApplicationStore.applications.length === 0,
+    )
     if (entry.type === 'application'
       && (!businessApplicationStore.initialized
         || !businessApplicationStore.scopeSupported
-        || businessApplicationStore.currentApplication?.id !== entry.applicationId)) {
+        || (!allowDirectApplicationFallback && businessApplicationStore.currentApplication?.id !== entry.applicationId))) {
       throw new ApplicationEntryUnavailableError()
     }
 

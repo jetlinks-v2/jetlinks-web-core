@@ -191,12 +191,14 @@ const clearUrlAuthQuery = () => {
   const routeQuery = route.query || {}
   const shouldClearRouteQuery =
     Object.prototype.hasOwnProperty.call(routeQuery, 'token') ||
-    Object.prototype.hasOwnProperty.call(routeQuery, 'from')
+    Object.prototype.hasOwnProperty.call(routeQuery, 'from') ||
+    Object.prototype.hasOwnProperty.call(routeQuery, 'loginRedirect')
 
   if (shouldClearRouteQuery) {
     const nextQuery = { ...routeQuery }
     delete nextQuery.token
     delete nextQuery.from
+    delete nextQuery.loginRedirect
     router.replace({
       query: nextQuery,
       hash: route.hash
@@ -207,10 +209,11 @@ const clearUrlAuthQuery = () => {
   if (window.location.hash.includes('?')) {
     const [hashPath, hashQuery = ''] = window.location.hash.split('?')
     const params = new URLSearchParams(hashQuery)
-    if (!params.has('token') && !params.has('from')) return
+    if (!params.has('token') && !params.has('from') && !params.has('loginRedirect')) return
 
     params.delete('token')
     params.delete('from')
+    params.delete('loginRedirect')
     const nextHash = params.toString() ? `${hashPath}?${params.toString()}` : hashPath
     window.history.replaceState(
       window.history.state,
@@ -238,7 +241,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
   }
 
   Object.entries(query).forEach(([key, value]) => {
-    if (value === undefined) return
+    if (value === undefined || key === 'loginRedirect') return
 
     const storageValue = Array.isArray(value)
       ? value.filter((item) => item !== null).join(',')
@@ -251,7 +254,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
     setToken(query.token as string)
   }
 
-  if (query.token || query.from) {
+  if (query.token || query.from || query.loginRedirect) {
     clearUrlAuthQuery()
   }
 

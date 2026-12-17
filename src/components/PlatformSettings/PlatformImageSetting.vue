@@ -14,7 +14,20 @@
     >
       <PlatformImageTrigger v-bind="triggerProps" :loading="fileUploading" :style="imageStyle" />
     </FileUpload>
-    <ImageUpload v-else-if="!disabled" :value="value" :size="4" :disabled="busy || imageBusy" :style="imageStyle" :border-style="{ border: 'none' }" :cropper-props="{ fixed: true, fixedNumber: [1, 1] }" @update:value="uploaded" @crop-visible-change="cropOpen = $event" @crop-interact-busy="processing = $event">
+    <ImageUpload
+      v-else-if="!disabled"
+      :value="value"
+      :size="4"
+      :types="logoImageTypes"
+      :accept="logoImageAccept"
+      :disabled="busy || imageBusy"
+      :style="imageStyle"
+      :border-style="{ border: 'none' }"
+      :cropper-props="{ fixed: true, fixedNumber: [1, 1] }"
+      @update:value="uploaded"
+      @crop-visible-change="cropOpen = $event"
+      @crop-interact-busy="processing = $event"
+    >
       <template #content="{ loading }">
         <PlatformImageTrigger v-bind="triggerProps" :loading="loading || processing" :style="imageStyle" />
       </template>
@@ -49,6 +62,8 @@ const triggerProps = computed(() => ({
   label: t(`PlatformSettings.${props.kind === 'ico' ? 'icon' : props.kind}`),
   disabled: props.busy || imageBusy.value,
 }))
+const logoImageAccept = '.jpg,.png,.jfif,.pjp,.pjpeg,.jpeg,image/jpeg,image/png'
+const logoImageTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/jfif', 'image/pjp', 'image/pjpeg']
 const checkIcon: UploadProps['beforeUpload'] = file => /\.ico$/i.test(file.name) ? true : Upload.LIST_IGNORE
 async function uploaded(value: string) {
   const patch = { [props.kind]: value }

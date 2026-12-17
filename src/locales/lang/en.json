@@ -3351,5 +3351,6 @@
     "emptyMenus": "No accessible menus",
     "searchPlaceholder": "Search menu",
     "recentVisits": "Recent"
-  }
+  },
+  "Error.backHome": "Back Home"
 }
