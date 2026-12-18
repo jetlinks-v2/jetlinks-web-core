@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMediaQuery, useWindowScroll } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { useResponsiveLayoutDimensions } from '@jetlinks-web-core/hooks'
@@ -29,6 +29,7 @@ import { useProjectSecondaryMenuExtensions } from './useProjectSecondaryMenuExte
 
 export const useBasicLayoutController = (
   layoutVariant: ComputedRef<BasicLayoutVariant>,
+  getLayoutMenus?: () => RouteRecordRaw[] | undefined,
 ) => {
   const router = useRouter()
   const route = useRoute()
@@ -87,7 +88,7 @@ export const useBasicLayoutController = (
 
   const isProjectLayout = computed(() => layoutVariant.value === 'project')
   const isProjectWorkspaceHome = computed(() => isProjectLayout.value && isWorkspaceHomePath(route.path))
-  const projectAppMenus = computed(() => menuStore.siderMenus)
+  const projectAppMenus = computed(() => getLayoutMenus?.() ?? menuStore.siderMenus)
 
   const filteredSiderMenus = computed(() => filterMenusByKeyword(
     projectAppMenus.value,
@@ -309,6 +310,7 @@ export const useBasicLayoutController = (
     layoutModeOverride,
     layoutOpenKeys,
     layoutSelectedKeys,
+    navigationMenus: projectAppMenus,
     layoutType,
     layoutVariant,
     logoWidth,

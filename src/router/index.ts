@@ -12,7 +12,7 @@ import microApp from '@micro-zoe/micro-app'
 import { collectCoreRouteOverrides } from './globModules'
 import { resolveCoreRoutes } from './coreRoutes'
 import { RouteSecurityLevel, usesShareSession } from './types'
-import { platformEntryRedirect } from './platform-entry'
+import { platformEntryRedirect, shouldUseDefaultEntry } from './platform-entry'
 import { DefaultApplicationEntryError } from './default-entry'
 import { shallowRef, toValue } from 'vue'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -98,7 +98,8 @@ const router = createRouter({
 })
 
 microApp.router.setBaseAppRouter(router)
-const hasPlatformEntry = canUsePlatformEntry(router)
+const hasPlatformEntry = isCloudTenantRuntime() && canUsePlatformEntry(router)
+const hasTenantEntry = isCloudTenantRuntime() && router.hasRoute('saas-tenant-root')
 
 // ============ 路由守卫优化 ============
 
@@ -174,7 +175,6 @@ const getSessionRouteRedirect = (
   }
 
   const redirect = hasPlatformEntry && platformEntryRedirect(to, user.isPlatformAdmin)
-  if (redirect === '/admin') return { path: redirect, replace: true }
 
   const denied = to.matched.some(({ meta }) => (
     (meta.security === RouteSecurityLevel.SUPER_ADMIN && !user.isSuperAdmin)
@@ -286,8 +286,15 @@ const getRoutesByServer = async (
   loginRedirect: boolean,
 ) => {
   try {
-    const hasAddedMenuRoutes = await ensureMenuRoutes(router, shouldSkipMenuFetch(to))
+    const skipMenu = shouldSkipMenuFetch(to)
+    const hasAddedMenuRoutes = await ensureMenuRoutes(router, skipMenu)
     if (redirectExpiredInitialSession(to, next)) return
+    const menu = useMenuStore()
+    if (hasTenantEntry && !skipMenu && menu.initialized && shouldUseDefaultEntry(to, menu)) {
+      const path = menu.defaultEntryPath
+      next(path ? { path, replace: true } : forbiddenLocation(to.query, true))
+      return
+    }
     // 动态菜单注册后再判定，普通手动深链继续使用原有 404 规则。
     if (loginRedirect && to.path !== '/' && isNotFoundRoute(router.resolve(to.path))) {
       next({ path: '/', replace: true })
@@ -300,10 +307,10 @@ const getRoutesByServer = async (
       return
     }
 
-    if (to.path !== NOT_FOUND_PATH && !shouldSkipMenuFetch(to) && !isPublicRoute(to)
+    if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to)
       && ((to.name === 'account/center' && isProjectRuntime())
         || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
-      && useMenuStore().hasNoAccessibleMenu) {
+      && (menu.hasNoAccessibleMenu || (hasTenantEntry && !menu.hasResponeMenu))) {
       next(forbiddenLocation(to.query, true))
       return
     }
@@ -313,6 +320,10 @@ const getRoutesByServer = async (
     if (redirectExpiredInitialSession(to, next)) return
     console.error('[Router] 获取服务端路由失败:', error)
     if (handleApplicationStartupError(error, to, next)) return
+    if (hasTenantEntry && !isPublicRoute(to) && to.path !== NOT_FOUND_PATH) {
+      next(forbiddenLocation(to.query))
+      return
+    }
     next()
   }
 }

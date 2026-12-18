@@ -30,13 +30,15 @@ function createLoader(stubs = {}) {
   return load
 }
 
-test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to /console/index, and controller provides 56px header + full mix tree', (t) => {
+test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to the current menu entry, and controller provides 56px header + full mix tree', (t) => {
   const tenantSource = readFileSync(resolve(src, 'layout/shells/TenantLayoutPage.vue'), 'utf8')
   assert.match(tenantSource, /layout="mix"/)
 
   const shellSource = readFileSync(resolve(src, 'layout/shells/BasicLayoutShell.vue'), 'utf8')
   assert.match(shellSource, /RouterLink/)
-  assert.match(shellSource, /\/console\/index/)
+  assert.match(shellSource, /:to="brandHomePath"/)
+  assert.match(shellSource, /menu\.defaultEntryPath/)
+  assert.doesNotMatch(shellSource, /to="\/console\/index"/)
 
   const scope = vue.effectScope()
   t.after(() => { scope.stop(); delete globalThis.window })
@@ -74,9 +76,9 @@ test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to /console/i
     './useProjectSecondaryMenuExtensions': { useProjectSecondaryMenuExtensions: () => ({ active: vue.ref(false), visible: vue.ref(false), items: vue.ref([]) }) },
   })
 
-  const controller = scope.run(() =>
-    load(resolve(src, 'layout/hooks/useBasicLayoutController.ts')).useBasicLayoutController(vue.computed(() => 'tenant')),
-  )
+  const override = vue.ref()
+  const controller = scope.run(() => load(resolve(src, 'layout/hooks/useBasicLayoutController.ts'))
+    .useBasicLayoutController(vue.computed(() => 'tenant'), () => override.value))
   controller.layoutModeOverride.value = 'mix'
 
   assert.equal(controller.config.value.headerHeight, 56)
@@ -85,4 +87,36 @@ test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to /console/i
   assert.equal(controller.config.value.menuData[0].children[0].children[0].path, '/operation/base/Region')
   assert.deepEqual(controller.layoutSelectedKeys.value, ['/operation', '/operation/base/Region'])
   assert.deepEqual(controller.visibleSecondaryItems.value, [])
+
+  override.value = []
+  assert.deepEqual(controller.config.value.menuData, [])
+  assert.deepEqual(controller.navigationMenus.value, [])
+  assert.equal(store.siderMenus[0].path, '/operation')
+  override.value = undefined
+  assert.equal(controller.config.value.menuData[0].path, '/operation')
+})
+
+test('search follows the layout grants and excludes disabled or revoked entries', async () => {
+  const navigationMenus = vue.ref([
+    { name: 'order', path: '/order', meta: { title: 'Order' } },
+    { name: 'disabled', path: '/disabled', meta: { title: 'Order D', disabled: true } },
+    { name: 'soon', path: '/soon', meta: { title: 'Order S', menuBadge: { type: 'comingSoon' } } },
+  ])
+  const load = createLoader({
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({ navigationMenus }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [] }) },
+    '@jetlinks-web-core/utils/project-runtime': {},
+  })
+  const { useMenuSearch } = load(resolve(src, 'layout/hooks/useMenuSearch.ts'))
+  const { renderToString } = await import('vue/server-renderer')
+  await renderToString(vue.createSSRApp({
+    setup() {
+      const search = useMenuSearch()
+      search.keyword.value = 'Order'
+      assert.deepEqual(search.flatNavigableItems.value.map(item => item.name), ['order'])
+      navigationMenus.value = []
+      assert.deepEqual(search.flatNavigableItems.value, [])
+      return () => null
+    },
+  }))
 })
