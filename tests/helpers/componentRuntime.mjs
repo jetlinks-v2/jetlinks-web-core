@@ -84,7 +84,9 @@ export function createComponentRenderer() {
     get dataset() { return { expressionReference:this.props['data-expression-reference'] } },
     classList:{toggle() {}},
   })
+  ownerDocument.body = node('body')
   const renderer = vue.createRenderer({
+    querySelector: selector => selector === 'body' ? ownerDocument.body : null,
     createElement: type => node(type), createText: text => node('#text', text), createComment: text => node('#comment', text),
     insert(child, parent, anchor) { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = parent; const at = anchor ? parent.children.indexOf(anchor) : -1; at < 0 ? parent.children.push(child) : parent.children.splice(at, 0, child) },
     remove(child) { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },

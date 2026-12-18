@@ -3359,5 +3359,6 @@
     "emptyMenus": "アクセス可能なメニューがありません",
     "searchPlaceholder": "メニューを検索",
     "recentVisits": "最近のアクセス"
-  }
+  },
+  "Error.backHome": "ホームに戻る"
 }

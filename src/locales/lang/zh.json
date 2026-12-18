@@ -3351,5 +3351,6 @@
     "emptyMenus": "暂无可访问菜单",
     "searchPlaceholder": "搜索菜单",
     "recentVisits": "最近访问"
-  }
+  },
+  "Error.backHome": "返回首页"
 }

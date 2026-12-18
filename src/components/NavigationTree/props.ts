@@ -7,6 +7,7 @@ import type { NavigationTreeKey, NavigationTreeNode } from './types'
 const { virtual, autoExpandParent, prefixCls, ...nativeProps } = Tree.props as ReturnType<typeof treeProps>
 export const navigationTreeProps = {
   ...nativeProps,
+  density: String as PropType<'default' | 'compact'>,
   showLine: { type: [Boolean, Object] as PropType<NonNullable<import('ant-design-vue').TreeProps['showLine']>>, default: () => ({ showLeafIcon: false }) },
   defaultExpandDepth: { type: Number, default: 2 },
   searchable: Boolean,

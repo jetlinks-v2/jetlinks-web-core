@@ -404,6 +404,25 @@ html {
   --shell-accent-sky-bg-hover: #e1edff;
   --shell-accent-sky-ink: #45638d;
   --shell-accent-sky-ink-hover: #345681;
+  --shell-status-success-bg: #e8ffea;
+  --shell-status-success-ink: #00803a;
+  --shell-status-warning-bg: #fff7e8;
+  --shell-status-warning-ink: #b25900;
+  --shell-status-error-bg: #ffece8;
+  --shell-status-error-ink: #cb2634;
+  --shell-status-disabled-bg: #f2f3f5;
+  --shell-status-disabled-ink: #646a73;
+  --shell-status-info-bg: #e8f3ff;
+  --shell-status-info-ink: #1677ff;
+  /* 信息蓝仅用作图标，浅蓝底上的小字改用对比度 5.48:1 的深蓝。 */
+  --shell-status-info-text: #0958d9;
+  --shell-tree-selected-bg: #eff0f1;
+  --shell-surface-subtle: #f7f8fa;
+  --shell-ink-tertiary: #646a73;
+  --shell-ink-placeholder: #a9aeb8;
+  --shell-ai-ink: #722ed1;
+  --shadow-shell-menu: 0 10px 30px rgb(40 35 66 / 0.14);
+  --shadow-shell-dialog: 0 10px 30px rgb(40 35 66 / 0.16);
   --shell-header-height: 4.5rem;
   --shell-nav-height: 3rem;
   --shell-nav-item-height: 2.5rem;
@@ -429,57 +448,69 @@ html {
   --shell-focus-ring: 0 0 0 0.1875rem rgb(133 145 190 / 0.36);
 }
 
-/* 项目端 WQ1 莫兰迪柔雾色系：仅在项目壳挂载且为浅色模式时生效，不影响租户中台 */
+/* 项目壳浅色主题，深墨用于主操作，交互蓝用于链接与焦点。 */
 :root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"]) {
-  --shell-canvas: #f6f5fa;
+  --shell-canvas: #f5f6f7;
   --shell-surface: rgb(255 255 255 / 0.94);
   --shell-surface-solid: #ffffff;
-  --shell-surface-hover: #f4f3f9;
-  --shell-control-bg: #eef0f2;
-  --shell-control-hover: #e4e7eb;
-  --shell-control-active: #dadfe5;
-  --shell-btn-primary-bg: #e6f4ff;
-  --shell-btn-primary-hover: #d6ecff;
-  --shell-btn-primary-active: #bae0ff;
-  --shell-btn-primary-ink: #1677ff;
-  --shell-btn-default-ink: #292544;
-  --shell-btn-icon-ink: #72768e;
-  --shell-btn-danger-bg: #fff1f0;
+  --shell-surface-hover: #f5f6f7;
+  --shell-control-bg: #f2f3f5;
+  --shell-control-hover: #e5e6eb;
+  --shell-control-active: #dce0ea;
+  --shell-btn-primary-bg: #282342;
+  --shell-btn-primary-hover: #383259;
+  --shell-btn-primary-active: #1d1933;
+  --shell-btn-primary-ink: #ffffff;
+  --shell-btn-default-ink: #1f2329;
+  --shell-btn-icon-ink: #4e5969;
+  --shell-btn-danger-bg: #ffece8;
   --shell-btn-danger-hover: #ffe2e0;
-  --shell-btn-danger-ink: #cf1322;
-  --shell-btn-disabled-bg: #f3f4f7;
-  --shell-btn-disabled-ink: #aaaabd;
-  --shell-input-bg: #f0f2f4;
-  --shell-input-hover-bg: #e8ebef;
+  --shell-btn-danger-ink: #cb2634;
+  --shell-btn-disabled-bg: #f2f3f5;
+  --shell-btn-disabled-ink: #c9cdd4;
+  --shell-input-bg: #f2f3f5;
+  --shell-input-hover-bg: #e8ebf0;
   --shell-input-focus-bg: #ffffff;
   --shell-input-focus-border: #1677ff;
-  --shell-input-focus-ring: 0 0 0 0.125rem rgb(22 119 255 / 0.14);
+  --shell-input-focus-ring: 0 0 0 0.1875rem rgb(22 119 255 / 0.15);
   --shell-active-bg: #282342;
   --shell-sider-active-bg: #282342;
   --shell-tab-indicator: #282342;
   --shell-active-ink: #ffffff;
-  --shell-ink-1: #292544;
-  --shell-ink-brand: #24213f;
-  --shell-ink-2: #72768e;
-  --shell-ink-muted: #9a9caf;
-  --shell-border: #f0eff5;
-  --shell-divider: #e8e7f0;
-  --shell-control-border: #e5e4ee;
-  --shell-control-border-hover: #cbc9db;
-  --shell-accent-sky-bg: #e6f4ff;
+  --shell-ink-1: #1f2329;
+  --shell-ink-brand: #1f2329;
+  --shell-ink-2: #4e5969;
+  --shell-ink-muted: #8f959e;
+  --shell-border: #f2f3f5;
+  --shell-divider: #eff0f1;
+  --shell-control-border: #e5e6eb;
+  --shell-control-border-hover: #c9cdd4;
+  --shell-accent-sky-bg: #e8f3ff;
   --shell-accent-sky-bg-hover: #d6ecff;
   --shell-accent-sky-ink: #1677ff;
   --shell-accent-sky-ink-hover: #0958d9;
   --shell-accent-lavender-bg: rgb(152 106 217 / 0.14);
   --shell-accent-lavender-ink: #7854ae;
-  --shell-table-head-bg: #eef0f2;
-  --shell-table-head-ink: #292544;
+  --shell-status-success-bg: #e8ffea;
+  --shell-status-success-ink: #00803a;
+  --shell-status-warning-bg: #fff7e8;
+  --shell-status-warning-ink: #b25900;
+  --shell-status-error-bg: #ffece8;
+  --shell-status-error-ink: #cb2634;
+  --shell-status-disabled-bg: #f2f3f5;
+  --shell-status-disabled-ink: #646a73;
+  --shell-status-info-bg: #e8f3ff;
+  --shell-status-info-ink: #1677ff;
+  --shell-status-info-text: #0958d9;
+  --shell-tree-selected-bg: #eff0f1;
+  --shell-table-head-bg: transparent;
+  --shell-table-head-ink: #8f959e;
   --shadow-shell-island: 0 6px 18px rgb(80 86 122 / 0.07);
   --shadow-shell-control: 0 4px 12px rgb(80 86 122 / 0.06);
   --shadow-shell-active: 0 4px 12px rgb(40 35 66 / 0.16);
   --shadow-shell-sider-active: 0 4px 12px rgb(40 35 66 / 0.16);
   --shadow-shell-content: 0 4px 16px rgb(80 86 122 / 0.04);
-  --shadow-shell-tab-active: 0 1px 4px rgb(80 86 122 / 0.08);
+  --shadow-shell-tab-active: 0 1px 2px rgb(31 35 41 / 0.1);
   --shell-focus-ring: 0 0 0 0.1875rem rgb(22 119 255 / 0.22);
 }
 
@@ -488,7 +519,7 @@ html {
   color: var(--shell-ink-1);
 }
 
-/* 覆盖 applyThemeStyle 写在 :root 行内的主色与文字变量，确保项目端及传送门浮层统一呈现 WQ1 莫兰迪柔雾色系 */
+/* 覆盖 applyThemeStyle 写在 :root 行内的主色与文字变量，确保项目端及传送门浮层统一呈现项目主题 */
 :root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"]) :where(
   .project-layout-page,
   .ant-drawer,
@@ -499,58 +530,51 @@ html {
   .ant-picker-dropdown
 ) {
   --primary-color: #1677ff;
-  --primary-color-1: #e6f4ff;
+  --primary-color-1: #e8f3ff;
   --primary-color-2: #bae0ff;
   --primary-color-hover: #4096ff;
   --primary-color-active: #0958d9;
   --jet-theme-primary: #1677ff;
-  --jet-theme-primary-1: #e6f4ff;
+  --jet-theme-primary-1: #e8f3ff;
   --jet-theme-primary-2: #bae0ff;
   --jet-theme-primary-hover: #4096ff;
   --jet-theme-primary-active: #0958d9;
-  --jet-theme-primary-soft: #e6f4ff;
-  --jet-theme-color-primary-bg: #e6f4ff;
-  --jet-theme-success: #579c80;
-  --jet-theme-error: #cf1322;
-  --jet-theme-warning: #d48806;
-  --jet-theme-bg-layout: #f6f5fa;
+  --jet-theme-primary-soft: #e8f3ff;
+  --jet-theme-color-primary-bg: #e8f3ff;
+  --jet-theme-success: #00803a;
+  --jet-theme-error: #cb2634;
+  --jet-theme-warning: #b25900;
+  --jet-theme-bg-layout: #f5f6f7;
   --jet-theme-bg-container: #ffffff;
   --jet-theme-bg-base: #ffffff;
-  --jet-theme-text: #292544;
-  --jet-theme-text-title: #24213f;
-  --jet-theme-text-secondary: #72768e;
-  --jet-theme-text-description: #72768e;
-  --jet-theme-text-disabled: #9a9caf;
-  --jet-theme-border: #e8e7f0;
-  --jet-theme-border-secondary: #f0eff5;
-  --text-color: #292544;
-  --text-color-secondary: #72768e;
-  --ink-1: #292544;
-  --ink-2: #72768e;
-  --ink-3: #9a9caf;
-  --line: #f0eff5;
-  --line-strong: #e8e7f0;
+  --jet-theme-text: #1f2329;
+  --jet-theme-text-title: #1f2329;
+  --jet-theme-text-secondary: #4e5969;
+  --jet-theme-text-description: #4e5969;
+  --jet-theme-text-disabled: #c9cdd4;
+  --jet-theme-border: #e5e6eb;
+  --jet-theme-border-secondary: #f2f3f5;
+  --text-color: #1f2329;
+  --text-color-secondary: #4e5969;
+  --ink-1: #1f2329;
+  --ink-2: #4e5969;
+  --ink-3: #8f959e;
+  --line: #f2f3f5;
+  --line-strong: #e5e6eb;
   --accent: #1677ff;
-  --accent-soft: #e6f4ff;
+  --accent-soft: #e8f3ff;
   --info: #1677ff;
-  --info-bg: #e6f4ff;
+  --info-bg: #e8f3ff;
   --info-line: #bae0ff;
-  --success: #579c80;
-  --ok: #579c80;
-  --danger: #cf1322;
-  --err: #cf1322;
+  --warning: #b25900;
+  --warn: #b25900;
+  --success: #00803a;
+  --ok: #00803a;
+  --danger: #f53f3f;
+  --err: #cb2634;
   --ant-primary-color: #1677ff;
   --ant-color-primary: #1677ff;
   --ant-color-link: #1677ff;
-}
-
-/* 项目端抽屉与弹窗标题栏同步纯白扁平，去除渐变蓝底 */
-:root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"]) :where(
-  .ant-drawer-content-wrapper .ant-drawer-content .ant-drawer-header,
-  .ant-modal .ant-modal-header
-) {
-  background: #ffffff;
-  border-bottom: 1px solid #f0eff5;
 }
 
 :root[data-theme-style="dark"] {
@@ -593,8 +617,26 @@ html {
   --shell-accent-sky-bg-hover: #263956;
   --shell-accent-sky-ink: #93bdf6;
   --shell-accent-sky-ink-hover: #b4d2fa;
-  --shell-table-head-bg: #252b34;
-  --shell-table-head-ink: #e7ebf0;
+  --shell-status-success-bg: #153829;
+  --shell-status-success-ink: #77e6a6;
+  --shell-status-warning-bg: #422c16;
+  --shell-status-warning-ink: #ffbe70;
+  --shell-status-error-bg: #46242d;
+  --shell-status-error-ink: #ff9fa9;
+  --shell-status-disabled-bg: #303844;
+  --shell-status-disabled-ink: #c6cfdc;
+  --shell-status-info-bg: #1e304d;
+  --shell-status-info-ink: #93c5ff;
+  --shell-status-info-text: var(--shell-status-info-ink);
+  --shell-tree-selected-bg: #3a444f;
+  --shell-surface-subtle: #252b34;
+  --shell-ink-tertiary: #b3bdca;
+  --shell-ink-placeholder: #929eb0;
+  --shell-ai-ink: #c8a5ff;
+  --shadow-shell-menu: var(--shadow-shell-island);
+  --shadow-shell-dialog: var(--shadow-shell-island);
+  --shell-table-head-bg: transparent;
+  --shell-table-head-ink: var(--shell-ink-muted);
   --shadow-shell-island: 0 0.75rem 1.75rem rgb(0 0 0 / 0.36);
   --shadow-shell-control: 0 0.375rem 1.125rem rgb(0 0 0 / 0.32);
   --shadow-shell-active: 0 0.3125rem 0.875rem rgb(0 0 0 / 0.35);

@@ -7,7 +7,9 @@ import {
   type RouteLocationRaw,
 } from 'vue-router'
 import {
+  createCurrentRuntimeHref,
   createProjectRuntimeHref,
+  getApplicationIdFromLocation,
   getProjectIdFromLocation,
   normalizeProjectRuntimePath,
 } from '@jetlinks-web-core/utils/project-runtime'
@@ -141,7 +143,12 @@ export const useProjectRouter = () => {
     projectId,
     resolveRoute,
     resolveProjectPath: (path?: string, id?: string) => resolveProjectPath(path, id || projectId.value),
-    createProjectHref: (path?: string, id?: string) => createProjectRuntimeHref(id || projectId.value || '', path),
+    createProjectHref: (path?: string, id?: string) => {
+      const applicationId = getApplicationIdFromLocation()
+      return applicationId && (!id || id === applicationId)
+        ? createCurrentRuntimeHref(path)
+        : createProjectRuntimeHref(id || projectId.value || '', path)
+    },
     push,
     replace,
   }
