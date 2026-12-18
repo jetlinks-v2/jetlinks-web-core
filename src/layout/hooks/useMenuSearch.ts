@@ -1,7 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router'
 import i18n from '@jetlinks-web-core/locales'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useMenuStore } from '@/store'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { isNavigationDisabled } from './useProjectNavigation'
 
 type MenuSearchItem = {
   key: string
@@ -31,6 +32,7 @@ export const useMenuSearch = () => {
     ancestors: MenuSearchItem['ancestors'] = [],
   ): MenuSearchItem[] => {
     menus.forEach((menu) => {
+      if (isNavigationDisabled(menu)) return
       const meta = menu.meta || {}
       const key = String(menu.name || menu.path)
       const title = meta.title ? String(i18n.global.t(String(meta.title))) : ''

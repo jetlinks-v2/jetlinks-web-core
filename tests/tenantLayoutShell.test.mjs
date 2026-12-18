@@ -30,13 +30,15 @@ function createLoader(stubs = {}) {
   return load
 }
 
-test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to /console/index, and controller provides 56px header + full mix tree', (t) => {
+test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to the current menu entry, and controller provides 56px header + full mix tree', (t) => {
   const tenantSource = readFileSync(resolve(src, 'layout/shells/TenantLayoutPage.vue'), 'utf8')
   assert.match(tenantSource, /layout="mix"/)
 
   const shellSource = readFileSync(resolve(src, 'layout/shells/BasicLayoutShell.vue'), 'utf8')
   assert.match(shellSource, /RouterLink/)
-  assert.match(shellSource, /\/console\/index/)
+  assert.match(shellSource, /:to="brandHomePath"/)
+  assert.match(shellSource, /menu\.defaultEntryPath/)
+  assert.doesNotMatch(shellSource, /to="\/console\/index"/)
 
   const scope = vue.effectScope()
   t.after(() => { scope.stop(); delete globalThis.window })

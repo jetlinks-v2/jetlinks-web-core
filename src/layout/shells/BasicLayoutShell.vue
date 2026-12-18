@@ -34,7 +34,7 @@
             :aria-label="layout.title"
             :title="layout.title"
           >
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+            <img v-if="layout.logo" class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
           </RouterLink>
           <a-button
@@ -75,9 +75,9 @@
         <div class="right-content">
           <RegistryComponent pageCode="layout" code="headerRight">
             <RouterLink
-              v-if="variant === 'tenant'"
+              v-if="variant === 'tenant' && !menu.hasResponeMenu && menu.defaultEntryPath"
               class="project-layout__back-workbench"
-              to="/console/index"
+              :to="brandHomePath"
             >
               <AIcon type="AppstoreOutlined" aria-hidden="true" />
               <span>{{ $t('Error404.backToWorkbench') }}</span>
@@ -140,6 +140,7 @@
 import { computed, watchEffect, type PropType, type VNode } from 'vue'
 import { RouterLink, type RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import {
   AiChat,
   BusinessApplicationSwitcher,
@@ -185,7 +186,8 @@ const props = defineProps({
   },
 })
 
-const brandHomePath = computed(() => (props.variant === 'tenant' ? '/console/index' : '/'))
+const menu = useMenuStore()
+const brandHomePath = computed(() => props.variant === 'tenant' ? menu.defaultEntryPath || '/' : '/')
 
 const controller = useBasicLayoutControllerContext(props.layout)
 

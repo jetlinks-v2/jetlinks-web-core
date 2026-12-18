@@ -73,13 +73,14 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
       vue: Vue, 'vue-router': { useRoute, useRouter },
       'vue-i18n': { useI18n: () => ({ t: key => key }) },
       './organizations/useOrganizationContext': { useOrganizationContext: () => Vue.reactive({ activeId: 'org-a', activeOrganization: { id: 'org-a' } }) },
-      './useWorkspaceNavigation': { useWorkspaceNavigation: () => ({ searchEntries: Vue.ref([]) }) },
+      '../../composables/useAccountManagerConfig': { useAccountManagerConfig: () => Vue.ref({ name: 'Test', qrCode: 'manager.png', workTime: '' }) },
+      './console-home/useConsoleProjectBrand': { useConsoleProjectBrandStore: () => ({}) },
       '@jetlinks-web-core/store/menu': { useMenuStore: () => Vue.reactive({ siderMenus: [] }) },
       '@jetlinks-web-core/layout/components/AiChat/useGlobalHomeAgent': { useGlobalHomeAgent() {} },
       '../../assets/workspace/brand.svg': asDefault('brand.svg'),
       '@jetlinks-web-core/layout/components/RouteContentSurface/index.vue': asDefault(surface),
     }
-    for (const item of ['./WorkspaceAllFunctions.vue', './organizations/WorkspaceOrganizationSwitcher.vue', '@jetlinks-web-core/layout/components/AiChat/index.vue', '@jetlinks-web-core/layout/components/Language.vue', '@jetlinks-web-core/layout/components/LayoutSidebarUser.vue', '@jetlinks-web-core/layout/components/Notice.vue']) dependencies[item] = asDefault(page(''))
+    for (const item of ['./console-home/ConsoleProjectLogo.vue', './console-home/ConsoleQrCode.vue', './organizations/WorkspaceOrganizationSwitcher.vue', '@jetlinks-web-core/layout/components/AiChat/index.vue', '@jetlinks-web-core/layout/components/Language.vue', '@jetlinks-web-core/layout/components/LayoutSidebarUser.vue', '@jetlinks-web-core/layout/components/Notice.vue']) dependencies[item] = asDefault(page(''))
     Layout = loadSource(shellSource, dependencies, true).default
   }
   const hmrId = hotLayout ? `navigation-shell-${Math.random()}` : undefined
@@ -100,7 +101,7 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
   const app = renderer.createApp({ setup: () => () => Vue.h(PageRouteView, { skeletonVariant: rootVariant }) })
   app.use(router)
   app.component('AIcon', page(''))
-  for (const name of ['AConfigProvider', 'AButton', 'AAutoComplete', 'AInput', 'ADropdown', 'AMenu', 'AFlex']) app.component(name, Vue.defineComponent({ setup: (_props, { slots }) => () => Vue.h('div', slots.default?.()) }))
+  for (const name of ['AConfigProvider', 'APopover', 'AButton', 'AAutoComplete', 'AInput', 'ADropdown', 'AMenu', 'AFlex']) app.component(name, Vue.defineComponent({ setup: (_props, { slots }) => () => Vue.h('div', slots.default?.()) }))
   await router.push('/console/index')
   app.mount(root)
   await flush()

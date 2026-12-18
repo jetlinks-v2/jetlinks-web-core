@@ -110,7 +110,7 @@ export function useLoginSuccess() {
     }
 
     const platformLogin = canUsePlatformEntry(router)
-    const isPlatformAdmin = platformLogin ? await userStore.resolvePlatformAdmin() : false
+    if (platformLogin) await userStore.resolvePlatformAdmin()
     if (platformLogin && getToken() !== token) return
 
     if (options?.redirectTo) {
@@ -126,7 +126,7 @@ export function useLoginSuccess() {
     }
 
     // 会话失效会记录来源地址；主动退出已在登录守卫中清理该状态。
-    const loginRedirect = toLoginRedirectHref(takeLoginRedirect(route.query.redirect), isPlatformAdmin)
+    const loginRedirect = toLoginRedirectHref(takeLoginRedirect(route.query.redirect))
     if (loginRedirect) {
       window.location.href = loginRedirect
       return
@@ -148,13 +148,6 @@ export function useLoginSuccess() {
       }
     }
 
-    // let url = '/'
-    // if (!menuStore.hasResponeMenu) {
-    //   // const initResp = await getUserInit()
-    //   // const hasInit = initResp.result.some(item => item.type === 'init')
-    //   // url = hasInit ? '/#/home/analysis' : '/#/information'
-    //   url = '/#/console/index'
-    // }
     const entry = getApplicationRuntimeEntry()
     if (entry.type === 'application') {
       window.location.href = createApplicationScopeUrl(`${location.origin}${location.pathname}#/`, entry.applicationId)
@@ -162,7 +155,7 @@ export function useLoginSuccess() {
     }
     window.location.href = isBusinessApplicationRuntime()
       ? createProjectRuntimeHref(currentProjectCode)
-      : toDefaultLoginSuccessHref(isPlatformAdmin)
+      : toDefaultLoginSuccessHref()
   }
 
   return {

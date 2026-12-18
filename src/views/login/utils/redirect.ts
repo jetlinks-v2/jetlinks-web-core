@@ -117,11 +117,9 @@ export const canUsePlatformEntry = (router: Router) => {
   return !fixedProject && !projectCode
 }
 
-export const toLoginRedirectHref = (redirect: string, isPlatformAdmin: boolean) => {
-  if (!redirect || (isPlatformAdmin && /^\/console(?:[/?#]|$)/i.test(redirect))) return ''
+export const toLoginRedirectHref = (redirect: string) => {
+  if (!redirect) return ''
   return redirect.includes('#/') ? redirect : toRuntimeHashHref(redirect)
 }
 
-export const toDefaultLoginSuccessHref = (isPlatformAdmin = false) => (
-  toRuntimeHashHref(isPlatformAdmin && !getProjectRuntimeConfig().fixedProject ? '/admin' : '/')
-)
+export const toDefaultLoginSuccessHref = () => toRuntimeHashHref('/')

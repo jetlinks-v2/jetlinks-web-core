@@ -10,7 +10,7 @@ import microApp from '@micro-zoe/micro-app'
 import { collectCoreRouteOverrides } from './globModules'
 import { resolveCoreRoutes } from './coreRoutes'
 import { RouteSecurityLevel, usesShareSession } from './types'
-import { platformEntryRedirect } from './platform-entry'
+import { platformEntryRedirect, shouldUseDefaultEntry } from './platform-entry'
 import { DefaultApplicationEntryError } from './default-entry'
 import { shallowRef, toValue } from 'vue'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -87,6 +87,7 @@ const router = createRouter({
 
 microApp.router.setBaseAppRouter(router)
 const hasPlatformEntry = canUsePlatformEntry(router)
+const hasTenantEntry = router.hasRoute('saas-tenant-root')
 
 // ============ 路由守卫优化 ============
 
@@ -155,7 +156,6 @@ const handleApplicationStartupError = (
 const getAdministratorRouteRedirect = (to: RouteLocationNormalized) => {
   const user = useUserStore()
   const redirect = hasPlatformEntry && platformEntryRedirect(to, user.isPlatformAdmin)
-  if (redirect === '/admin') return { path: redirect, replace: true }
 
   const denied = to.matched.some(({ meta }) => (
     (meta.security === RouteSecurityLevel.SUPER_ADMIN && !user.isSuperAdmin)
@@ -245,17 +245,24 @@ const getRoutesByServer = async (
   next: NavigationGuardNext
 ) => {
   try {
-    const hasAddedMenuRoutes = await ensureMenuRoutes(router, shouldSkipMenuFetch(to))
+    const skipMenu = shouldSkipMenuFetch(to)
+    const hasAddedMenuRoutes = await ensureMenuRoutes(router, skipMenu)
+    const menu = useMenuStore()
+    if (hasTenantEntry && !skipMenu && menu.initialized && shouldUseDefaultEntry(to, menu)) {
+      const path = menu.defaultEntryPath
+      next(path ? { path, replace: true } : forbiddenLocation(to.query, true))
+      return
+    }
     if (hasAddedMenuRoutes) {
       // 按路径重新匹配，避免沿用菜单加载前命中的 error 路由名而继续显示 404。
       next({ path: to.path, query: to.query, hash: to.hash, replace: true })
       return
     }
 
-    if (to.path !== NOT_FOUND_PATH && !shouldSkipMenuFetch(to) && !isPublicRoute(to)
+    if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to)
       && ((to.name === 'account/center' && isProjectRuntime())
         || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
-      && useMenuStore().hasNoAccessibleMenu) {
+      && (menu.hasNoAccessibleMenu || (hasTenantEntry && !menu.hasResponeMenu))) {
       next(forbiddenLocation(to.query, true))
       return
     }
@@ -264,6 +271,10 @@ const getRoutesByServer = async (
   } catch (error) {
     console.error('[Router] 获取服务端路由失败:', error)
     if (handleApplicationStartupError(error, to, next)) return
+    if (hasTenantEntry && !isPublicRoute(to) && to.path !== NOT_FOUND_PATH) {
+      next(forbiddenLocation(to.query))
+      return
+    }
     next()
   }
 }
@@ -276,9 +287,9 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
       await bootstrapSession(false, hasPlatformEntry)
       await ensureMenuRoutes(router, false)
     }
-    if (menu.firstMenuPath) {
+    if (menu.defaultEntryPath) {
       const { reason, ...query } = to.query
-      next({ path: menu.firstMenuPath, query, replace: true })
+      next({ path: menu.defaultEntryPath, query, replace: true })
     } else if (menu.hasNoAccessibleMenu) {
       next()
     } else {

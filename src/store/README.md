@@ -28,6 +28,8 @@
 
 ## 状态边界
 
+`useMenuStore()` 在一次有效菜单请求完成后同步更新路由、按钮权限和 `siderMenus`。运营端根据原始菜单数组是否为空选择导航，模块筛选不会把非空响应切换到租户默认菜单。只有 `initialized` 为真时，`hasResponeMenu` 才能用于选择布局。`firstMenuPath` 表示可访问的业务菜单首页，`defaultEntryPath` 在运营端空菜单时指向租户默认首页。两者均随会话重置，不持久化。
+
 - 弹窗开关、临时输入、一次性表单草稿优先留在组件或 composable；跨页面共享、路由守卫依赖、全局配置和权限上下文才进入 Store。
 - 通过 `storeToRefs` 消费响应式 state，动作从 Store 实例调用；不要在页面复制同一请求或直接改动 Store 内部状态。
 - 服务端数据由 Store action 统一拉取时，说明缓存、刷新和错误策略；涉及项目/业务应用 Scope 时同时核验对应 utils 与请求拦截器。

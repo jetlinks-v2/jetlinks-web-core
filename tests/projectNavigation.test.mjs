@@ -33,7 +33,7 @@ function createLoader(stubs = {}, env = {}) {
 }
 
 const runtimeStubs = {
-  './project-storage': {}, './request-context': {}, './deployment': {},
+  './project-storage': {}, './request-context': {}, './deployment': {}, './consts': { isSubApp: false },
   '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
 }
 
@@ -80,7 +80,7 @@ function harness(t, { variant = 'project', menus = menuTree(), path = '/a/list/s
   const load = createLoader({
     ...runtimeStubs,
     'vue-router': { useRoute: () => route, useRouter: () => ({ push: target => { pushes.push(target); return Promise.resolve() } }) },
-    '@vueuse/core': { useWindowScroll: () => ({ y: vue.ref(0) }) },
+    '@vueuse/core': { useMediaQuery: () => vue.ref(false), useWindowScroll: () => ({ y: vue.ref(0) }) },
     pinia: { storeToRefs: vue.toRefs },
     '@jetlinks-web-core/hooks': { useResponsiveLayoutDimensions: () => ({ layoutConfig: vue.ref({}) }) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => store },
@@ -204,7 +204,11 @@ test('query changes, equivalent menu refresh and width correction preserve manua
   c.handleOpenKeysChange([])
   route.query = { page: '2' }
   store.siderMenus = menuTree()
-  c.state.collapsed = true
+  c.narrow.value = true
+  await vue.nextTick()
+  assert.equal(c.state.collapsed, true)
+  assert.deepEqual(c.state.openKeys, [])
+  c.narrow.value = false
   await vue.nextTick()
   assert.deepEqual(c.state.openKeys, [])
   assert.equal(c.state.collapsed, false)
