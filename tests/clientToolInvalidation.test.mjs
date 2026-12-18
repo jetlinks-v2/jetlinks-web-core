@@ -24,6 +24,10 @@ const load = filename => {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
   } }).outputText;
   new Function('require', 'exports', code)(id => {
+    if (id === '@jetlinks-web/core') return { request: {} };
+    if (id === '@jetlinks-web/constants') return {};
+    if (id === '@jetlinks-web/utils') return { getToken: () => undefined };
+    if (id === '@jetlinks-web-core/utils/comm') return { getBaseApi: () => '/api' };
     if (id === '@jetlinks-web-core/locales') return { __esModule: true, default: { global: { t: key => `${locale}${key}` } } };
     if (id === '@jetlinks-web-core/utils/ai-client-tool-request') return { withAiClientToolSilentRequest: fn => fn() };
     if (id === '@jetlinks-web-core/router') return { __esModule: true, default: router };

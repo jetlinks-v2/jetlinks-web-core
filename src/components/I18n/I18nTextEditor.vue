@@ -24,13 +24,13 @@ const emit = defineEmits<{
   (event: 'update:visible', value: boolean): void
   (event: 'confirm', value: I18nTextMessages): void
 }>()
-const { t, editor, formData, languages, activeLanguage, defaultText, preview, error, saving, handleCancel, handleOk, focusEditor } = useI18nTextDialog(props, emit)
+const { t, editor, formData, languages, activeLanguage, defaultText, preview, error, dirty, saving, handleCancel, handleOk, focusEditor } = useI18nTextDialog(props, emit)
 function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); handleCancel() }
   else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); handleOk() }
 }
-defineExpose({ confirm: handleOk, cancel: handleCancel, focus: focusEditor, saving })
+defineExpose({ confirm: handleOk, cancel: handleCancel, focus: focusEditor, saving, dirty })
 </script>
 <style scoped>
 .i18n-text-workspace { padding: 0 0 4px; }

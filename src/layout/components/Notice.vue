@@ -49,7 +49,11 @@ const resolvePopupContainer = (triggerNode: HTMLElement) => (
 </script>
 
 <style scoped lang="less">
-.notice-container { display: flex; align-items: center; }
+.notice-container {
+  display: flex;
+  align-items: center;
+  :deep(.ant-badge-count) { pointer-events: none; }
+}
 .notice-trigger {
   display: inline-flex; align-items: center; justify-content: center;
   width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: var(--r-2);

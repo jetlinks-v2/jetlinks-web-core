@@ -1,12 +1,15 @@
 import { resolveFileUrl } from '@jetlinks-web-core/utils/file-url'
 import {request} from '@jetlinks-web/core'
-import {getToken} from "@jetlinks-web/utils";
+import {getImage, getToken} from "@jetlinks-web/utils";
 import { TOKEN_KEY_URL} from '@jetlinks-web/constants';
 import { getBaseApi } from '@jetlinks-web-core/utils/request-context'
+import type { AgentPagePointDeclaration } from '@jetlinks-web-core/types/agent-page-point'
 
 export const FileStatic = '/file/upload'
 export const FileStaticPath = () => `${getBaseApi()}${FileStatic}`
 export const getFileUrlById = (id: string) => resolveFileUrl(id) || `${getBaseApi()}/file/${id}?${TOKEN_KEY_URL}=${getToken()}`
+/** Local image resources and server files retain the same public URL semantics. */
+export const getImageUrl = (id: string) => id.includes('localhost') ? getImage(id.replace('localhost', '')) : getFileUrlById(id)
 export const fileUpload = (data: any) => request.post(FileStatic, data)
 // 分片上传
 export const fileShardingUpload = (sessionId: string, offset: number, length: number, data: any) => request.post(`/file/upload/sharding/${sessionId}?offset=${offset}&length=${length}`, data);
@@ -42,11 +45,11 @@ export const lowCodeUrl = () => request.get('/system/config/low-code')
 export { getTokenConfig, getTokenRedirect } from './share-authorization'
 
 export const AI_AGENT_MANAGER_SERVICE_ID = 'aiAgentService:agentManager'
-export const existsAiAgentSupport = () => request.get<boolean>(`/command-supports/service/${AI_AGENT_MANAGER_SERVICE_ID}/exists`)
+export const existsAiAgentSupport = (): Promise<import('@jetlinks-web/types').AxiosResponseRewrite<boolean>> => request.get(`/command-supports/service/${AI_AGENT_MANAGER_SERVICE_ID}/exists`)
 
 // 查询当前部署智能体
 export const queryAgentList = (clientType: string, clientId: string) => request.get(`/ai/agent/deploy/${clientType}/${clientId}`)
-export const saveAgentList = (data: any) => request.post(`/ai/agent/deploy/client/pagePoint/_save`, data)
+export const saveAgentList = (data: AgentPagePointDeclaration[]) => request.post(`/ai/agent/deploy/client/pagePoint/_save`, data)
 export const getAgentDetailById = (agentId: string) => request.get(`/ai/agent/deploy/${agentId}/_detail`)
 export interface AgentSessionSubjectQuery {
   subjectType?: string;

@@ -19,8 +19,11 @@ import { routerFallback } from '@jetlinks-web-core/utils/navigation'
 import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-path'
 import { getProjectStorage, isProjectStorageEnabled } from '@jetlinks-web-core/utils/project-storage'
 import { isAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request'
-import { applyApplicationScopeHeaders, type MenuApplicationScope } from '@jetlinks-web-core/utils/application-scope'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import {
+    applyApplicationScopeHeaders,
+    type MenuApplicationScope,
+} from '@jetlinks-web-core/utils/application-scope'
+import { getApplicationRuntimeEntry, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import microApp from '@micro-zoe/micro-app'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { dispatchSocketSubscriptionError } from '@jetlinks-web-core/utils/websocket-subscriptions'
@@ -158,7 +161,7 @@ export const initPackages = ({ accountOnly = false } = {}) => {
         .replace(/\/undefined(?=\/|$)/g, '')
         .replace(/\/$/, '')
       const params = new URLSearchParams({ [tokenKey]: projectStorage.token })
-      const domain = String(projectStorage.domain || projectContext.projectId || '').trim()
+      const domain = getRequestTenantDomain()
       if (domain) params.set('X-Tenant-Domain', domain)
       url = `${api}/messaging/${encodeURIComponent(projectStorage.token)}?${params}`
     }
@@ -188,12 +191,13 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
     tokenExpiration: (err?: AxiosError) => {
       const token = getToken()
       const requestToken = err?.config?.headers.get(TOKEN_KEY)
-      if (isCreateTokenRefresh && requestToken && requestToken !== token) {
+      if (requestToken && requestToken !== token && (isCreateTokenRefresh || isCloudTenantRuntime())) {
         throw new CanceledError('session_changed')
       }
+      if (isCreateTokenRefresh && err?.config?.url === '/user-token/reset') throw err
       if (!token || !isCreateTokenRefresh) {
         clearVerifyCache()
-        jumpLogin()
+        jumpLogin({ expiredToken: typeof requestToken === 'string' ? requestToken : undefined })
       }
     },
     handleReconnect: host.handleReconnect ?? (() => Promise.resolve()),

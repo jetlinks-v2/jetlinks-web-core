@@ -1,5 +1,6 @@
 export const USER_CENTER_MENU_CODE = 'account-center'
 export const USER_CENTER_MENU_BUTTON_CODE = 'user-center-passwd-update'
+export const USER_CENTER_PERSONAL_TOKEN_ADD_BUTTON_CODE = 'personal-token-add'
 export const messageSubscribe  = 'message-subscribe'
 
 export const ACCESS_AI_AGENT_CODE = 'access-ai-agent-code'
@@ -7,6 +8,9 @@ export const ACCESS_AI_AGENT_CODE = 'access-ai-agent-code'
 export const OWNER_KEY = import.meta.env.VITE_APP_NAME
 
 export const langKey = 'Accept-Language'
+
+// 实际请求语言可能被平台策略回退，手动偏好需要独立保存。
+export const frontLanguagePreferenceKey = 'jetlinks-front-language-preference'
 
 //规则编排国际化LocalStorage的key
 export const ruleEditorKey = 'editor-language'

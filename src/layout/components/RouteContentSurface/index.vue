@@ -9,7 +9,7 @@
       :background="panel.background"
       :bordered="panel.bordered"
     >
-      <PageRouteView />
+      <PageRouteView transition />
     </ContentPanel>
   </div>
 
@@ -19,7 +19,7 @@
   -->
   <template v-else>
     <div ref="chromeElement" class="route-content-surface__chrome"></div>
-    <PageRouteView />
+    <PageRouteView transition />
   </template>
 </template>
 
@@ -82,7 +82,8 @@ providePageChromeTarget(chromeElement)
 .route-content-surface__chrome {
   flex: 0 0 auto;
 
-  &:empty {
+  &:empty,
+  &:not(:has(> :not(:empty))) {
     display: none;
   }
 }

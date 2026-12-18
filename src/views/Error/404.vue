@@ -8,7 +8,7 @@
           </p>
           <div class="error-404-page__actions">
             <a-button type="primary" @click="goWorkbench">
-              {{ t(isProject || menu.hasResponeMenu ? 'Error404.backToHome' : 'Error404.backToWorkbench') }}
+              {{ t(isProject ? 'Error404.backToHome' : 'Error404.backToWorkbench') }}
             </a-button>
             <a-button @click="goBack">
               {{ t('Error404.goBack') }}
@@ -27,18 +27,16 @@ import { useRoute, useRouter } from 'vue-router'
 import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
-import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const isProject = isProjectRuntime()
-const menu = useMenuStore()
 const missingPath = computed(() => route.fullPath || '')
 
 const goWorkbench = () => {
-  void router.push(isProject ? '/' : menu.defaultEntryPath || '/')
+  void router.push(isProject ? '/' : '/console/index')
 }
 
 const goBack = () => {

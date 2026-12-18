@@ -62,6 +62,8 @@ interface AiClientToolOutputContractBase {
   delivery?: AiClientToolRoutingResultDelivery
   fields?: AiClientToolOutputField[]
   ordering?: AiClientToolOrdering
+  defaultPurpose?: AiClientToolProducerPort['defaultPurpose']
+  purposeArgument?: string
 }
 
 export interface AiClientToolLookupOutput extends AiClientToolOutputContractBase {
@@ -325,6 +327,7 @@ export const defineAiClientToolContract = (
         mediaType: output.mediaType || 'application/json',
         shape: output.shape,
         audience: output.audience,
+        ...(output.defaultPurpose ? { defaultPurpose: output.defaultPurpose, purposeArgument: output.purposeArgument } : {}),
       })),
       produces: routingOutputs.map(output => output.name),
       outputShapes: routingOutputs.map(output => output.shape),

@@ -35,14 +35,15 @@ const transformCoreRouteToMenu = (
   const routeMeta = (route.meta || {}) as Record<string, any>
   const children = (route.children || [])
     .map(item => transformCoreRouteToMenu(item, context))
-    .filter((item): item is RouteRecordRaw => item !== null)
+    .filter(Boolean) as RouteRecordRaw[]
 
   if (!shouldShowOverrideRoute(route, context)) return null
   if (!routeMeta.title && !children.length) return null
 
-  const menu = { ...route }
-  if (menu.children) menu.children = children
-  return menu
+  return {
+    ...route,
+    children: children.length ? children : undefined,
+  }
 }
 
 export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
@@ -63,18 +64,13 @@ export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
   return [...overrideMenuMap.values()]
 }
 
-export const getFirstMenuPath = (
-  routes: RouteRecordRaw[],
-  isRegisteredPage?: (path: string) => boolean,
-) => {
+export const getFirstMenuPath = (routes: RouteRecordRaw[]) => {
   const findPath = (items: RouteRecordRaw[]): string | undefined => {
     for (const item of items) {
-      if (item.path === '/' || item.meta?.hideInMenu || item.meta?.disabled) continue
+      if (item.path === '/' || item.meta?.hideInMenu) continue
       const childPath = item.children?.length ? findPath(item.children) : undefined
       if (childPath) return childPath
-      // 授权树也能引用模块已注册的页面，此时菜单本身只有布局组件。
-      if (!item.redirect && item.path && (hasMenuPageComponent(item)
-        || (!item.children?.length && isRegisteredPage?.(item.path)))) {
+      if (!item.redirect && item.path && hasMenuPageComponent(item)) {
         return item.path
       }
     }

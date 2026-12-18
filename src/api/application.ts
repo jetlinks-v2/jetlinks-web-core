@@ -1,13 +1,7 @@
-import { request } from '@jetlinks-web/core'
-import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import { request, type Request } from '@jetlinks-web/core'
 import type { BasicLayoutVariant } from '@jetlinks-web-core/layout/runtime/layoutVariant'
 
-interface ApplicationRequest {
-  get<T>(url: string, data?: unknown, config?: Record<string, unknown>): Promise<AxiosResponseRewrite<T>>
-  post<T>(url: string, data?: unknown, config?: Record<string, unknown>): Promise<AxiosResponseRewrite<T>>
-}
-
-const applicationRequest = request as ApplicationRequest
+const http: Pick<Request, 'get' | 'post'> = request
 
 export interface BusinessApplicationConfiguration {
   layoutVariant?: BasicLayoutVariant
@@ -30,7 +24,7 @@ export const uiList = () => request.get('/system/resources/ui', undefined, { app
 /** 确认裸路径的入口身份时，避免把尚未确认的应用 ID 当作租户域名发送。 */
 export const getMyBusinessApplications = (options: { tenantDomain?: false } = {}) => (
   // Older deployments may not expose this optional endpoint; the store handles fallback.
-  applicationRequest.get<BusinessApplicationEntity[]>('/business-application/me', undefined, {
+  http.get<BusinessApplicationEntity[]>('/business-application/me', undefined, {
     hiddenError: true,
     applicationScope: false,
     ...options,
@@ -45,12 +39,12 @@ export interface BusinessApplicationEntry {
 }
 
 /** 项目入口沿既有成员准入请求后端生成的目标，不从 URL 接收目标站点。 */
-export const getBusinessApplicationEntry = (id: string) => applicationRequest.get<BusinessApplicationEntry>(
+export const getBusinessApplicationEntry = (id: string) => http.get<BusinessApplicationEntry>(
   `/business-application/${encodeURIComponent(id)}/_redirect`, undefined,
   { applicationScope: false, tenantDomain: false, hiddenError: true },
 )
 
-export const bindMyBusinessApplication = (id: string) => applicationRequest.post<void>(
+export const bindMyBusinessApplication = (id: string) => http.post<void>(
   `/business-application/${encodeURIComponent(id)}/users/me/_bind`, undefined,
   { applicationScope: false, hiddenError: true },
 )

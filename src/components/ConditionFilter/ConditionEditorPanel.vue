@@ -1,11 +1,14 @@
 ﻿<script setup lang="ts">
-import type { PropType } from 'vue'
+import { defineAsyncComponent, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConditionOptionPanel from './ConditionOptionPanel.vue'
+import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import ValueItem from '../Search/Filter/ValueItem.vue'
 import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
-import { isConditionFieldArrayTermType } from './schema'
+import { isConditionFieldArrayTermType, isNestedConditionTerm } from './schema'
+import { buildQueryFilter, cloneTerms } from './utils'
+import { isSetTermType } from '../Search/Filter/setting'
 
 const props = defineProps({
   column: {
@@ -20,6 +23,7 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  seedValue: { default: undefined },
 })
 
 const emit = defineEmits<{
@@ -31,6 +35,7 @@ const { t: $t } = useI18n()
 const columnsMap = useColumnsMap()
 const optionsMap = useColumnItemOptions()
 const draftValue = ref<any>()
+const NestedConditionFilter = defineAsyncComponent(() => import('./ConditionFilter.vue'))
 
 const currentColumn = computed(() => {
   if (!props.column) {
@@ -55,10 +60,11 @@ const currentColumn = computed(() => {
 
 const title = computed(() => currentColumn.value?.title || '')
 const termType = computed(() => props.term?.termType)
+const isNestedMode = computed(() => isNestedConditionTerm(currentColumn.value?.search, termType.value))
 const optionPanelConfig = computed(() => currentColumn.value?.search?.optionPanel)
-const isOptionPanelMode = computed(() => ['select', 'tree', 'treeSelect'].includes(currentColumn.value?.search?.type || '') || !!optionPanelConfig.value?.loadOptions)
+const isOptionPanelMode = computed(() => !isNestedMode.value && (['select', 'tree', 'treeSelect'].includes(currentColumn.value?.search?.type || '') || !!optionPanelConfig.value?.loadOptions))
 const hideTitle = computed(() => optionPanelConfig.value?.hideTitle ?? isOptionPanelMode.value)
-const panelWidth = computed(() => `${optionPanelConfig.value?.width || (isOptionPanelMode.value ? 320 : 280)}px`)
+const panelWidth = computed(() => isNestedMode.value ? 'min(420px, calc(100vw - 32px))' : `${optionPanelConfig.value?.width || (isOptionPanelMode.value ? 320 : 280)}px`)
 const optionPanelValue = computed(() => draftValue.value)
 const optionPanelOptions = computed(() => {
   const options = currentColumn.value?.search?.options
@@ -70,7 +76,7 @@ const resolvedOptionPanelConfig = computed(() => ({
 }))
 
 const cloneValue = (value: any) => {
-  return Array.isArray(value) ? [...value] : value
+  return Array.isArray(value) ? isNestedMode.value ? cloneTerms(value) : [...value] : value
 }
 
 const initDraft = () => {
@@ -81,7 +87,7 @@ const initDraft = () => {
     return
   }
 
-  draftValue.value = cloneValue(props.term?.value ?? search.defaultValue)
+  draftValue.value = cloneValue(props.seedValue ?? props.term?.value ?? search.defaultValue)
 
   if (draftValue.value === undefined && isConditionFieldArrayTermType(search, termType.value)) {
     draftValue.value = ['btw', 'nbtw'].includes(termType.value || '') ? [undefined, undefined] : []
@@ -89,6 +95,7 @@ const initDraft = () => {
 }
 
 const canApply = computed(() => {
+  if (isNestedMode.value) return Array.isArray(draftValue.value) && buildQueryFilter(draftValue.value, currentColumn.value?.search?.nestedFields).terms.length > 0
   if (!termType.value) {
     return false
   }
@@ -98,14 +105,14 @@ const canApply = computed(() => {
   }
 
   if (isConditionFieldArrayTermType(currentColumn.value?.search, termType.value)) {
-    return Array.isArray(draftValue.value) && draftValue.value.some(item => item !== undefined && item !== null && item !== '')
+    return Array.isArray(draftValue.value) && draftValue.value.length > 0 && draftValue.value.every(item => item !== undefined && item !== null && item !== '' && (typeof item !== 'number' || Number.isFinite(item)))
   }
 
   return draftValue.value !== undefined && draftValue.value !== null && draftValue.value !== ''
 })
 
 const shouldCloseOnValueUpdate = computed(() =>
-  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || ''),
+  ['date', 'time', 'timeRange', 'rangePicker'].includes(currentColumn.value?.search?.type || '') && !isSetTermType(termType.value),
 )
 
 const setDraftValue = (value: any) => {
@@ -146,11 +153,11 @@ const onSubmit = (options?: ConditionFilterSubmitOptions) => {
 }
 
 const onConfirmKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Enter' && !event.isComposing && !isOptionPanelMode.value && !shouldCloseOnValueUpdate.value) onSubmit()
+  if (event.key === 'Enter' && !event.isComposing && !isNestedMode.value && !isOptionPanelMode.value && !shouldCloseOnValueUpdate.value) onSubmit()
 }
 
 watch(
-  () => [props.column, props.term?.termType, props.term?.value],
+  () => [props.column, props.term?.termType, props.term?.value, props.seedValue],
   () => {
     initDraft()
   },
@@ -160,7 +167,12 @@ watch(
 
 <template>
   <div class="condition-editor-panel" :class="{ 'condition-editor-panel--compact': hideTitle }" :style="{ width: panelWidth }" @keydown="onConfirmKeydown">
-    <div v-if="!hideTitle" class="condition-editor-panel__title">{{ $t('components.ConditionFilter.editor.title', { title }) }}</div>
+    <div v-if="!hideTitle" class="condition-editor-panel__title" :class="{ 'condition-editor-panel__title--help': currentColumn?.help }">
+      <span>{{ $t('components.ConditionFilter.editor.title', { title }) }}</span>
+      <ConditionFieldHelp v-if="currentColumn?.help" :field="currentColumn" v-slot="{ onKeydown, setTrigger }">
+        <button :ref="setTrigger" type="button" class="condition-editor-panel__help" :aria-label="$t('components.ConditionFilter.fieldHelp')" @click.stop @keydown="onKeydown"><AIcon type="QuestionCircleOutlined" /></button>
+      </ConditionFieldHelp>
+    </div>
     <div class="condition-editor-panel__body">
       <slot
         name="value"
@@ -172,8 +184,13 @@ watch(
         :setValue="setDraftValue"
         :submit="onSubmit"
       >
+        <div v-if="isNestedMode" class="condition-editor-panel__nested">
+          <NestedConditionFilter :fields="currentColumn?.search?.nestedFields" :model-value="Array.isArray(draftValue) ? draftValue : []"
+            :placeholder="currentColumn?.search?.nestedPlaceholder" @update:model-value="setDraftValue" />
+          <a-button type="primary" size="small" :disabled="!canApply" @click="onSubmit({ close: true, source: 'commit' })">{{ $t('components.SearchFilter.valueItem.confirm') }}</a-button>
+        </div>
         <ConditionOptionPanel
-          v-if="isOptionPanelMode"
+          v-else-if="isOptionPanelMode"
           :value="optionPanelValue"
           :keyword="keyword"
           :options="optionPanelOptions"
@@ -204,6 +221,8 @@ watch(
   border-radius: var(--radius-jet-lg);
   box-shadow: var(--jet-theme-shadow);
 
+  &__nested { display: grid; gap: var(--space-3); > .ant-btn { justify-self: end; } }
+
   &--compact {
     padding: var(--space-2);
   }
@@ -214,7 +233,16 @@ watch(
     font-size: var(--fs-14);
     font-weight: 600;
     line-height: 1.375rem;
+
+    &--help {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
   }
+
+  &__help { display: inline-flex; align-items: center; flex: none; padding: 0; border: 0; background: transparent; color: var(--color-jet-text-secondary); cursor: help; line-height: inherit; }
 
   &__body {
     display: flex;

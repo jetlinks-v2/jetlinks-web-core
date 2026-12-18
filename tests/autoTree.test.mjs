@@ -73,7 +73,12 @@ function mountTree(bindings = {}, slots = {}) {
 test('runtime props reuse every original definition and preserve omitted controlled values', t => {
   const view = mountTree()
   t.after(() => view.app.unmount())
-  assert.equal(view.AutoTree.props, Tree.props)
+  for (const [key, definition] of Object.entries(Tree.props)) {
+    assert.equal(view.AutoTree.props[key], definition, key)
+  }
+  assert.equal(view.inner.attrs.class, 'jet-tree')
+  assert.equal(view.inner.props.itemHeight, 38)
+  assert.equal(typeof view.inner.slots.switcherIcon, 'function')
   assert.ok(Object.keys(Tree.props).length > 50)
   assert.equal(view.inner.props.height, 1)
   for (const key of ['expandedKeys', 'selectedKeys', 'checkedKeys', 'loadedKeys', 'virtual']) {
@@ -82,6 +87,15 @@ test('runtime props reuse every original definition and preserve omitted control
   assert.equal(view.inner.props.selectable, true)
   assert.equal(view.inner.props.checkable, false)
   assert.equal(view.container.children[0].type, 'tree-root', 'no extra DOM wrapper')
+})
+
+test('an undeclared animation does not create temporary expansion nodes and explicit motion stays untouched', async t => {
+  const view = mountTree(); t.after(() => view.app.unmount())
+  assert.equal(view.inner.props.motion, null)
+  const motion = { name: 'caller-motion' }
+  view.state.motion = motion; await nextTick(); assert.equal(view.inner.props.motion, view.state.motion)
+  view.state.motion = undefined; view.state.openAnimation = { name: 'legacy-animation' }; await nextTick()
+  assert.equal(view.inner.props.motion, undefined); assert.equal(view.inner.props.openAnimation.name, 'legacy-animation')
 })
 
 test('every declared event and future event receives its original arguments exactly once', t => {
@@ -146,11 +160,28 @@ test('all named slots, DOM attributes, callback props and custom data fields pas
   t.after(() => view.app.unmount())
   assert.deepEqual(rendered.map(([name]) => name).sort(), names.sort())
   for (const [, scope] of rendered) assert.deepEqual(scope, { key: 'slot-node', title: 'Original scope' })
-  for (const key of ['id', 'class', 'aria-label', 'data-test']) assert.equal(view.inner.attrs[key], view.state[key], key)
+  assert.equal(view.inner.attrs.class, 'existing-tree jet-tree')
+  for (const key of ['id', 'aria-label', 'data-test']) assert.equal(view.inner.attrs[key], view.state[key], key)
   assert.deepEqual(view.inner.attrs.style, { color: 'red' })
   assert.deepEqual(view.inner.props.fieldNames, fieldNames)
   assert.deepEqual(view.inner.props.treeData, treeData)
   assert.equal(view.inner.props.loadData, loadData)
   assert.equal(view.inner.props.filterTreeNode, filterTreeNode)
   for (const key of ['checkable', 'checkStrictly', 'draggable', 'multiple']) assert.equal(view.inner.props[key], true, key)
+})
+
+test('compact density adjusts the virtual estimate, preserving explicit itemHeight and switcher props', async t => {
+  const switcherIcon = () => h('custom-icon')
+  const view = mountTree({ density: 'compact', switcherIcon })
+  t.after(() => view.app.unmount())
+  assert.match(view.inner.attrs.class, /jet-tree--compact/)
+  assert.equal(view.inner.attrs.density, undefined)
+  assert.equal(view.inner.props.itemHeight, 34)
+  assert.equal(view.inner.props.switcherIcon, switcherIcon)
+  assert.equal(view.inner.slots.switcherIcon, undefined)
+  view.state.itemHeight = 50
+  view.state.density = 'default'
+  await nextTick()
+  assert.equal(view.inner.attrs.class, 'jet-tree')
+  assert.equal(view.inner.props.itemHeight, 50)
 })

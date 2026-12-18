@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
 import { fieldAccess, isEmpty } from './model'
-import type { FormAccess, FormField, FormLayout, FormSubmit, FormValidate, FormValues } from './types'
+import type { FormAccess, FormField, FormLayout, FormSubmission, FormSubmit, FormValidate, FormValues } from './types'
 
 interface SessionOptions {
   fields: () => FormField[]
@@ -11,7 +11,7 @@ interface SessionOptions {
   readonly: () => boolean
   submit: () => FormSubmit | undefined
   validate: () => FormValidate | undefined
-  submission?: () => 'full' | 'patch'
+  submission?: () => FormSubmission
   requiredMessage: () => string
   failedMessage: () => string
   change: (changes: FormValues) => void
@@ -34,7 +34,7 @@ export function useFormSession(options: SessionOptions) {
       return field ? [{ field, item, access: fieldAccess(field, item, options.access()) }] : []
     }))
   })
-  const writable = computed(() => new Map(entries.value.filter(entry => entry.access === 'write' && !options.readonly()).map(entry => [entry.field.key, entry.field])))
+  const writable = computed(() => new Map(entries.value.filter(entry => ['write', 'replace'].includes(entry.access) && !options.readonly()).map(entry => [entry.field.key, entry.field])))
   const values = computed<FormValues>(() => Object.assign(Object.create(null), baseline.value, changes.value))
   const dirty = computed(() => Object.keys(changes.value).length)
   const value = (key: string) => Object.hasOwn(changes.value, key) ? changes.value[key] : Object.hasOwn(baseline.value, key) ? baseline.value[key] : undefined
@@ -56,16 +56,18 @@ export function useFormSession(options: SessionOptions) {
   watch(changes, patch => options.change(cloneDeep(patch)))
   onScopeDispose(() => { alive = false })
 
-  function validate(key: string, next: unknown, snapshot = values.value) {
+  function validate(key: string, next: unknown, snapshot = values.value, partial = false) {
     const field = writable.value.get(key)
     if (!field) return undefined
-    return field.required && isEmpty(next) ? options.requiredMessage() : options.validate()?.(next, field, snapshot)
+    const access = options.access()?.[key]
+    if (typeof access === 'object' && access.display === 'masked' && access.filled && next === undefined) return undefined
+    return !partial && field.required && isEmpty(next) ? options.requiredMessage() : options.validate()?.(next, field, snapshot)
   }
 
   /** 单项确认只写入本地草稿，不触发宿主保存。 */
-  function commit(key: string, next: unknown) {
+  function commit(key: string, next: unknown, partial = false) {
     if (!canWrite(key) || saving.value) return false
-    const error = validate(key, next, { ...values.value, [key]: next })
+    const error = validate(key, next, { ...values.value, [key]: next }, partial)
     errors.value = { ...errors.value, [key]: error ?? '' }
     if (error) return false
     const patch = { ...changes.value }
@@ -86,17 +88,28 @@ export function useFormSession(options: SessionOptions) {
     failure.value = ''
   }
 
-  /** 只提交当前可写差异；失败保留草稿，卸载后的响应不再回写状态或发事件。 */
-  async function save() {
-    const submit = options.submit()
-    if (saving.value || !dirty.value || !submit) return
+  /** 宿主整体业务动作前收集已校验值；不依赖是否产生字段差异。 */
+  function collect(partial = false, snapshot: FormValues = values.value): FormValues | undefined {
+    if (saving.value) return
     const keys = options.submission?.() === 'patch' ? Object.keys(changes.value) : [...writable.value.keys()]
     errors.value = Object.fromEntries(keys.flatMap(key => {
-      const error = validate(key, value(key))
+      const error = validate(key, snapshot[key], snapshot, partial)
       return error ? [[key, error]] : []
     }))
     if (Object.keys(errors.value).length) return
-    const patch = cloneDeep(changes.value)
+    const readable = new Set(entries.value.filter(entry => ['write', 'read', 'replace'].includes(entry.access)).map(entry => entry.field.key))
+    return cloneDeep(Object.fromEntries(Object.entries(snapshot).filter(([key, value]) =>
+      options.submission?.() === 'create' ? canWrite(key) && value !== undefined : readable.has(key))))
+  }
+
+  /** 创建提交获准初值与修改，更新只提交差异；失败保留草稿，卸载后不回写。 */
+  async function save() {
+    const submit = options.submit()
+    const creating = options.submission?.() === 'create'
+    if (saving.value || options.readonly() || !submit || !creating && !dirty.value) return
+    const snapshot = collect()
+    if (!snapshot) return
+    const patch = creating ? snapshot : cloneDeep(changes.value)
     saving.value = true
     failure.value = ''
     try {
@@ -108,7 +121,7 @@ export function useFormSession(options: SessionOptions) {
         if (!Object.keys(fieldErrors).length) failure.value = options.failedMessage()
         return
       }
-      const readable = new Set(entries.value.filter(entry => entry.access !== 'denied' && entry.access !== 'hidden').map(entry => entry.field.key))
+      const readable = new Set(entries.value.filter(entry => ['write', 'read', 'replace'].includes(entry.access)).map(entry => entry.field.key))
       const accepted = Object.fromEntries(Object.entries({ ...patch, ...result?.values }).filter(([key]) => readable.has(key)))
       baseline.value = { ...baseline.value, ...cloneDeep(accepted) }
       changes.value = {}
@@ -121,5 +134,5 @@ export function useFormSession(options: SessionOptions) {
     }
   }
 
-  return { values, changes, errors, failure, saving, dirty, value, canWrite, commit, restore, save }
+  return { values, changes, errors, failure, saving, dirty, value, canWrite, commit, restore, collect, save }
 }

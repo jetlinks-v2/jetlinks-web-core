@@ -19,6 +19,8 @@
 
 ## 统一返回入口
 
+项目端顶栏已有返回按钮时，`PageBack` 会把文案和 `@back` 回调交给顶栏，隐藏页内按钮并折叠空的 `PageChrome`。同一头部内的其他内容和独立的贴合页签仍然显示。租户端、应用端、`?layout=false` 和独立页继续显示页内返回按钮。
+
 详情返回使用 `PageBack`，放在摘要卡片上方的独立 `PageChrome` 中。`PageBack` 提供左箭头、文字及统一 hover/focus 样式；必填 `label: string` 由页面提供翻译，点击发出无参数 `back` 事件，由页面执行原返回逻辑。组件不读路由、Store 或接口。通过 `@jetlinks-web-core/components` 具名导出并全局注册，也可从 `@jetlinks-web-core/components/PageBack/index.vue` 单独导入。
 
 ```vue

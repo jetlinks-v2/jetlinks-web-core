@@ -1,6 +1,6 @@
 import i18n from "@jetlinks-web-core/locales";
 
-export type CenterTabKey = 'HomeView' | 'BindThirdAccount' | 'Subscribe' | 'StationMessage' | 'PersonalToken';
+export type CenterTabKey = 'BasicInfo' | 'HomeView' | 'BindThirdAccount' | 'Subscribe' | 'StationMessage' | 'PersonalToken';
 export const tabList: { key: CenterTabKey; title: string }[] = [
     {
         key: 'BindThirdAccount',

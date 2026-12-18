@@ -4,6 +4,7 @@ export type * from './Form/types'
 export { default as SelectionSummary } from './SelectionSummary'
 import TitleComponent from './TitleComponent/index.vue'
 import DocumentHelp from './DocumentHelp'
+export { default as MarkdownPreview } from './MarkdownPreview'
 import ImageUpload from "./Upload/Image/ImageUpload.vue";
 import CardBox, {
     CardStatistic,
@@ -34,6 +35,7 @@ import CorePagination from './CorePagination'
 import CrudTable from './CrudTable/index.vue'
 import MetadataValueItem from './MetadataValueItem/index.vue'
 import VirtualScroll from './VirtualScroll/index.vue'
+import StreamList from './StreamList/index.vue'
 import TabsCard from './TabsCard/index.vue'
 import BatchImport from './BatchImport/index.vue'
 import Echarts from './Echarts'
@@ -96,6 +98,8 @@ import { TableActions, TableActionsItem } from './TableActions'
 import BasisSection from './BasisSection/index.vue'
 import AutoTree from './AutoTree'
 import NavigationTree from './NavigationTree'
+import ObjectNavigator from './ObjectNavigator'
+import PermissionButton from './PermissionButton'
 
 export default {
     install(app: App) {
@@ -129,6 +133,7 @@ export default {
           .component('CorePagination', CorePagination)
           .component('MetadataValueItem', MetadataValueItem)
           .component('VirtualScroll', VirtualScroll)
+          .component('StreamList', StreamList)
           .component('TabsCard', TabsCard)
           .component('BatchImport', BatchImport)
           .component('RemoteComponent', RemoteComponent)
@@ -193,6 +198,8 @@ export default {
           .component('BasisSection', BasisSection)
           .component('AutoTree', AutoTree)
           .component('NavigationTree', NavigationTree)
+          .component('ObjectNavigator', ObjectNavigator)
+          .component('JPermissionButton', PermissionButton)
 
         Object.entries(FormItemValue as Record<string, Component>).forEach(([key, component]) => {
             app.component(key, component)
@@ -235,14 +242,18 @@ export {
     TableActionsItem,
     BasisSection
 }
-export { AutoTree }
+export { AutoTree, PermissionButton }
 export { NavigationTree }
+export { ObjectNavigator }
+export { ObjectNavigatorContent, useObjectNavigator } from './ObjectNavigator'
+export type { ObjectNavigatorInput, ObjectNavigatorPage, ObjectNavigatorSource, ObjectNavigatorResolution } from './ObjectNavigator'
 export type { NavigationTreeProps, NavigationTreeOptions, NavigationTreeKey, NavigationTreeNode } from './NavigationTree'
 export { InlineEditSurface } from './InlineEditSurface'
 export { VirtualScroll }
+export { StreamList }
 export { default as VirtualTable } from './VirtualTable'
 export { InlineEditForm } from './InlineEditForm'
-export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
+export type { InlineEditEditorScope, InlineEditFieldDefinition, InlineEditFormLayout, InlineEditGroup, InlineEditMessages, InlineEditResult, InlineEditSubmit } from './InlineEditForm'
 export type { AutoTreeProps, AutoTreeInstance } from './AutoTree'
 export type { TableActionsItemProps, TableActionsItemSlotScope, TableActionsPlacement } from './TableActions'
 export { default as AutoFitText } from './AutoFitText/index.vue'
@@ -327,7 +338,12 @@ export { useResponsivePanel } from './Splitter/useResponsivePanel'
 
 export { default as ObjectTypeIcon } from './IconValue/ObjectTypeIcon.vue'
 export { getObjectTypeIcon, objectTypeIcons } from './IconValue/objectTypeIcons'
+export { getObjectMemberIcon } from './IconValue/objectMemberIcons'
 export { RelationSelector } from './RelationSelector'
 export type { RelationSelectorOptions, RelationSelectorOrigin, ObjectSpec, VariableObjectSpec, RelationSpec } from './RelationSelector'
 export * from './ObjectOverview'
+export * from './FeatureTour'
 export { default as RuleLine } from './RuleLine/index.vue'
+
+export { MetadataEditor, MetadataSectionEditor, MetadataFieldsEditor, MetadataTypeEditor, MetadataTypeView } from './Metadata'
+export type { MetadataDocument, MetadataSection, MetadataItem, MetadataValueType, MetadataSectionContext, MetadataColumn } from './Metadata'

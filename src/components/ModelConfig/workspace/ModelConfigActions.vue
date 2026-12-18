@@ -25,7 +25,13 @@
 import type { PropType } from 'vue'
 import type { ModelConfigWorkspace } from './useModelConfigWorkspace'
 
+type ConfigActionState = Pick<ModelConfigWorkspace,
+  'activeType' | 'configTab' | 'definitionViewMode' | 'editing' | 'fileSaving' | 'toggleDefinitionViewMode' | 'startEdit' | 'cancelEdit'> & {
+  text: Pick<ModelConfigWorkspace['text'], 'jsonFormat' | 'formFormat' | 'edit' | 'exitEdit' | 'save'>
+  saveEdit: () => void
+}
+
 defineProps({
-  workspace: { type: Object as PropType<ModelConfigWorkspace>, required: true }
+  workspace: { type: Object as PropType<ConfigActionState>, required: true }
 })
 </script>

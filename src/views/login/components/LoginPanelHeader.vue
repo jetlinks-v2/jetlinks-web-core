@@ -68,11 +68,13 @@ h2 {
 
 p {
   margin: var(--space-4) auto 0;
-  max-width: 21.4375rem;
+  max-width: 26rem;
   color: var(--jet-theme-text-secondary);
   font-size: var(--fs-16);
-  line-height: 1.25rem;
+  line-height: 1.5;
   text-align: center;
+  overflow-wrap: break-word;
+  word-break: auto-phrase;
 }
 
 h2 {

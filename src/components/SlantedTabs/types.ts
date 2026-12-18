@@ -22,7 +22,8 @@ export interface SlantedTabsProps {
   fill?: boolean
   /** 活动背景连接正文，仅补侧边界；首项直边贴合宿主外框。 */
   flush?: boolean
-  size?: 'default' | 'small'
+  /** auto 沿本组件容器宽度调整密度；文字保持完整，超出时继续滚动。 */
+  size?: 'default' | 'small' | 'auto'
   options: SlantedTabOption[]
   activeKey?: SlantedTabKey
   /** 保留当前被禁用项的选中态；仍阻止用户选择禁用项，默认关闭。 */

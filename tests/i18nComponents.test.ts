@@ -168,6 +168,31 @@ test('unmount invalidates a translation confirmation callback', async () => {
   assert.deepEqual(events, [])
 })
 
+test('disabled and readonly fields close translations and reject pending input callbacks', async () => {
+  const props = reactive<I18nTextFieldProps>({ field: 'name', label: 'Name', value: 'Original' })
+  const events: unknown[][] = []
+  const mounted = mountHook('en', () => useI18nTextField(props, (...args) => { events.push(args) }))
+  try {
+    for (const flag of ['disabled', 'readonly'] as const) {
+      mounted.state.visible.value = true
+      props[flag] = true
+      await nextTick()
+      assert.equal(mounted.state.visible.value, false)
+      mounted.state.handleValueChange('Late input')
+      mounted.state.saveI18nMessages({ en: 'Late translation' })
+      assert.deepEqual(events, [])
+      props[flag] = false
+      await nextTick()
+    }
+    mounted.state.visible.value = true
+    props.field = 'description'
+    await nextTick()
+    assert.equal(mounted.state.visible.value, false)
+    mounted.state.handleValueChange('Editable again')
+    assert.equal(events.length, 2)
+  } finally { mounted.unmount() }
+})
+
 test('core-only locales provide all labels and validation messages', () => {
   for (const { value: locale } of languageOptions) {
     const mounted = mountHook(locale, () => useI18nTextDialog({ visible: false, title: 'Name', maxLength: 64 }, () => {}))

@@ -97,6 +97,8 @@ security: RouteSecurityLevel.AUTHORIZED
 }
 ```
 
+只有 `redirect` 的配置仍是有效路由覆盖，例如运营端根入口重定向到工作台；不会因没有组件而被当作删除。重定向路由同样遵循 `handleHideInMenuFn` 的装配条件。
+
 ### 调试信息
 
 在开发环境下，控制台会输出路由覆盖信息：

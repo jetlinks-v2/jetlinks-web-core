@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import {
+import { build } from 'esbuild'
+import { fileURLToPath } from 'node:url'
+
+// 与应用访问测试一致，打包生产模块及其路径依赖，避免 Node 直接加载无扩展名的 TS 导入。
+const bundle = await build({
+  entryPoints: [fileURLToPath(new URL('../src/utils/application-scope.ts', import.meta.url))],
+  bundle: true, write: false, platform: 'node', format: 'esm',
+})
+const {
   APPLICATION_SCOPE_HEADER,
   PROJECT_APPLICATION_SCOPE,
   applyApplicationScopeHeaders,
@@ -10,7 +18,7 @@ import {
   resolveMenuApplicationScope,
   selectApplicationScope,
   setApplicationScope,
-} from '../src/utils/application-scope.ts'
+} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 
 const applications = [
   { id: 'application-a' },
@@ -36,6 +44,7 @@ const storage = {
   removeItem: key => values.delete(key),
 }
 
+assert.equal(resolveMenuApplicationScope(undefined, { pathname: '/app/application-b/', search: '' }, storage), 'application-b')
 setApplicationScope('application-a', storage)
 assert.equal(getApplicationScopeFromLocation({ search: '' }, storage), 'application-a')
 assert.equal(

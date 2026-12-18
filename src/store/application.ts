@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import { uiList } from "@jetlinks-web-core/api/application";
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
-import { createApplicationCodeUrl } from '@jetlinks-web-core/utils/application-scope'
 
 type ApplicationItemType = {
   id: string
@@ -23,7 +22,10 @@ type ApplicationItemType = {
 
 const normalizeApplicationPath = (item: ApplicationItemType) => {
   const configuredPath = typeof item.path === 'string' ? item.path.trim() : ''
-  return configuredPath || createApplicationCodeUrl(item.id)
+  // 微前端资源部署在独立目录，不能把 remoteEntry.js 改到业务应用的 SPA 入口。
+  if (configuredPath) return configuredPath
+  const id = item.id?.trim().replace(/^\/+|\/+$/g, '')
+  return id ? new URL(`/${encodeURIComponent(id)}`, window.location.origin).toString() : ''
 }
 
 export const useApplication = defineStore('application', () => {

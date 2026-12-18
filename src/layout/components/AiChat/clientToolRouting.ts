@@ -64,10 +64,13 @@ export interface AiClientToolProducerPort {
   shape: string
   /** Canonical visibility/delivery projection. Released routed-legacy ports may omit it. */
   audience?: AiClientToolOutputAudience
+  /** Invocation output use; the backend validates the declared enum argument and its default. */
+  defaultPurpose?: 'export' | 'intermediate'
+  purposeArgument?: string
 }
 
 /** Static consumer requirement. Source policy constrains provenance but never identifies a producer or argument. */
-export interface AiClientToolConsumerPort extends Omit<AiClientToolProducerPort, 'audience'> {
+export interface AiClientToolConsumerPort extends Omit<AiClientToolProducerPort, 'audience' | 'defaultPurpose' | 'purposeArgument'> {
   required: boolean
   sourcePolicy: AiClientToolSourcePolicy
   /** Exact scalar target for one admitted value from this canonical source port. */
@@ -666,9 +669,14 @@ const normalizeProducerPort = (value: unknown): AiClientToolProducerPort | undef
   const mediaType = normalizeText(value.mediaType, 160).toLowerCase()
   const shape = normalizeText(value.shape, 160).toLowerCase()
   const audience = normalizeEnum(value.audience, AI_CLIENT_TOOL_OUTPUT_AUDIENCES)
+  const defaultPurpose = normalizeEnum(value.defaultPurpose, ['export', 'intermediate'] as const)
+  const purposeArgument = normalizeText(value.purposeArgument, 160)
   if (value.audience !== undefined && !audience) return undefined
+  if ((value.defaultPurpose !== undefined || value.purposeArgument !== undefined)
+    && (!defaultPurpose || !purposeArgument || !['artifact', 'presentation'].includes(type || ''))) return undefined
   if (!name || !type || !mediaType || !shape) return undefined
-  return { name, type, mediaType, shape, ...(audience ? { audience } : {}) }
+  return { name, type, mediaType, shape, ...(audience ? { audience } : {}),
+    ...(defaultPurpose ? { defaultPurpose, purposeArgument } : {}) }
 }
 
 const normalizePorts = <T>(value: unknown, mapper: (item: unknown) => T | undefined): T[] => {
@@ -1147,6 +1155,7 @@ export const validateAiClientToolAnalyticalMeasureBinding = (
   source: AiClientToolAnalyticalMeasureBindingSource,
   binding: AiClientToolAnalyticalMeasureArgumentBinding,
   intentMeasures: readonly string[],
+  defaultMeasure?: string,
 ): boolean => {
   if (binding.valueCardinality !== 'exactly-one'
     || binding.encoding !== 'single-string'
@@ -1156,9 +1165,11 @@ export const validateAiClientToolAnalyticalMeasureBinding = (
   const matchingInputs = (source.inputs || []).filter(input => (
     isRecord(input) && normalizeText(input.id, 160) === binding.argument
   ))
-  if (matchingInputs.length !== 1 || hasInputDefault(matchingInputs[0])) return false
+  if (matchingInputs.length !== 1) return false
   const enumValues = exactStringEnumValues(inputValueType(matchingInputs[0]) || {})
   return !!enumValues
+    && (!hasInputDefault(matchingInputs[0])
+      || !!defaultMeasure && matchingInputs[0].defaultValue === defaultMeasure && enumValues.includes(defaultMeasure))
     && enumValues.length === intentMeasures.length
     && enumValues.every(value => intentMeasures.includes(value))
 }
@@ -1914,7 +1925,11 @@ export const validateAiClientToolRoutingMetadata = (
       const intentMeasures = Array.from(new Set(
         (analyticalCapability.semanticIntentBindings || []).flatMap(item => item.measures),
       ))
-      if (!validateAiClientToolAnalyticalMeasureBinding(tool, binding, intentMeasures)) {
+      if (!validateAiClientToolAnalyticalMeasureBinding(tool, binding, intentMeasures,
+        boundedBy && analyticalCapability.criteria.length === 1
+          && analyticalCapability.criteria[0] === 'top_n'
+          && analyticalCapability.ordering[0]?.producerGuaranteed
+          ? analyticalCapability.ordering[0].axis : undefined)) {
         addIssue(
           issues,
           'analytical_measure_binding_malformed',

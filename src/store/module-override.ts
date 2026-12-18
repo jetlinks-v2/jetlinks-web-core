@@ -1,5 +1,5 @@
 import type { StoreDefinition } from 'pinia'
-import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry-state'
 
 type AnyStoreDefinition = StoreDefinition<string, any, any, any>
 
@@ -23,7 +23,7 @@ const getModuleOverrideStore = (
 
     if (!moduleStores) continue
 
-    const matchedStore = Object.values(moduleStores).find((store) => {
+    const matchedStore = Object.values(moduleStores).find((store): store is AnyStoreDefinition => {
       return isStoreDefinition(store) && store.$id === storeId && store !== fallbackStore
     })
 
@@ -36,7 +36,7 @@ const getModuleOverrideStore = (
 }
 
 export const withModuleStoreOverride = <T extends AnyStoreDefinition>(useStore: T): T => {
-  const wrappedStore = ((...args: Parameters<T>): ReturnType<T> => {
+  const wrappedStore = ((...args: Parameters<AnyStoreDefinition>): ReturnType<T> => {
     const overrideStore = getModuleOverrideStore(useStore.$id, useStore) as T | undefined
     return (overrideStore || useStore)(...args)
   }) as T

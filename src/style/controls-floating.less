@@ -17,6 +17,11 @@
     box-shadow var(--duration-fast) var(--ease-out),
     transform var(--duration-press) var(--ease-out);
 
+  &.ant-btn-sm:not(.ant-btn-circle),
+  &.ant-btn-lg:not(.ant-btn-circle) {
+    border-radius: var(--shell-radius-control);
+  }
+
   &:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
     padding-inline: var(--space-4);
   }
@@ -157,7 +162,7 @@
   }
 
   /* 独立图标文本按钮（刷新、更多触发器、工具栏图标等）：自带柔和圆形底色，清晰传达按钮属性 */
-  &.ant-btn-text.ant-btn-icon-only:not(.ant-btn-dangerous):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(:disabled) {
+  &.ant-btn-text.ant-btn-icon-only:not(.ant-btn-dangerous):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):not(:disabled) {
     background: var(--shell-control-bg);
     color: var(--shell-btn-icon-ink);
 
@@ -184,7 +189,7 @@
     }
   }
 
-  &.ant-btn-text.ant-btn-icon-only:not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):disabled {
+  &.ant-btn-text.ant-btn-icon-only:not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):disabled {
     background: var(--shell-btn-disabled-bg);
     color: var(--shell-btn-disabled-ink);
   }
@@ -203,10 +208,15 @@
   }
 }
 
+/* 表单字段与组合控件外角一起收紧，工具栏与独立筛选器保持胶囊。 */
+.ant-form {
+  --shell-field-radius: var(--shell-radius-inner, 0.75rem);
+}
+
 /* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
 input.ant-input,
 .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -246,7 +256,7 @@ input.ant-input,
 
 .ant-input-number,
 .ant-input-number-affix-wrapper {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   overflow: hidden;
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -285,7 +295,7 @@ input.ant-input,
 
 .ant-select-single:not(.ant-select-customize-input) {
   .ant-select-selector {
-    border-radius: var(--shell-radius-control) !important;
+    border-radius: var(--shell-field-radius, var(--shell-radius-control)) !important;
     padding-inline: var(--space-3) !important;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -316,7 +326,7 @@ input.ant-input,
 }
 
 .ant-picker {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -416,8 +426,8 @@ textarea.ant-input,
 /* 4. 组合输入与紧凑按钮组（外端胶囊、拼接内缝保持平直） */
 .ant-input-group-wrapper .ant-input-wrapper {
   > .ant-input-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -427,8 +437,8 @@ textarea.ant-input,
   > .ant-input-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -453,15 +463,15 @@ textarea.ant-input,
   .ant-input-search-button {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
   }
 }
 
 .ant-input-number-group-wrapper .ant-input-number-wrapper {
   > .ant-input-number-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -471,8 +481,8 @@ textarea.ant-input,
   > .ant-input-number-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -570,36 +580,69 @@ textarea.ant-input,
   }
 }
 
+// 同时覆盖 Ant 的尺寸修饰符，保留 block、滑块位移及移动端增高能力。
 .ant-segmented {
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--shell-control-bg);
-  padding: var(--space-1);
+  --jet-segmented-control-height: 2rem;
 
-  .ant-segmented-item,
-  .ant-segmented-thumb {
-    border-radius: var(--r-pill);
+  &.ant-segmented-sm {
+    --jet-segmented-control-height: 1.5rem;
+    .ant-segmented-item-label { font-size: 0.75rem; }
   }
-
-  .ant-segmented-item {
-    color: var(--shell-ink-2);
-    transition: color var(--duration-fast) var(--ease-out);
-  }
-
-  .ant-segmented-item-selected {
-    background: var(--shell-surface-solid);
-    color: var(--shell-ink-1);
-    font-weight: 500;
-    box-shadow:var(--shadow-shell-tab-active);
-  }
+  &.ant-segmented-lg { --jet-segmented-control-height: 2.5rem; }
 
   &,
   &.ant-segmented-sm,
   &.ant-segmented-lg {
-    .ant-segmented-item-label {
-      min-height: calc(var(--jet-segmented-control-height) - var(--space-2));
-      line-height: calc(var(--jet-segmented-control-height) - var(--space-2));
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--shell-control-bg);
+    padding: var(--space-1);
+
+    .ant-segmented-item,
+    .ant-segmented-thumb {
+      border-radius: var(--r-pill);
     }
+
+    .ant-segmented-item-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: calc(var(--jet-segmented-control-height) - 2 * var(--space-1));
+      line-height: 1.25;
+    }
+  }
+
+  .ant-segmented-item-icon { display: inline-flex; }
+
+  .ant-segmented-item {
+    color: var(--shell-ink-2);
+    transition: color var(--duration-fast) var(--ease-out);
+
+    &:has(.ant-segmented-item-input:focus-visible) {
+      outline: 2px solid var(--shell-input-focus-border);
+      outline-offset: 1px;
+    }
+  }
+
+  &:not(.ant-segmented-disabled) .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled) {
+    color: var(--shell-ink-1);
+
+    &::after { background: var(--shell-surface-hover); }
+  }
+
+  .ant-segmented-thumb,
+  .ant-segmented-item-selected {
+    background: var(--shell-surface-solid);
+    color: var(--shell-ink-1);
+    font-weight: 500;
+    box-shadow: var(--shadow-shell-tab-active);
+  }
+
+  &.ant-segmented-disabled .ant-segmented-item,
+  .ant-segmented-item.ant-segmented-item-disabled {
+    color: var(--shell-btn-disabled-ink);
+    cursor: not-allowed;
   }
 }
 
@@ -633,6 +676,16 @@ textarea.ant-input,
 }
 
 .ant-pagination {
+  font-variant-numeric: tabular-nums;
+
+  .ant-pagination-item > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    line-height: 1;
+  }
+
   .ant-pagination-item,
   .ant-pagination-prev .ant-pagination-item-link,
   .ant-pagination-next .ant-pagination-item-link {
@@ -652,7 +705,6 @@ textarea.ant-input,
   }
 }
 
-/* 下拉面板圆角与控件语言保持协调 */
 input.ant-input::placeholder,
 textarea.ant-input::placeholder,
 .ant-input-number-input::placeholder,
@@ -661,8 +713,36 @@ textarea.ant-input::placeholder,
   color: var(--shell-ink-muted);
 }
 
+// Ant 4.2.6 在异步挂载时可能漏绑滚轮。虚拟列表已有原生 scroll 同步，
+// 仅在有虚拟滚动条时开放浏览器滚动，正常绑定时仍由 Ant 阻止默认行为。
+.ant-tree.jet-tree .ant-tree-list-holder:has(+ .ant-tree-list-scrollbar),
+.ant-select-dropdown .rc-virtual-list-holder:has(+ .rc-virtual-list-scrollbar) {
+  overflow-y: auto !important;
+  scrollbar-width: none;
+}
+
+/* 浮层只修饰内容面板，定位和虚拟列表尺寸交给 Ant。 */
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container,
-.ant-dropdown .ant-dropdown-menu {
-  border-radius: var(--shell-radius-inner);
+.ant-dropdown .ant-dropdown-menu,
+.ant-dropdown-menu-submenu-popup .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  border-radius: 1rem;
+  box-shadow: var(--shadow-shell-menu);
+}
+
+.ant-dropdown-menu .ant-dropdown-menu-item,
+.ant-dropdown-menu .ant-dropdown-menu-submenu-title,
+.ant-select-dropdown .ant-select-item,
+.ant-picker-dropdown .ant-picker-time-panel-cell-inner {
+  border-radius: 0.625rem;
+}
+
+.ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-select-dropdown .rc-virtual-list-holder,
+.ant-select-dropdown .ant-select-tree-list-holder,
+.ant-picker-dropdown .ant-picker-time-panel-column,
+.ant-popover .ant-popover-inner-content {
+  overscroll-behavior: contain;
 }

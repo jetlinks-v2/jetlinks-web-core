@@ -110,7 +110,7 @@ const fixture = (t, { privateDeployment = true } = {}) => {
     '@jetlinks-web-core/utils/project-storage': { isProjectStorageEnabled: () => false },
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/application-scope': { applyApplicationScopeHeaders() {} },
-    '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({}) },
+    '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({}), isCloudTenantRuntime: () => !privateDeployment },
     '@micro-zoe/micro-app': {}, '@jetlinks-web-core/utils/module-registry': {},
     '@jetlinks-web-core/utils/websocket-subscriptions': { dispatchSocketSubscriptionError: () => false },
     '@jetlinks-web-core/store/verify': { useVerifyStore: () => ({ clearCache: () => { clears++ } }) },
@@ -285,4 +285,13 @@ test('SaaS retains direct login navigation on 401', async t => {
   await assert.rejects(f.client.get('/user/detail'), error => error.response.status === 401)
   assert.equal(f.opens, 0)
   assert.equal(f.jumps, 1)
+})
+
+test('private logout 401 reaches the logout API without opening a relogin dialog', async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  const result = observe(f.client.get('/user-token/reset'))
+  await setImmediate()
+  assert.equal(f.opens, 0)
+  assert.equal((await result).error.response.status, 401)
 })

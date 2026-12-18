@@ -8,6 +8,7 @@ export interface DashboardSource {
   name: string
   sort: number
   entries: Readonly<Record<string, DashboardEntryLoader>>
+  thumbnails?: Readonly<Record<string, string>>
   gridOverrides?: Readonly<Record<string, Partial<DashboardGridItem>>>
 }
 export type DashboardSources = Record<string, DashboardSource>

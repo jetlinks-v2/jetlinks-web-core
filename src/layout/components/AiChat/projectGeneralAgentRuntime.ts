@@ -3,6 +3,8 @@ import i18n from '@jetlinks-web-core/locales'
 import {
   createGeneralAgentRuntime,
   PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
+  PROJECT_GENERAL_AGENT_CLIENT_ID,
+  resolveGeneralAgentRuntimeContext,
   type GeneralAgentCapability,
   type GeneralAgentContext,
   type GeneralAgentContextAdapter,
@@ -12,6 +14,7 @@ import { createGeneralAgentExtensionLoaderTool } from './generalAgentExtensionLo
 import { createProjectGeneralAgentSessionClientId } from './useProjectGeneralAgentDeployment'
 import { normalizeProjectRuntimePath } from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
+import { HOME_AGENT_SUBJECT_TYPE } from './homeAgentContracts'
 
 type ProjectMenu = Record<string, any> & { children?: ProjectMenu[] }
 
@@ -20,7 +23,7 @@ export interface ProjectGeneralAgentRuntimeOptions {
   capabilityDiscovery?: boolean
   route: RouteLocationNormalizedLoaded
   router: Router
-  projectId: string
+  projectId?: string
   projectName?: string
   menus: ProjectMenu[] | (() => ProjectMenu[])
   getLatestUserMessage?: () => Record<string, any> | undefined
@@ -141,23 +144,29 @@ export const createProjectBubbleParameters = (
 export const createProjectGeneralAgentRuntime = (
   options: ProjectGeneralAgentRuntimeOptions,
 ): GeneralAgentRuntime => {
+  const context = resolveGeneralAgentRuntimeContext(options.projectId)
+  const projectId = context.kind === 'project' ? context.projectId : undefined
   const projectName = normalizeText(options.projectName)
-    || normalizeText(getProjectStorage(options.projectId)?.name)
-    || options.projectId
+    || (projectId ? normalizeText(getProjectStorage(projectId)?.name) || projectId : '')
+  const systemContext = context.kind === 'system'
 
   const runtime = createGeneralAgentRuntime({
     capabilityDiscovery: options.capabilityDiscovery,
     currentView: () => String(options.route.name || options.route.path || ''),
     contextAdapter: createProjectContextAdapter(options.menus, options.router),
-    subjectType: PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
-    subjectId: options.projectId,
-    subjectName: i18n.global.t('ProjectGeneralAgent.subjectName', [projectName]),
+    subjectType: systemContext ? HOME_AGENT_SUBJECT_TYPE : PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
+    subjectId: systemContext ? PROJECT_GENERAL_AGENT_CLIENT_ID : projectId,
+    subjectName: systemContext
+      ? i18n.global.t('ProjectGeneralAgent.system.subjectName')
+      : i18n.global.t('ProjectGeneralAgent.subjectName', [projectName]),
     conversationTitle: i18n.global.t('data.aiData.projectAiSearchHub.name'),
     extraTools: () => options.capabilityDiscovery === false
       ? [] : [createGeneralAgentExtensionLoaderTool(options.onCapabilitiesLoaded)],
     getLatestUserMessage: options.getLatestUserMessage,
     onConversationMessage: options.onConversationMessage,
-    systemPromptLines: [i18n.global.t('ProjectGeneralAgent.scopePrompt', [projectName])],
+    systemPromptLines: [systemContext
+      ? i18n.global.t('ProjectGeneralAgent.system.scopePrompt')
+      : i18n.global.t('ProjectGeneralAgent.scopePrompt', [projectName])],
   })
   return {
     ...runtime,
@@ -169,7 +178,7 @@ export const createProjectGeneralAgentRuntime = (
     get parameters() {
       return {
         ...runtime.parameters,
-        sessionClientId: createProjectGeneralAgentSessionClientId(options.projectId),
+        sessionClientId: createProjectGeneralAgentSessionClientId(projectId),
       }
     },
   }

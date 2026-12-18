@@ -9,7 +9,7 @@
   >
     <j-pro-layout
       v-bind="applicationConfig"
-      v-model:openKeys="state.openKeys"
+      :openKeys="layoutOpenKeys"
       v-model:collapsed="state.collapsed"
       :selectedKeys="applicationPrimarySelectedKeys"
       :breadcrumb="{ routes: [] }"
@@ -18,10 +18,11 @@
       :collapsedButtonRender="false"
       :menuExtraRender="showMenuSearch ? undefined : false"
       :menuItemRender="renderMenuItem"
+      @update:openKeys="handleOpenKeysChange"
       @backClick="goBack"
     >
       <template #menuHeaderRender>
-        <div class="project-layout__brand" :style="logoWidth">
+        <div ref="headerBrand" class="project-layout__brand" :style="logoWidth">
           <div class="project-layout__brand-main">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
@@ -61,7 +62,7 @@
         <RegistryComponent pageCode="layout" code="layout" @click="onClick" />
       </template>
       <template #rightContentRender>
-        <div class="right-content">
+        <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
@@ -82,7 +83,7 @@
 		        @select="handleSecondaryMenuSelect"
 	        />
 	        <div class="project-layout__route-content">
-		        <PageRouteView />
+		        <PageRouteView transition />
 	        </div>
         </ContentPanel>
       </div>
@@ -92,7 +93,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import {
@@ -119,6 +121,9 @@ import {
 
 defineOptions({ name: 'ApplicationLayoutPage' })
 
+const headerBrand = ref<HTMLElement>()
+const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
+
 type LayoutMenuRouteRecord = RouteRecordRaw & {
   key?: string
 }
@@ -141,10 +146,6 @@ const getLayoutMenuKey = (menu: LayoutMenuRouteRecord | ProjectNavigationRoute) 
 )
 
 const renderMenuItem = createLayoutMenuItemRenderer(path => controller.handlePrimaryMenuClick({ key: path }))
-
-const stripMenuChildren = (menu: LayoutMenuRouteRecord): LayoutMenuRouteRecord => (
-  { ...menu, children: undefined } as LayoutMenuRouteRecord
-)
 
 const containsRouteContext = (
   menu: ProjectNavigationRoute,
@@ -188,11 +189,16 @@ const isNavigationItemActive = (
 )
 
 const {
+  applicationSidebarActive,
+  applicationSidebarMenus,
+  applicationSidebarSelectedKeys,
   config,
   goBack,
+  handleOpenKeysChange,
   headerScrolled,
   hideHeaderRight,
   layout,
+  layoutOpenKeys,
   layoutType,
   logoWidth,
   narrow,
@@ -209,16 +215,13 @@ const {
 // 应用端默认收起一级菜单，项目/租户布局继续使用各自的 shell 状态。
 // state.collapsed = true
 
-// 应用端左侧只承载一级菜单，二级导航交给内容区 ProjectSecondaryMenu，避免改动项目/租户壳层契约。
+// 应用端默认由内容区承载二级导航。显式声明的菜单组在左侧显示完整层级。
 const applicationPrimarySourceMenus = computed(() => (
   config.value.menuData as LayoutMenuRouteRecord[]
 ))
-const applicationPrimaryMenuData = computed(() => (
-  applicationPrimarySourceMenus.value.map(stripMenuChildren)
-))
 const applicationConfig = computed(() => ({
   ...config.value,
-  menuData: applicationPrimaryMenuData.value,
+  menuData: applicationSidebarMenus.value,
 }))
 const routeContextKeys = computed(() => getBreadcrumbPaths(route))
 const currentRoutePath = computed(() => normalizeMenuKey(route.path))
@@ -236,8 +239,10 @@ const visibleActivePrimaryMenu = computed(() => (
   applicationPrimarySourceMenus.value.find(menu => getLayoutMenuKey(menu) === activePrimaryKey.value)
 ))
 const applicationPrimarySelectedKeys = computed(() => {
+  if (applicationSidebarActive.value) return applicationSidebarSelectedKeys.value
+
   const selectedKey = activePrimaryKey.value
-  const isVisible = applicationPrimaryMenuData.value.some(menu => getLayoutMenuKey(menu) === selectedKey)
+  const isVisible = applicationSidebarMenus.value.some(menu => getLayoutMenuKey(menu) === selectedKey)
 
   return selectedKey && isVisible ? [selectedKey] : []
 })
@@ -255,9 +260,10 @@ const applicationSecondarySelectedKey = computed(() => (
     currentRoutePath.value,
   ))?.key || ''
 ))
-const secondaryMenuItems = computed(() => (
-  applicationSecondaryItems.value.length ? applicationSecondaryItems.value : visibleSecondaryItems.value
-))
+const secondaryMenuItems = computed(() => {
+  if (applicationSidebarActive.value) return []
+  return applicationSecondaryItems.value.length ? applicationSecondaryItems.value : visibleSecondaryItems.value
+})
 const secondaryMenuSelectedKey = computed(() => (
   applicationSecondaryItems.value.length ? applicationSecondarySelectedKey.value : visibleSecondarySelectedKey.value
 ))

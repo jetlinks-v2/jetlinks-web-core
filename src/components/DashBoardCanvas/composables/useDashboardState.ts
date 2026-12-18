@@ -55,7 +55,7 @@ export function useDashboardState(options: DashboardStateOptions) {
 
   function addWidget(type: string, position?: { x: number; y: number }, settledLayout?: DashboardLayoutItem[]) {
     const definition = options.catalog().components[type]
-    if (!options.editable() || !definition) return
+    if (!options.editable() || !definition || definition.addable === false) return
     const defaults = cloneDeep(definition.defaultConfig)
     const components = settledLayout
       ? applyGridLayout(value.value.components, settledLayout, gridSettings.value.columns)

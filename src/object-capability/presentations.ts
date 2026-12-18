@@ -1,6 +1,6 @@
 import type { ObjectPresentation } from '../types/object-presentation'
 import type { ObjectMemberRef } from './types'
-import { objectMemberPresentations, objectSectionPresentations } from './sections'
+import { objectMemberPresentations, objectSectionPresentations, objectValuePresentations } from './sections'
 
 /** One projection for every host; collisions never depend on module loading order. */
 export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<string, ObjectPresentation> {
@@ -24,6 +24,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<s
         return query ? [[key, query]] : []
       })),
       members: objectMemberPresentations(typeId, entries),
+      values: objectValuePresentations(typeId, entries),
       sections: objectSectionPresentations(typeId, entries),
       directorySubtitle: unique(owners.flatMap(entry => entry.directorySubtitle ? [entry.directorySubtitle] : []), 'directorySubtitle'),
       directory: unique(owners.flatMap(entry => entry.directory ? [entry.directory] : []), 'directory'),
@@ -35,6 +36,13 @@ export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<s
     result.set(typeId, entry)
   }
   return result
+}
+
+/** Multiple declared meanings must not pick a renderer by registration or field order. */
+export function objectValuePresentation(type: string | undefined, semantics: readonly string[], registry: Map<string, ObjectPresentation>) {
+  const matches = objectPresentation(type, registry)?.values?.filter(value => semantics.includes(value.semanticType)) || []
+  if (matches.length > 1) console.warn('Conflicting semantic value presentations; using the generic view', { type, semantics })
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 export function objectPresentation(type: string | undefined, registry: Map<string, ObjectPresentation>) {

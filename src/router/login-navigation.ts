@@ -1,5 +1,5 @@
 import type { ProjectRuntimeConfig } from '@jetlinks-web-core/utils/project-runtime'
-import { createProjectPathRuntimeHref } from '@jetlinks-web-core/utils/project-path'
+import { createApplicationPathRuntimeHref, createProjectPathRuntimeHref, getApplicationIdFromPathname } from '@jetlinks-web-core/utils/project-path'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 
 export const LOGIN_REASON_QUERY_KEY = 'reason'
@@ -44,6 +44,11 @@ export const createLoginNavigationHref = ({
 
     if (origin) {
       loginQuery += `&clearToken=true`
+    }
+
+    const applicationId = getApplicationIdFromPathname(location.pathname)
+    if (applicationId && !isPrivateDeployment()) {
+      return `${_origin}${createApplicationPathRuntimeHref(applicationId, `${loginPath}?${loginQuery}`)}`
     }
 
     if (origin && projectRuntime && runtimeConfig.projectCode && !isPrivateDeployment()) {

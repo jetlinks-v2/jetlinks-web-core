@@ -1,8 +1,11 @@
 import { getDataCapabilityRequest } from '../data-capability/request'
+import { parseJsonResponseWithPrecision } from '../utils/json'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
-import type { ObjectProviderModel, ObjectReference } from './types'
-import type { RelationObjectType } from '../types/relation'
+import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
+import type { RelationObjectType, RelationObjectPage } from '../types/relation'
+import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
+import type { BusinessTypeDefinition } from './businessTypes'
 
 /** All calls retain the host's request identity, locale and deployment context. */
 export function objectCapabilitiesApi(context: CapabilityContext) {
@@ -14,18 +17,30 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     return response.result
   }
   const root = (object: ObjectReference) => `/relation/objects/${part(object.type)}/${part(object.id)}`
+  const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
   return {
+    queryObjects,
+    businessTypes: (query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<BusinessTypeDefinition[]>(http.post('/ontology/object-types/_query', query, { signal, hiddenError: true })),
+    businessTypeDeclarations: (signal?: AbortSignal) =>
+      read<BusinessTypeDefinition[]>(http.get('/ontology/object-types/_declarations', undefined, { signal, hiddenError: true })),
+    businessType: (id: string, signal?: AbortSignal) =>
+      read<BusinessTypeDefinition>(http.get(`/ontology/object-types/${part(id)}`, undefined, { signal, hiddenError: true })),
+    usageTypes: (usageId: string, cursor?: string, signal?: AbortSignal) =>
+      read<ObjectUsagePage<ObjectUsageType>>(http.get('/ontology/object-usages/_types', { usageId, cursor, limit: 50 }, { signal, hiddenError: true })),
+    usageObjects: (scope: ObjectUsageScope & { objectType: string; cursor?: string; keyword?: string }, signal?: AbortSignal) =>
+      read<ObjectUsagePage<ObjectUsageMember>>(http.get('/ontology/object-usages/_objects', { ...scope, limit: 50 }, { signal, hiddenError: true })),
+    associationEndpoints: (signal?: AbortSignal) => read<ObjectAssociationEndpoint[]>(http.get('/relation/object-associations', undefined, { signal, hiddenError: true })),
+    associationReferences: (query: Record<string, unknown>, signal?: AbortSignal) => read<ObjectAssociationPage>(http.post('/relation/object-associations/_references', query, { signal, hiddenError: true })),
     types: (signal?: AbortSignal) => read<RelationObjectType[]>(http.get('/relation/types', undefined, { signal, hiddenError: true })),
     /** Existing source query applies its own asset scope; do not add a provider access preflight. */
     objects: async (type: string, ids: string[], signal?: AbortSignal) => {
-      const page = await read<{ data: Array<{ id: string; name?: string }> }>(http.post('/relation/objects/_query', {
-        type, query: { paging: true, pageIndex: 0, pageSize: ids.length, terms: [{ column: 'id', termType: 'in', value: ids }] },
-      }, { signal, hiddenError: true }))
+      const page = await queryObjects(type, { paging: true, pageIndex: 0, pageSize: ids.length, terms: [{ column: 'id', termType: 'in', value: ids }] }, signal)
       return page.data
     },
     models: async (type: string, id?: string, signal?: AbortSignal) => {
       const models = await read<ObjectProviderModel[]>(http.get(
-        `/relation/objects/${part(type)}${id === undefined ? '' : `/${part(id)}`}/providers`, undefined, { signal, hiddenError: true }))
+        `/relation/objects/${part(type)}${id === undefined ? '' : `/${part(id)}`}/providers`, undefined, { signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision }))
       if (!models.some(source => source.identity && (!source.name || source.name === source.providerId))) return models
       try {
         const types = await read<RelationObjectType[]>(http.get('/relation/types', undefined, { signal, hiddenError: true }))
@@ -37,7 +52,7 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     },
     properties: (object: ObjectReference, providerId: string, keys: string[], signal?: AbortSignal) =>
       read<Array<{ property: string; value: unknown; providerId: string }>>(http.post(`${root(object)}/properties/_query`, { keys },
-        { params: { providerId }, signal, hiddenError: true })),
+      { params: { providerId }, signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision })),
     command: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>, query: boolean, signal?: AbortSignal) =>
       read<unknown[]>(http.post(`${root(object)}/commands/${part(command)}${query ? '/_query' : ''}`, input,
         { params: { providerId }, signal, hiddenError: true })),

@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteRecordRaw, RouteRecordRedirectOption } from 'vue-router'
 import router from '@jetlinks-web-core/router'
 import { setParamsValue } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
   getApplicationRuntimeEntry,
+  isApplicationRuntime,
   isFromCloud,
   isProjectRuntime,
   normalizeProjectRuntimePath,
@@ -15,7 +16,7 @@ import { getExtraRouters } from '@jetlinks-web-core/router/extraMenu'
 import i18n from '@jetlinks-web-core/locales'
 import { getMenuSourceTexts } from '@jetlinks-web-core/utils/menuLocale'
 import { builtInLanguage, DEFAULT_LANGUAGE } from '@jetlinks-web-core/locales/translation/languages'
-import { getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectIdFromLocation, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import {
   resolveMenuApplicationScope,
   type MenuApplicationScope,
@@ -33,6 +34,7 @@ import {
 import { useApplication } from './application'
 import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
 import { forbiddenLocation } from '@jetlinks-web-core/router/forbidden'
+import { RouteSecurityLevel } from '@jetlinks-web-core/router/types'
 
 type OptionsType = {
   params?: Record<string, any>
@@ -197,48 +199,54 @@ export const useMenuStore = defineStore('menu', () => {
       })
     },
     afterHandleMenus: (context) => {
-      if (router.hasRoute('saas-tenant-root')) {
-        // 租户入口只在服务端确认空树时展示默认导航，不能把过滤后为空的授权树当作空响应。
-        if (!context.hasResponseMenu) {
-          const workspace = getCoreRouteOverrideMenus({ hasResponeMenu: false })
-            .find(route => route.name === 'saas-console')
-          context.menus = workspace?.children ?? []
-        }
-      } else {
-        const overrides = getCoreRouteOverrideMenus({ hasResponeMenu: !!context.sourceMenus.length })
-        const names = new Set(context.menus.map(item => item.name))
-        context.menus = [...overrides.filter(item => !names.has(item.name)), ...context.menus]
+      const overrideMenus = getCoreRouteOverrideMenus({
+        hasResponeMenu: !!context.sourceMenus.length,
+      })
+      const overrideMenuKeys = new Set(context.menus.map(item => item.name))
+      const mergedMenus = [
+        ...overrideMenus.filter(item => {
+          const key = item.name
+          if (overrideMenuKeys.has(key)) return false
+          overrideMenuKeys.add(key)
+          return true
+        }),
+        ...context.menus,
+      ]
+      const routerRoutes = router.getRoutes()
+
+      if (!router.hasRoute('saas-tenant-root')) {
+        const firstPath = getFirstMenuPath(context.menuRoutes)
+        const defaultRootRedirect: RouteRecordRedirectOption = firstPath
+          ? (isProjectRuntime() && !isApplicationRuntime() ? '/workbench' : firstPath)
+          : (to => forbiddenLocation(to.query, true))
         context.menuRoutes.push({
           path: '/',
-          redirect: getFirstMenuPath(context.menuRoutes) || (to => forbiddenLocation(to.query, true)),
+          redirect: defaultRootRedirect,
         })
       }
 
-      router.getRoutes().forEach(item => {
+      routerRoutes.forEach(item => {
         if (typeof item.name !== 'string' || !item.path || !item.meta?.title) return
         if (context.managedRouteNames.has(item.name)) return
         if (!context.menuMap.has(item.name)) {
           context.menuMap.set(item.name, { path: item.path, title: item.meta.title, routeName: item.name })
         }
       })
+
+      context.menus = mergedMenus
     },
   })
 
-  const firstMenuPath = computed(() => getFirstMenuPath(
-    runtime.menu.value,
-    router.hasRoute('saas-tenant-root')
-      ? path => router.resolve(path).meta.runtimeScope === 'tenant'
-      : undefined,
-  ))
-  // 保持 firstMenuPath 只表示业务菜单，避免项目和应用切换误用租户默认入口。
+  const firstMenuPath = computed(() => getFirstMenuPath(runtime.menu.value))
+  // 默认导航独立于服务端业务菜单，不能改变应用切换使用的 firstMenuPath 语义。
   const defaultEntryPath = computed(() => {
-    if (!runtime.initialized.value) return
-    if (!runtime.hasResponeMenu.value && router.hasRoute('saas-tenant-root')) {
-      return runtime.siderMenus.value[0]?.path
-    }
-    return firstMenuPath.value
+    if (!runtime.initialized.value || !isCloudTenantRuntime()) return
+    const workbench = router.getRoutes().find(route => route.name === 'saas-console/index')
+    if (workbench?.meta.security === RouteSecurityLevel.AUTHENTICATED) return workbench.path
   })
-  const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
+  const hasNoAccessibleMenu = computed(() => (
+    runtime.initialized.value && !firstMenuPath.value && !defaultEntryPath.value
+  ))
 
   let menuRequestId = 0
 
@@ -271,7 +279,6 @@ export const useMenuStore = defineStore('menu', () => {
       if (requestId !== menuRequestId) return { applied: false }
 
       const menuResult = readOwnMenuTree(resp)
-      const hasResponseMenu = menuResult.length > 0
       // Module filters run before route generation so filtered menus never enter routes or permissions.
       const filteredMenuResult = await applyModuleMenuFilters(menuResult, {
         applicationScope: resolvedApplicationScope,
@@ -291,11 +298,11 @@ export const useMenuStore = defineStore('menu', () => {
       const context = await runtime.createRoutes(
         targetedMenus.menus,
         () => requestId === menuRequestId,
-        hasResponseMenu,
       )
       if (!context) return { applied: false }
 
       runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
+      runtime.hasResponeMenu.value = !!targetedMenus.menus.length
       runtime.loading.value = false
       return {
         applied: true,

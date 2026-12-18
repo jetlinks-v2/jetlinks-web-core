@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import type { AgentConversationClientToolEnvironment, AgentConversationSessionFileApi } from './agentConversationContracts';
 import { withAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request';
 import i18n from '@jetlinks-web-core/locales';
 import { aiClientToolRegistry } from './clientToolRegistry';
@@ -126,6 +127,8 @@ export {
   withAiClientToolEvidence,
 } from './clientToolResult';
 export {
+  cleanupPartialFile,
+  isAcceptedFileWrite,
   createAiClientToolArrayRecordSource,
   createAiClientToolRecordStream,
   createAiClientToolResultPath,
@@ -246,6 +249,10 @@ export interface AiClientToolExecutionContext {
   responseId?: string;
   logicalToolCallId?: string;
   turnSeq?: number;
+  /** Server clock at the start of this turn, in epoch milliseconds. */
+  turnStartedAt?: number;
+  /** BCP 47 locale for this answer, independent of the page locale. */
+  locale?: string;
   userMessage?: string;
   userInputResolution?: AiClientToolUserInputResolution;
 }
@@ -256,9 +263,7 @@ export interface AiClientToolCall {
   arguments?: Record<string, any>;
   executionContext?: AiClientToolExecutionContext;
   /** Session-scoped browser facts supplied by the conversation host, never model arguments. */
-  environment?: {
-    timeZone?: string;
-  };
+  environment?: AgentConversationClientToolEnvironment;
   sessionFiles?: AiClientToolSessionFileApi;
   /** Installed renderer contracts for generic post-execution delivery; they never select a producer. */
   presentationCapabilities?: readonly GeneralAgentMarkdownPresentationCapability[];
@@ -375,6 +380,8 @@ export type AiClientToolResultDelivery = AiClientToolRoutingResultDelivery;
 export interface AiClientToolSessionFileApi {
   capabilities?: () => Record<string, any>;
   toUri: (path: string) => string;
+  /** Bounded reads use the conversation host's existing session-scoped transport. */
+  readText?: AgentConversationSessionFileApi['readText'];
   upload: (
     path: string,
     body: ArrayBuffer | Blob | string,
@@ -1585,6 +1592,7 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
       name: helpToolId,
       description: i18n.global.t('components.AiChat.toolHelp.description'),
       help: i18n.global.t('components.AiChat.toolHelp.help'),
+      expands: { displayInternal: true },
       ...defineAiClientToolContract({
         routingKind: 'discovery',
         routing: {

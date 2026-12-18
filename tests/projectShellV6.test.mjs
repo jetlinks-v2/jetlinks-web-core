@@ -1,0 +1,642 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import ts from 'typescript'
+import * as vue from 'vue'
+import { compileScript, compileStyleAsync, parse } from 'vue/compiler-sfc'
+
+const src = fileURLToPath(new URL('../src/', import.meta.url))
+const require = createRequire(import.meta.url)
+
+function createLoader(stubs = {}) {
+  const cache = new Map()
+  const load = (filename) => {
+    if (cache.has(filename)) return cache.get(filename)
+    const exports = {}
+    cache.set(filename, exports)
+    const code = ts.transpileModule(readFileSync(filename, 'utf8').replaceAll('import.meta.env', '({})'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText
+    new Function('require', 'exports', code)((id) => {
+      if (Object.hasOwn(stubs, id)) return stubs[id]
+      if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
+      const base = id.startsWith('.')
+        ? resolve(dirname(filename), id)
+        : resolve(src, id.slice('@jetlinks-web-core/'.length))
+      return load(existsSync(`${base}.ts`) ? `${base}.ts` : resolve(base, 'index.ts'))
+    }, exports)
+    return exports
+  }
+  return load
+}
+
+const runtimeStubs = {
+  './project-storage': {},
+  './request-context': {},
+  './deployment': {},
+  './consts': { isSubApp: false },
+  '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
+}
+
+const sampleMenus = () => [
+  {
+    path: '/overview',
+    name: 'project/Overview',
+    meta: { title: '数据概览', icon: 'DashboardOutlined' },
+  },
+  {
+    path: '/resources',
+    name: 'resources',
+    meta: { title: '设备管理', icon: 'HddOutlined' },
+    children: [
+      {
+        path: '/resources/devices',
+        name: 'resources-devices',
+        meta: { title: '设备与产品' },
+        children: [
+          { path: '/resources/devices/list', name: 'iot-user-device-list', meta: { title: '设备列表' } },
+          { path: '/resources/devices/products', name: 'device/Product', meta: { title: '产品列表' } },
+          { path: '/resources/devices/dashboard', name: 'resources/Dashboard', meta: { title: '资源总览' } },
+        ],
+      },
+      {
+        path: '/resources/visualization',
+        name: 'visualization',
+        meta: { title: '可视化' },
+        children: [
+          { path: '/resources/visualization/boards', name: 'viz/boards', meta: { title: '数据看板' } },
+          {
+            path: '/resources/visualization/assets',
+            name: 'viz/assets',
+            meta: { title: '素材库' },
+            children: [
+              { path: '/resources/visualization/assets/image', name: 'viz/image', meta: { title: '图片' } },
+              { path: '/resources/visualization/assets/model', name: 'viz/model', meta: { title: '模型' } },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    path: '/space',
+    name: 'space',
+    meta: { title: '空间管理', icon: 'ApartmentOutlined' },
+    children: [
+      {
+        path: '/space/area-group',
+        name: 'space-area-group',
+        meta: { title: '空间与设施' },
+        children: [
+          { path: '/space/area', name: 'space/AreaManagement', meta: { title: '空间配置' } },
+          { path: '/space/situation', name: 'space/Situation', meta: { title: '空间态势' } },
+        ],
+      },
+    ],
+  },
+  {
+    path: '/system',
+    name: 'system',
+    meta: { title: '系统设置', icon: 'SettingOutlined' },
+    children: [
+      { path: '/system/basis', name: 'system/Basis', meta: { title: '基础配置' } },
+      {
+        path: '/system/org',
+        name: 'Org-And-Users',
+        meta: { title: '组织与用户' },
+        children: [
+          { path: '/system/role', name: 'system/Role', meta: { title: '角色管理' } },
+          { path: '/system/user', name: 'system/User', meta: { title: '用户管理' } },
+        ],
+      },
+    ],
+  },
+]
+
+function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = sampleMenus() } = {}) {
+  const scope = vue.effectScope()
+  t.after(() => {
+    scope.stop()
+    delete globalThis.window
+  })
+  globalThis.window = {}
+  const route = vue.reactive({ path, meta, query: {}, matched: [] })
+  const pushes = []
+  const router = { push: target => { pushes.push(target); return Promise.resolve() } }
+  const load = createLoader(runtimeStubs)
+  const { useProjectShellNavigation } = load(resolve(src, 'layout/hooks/useProjectShellNavigation.ts'))
+  const menuRef = vue.ref(menus)
+  const nav = scope.run(() => useProjectShellNavigation({
+    menus: vue.computed(() => menuRef.value),
+    route,
+    router,
+    workbenchLabel: vue.computed(() => '工作台'),
+  }))
+  return { nav, route, pushes, menuRef }
+}
+
+test('single-area groups flatten into direct sider rows while keeping topbar L3 tabs', (t) => {
+  const { nav, route } = setupNav(t, { path: '/space/area' })
+
+  const spaceGroup = nav.siderGroups.value.find(group => group.key === '/space')
+  assert.equal(spaceGroup.kind, 'single')
+  assert.deepEqual(spaceGroup.tabs.map(tab => tab.label), ['空间配置', '空间态势'])
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.equal(nav.topbarContext.value.activeTabKey, '/space/area')
+  assert.equal(nav.openGroupKey.value, '')
+
+  // 单页叶节点不显示页签，只显示纯文本标题
+  route.path = '/overview'
+  assert.equal(nav.topbarContext.value.mode, 'title')
+  assert.equal(nav.topbarContext.value.title, '数据概览')
+})
+
+test('accordion enforces single-open mutex and preserves manual collapse within same group', async (t) => {
+  const { nav, route, pushes } = setupNav(t, { path: '/resources/devices/list' })
+
+  assert.equal(nav.openGroupKey.value, '/resources')
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(nav.topbarContext.value.tabs.map(tab => tab.label), ['设备列表', '产品列表', '资源总览'])
+  assert.equal(nav.topbarContext.value.activeTabKey, '/resources/devices/list')
+
+  // 手动收起当前组，切到同组内另一三级页不应强行重新展开
+  nav.toggleGroup('/resources')
+  assert.equal(nav.openGroupKey.value, '')
+  route.path = '/resources/devices/products'
+  await vue.nextTick()
+  assert.equal(nav.openGroupKey.value, '')
+
+  // 展开另一分组时互斥收起前一组
+  nav.toggleGroup('/system')
+  assert.equal(nav.openGroupKey.value, '/system')
+  nav.toggleGroup('/resources')
+  assert.equal(nav.openGroupKey.value, '/resources')
+
+  // 路由切换到系统设置组时自动展开系统设置
+  const systemBasis = nav.siderGroups.value.find(g => g.key === '/system').areas[0]
+  nav.navigateArea(systemBasis)
+  assert.deepEqual(pushes, ['/system/basis'])
+  route.path = '/system/basis'
+  await vue.nextTick()
+  assert.equal(nav.openGroupKey.value, '/system')
+  assert.equal(nav.topbarContext.value.mode, 'title')
+  assert.equal(nav.topbarContext.value.title, '基础配置')
+})
+
+test('detail sub-route keeps parent list tab highlighted with back button and detail tail', (t) => {
+  const { nav } = setupNav(t, {
+    path: '/resources/devices/list/detail/dev-01',
+    meta: {
+      title: '徐家汇 前门门禁',
+      hideInMenu: true,
+      breadcrumbCache: [{ path: '/resources/devices/list' }],
+    },
+  })
+
+  assert.equal(nav.activeGroupKey.value, '/resources')
+  assert.equal(nav.activeAreaKey.value, '/resources/devices')
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.equal(nav.topbarContext.value.activeTabKey, '/resources/devices/list')
+  assert.equal(nav.topbarContext.value.isDetail, true)
+  assert.equal(nav.topbarContext.value.canGoBack, true)
+  assert.equal(nav.topbarContext.value.detailTitle, '徐家汇 前门门禁')
+})
+
+test('fourth-level routes expose level-3 topbar tabs and level-4 content secondary items', (t) => {
+  const { nav } = setupNav(t, { path: '/resources/visualization/assets/model' })
+
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(nav.topbarContext.value.tabs.map(tab => tab.label), ['数据看板', '素材库'])
+  assert.equal(nav.topbarContext.value.activeTabKey, '/resources/visualization/assets')
+  assert.deepEqual(nav.fourthLevelItems.value.map(item => item.label), ['图片', '模型'])
+  assert.equal(nav.fourthLevelSelectedKey.value, '/resources/visualization/assets/model')
+})
+
+test('workbench route activates pinned shortcut when absent from sider menus', (t) => {
+  const { nav } = setupNav(t, { path: '/workbench', meta: { title: '工作台' } })
+  assert.equal(nav.hasWorkbenchInMenus.value, false)
+  assert.equal(nav.isWorkbenchActive.value, true)
+  assert.equal(nav.topbarContext.value.mode, 'title')
+  assert.equal(nav.topbarContext.value.title, '工作台')
+})
+
+test('partitionHeaderContextTabs overflows excess sibling pages while keeping active tab visible', () => {
+  const load = createLoader(runtimeStubs)
+  const { partitionHeaderContextTabs } = load(resolve(src, 'layout/hooks/useHeaderContextTabs.ts'))
+
+  const tabs = Array.from({ length: 8 }, (_, i) => ({
+    key: `/t/${i + 1}`,
+    label: `功能页签 ${i + 1}`,
+    path: `/t/${i + 1}`,
+    entryPath: `/t/${i + 1}`,
+    disabled: false,
+    comingSoon: false,
+  }))
+  const widths = new Map(tabs.map(tab => [tab.key, 96]))
+
+  // 宽屏全部放下
+  const wide = partitionHeaderContextTabs(tabs, '/t/1', widths, 900)
+  assert.equal(wide.visibleTabs.length, 8)
+  assert.equal(wide.overflowTabs.length, 0)
+
+  // 窄空间溢出到更多，且第 8 项激活时强制保留在可见区
+  const narrow = partitionHeaderContextTabs(tabs, '/t/8', widths, 420)
+  assert.ok(narrow.overflowTabs.length > 0)
+  assert.ok(narrow.visibleTabs.some(tab => tab.key === '/t/8'))
+  assert.equal(narrow.visibleTabs.length + narrow.overflowTabs.length, 8)
+})
+
+test('project shell WQ1 porcelain theme tokens apply in light mode and yield in dark mode', () => {
+  const load = createLoader({
+    ...runtimeStubs,
+    '@jetlinks-web-core/store': { useSystemStore: () => ({ themeStyle: 'light' }) },
+  })
+  const {
+    PROJECT_WQ1_PALETTE,
+    buildProjectShellAntdTheme,
+  } = load(resolve(src, 'layout/hooks/useProjectShellTheme.ts'))
+
+  const lightTheme = buildProjectShellAntdTheme(false)
+  assert.ok(lightTheme)
+  assert.equal(lightTheme.token.colorPrimary, '#1677FF')
+  assert.equal(lightTheme.token.colorLink, '#1677FF')
+  assert.equal(lightTheme.token.colorBgLayout, '#F5F6F7')
+  assert.equal(lightTheme.token.colorBgContainer, '#FFFFFF')
+  assert.equal(lightTheme.token.colorText, '#1F2329')
+  assert.equal(lightTheme.token.colorTextSecondary, '#4E5969')
+  assert.equal(lightTheme.token.colorTextTertiary, '#8F959E')
+  assert.equal(lightTheme.token.colorSuccess, '#00803A')
+  assert.equal(lightTheme.token.colorWarning, '#B25900')
+  assert.equal(lightTheme.token.colorError, '#CB2634')
+  assert.equal(lightTheme.token.colorPrimaryBg, '#E8F3FF')
+  assert.equal(lightTheme.token.colorBorder, '#E5E6EB')
+  assert.deepEqual(lightTheme.components.Button, {
+    borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
+  })
+  assert.deepEqual(lightTheme.components.Table, {
+    headerBg: 'transparent', headerColor: '#8F959E', headerSplitColor: 'transparent',
+    rowHoverBg: '#FAFBFC', rowSelectedBg: '#F7FAFF', rowSelectedHoverBg: '#EDF4FF',
+    borderColor: '#F2F3F5', footerBg: '#FFFFFF', colorFillAlter: '#FAFBFC',
+    controlItemBgActive: '#F7FAFF', controlItemBgActiveHover: '#EDF4FF', colorBorderSecondary: '#F2F3F5',
+  })
+  assert.deepEqual(lightTheme.components.Tree, {
+    nodeSelectedBg: '#EFF0F1', nodeHoverBg: '#F5F6F7',
+    directoryNodeSelectedBg: '#EFF0F1', directoryNodeSelectedColor: '#1F2329',
+    controlItemBgActive: '#EFF0F1', controlItemBgHover: '#F5F6F7',
+  })
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#282342')
+  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#282342')
+  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#383259')
+  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#1D1933')
+  assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#FFFFFF')
+
+  assert.equal(buildProjectShellAntdTheme(true), undefined)
+})
+
+test('small and large buttons use the shell radius in both themes except for circle buttons', async () => {
+  const filename = resolve(src, 'style/controls-floating.less')
+  const { errors, rawResult } = await compileStyleAsync({
+    filename, source: readFileSync(filename, 'utf8'), id: 'data-v-controls', scoped: false, preprocessLang: 'less',
+  })
+  assert.deepEqual(errors, [])
+  for (const size of ['sm', 'lg']) {
+    const selector = '.ant-btn.ant-btn-' + size + ':not(.ant-btn-circle)'
+    const rule = rawResult.root.nodes.find(node => node.selectors?.includes(selector))
+    assert.equal(rule?.nodes.find(node => node.prop === 'border-radius')?.value, 'var(--shell-radius-control)', selector)
+  }
+})
+
+test('status pill text meets AA on default, project and dark surfaces', () => {
+  const css = readFileSync(resolve(src, 'style.css'), 'utf8')
+  function luminance(hex) {
+    assert.match(hex, /^#[0-9a-f]{6}$/i)
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+      const c = parseInt(pair, 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (const selector of [':root', ':root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"])', ':root[data-theme-style="dark"]']) {
+    const block = css.split(selector + ' {')[1].split('}')[0]
+    const tokens = Object.fromEntries([...block.matchAll(/--shell-status-([\w-]+): ([^;]+);/g)].map(([, key, value]) => [key, value]))
+    for (const tone of ['success', 'warning', 'error', 'disabled', 'info']) {
+      const text = tone === 'info' ? tokens['info-text'] : tokens[tone + '-ink']
+      const fg = luminance(text === 'var(--shell-status-info-ink)' ? tokens['info-ink'] : text)
+      const bg = luminance(tokens[tone + '-bg'])
+      const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+      assert.ok(ratio >= 4.5, selector + ' ' + tone + ' contrast ' + ratio)
+    }
+  }
+})
+
+test('legacy badges and StatusTag compile the same borderless semantic pills', async () => {
+  for (const [path, prefix] of [['style/components.less', '.j-badge-status.'], ['components/StatusTag/index.vue', '.status-tag--']]) {
+    const filename = resolve(src, path)
+    const file = readFileSync(filename, 'utf8')
+    const scoped = path.endsWith('.vue')
+    const source = scoped ? parse(file, { filename }).descriptor.styles[0].content : file
+    const { code, errors } = await compileStyleAsync({ filename, source, id: 'data-v-pill', scoped, preprocessLang: 'less' })
+    assert.deepEqual(errors, [])
+    for (const tone of ['success', 'warning', 'error', 'info', 'processing']) {
+      const rule = code.split(prefix + tone)[1]?.split('}')[0]
+      const token = tone === 'processing' ? 'info' : tone
+      assert.ok(rule?.includes('--shell-status-' + token + '-bg'), path + ' ' + tone)
+      assert.ok(rule.includes('--shell-status-' + token + (token === 'info' ? '-text' : '-ink')))
+    }
+    assert.match(code, /--shell-status-disabled-bg[^}]*min-height: 1.5rem;[^}]*border: 0;[^}]*border-radius: var\(--r-pill, 999px\)/)
+  }
+})
+
+test('project shell provides ProLayout RouteContext with card layoutType and back handler', () => {
+  const provided = []
+  let backed = false
+  const load = createLoader({
+    ...runtimeStubs,
+    '@jetlinks-web/components/es/ProLayout/RouteContext': {
+      defaultRouteContext: { getPrefixCls: () => 'ant-pro', locale: t => t, contentWidth: 'Fluid', hasFooterToolbar: false },
+      provideRouteContext: ctx => provided.push(ctx),
+    },
+    '@jetlinks-web/components/es/ProLayout/defaultSettings': {
+      LayoutType: { CARD: 'card', PAD: 'pad', LIST: 'list' },
+    },
+  })
+  const { createProjectProLayoutContext, useProjectProLayoutContext } = load(
+    resolve(src, 'layout/hooks/useProjectProLayoutContext.ts'),
+  )
+
+  const ctx = createProjectProLayoutContext({ back: () => { backed = true } })
+  assert.equal(ctx.layoutType, 'card')
+  assert.deepEqual(ctx.breadcrumb, { routes: [] })
+  assert.equal(ctx.headerHeight, 60)
+  ctx.back()
+  assert.equal(backed, true)
+
+  useProjectProLayoutContext({ headerHeight: 64 })
+  assert.equal(provided.length, 1)
+  assert.equal(provided[0].layoutType, 'card')
+  assert.equal(provided[0].headerHeight, 64)
+})
+
+test('sider pins shortcuts and administration without reordering the original navigation', (t) => {
+  const menus = [
+    { path: '/ai-search-hub' },
+    ...sampleMenus(),
+    { path: '/workbench' },
+    { path: '/org' },
+    { path: '/other', name: 'template-center' },
+    { path: '/automation' },
+  ]
+  const { nav, menuRef } = setupNav(t, { menus })
+  const keys = groups => groups.value.map(group => group.key)
+  assert.deepEqual(keys(nav.siderGroups), menus.map(menu => menu.path))
+  assert.deepEqual(keys(nav.pinnedTopGroups), ['/ai-search-hub', '/workbench'])
+  assert.deepEqual(keys(nav.mainSiderGroups), ['/overview', '/resources', '/space', '/automation'])
+  assert.deepEqual(keys(nav.pinnedBottomGroups), ['/system', '/org', '/other'])
+  assert.equal(nav.hasWorkbenchInMenus.value, true)
+  assert.equal(nav.mainSiderGroups.value[1], nav.siderGroups.value[2])
+
+  menuRef.value = [{ path: '/search', name: 'ai-search-hub' }, { path: '/admin', name: 'system' }]
+  assert.deepEqual(keys(nav.pinnedTopGroups), ['/search'])
+  assert.deepEqual(keys(nav.pinnedBottomGroups), ['/admin'])
+  assert.deepEqual(keys(nav.mainSiderGroups), [])
+  assert.equal(nav.hasWorkbenchInMenus.value, false)
+})
+
+test('underlined tabs reserve 28px gaps and 84px for overflow, retaining the active page', () => {
+  const { partitionHeaderContextTabs } = createLoader(runtimeStubs)(resolve(src, 'layout/hooks/useHeaderContextTabs.ts'))
+  const tabs = ['a', 'b', 'c', 'd'].map(key => ({ key }))
+  const widths = new Map(tabs.map(tab => [tab.key, 80]))
+  const options = { gap: 28, padding: 0, moreWidth: 84 }
+  const partition = width => partitionHeaderContextTabs(tabs, 'd', widths, width, options)
+  assert.deepEqual(partition(404).visibleTabs, tabs)
+  assert.deepEqual(partition(403).overflowTabs, [tabs[1], tabs[2]])
+  assert.deepEqual(partition(300).visibleTabs, [tabs[0], tabs[3]])
+  assert.deepEqual(partition(299).visibleTabs, [tabs[3]])
+  assert.deepEqual(partition(40).overflowTabs, tabs.slice(0, 3))
+  widths.set('d', 145)
+  assert.deepEqual(partition(300).visibleTabs, [tabs[3]])
+})
+
+function aiHarness() {
+  const allowed = vue.ref(false)
+  const ai = vue.reactive({
+    showAiButton: true, showAiDrawer: false, bubbleConfig: {}, bubbleUnreadCount: 4,
+    agentList: vue.computed(() => allowed.value ? [{ id: 'authorized' }] : []),
+    parameters: {}, activeClientId: '', pendingClientId: '',
+    clearBubbleUnread() { this.bubbleUnreadCount = 0 },
+    setDrawer(open) {
+      this.showAiDrawer = open
+      if (open) this.clearBubbleUnread()
+    },
+  })
+  const local = vue.reactive({ view: undefined, close() { this.view = undefined } })
+  const moves = []
+  const load = createLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-router': { useRoute: () => ({}) },
+    pinia: { storeToRefs: vue.toRefs },
+    '@jetlinks-web-core/store': { useAIStore: () => ai },
+    './useLocalAgentChat': { useLocalAgentChatStore: () => local },
+    './useFloatingBubble': {
+      useFloatingBubble: () => ({
+        bubbleAnchorRect: vue.ref({ x: 900, y: 600, width: 70, height: 70 }),
+        moveBubbleBy: delta => moves.push(delta),
+      }),
+    },
+  })
+  return { ai, local, allowed, moves, load }
+}
+
+test('header AI action shares permissions, unread state and local-to-global switching', () => {
+  const { ai, local, allowed, load } = aiHarness()
+  const { useProjectHeaderAiAction } = load(resolve(src, 'layout/hooks/useProjectHeaderAiAction.ts'))
+  const action = useProjectHeaderAiAction()
+  assert.equal(action.visible.value, false)
+  action.toggle()
+  assert.equal(ai.showAiDrawer, false)
+  allowed.value = true
+  assert.equal(action.visible.value, true)
+  assert.equal(action.unreadCount.value, 4)
+  assert.equal(action.tooltipText.value, 'projectShell.aiAssistant')
+  ai.bubbleConfig.tooltip = 'Ask'
+  assert.equal(action.tooltipText.value, 'Ask')
+  action.toggle()
+  assert.equal(action.active.value, true)
+  assert.equal(action.unreadCount.value, 0)
+  action.toggle()
+  assert.equal(action.active.value, false)
+  ai.showAiButton = false
+  assert.equal(action.visible.value, false)
+  local.view = { id: 1 }
+  assert.equal(action.visible.value, true)
+  assert.equal(action.active.value, true)
+  allowed.value = false
+  assert.equal(action.visible.value, false)
+  allowed.value = true
+  action.toggle()
+  assert.equal(local.view, undefined)
+  assert.equal(ai.showAiDrawer, true)
+  assert.equal(action.active.value, false)
+  ai.showAiButton = true
+  assert.equal(action.active.value, true)
+})
+
+test('AI drawer snapshots the header synchronously on each open and ignores scroll and resize', async (t) => {
+  const { ai, allowed, moves, load } = aiHarness()
+  const scope = vue.effectScope()
+  const previous = globalThis.window
+  globalThis.window = new EventTarget()
+  t.after(() => {
+    scope.stop()
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  })
+  allowed.value = true
+  const { useAiChatLauncher } = load(resolve(src, 'layout/components/AiChat/useAiChatLauncher.ts'))
+  const rect = { left: 880, top: 26, width: 36, height: 36 }
+  const button = { getBoundingClientRect: t.mock.fn(() => rect) }
+  const props = vue.shallowReactive({ hideFloatingLauncher: true, externalAnchorEl: button })
+  const launcher = scope.run(() => useAiChatLauncher(props))
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 0)
+  ai.setDrawer(true)
+  const firstAnchor = launcher.resolvedAnchorRect.value
+  assert.deepEqual(firstAnchor, { x: 880, y: 26, width: 36, height: 36 })
+  await vue.nextTick()
+  assert.equal(launcher.drawerMounted.value, true)
+  const delta = { x: 10, y: 5 }
+  launcher.handlePanelAnchorDrag(delta)
+  assert.deepEqual(moves, [])
+  rect.top = 14
+  window.dispatchEvent(new Event('scroll'))
+  window.dispatchEvent(new Event('resize'))
+  await vue.nextTick()
+  assert.equal(launcher.resolvedAnchorRect.value, firstAnchor)
+  assert.equal(firstAnchor.y, 26)
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 1)
+
+  ai.setDrawer(false)
+  await vue.nextTick()
+  assert.equal(launcher.resolvedAnchorRect.value, undefined)
+  rect.left = 800
+  window.dispatchEvent(new Event('scroll'))
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 1)
+  ai.setDrawer(true)
+  assert.deepEqual(launcher.resolvedAnchorRect.value, { x: 800, y: 14, width: 36, height: 36 })
+  assert.equal(button.getBoundingClientRect.mock.callCount(), 2)
+})
+
+test('local AI chat accepts a late header anchor and floating mode remains draggable', (t) => {
+  const { allowed, local, moves, load } = aiHarness()
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  allowed.value = true
+  const { useAiChatLauncher } = load(resolve(src, 'layout/components/AiChat/useAiChatLauncher.ts'))
+  const props = vue.shallowReactive({ hideFloatingLauncher: true, externalAnchorEl: null })
+  const launcher = scope.run(() => useAiChatLauncher(props))
+  local.view = { id: 1 }
+  assert.equal(launcher.resolvedAnchorRect.value, undefined)
+  props.externalAnchorEl = { getBoundingClientRect: () => ({ left: 800, top: 14, width: 36, height: 36 }) }
+  const anchor = launcher.resolvedAnchorRect.value
+  assert.deepEqual(anchor, { x: 800, y: 14, width: 36, height: 36 })
+  local.view = { id: 2 }
+  assert.equal(launcher.resolvedAnchorRect.value, anchor)
+  props.hideFloatingLauncher = false
+  assert.equal(launcher.resolvedAnchorRect.value.y, 600)
+  const delta = { x: 10, y: 5 }
+  launcher.handlePanelAnchorDrag(delta)
+  assert.deepEqual(moves, [delta])
+})
+
+test('language switch popover explicitly disables its arrow', () => {
+  const source = readFileSync(resolve(src, 'layout/components/Language.vue'), 'utf8')
+  assert.match(source, /<a-popover\b[^>]*\s:arrow="false"/)
+})
+
+test('project shell SFCs compile with TypeScript and stay within 300 lines', async () => {
+  for (const path of [
+    'shells/ProjectLayoutPage.vue',
+    'components/project-shell/ProjectShellHeader.vue',
+    'components/project-shell/ProjectShellSider.vue',
+    'components/project-shell/HeaderContextTabs.vue',
+    'components/project-shell/ProjectHeaderAiAction.vue',
+    'components/LayoutSidebarUser.vue',
+    'components/Language.vue',
+    'components/AiChat/index.vue',
+  ]) {
+    const filename = resolve(src, 'layout', path)
+    const source = readFileSync(filename, 'utf8')
+    assert.ok(source.trimEnd().split(/\r?\n/).length <= 300, path)
+    const { descriptor, errors } = parse(source, { filename })
+    assert.deepEqual(errors, [], path)
+    assert.equal(descriptor.scriptSetup.lang, 'ts', path)
+    const id = 'project-shell-test'
+    assert.doesNotThrow(() => compileScript(descriptor, { id, inlineTemplate: true }), path)
+    for (const style of descriptor.styles) {
+      const file = style.src ? resolve(dirname(filename), style.src) : filename
+      const compiled = await compileStyleAsync({
+        filename: file, id, scoped: style.scoped, preprocessLang: style.lang,
+        source: style.src ? readFileSync(file, 'utf8') : style.content,
+      })
+      assert.deepEqual(compiled.errors, [], file)
+    }
+  }
+})
+
+test('only the project scroll host drives the header and changing path restores the top', async t => {
+  const route = vue.reactive({ path: '/workbench', query: {} })
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({}) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': {},
+    '@jetlinks-web-core/utils/project-storage': {},
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      narrow: vue.ref(false), state: {}, systemInfo: vue.ref({}), headerScrolled: vue.ref(true),
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({}) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({}) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: false }) },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+  let panel = null
+  const main = vue.markRaw({ scrollTop: 120, querySelector: () => panel })
+  view.mainElement.value = main
+  assert.equal(view.headerState.value.scrolled, false)
+  view.onMainScroll({ target: main })
+  assert.equal(view.headerState.value.scrolled, true)
+  view.onMainScroll({ target: { scrollTop: 0, matches: () => false } })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.query = { filter: 'open' }
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 120)
+  route.path = '/overview'
+  await vue.nextTick()
+  assert.equal(main.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+  panel = { scrollTop: 10, matches: selector => selector.includes('.route-content-surface__panel') }
+  view.onMainScroll({ target: panel })
+  assert.equal(view.headerState.value.scrolled, true)
+  route.path = '/settings'
+  await vue.nextTick()
+  assert.equal(panel.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+})
+
+test('the project workspace clips both islands at matching insets and the workbench uses all available width', () => {
+  const shell = readFileSync(resolve(src, 'layout/shells/ProjectLayoutPage.less'), 'utf8')
+  assert.match(shell, /height: 100vh;\s*height: 100dvh;/)
+  assert.match(shell, /\.project-shell__workspace\s*\{[^}]*margin: var\(--project-sider-inset\);[^}]*overflow: hidden;[^}]*border-radius: var\(--project-radius-shell\);/)
+  assert.doesNotMatch(shell, /\.is-scrolled\s*\{[^}]*border-radius|position: sticky/)
+  const workbench = readFileSync(resolve(src, 'views/workbench/workbench.less'), 'utf8')
+  assert.match(workbench, /\.wb2-page\s*\{[^}]*width: 100%;\s*max-width: none;\s*margin: 0;/)
+  for (const source of [workbench, readFileSync(resolve(src, 'components/PageRouteSkeleton/style.less'), 'utf8')]) {
+    assert.match(source, /clamp\(360px, 26%, 440px\)/)
+    assert.match(source, /@media \(max-width: 1160px\)/)
+  }
+})

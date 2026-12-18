@@ -40,13 +40,14 @@ async function render(component, props, slots) {
 
 test('default header keeps its original slots and excludes summary-only regions', async () => {
   const html = await render(Header, { title: 'Existing title', showBack: true }, {
-    icon: () => 'SUMMARY_ICON', meta: () => 'SUMMARY_META', extra: () => 'SUMMARY_EXTRA',
+    icon: () => 'OBJECT_ICON', meta: () => 'SUMMARY_META', extra: () => 'SUMMARY_EXTRA',
     description: () => 'Existing description', info: () => 'Existing information', actions: () => 'Existing actions',
   })
   assert.match(html, /Existing title/)
   assert.match(html, /cloud-detail-header__back/)
   assert.ok(html.indexOf('Existing description') < html.indexOf('Existing information'))
   assert.match(html, /Existing actions/)
+  assert.equal(html.split('OBJECT_ICON').length - 1, 1)
   assert.doesNotMatch(html, /SUMMARY_|cloud-detail-header--summary/)
 })
 
@@ -59,6 +60,7 @@ test('summary keeps title controls and separates identity, metadata, description
   assert.match(html, /cloud-detail-header--summary/)
   assert.match(html, /title="Full object title"/)
   assert.match(html, /value="Editable title"/)
+  assert.equal(html.split('IMAGE').length - 1, 1)
   const positions = ['BACK', 'IMAGE', 'STATUS', 'METADATA', 'DESCRIPTION', 'TAGS', 'ACTIONS'].map(text => html.indexOf(text))
   assert.ok(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])))
 })
@@ -76,12 +78,13 @@ test('metadata keeps long string IDs, zero and accessible field names without gu
 
 test('compact summary keeps metadata in its second region and renders extra controls once in the popover', async () => {
   const html = await render(Header, { title: 'Device', variant: 'summary', compact: true, extraLabel: 'Device tags' }, {
-    meta: () => 'DEVICE_METADATA', extra: () => 'TAG_EDITOR', actions: () => 'DEVICE_ACTIONS',
+    icon: () => 'OBJECT_ICON', meta: () => 'DEVICE_METADATA', extra: () => 'TAG_EDITOR', actions: () => 'DEVICE_ACTIONS',
   })
   assert.match(html, /cloud-detail-header--compact/)
   assert.match(html, /cloud-detail-header__secondary/)
   assert.match(html, /aria-label="Device tags"/)
   assert.equal(html.split('TAG_EDITOR').length - 1, 1)
+  assert.equal(html.split('OBJECT_ICON').length - 1, 1)
   assert.match(html, /DEVICE_METADATA/)
   assert.match(html, /DEVICE_ACTIONS/)
   assert.doesNotMatch(html, /class="cloud-detail-header__extra"/)
@@ -99,10 +102,10 @@ test('all timestamp and duration labels use the same real icon', async () => {
 
 test('identified summary keeps identifier, metadata, auxiliary controls and status exactly once', async () => {
   const html = await render(Header, { title: 'Device', variant: 'summary', compact: true }, {
-    identifier: () => '2096860670194954240', meta: () => 'ALIGNED_FACTS', auxiliary: () => 'TAG_CONTROLS', status: () => 'CONNECTION', actions: () => 'MORE',
+    icon: () => 'OBJECT_ICON', identifier: () => '2096860670194954240', meta: () => 'ALIGNED_FACTS', auxiliary: () => 'TAG_CONTROLS', status: () => 'CONNECTION', actions: () => 'MORE',
   })
   assert.match(html, /cloud-detail-header--identified/)
-  for (const text of ['2096860670194954240','ALIGNED_FACTS','TAG_CONTROLS','CONNECTION']) assert.equal(html.split(text).length - 1, 1)
+  for (const text of ['OBJECT_ICON','2096860670194954240','ALIGNED_FACTS','TAG_CONTROLS','CONNECTION']) assert.equal(html.split(text).length - 1, 1)
   const identifier = await render(Identifier, { value: '2096860670194954240' })
   assert.match(identifier, /2096860670194954240/)
   assert.match(identifier, /detail-identifier__copy/)

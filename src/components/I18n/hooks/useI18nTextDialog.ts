@@ -11,6 +11,12 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
   const mobile = useMediaQuery('(max-width: 600px)')
   const editor = ref<{ focus: (options?: FocusOptions) => void }>()
   const formData = reactive<I18nTextMessages>({})
+  const initial = ref<I18nTextMessages>({})
+  const normalized = (messages: I18nTextMessages) => Object.fromEntries(Object.entries(messages).flatMap(([language, value]) => value.trim() ? [[language, value.trim()]] : []))
+  const dirty = computed(() => {
+    const next = normalized(formData)
+    return props.visible && Object.keys({ ...initial.value, ...next }).some(language => next[language] !== initial.value[language])
+  })
   const activeLanguage = ref('zh')
   const attempted = ref(false)
   const saving = ref(false), failure = ref('')
@@ -45,6 +51,7 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
     Object.assign(formData, props.data ?? {})
     activeLanguage.value = currentLanguage.value
     if (!props.fallbackMessages && !formData[activeLanguage.value] && props.displayValue) formData[activeLanguage.value] = props.displayValue
+    initial.value = normalized(formData)
     attempted.value = false
   }, { immediate: true })
   watch(activeLanguage, focusEditor)
@@ -62,7 +69,7 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
     if (!props.visible || !active || saving.value) return
     attempted.value = true
     if (invalidLanguage.value) { activeLanguage.value = invalidLanguage.value; focusEditor(); return false }
-    const result = Object.fromEntries(Object.entries(formData).flatMap(([language, value]) => value.trim() ? [[language, value.trim()]] : []))
+    const result = normalized(formData)
     const version = session
     failure.value = ''
     saving.value = !!props.save
@@ -82,5 +89,5 @@ export function useI18nTextDialog(props: Readonly<I18nTextDialogProps>, emit: I1
     } finally { if (version === session) saving.value = false }
   }
   onScopeDispose(() => { active = false; ++session })
-  return { t, mobile, editor, formData, languages, activeLanguage, defaultText, preview, error, saving, handleCancel, handleOk, focusEditor }
+  return { t, mobile, editor, formData, languages, activeLanguage, defaultText, preview, error, dirty, saving, handleCancel, handleOk, focusEditor }
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Empty } from 'ant-design-vue'
-import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
+import CloudEmpty from '../CloudEmpty/index.vue'
+import ObjectSelectOption from '../ObjectOverview/ObjectSelectOption.vue'
 import VirtualScroll from '../VirtualScroll/index.vue'
 import type { ObjectRelationContext } from '../../types/object-relation'
 import type { AssetDimensionOption } from '../AssetOwnershipCondition/types'
@@ -86,14 +86,7 @@ function search(value: string) {
             :disabled="disabled(row.id)"
             @change="toggle(row.id)"
           >
-            <ObjectTypeIcon
-              :type-id="context.relation.targetType"
-              :size="16"
-            />
-            <span class="relation-candidate-copy">
-              <strong :title="row.name || row.id">{{ row.name || row.id }}</strong>
-              <small v-if="candidates.subtitle(row)">{{ candidates.subtitle(row) }}</small>
-            </span>
+            <ObjectSelectOption :type="context.relation.targetType" :row="row" />
           </a-checkbox>
           <span class="relation-candidate-extra">
             <slot
@@ -104,9 +97,9 @@ function search(value: string) {
         </div>
       </template>
     </VirtualScroll>
-    <a-empty
+    <CloudEmpty
       v-else-if="!loading && !error"
-      :image="Empty.PRESENTED_IMAGE_SIMPLE"
+      :image-style="{ height: '40px' }"
       :description="t(key + 'noObjects')"
     />
     <a-button

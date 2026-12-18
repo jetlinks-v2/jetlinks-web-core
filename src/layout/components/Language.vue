@@ -2,6 +2,7 @@
   <a-popover
     v-model:open="open"
     placement="bottomRight"
+    :arrow="false"
     trigger="click"
     :overlay-inner-style="{ padding: 'var(--space-1)' }"
   >
@@ -65,7 +66,9 @@ const { open, options, selected, currentLabel, menuLabel, select, prepare } = us
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0 var(--space-2);
+  width: var(--layout-header-action-size, auto);
+  min-width: var(--layout-header-action-size, auto);
+  padding: 0 var(--layout-header-action-padding, var(--space-2));
   border-radius: var(--r-2);
   color: var(--ink-1);
   font-size: var(--fs-14);

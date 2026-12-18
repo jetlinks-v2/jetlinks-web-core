@@ -1,10 +1,10 @@
 import { removeToken } from '@jetlinks-web/utils'
-import { deleteRouteQueryParam, getRouteQueryParam } from '@jetlinks-web-core/utils/application-scope'
+import { APPLICATION_SCOPE_QUERY_KEY, deleteRouteQueryParam, getRouteQueryParam } from '@jetlinks-web-core/utils/application-scope'
 import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { isProjectStorageEnabled } from '@jetlinks-web-core/utils/project-storage'
 import { isActiveLogoutLoginReason, LOGIN_REASON_QUERY_KEY } from './login-navigation'
 
-export const LOGOUT_AUTH_QUERY_KEYS = ['clearToken', 'token', 'from', 'applicationAccess'] as const
+export const LOGOUT_AUTH_QUERY_KEYS = ['clearToken', 'token', 'from', 'applicationAccess', 'loginRedirect'] as const
 
 let logoutEntryConsumed = false
 
@@ -37,6 +37,7 @@ export const consumeLogoutLoginEntry = (clearVerification: () => void): boolean 
   // 项目退出只结束当前项目会话，云平台主账号的 token 继续保留。
   removeToken()
   clearVerification()
+  if (activeLogout) deleteRouteQueryParam(url, APPLICATION_SCOPE_QUERY_KEY)
   for (const key of LOGOUT_AUTH_QUERY_KEYS) deleteRouteQueryParam(url, key)
   window.history.replaceState(window.history.state, '', url.toString())
   logoutEntryConsumed = true
