@@ -78,7 +78,6 @@ const load = filename => {
     }
     if (id === '@jetlinks-web-core/utils/project-runtime') return { normalizeProjectRuntimePath: value => value }
     if (id === '@jetlinks-web-core/utils/consts') return { isSubApp: false }
-    if (id === '@jetlinks-web/vite/dist/dynamic-remote') return { dynamicRemoteManager: {} }
     if (id.endsWith('/homeAgentCapabilities')) return { ...ai('homeAgentRegistry'), ...ai('homeAgentHandoff') }
     if (id === './useHomeAgentFeatureEntry') return { openHomeAgentFeatureEntry: () => { throw new Error('Unexpected UI entry') } }
     let base

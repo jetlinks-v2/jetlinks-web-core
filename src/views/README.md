@@ -17,6 +17,7 @@
 | 分享授权 | `share/authorize/index.vue` | 分享资源授权 | 核验分享上下文和权限动作 |
 | Token 跳转 | `TokenJump/index.vue` | 带 Token 的入口跳转 | 入口参数和登录初始化边界 |
 | 校验弹窗/页面 | `verify/index.vue` | 二次身份校验 | 通常由请求错误链路触发，不单独复制请求逻辑 |
+| 项目工作台 | `workbench/index.vue` | 项目运行态工作台（项目管理视角、建设引导、异常概览与快捷入口） | [workbench/README.md](./workbench/README.md)：与 `/overview` 分工、统一权限门控与 v1 实施计划 |
 | 错误页 | `Error/403.vue`、`Error/404.vue` | 无权限和路由不存在反馈 | 普通 403 与 404 提供「返回首页」按钮，通过 `Error/navigation.ts` 使用 location 严格跳转到 `/#/`；无菜单 403（`reason=no-menu`）保持无按钮仅展示账号信息 |
 
 ## 基础配置与初始化共享布局

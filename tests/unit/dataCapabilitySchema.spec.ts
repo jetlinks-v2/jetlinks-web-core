@@ -10,6 +10,49 @@ import {
   type OperationDefinition,
 } from '../../src/data-capability'
 
+import { isSourceNumber, sourceEnumCode, sourceMatchesType, sourceScalarType } from '../../src/data-capability/sourceSchema'
+
+for (const [type, raw, value] of [['int', '0', 0], ['boolean', 'false', false], ['string', '001', '001']] as const) {
+  const schema = { type: 'enum', valueType: { type }, elements: [{ value: raw }] }
+  assert.equal(sourceEnumCode(schema, raw), value)
+  assert.equal(sourceScalarType(schema), typeof value)
+  assert.equal(sourceMatchesType({ type: typeof value }, schema), true)
+  assert.equal(sourceMatchesType({ type: 'string' }, schema), typeof value === 'string')
+}
+for (const type of ['decimal', 'integer', 'double', 'bigint']) {
+  assert.equal(sourceScalarType({ type }), 'number')
+  assert.equal(sourceMatchesType({ type: 'number' }, { type }), true)
+}
+assert.equal(sourceScalarType({ type: 'enum', elements: [{ value: 1 }, { value: '1' }] }), undefined)
+assert.equal(sourceScalarType({ type: 'enum', valueType: { type: 'int' }, elements: [{ value: 'bad' }] }), undefined)
+assert.equal(sourceScalarType({ type: 'object' }), undefined)
+
+const numericEnum = (type: string, ...values: unknown[]) => ({
+  type: 'enum', valueType: { type }, elements: values.map(value => ({ value })),
+})
+for (const value of ['9007199254740992', '9007199254740993', '-9007199254740993', 2 ** 53, 1.5, '1.5', '0x10', NaN, Infinity]) {
+  const invalid = numericEnum('long', value)
+  assert.equal(sourceEnumCode(invalid, value), undefined)
+  assert.equal(sourceScalarType(invalid), undefined)
+  assert.equal(sourceMatchesType(invalid, invalid), false)
+}
+const rounded = numericEnum('long', '9007199254740992')
+const adjacent = numericEnum('long', '9007199254740993')
+assert.equal(sourceMatchesType(rounded, adjacent), false)
+assert.equal(sourceMatchesType({ type: 'number' }, numericEnum('long', '1', '9007199254740993')), false)
+assert.equal(sourceMatchesType(numericEnum('long', '1', '2'), numericEnum('int', 2)), true)
+assert.equal(sourceEnumCode(numericEnum('long'), '9007199254740991'), Number.MAX_SAFE_INTEGER)
+assert.equal(sourceScalarType(numericEnum('decimal', '0.123456789123456789')), undefined)
+assert.equal(sourceScalarType(numericEnum('double', '1e-400')), undefined)
+assert.equal(sourceScalarType(numericEnum('double', '1.25')), 'number')
+assert.equal(sourceMatchesType({ type: 'int' }, numericEnum('double', '1.25')), false)
+assert.equal(sourceScalarType({ type: 'enum', elements: [{ value: 2 ** 53 }] }), undefined)
+for (const type of ['byte', 'short', 'int', 'long', 'bigint', 'integer']) {
+  assert.equal(isSourceNumber(-1, type), true)
+  assert.equal(isSourceNumber(1.5, type), false)
+}
+assert.equal(isSourceNumber(1.5, 'decimal'), true)
+
 const wait = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const validator = new CapabilitySchemaValidator()

@@ -6,6 +6,7 @@ const quote=(value:string)=>`'${value.replaceAll("'","''")}'`
 export function expressionText(expression:StructuredExpression,reference?:(node:Extract<ExpressionNode,{type:'reference'}>)=>string|undefined):string {
   function text(node:ExpressionNode):string {
     switch(node.type) {
+      case 'object': return `{${Object.entries(node.entries).map(([key,value])=>`${quote(key)}: ${text(value)}`).join(', ')}}`
       case 'literal': return node.valueType === 'null' ? 'null' : node.valueType === 'string' ? quote(String(node.value)) : String(node.value)
       case 'reference': return reference?.(node) || (node.id === 'params' ? 'params' : node.id.replace(/[^a-zA-Z0-9_]/g,'_'))+node.path.map(field=>`[${quote(field)}]`).join('')
       case 'unary': return `${{positive:'+',negate:'-',not:'!'}[node.operator]}(${text(node.operand)})`
@@ -21,6 +22,7 @@ export function expressionText(expression:StructuredExpression,reference?:(node:
 /** 非默认数值类型保留在树编辑器中，避免数学输入把 decimal/小 long 隐式改为 double/int。 */
 export function supportsMathProjection(node:ExpressionNode):boolean {
   switch(node.type) {
+    case 'object': return false
     case 'literal': {
       if (!['int','long','double'].includes(node.valueType)) return false
       const value=String(node.value), fractional=/[.eE]/.test(value)
@@ -40,6 +42,7 @@ export function supportsMathProjection(node:ExpressionNode):boolean {
 
 export function expressionReferences(root:ExpressionNode):Extract<ExpressionNode,{type:'reference'}>[] {
   switch(root.type) {
+    case 'object': return Object.values(root.entries).flatMap(expressionReferences)
     case 'reference': return [root]
     case 'literal': return []
     case 'unary': return expressionReferences(root.operand)

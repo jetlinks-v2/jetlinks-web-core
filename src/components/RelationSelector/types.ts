@@ -10,6 +10,8 @@ export interface RelationSelectorOptions {
   origins: RelationSelectorOrigin[]
   /** 缺省允许任意终点；空数组表示当前调用方没有可选终点。 */
   targetTypes?: string[]
+  /** 仅限制路径跳数，不改变已保存路径。 */
+  maxSteps?: number
 }
 
 export interface RelationSelectorCatalog {

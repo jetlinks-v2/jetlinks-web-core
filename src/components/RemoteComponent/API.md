@@ -13,7 +13,7 @@
 
 - 通用业务组件 · 保留 · [源码和类型](index.vue) · 全局 `RemoteComponent`
 - 类型　`InstanceType<typeof RemoteComponent>['$props']`
-- Props　`remoteName: string`、`componentName: string`、`remotePath?: string`、`componentProps?: Record<string, any>`、`componentEvents?: Record<string, (...args: any[]) => void>`、`timeout?: number`
+- Props　`remoteName: string`、`componentName: string`、`componentProps?: Record<string, any>`、`componentEvents?: Record<string, (...args: any[]) => void>`、`timeout?: number`
 - Emits　—
 - Slots　`loading`、`empty`
 - Expose　—

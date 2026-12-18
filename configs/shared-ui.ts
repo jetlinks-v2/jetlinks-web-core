@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { Alias } from 'vite'
 
-/** 仅映射已核验的历史入口，联邦插件仍可读取 hooks/package.json 匹配远程模块版本。 */
+/** 仅映射已核验的历史共享 UI 入口。 */
 export function sharedUiAliases(source: string): Alias[] {
   const local = (find: RegExp, relative: string) => ({ find, replacement: path.resolve(source, relative) })
   return [

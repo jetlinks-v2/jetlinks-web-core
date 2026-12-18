@@ -35,7 +35,12 @@
           v-for="(step, index) in steps"
           :key="step.key"
           class="wb2-step"
-          :class="{ 'is-done': step.done, 'is-open': activeStepKey === step.key }"
+          :class="{
+            'is-done': step.status === 'complete',
+            'is-loading': step.status === 'loading',
+            'is-unknown': step.status === 'unknown',
+            'is-open': activeStepKey === step.key,
+          }"
         >
           <button
             type="button"
@@ -44,16 +49,24 @@
             @click="toggleStep(step.key)"
           >
             <span class="wb2-step__no">
-              <AIcon v-if="step.done" type="CheckOutlined" />
+              <AIcon v-if="step.status === 'complete'" type="CheckOutlined" />
+              <AIcon v-else-if="step.status === 'loading'" type="LoadingOutlined" />
+              <AIcon v-else-if="step.status === 'unknown'" type="QuestionOutlined" />
               <template v-else>{{ index + 1 }}</template>
             </span>
             <span class="wb2-step__title">{{ $t(step.titleKey) }}</span>
+            <span v-if="step.status === 'unknown'" class="wb2-step__badge">
+              {{ $t('projectWorkbench.setup.statusUnknown') }}
+            </span>
           </button>
 
           <WorkbenchCollapse :open="activeStepKey === step.key">
             <div class="wb2-step__bd">
               <p class="wb2-step__desc">{{ $t(step.descKey) }}</p>
-              <WorkbenchSpaceTreeIllustration v-if="step.showSpaceTree" surface />
+              <p v-if="step.status === 'unknown'" class="wb2-step__hint">
+                {{ $t('projectWorkbench.setup.unknownHint') }}
+              </p>
+              <WorkbenchSpaceTreeIllustration v-if="step.showSpaceTree" />
 
               <div class="wb2-step__ops">
                 <button
@@ -61,13 +74,14 @@
                   :key="action.labelKey"
                   type="button"
                   class="wb2-btn wb2-btn--sm"
-                  :class="actionIndex === 0 && !step.done ? 'wb2-btn--primary' : 'wb2-btn--white'"
+                  :class="actionIndex === 0 && step.status === 'incomplete' ? 'wb2-btn--primary' : 'wb2-btn--white'"
                   @click="emit('action', action)"
                 >
                   {{ $t(action.labelKey) }}
                 </button>
 
                 <button
+                  v-if="step.canToggleManual"
                   type="button"
                   class="wb2-btn wb2-btn--sm wb2-btn--ok"
                   @click="handleToggleComplete(step)"
@@ -125,7 +139,7 @@ const { t: $t } = useI18n()
 const manualOpenKey = ref<WorkbenchSetupStepKey | '' | null>(null)
 const expandedWhenDone = ref(false)
 
-const completedCount = computed(() => props.steps.filter(step => step.done).length)
+const completedCount = computed(() => props.steps.filter(step => step.status === 'complete').length)
 const allDone = computed(() => props.steps.length > 0 && completedCount.value === props.steps.length)
 const progressPercent = computed(() => (
   props.steps.length ? Math.round((completedCount.value / props.steps.length) * 100) : 0
@@ -133,13 +147,13 @@ const progressPercent = computed(() => (
 
 const activeStepKey = computed<WorkbenchSetupStepKey | ''>(() => {
   if (manualOpenKey.value !== null) return manualOpenKey.value
-  return props.steps.find(step => !step.done)?.key || ''
+  return props.steps.find(step => step.status === 'incomplete')?.key || ''
 })
 
 const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
   icon: 'FlagOutlined',
   title: $t('projectWorkbench.setup.title'),
-  hideable: allDone.value,
+  hideable: true,
   hideLabel: $t('projectWorkbench.common.hideBlock', { name: $t('projectWorkbench.blocks.setup') }),
   anchorId: 'wb-setup',
 }))
@@ -149,9 +163,10 @@ const toggleStep = (key: WorkbenchSetupStepKey) => {
 }
 
 const handleToggleComplete = (step: WorkbenchSetupStepView) => {
+  if (!step.canToggleManual) return
   const nextDone = !step.done
   if (nextDone) {
-    const nextPending = props.steps.find(item => item.key !== step.key && !item.done)
+    const nextPending = props.steps.find(item => item.key !== step.key && item.status === 'incomplete')
     manualOpenKey.value = nextPending ? nextPending.key : ''
   } else {
     manualOpenKey.value = step.key

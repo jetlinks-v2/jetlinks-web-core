@@ -1,7 +1,7 @@
 <template>
-  <WorkbenchCard :header="headerConfig" @title-click="emit('open-space')">
+  <WorkbenchCard :header="headerConfig" @title-click="emit('open-space')" @hide="emit('hide')">
     <template #extra>
-      <button type="button" class="wb2-btn wb2-btn--sm wb2-btn--ghost" @click="emit('open-space')">
+      <button v-if="canCreate" type="button" class="wb2-btn wb2-btn--sm wb2-btn--ghost" @click="emit('create')">
         <AIcon type="PlusOutlined" aria-hidden="true" />
         <span>{{ $t('projectWorkbench.space.createAction') }}</span>
       </button>
@@ -23,17 +23,21 @@
       @retry="emit('retry')"
     />
 
-    <div v-else-if="section.data.total <= 0" class="wb2-space-guide">
-      <WorkbenchSpaceTreeIllustration />
-      <div class="wb2-space-guide__text">
-        <p>{{ $t('projectWorkbench.space.guideDesc') }}</p>
-        <div class="wb2-space-guide__ops">
-          <button type="button" class="wb2-btn wb2-btn--sm wb2-btn--primary" @click="emit('open-space')">
-            {{ $t('projectWorkbench.space.manageAction') }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <WorkbenchStateView
+      v-else-if="section.data.total <= 0"
+      :config="{
+        mode: 'empty',
+        icon: 'EnvironmentOutlined',
+        title: $t('projectWorkbench.space.emptyTitle'),
+        description: $t('projectWorkbench.space.guideDesc'),
+      }"
+    >
+      <template #actions>
+        <button type="button" class="wb2-btn wb2-btn--sm" @click="emit('manage')">
+          {{ $t('projectWorkbench.space.manageAction') }}
+        </button>
+      </template>
+    </WorkbenchStateView>
 
     <template v-else>
       <WorkbenchMetricStrip :items="metrics" />
@@ -43,7 +47,7 @@
           v-for="item in visibleItems"
           :key="item.id"
           :row="toRowModel(item)"
-          @click="emit('open-space')"
+          @click="emit('open-item', item)"
         />
       </div>
 
@@ -66,7 +70,6 @@ import { AIcon } from '@jetlinks-web/components'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchListRow, { type WorkbenchListRowModel } from './WorkbenchListRow.vue'
 import WorkbenchMetricStrip from './WorkbenchMetricStrip.vue'
-import WorkbenchSpaceTreeIllustration from './WorkbenchSpaceTreeIllustration.vue'
 import WorkbenchStateView from './WorkbenchStateView.vue'
 import type {
   WorkbenchAsyncSection,
@@ -79,10 +82,15 @@ defineOptions({ name: 'WorkbenchSpaceCard' })
 
 const props = defineProps<{
   section: WorkbenchAsyncSection<WorkbenchSpaceSummary>
+  canCreate: boolean
 }>()
 
 const emit = defineEmits<{
   'open-space': []
+  create: []
+  manage: []
+  'open-item': [item: WorkbenchSpaceItem]
+  hide: []
   retry: []
 }>()
 
@@ -92,6 +100,8 @@ const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
   icon: 'EnvironmentOutlined',
   title: $t('projectWorkbench.space.title'),
   clickable: true,
+  hideable: true,
+  hideLabel: $t('projectWorkbench.common.hideBlock', { name: $t('projectWorkbench.blocks.space') }),
 }))
 
 const metrics = computed<WorkbenchMetricItem[]>(() => [
