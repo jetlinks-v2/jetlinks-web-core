@@ -82,12 +82,12 @@
         <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
             <RouterLink
-              v-if="variant === 'tenant' && menu.defaultEntryPath"
+              v-if="variant === 'tenant' && !menu.hasResponeMenu && menu.defaultEntryPath"
               class="project-layout__back-workbench"
               :to="brandHomePath"
             >
               <AIcon type="AppstoreOutlined" aria-hidden="true" />
-              <span>{{ $t(user.isPlatformAdmin ? 'Error404.backToHome' : 'Error404.backToWorkbench') }}</span>
+              <span>{{ $t('Error404.backToWorkbench') }}</span>
             </RouterLink>
             <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
@@ -139,7 +139,6 @@ import type { RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
-import { useUserStore } from '@jetlinks-web-core/store/user'
 import {
   AiChat,
   AppQuickSwitcher,
@@ -191,8 +190,7 @@ const props = defineProps({
 })
 
 const menu = useMenuStore()
-const user = useUserStore()
-const brandHomePath = computed(() => props.variant === 'tenant' && !user.isPlatformAdmin ? menu.defaultEntryPath || '/' : '/')
+const brandHomePath = computed(() => props.variant === 'tenant' ? menu.defaultEntryPath || '/' : '/')
 
 const controller = useBasicLayoutControllerContext(props.layout)
 

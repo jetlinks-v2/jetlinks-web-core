@@ -19,6 +19,7 @@ import {
   getApplicationRuntimeEntry,
   getProjectCodeFromLocation,
   getProjectCodeFromPathname,
+  isCloudTenantRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
 import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
@@ -108,12 +109,11 @@ export function useLoginSuccess() {
     }
 
     let loginRedirect: string
-    let isPlatformAdmin = false
     try {
       if (isBusinessApplicationRuntime()) await initializeBusinessApplicationEntry()
       await userStore.getUserInfo()
-      if (entry.type !== 'application' && canUsePlatformEntry(router)) {
-        isPlatformAdmin = await userStore.resolvePlatformAdmin()
+      if (entry.type !== 'application' && isCloudTenantRuntime() && canUsePlatformEntry(router)) {
+        await userStore.resolvePlatformAdmin()
         if (getToken() !== token) return
       }
       // 身份确认后立即消费，默认应用、项目和外部回调优先，均不遗留回跳。
@@ -154,7 +154,7 @@ export function useLoginSuccess() {
 
     const href = loginRedirect && !loginRedirect.includes('#/') && isBusinessApplicationRuntime()
       ? createProjectRuntimeHref(currentProjectCode, loginRedirect)
-      : toLoginRedirectHref(loginRedirect, isPlatformAdmin)
+      : toLoginRedirectHref(loginRedirect)
     if (href) {
       markLoginRedirect(href, userStore.userInfo?.id)
       window.location.href = href
@@ -179,7 +179,7 @@ export function useLoginSuccess() {
 
     window.location.href = isBusinessApplicationRuntime()
       ? createProjectRuntimeHref(currentProjectCode)
-      : toDefaultLoginSuccessHref(isPlatformAdmin)
+      : toDefaultLoginSuccessHref()
   }
 
   return {
