@@ -16,15 +16,12 @@ import {
   loadViteModulesPlugins,
   buildTimePlugin
 } from './configs/plugin'
-import { federation, sharpOptimize } from '@jetlinks-web/vite'
 import {
   getDefine,
-  getFederationSetting,
   getThemeConfigPath,
   v3Token,
   getModulesName,
   getProxyUrl,
-  federationSharedMap,
   getMergedEnv
 } from './vite.setting'
 import { moduleFilterPlugin } from './configs/plugin/moduleFilterPlugin'
@@ -81,12 +78,7 @@ export default defineConfig(async ({ mode, command }) => {
             }
             return `assets/[name].${new Date().getTime()}.[ext]`
           },
-          // 如果是模块构建，提取特定的CSS chunks
-          ...(moduleName && {
-            input: `../modules/${moduleName}/register.ts`
-          }),
-          compact: true,
-          manualChunks: moduleName ? undefined : federationSharedMap
+          compact: true
         }
       }
     },
@@ -134,9 +126,7 @@ export default defineConfig(async ({ mode, command }) => {
       moduleFilterPlugin(moduleNames, excludedModules),
       // progress(),
       copyFile(moduleName),
-      ...loadViteModulesPlugins(),
-      federation(getFederationSetting(moduleName, envDir)),
-      // sharpOptimize()
+      ...loadViteModulesPlugins()
     ],
     server: {
       host: '0.0.0.0',

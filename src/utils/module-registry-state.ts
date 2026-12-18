@@ -1,7 +1,7 @@
 /**
  * 模块注册中心
  * 用于统一管理各个子模块的 API、组件、工具函数等资源
- * 支持微前端和模块联邦
+ * 支持微前端与本地模块共享注册
  */
 import type { GetResourceType, ModuleResource, ModuleResourceType, RegisterOptions } from '../types/module-resource'
 
@@ -28,7 +28,7 @@ export interface ModuleMetadata {
   loadTime?: number
   registerTime?: number
   version?: string
-  source: 'local' | 'federation' | 'micro-app'
+  source: 'local' | 'micro-app'
   dependencies?: string[]
   error?: Error
 }
@@ -354,9 +354,8 @@ export class ModuleRegistry {
   /**
    * 检测资源来源
    */
-  private detectSource(resource: Partial<ModuleResource>): 'local' | 'federation' | 'micro-app' {
+  private detectSource(resource: Partial<ModuleResource>): 'local' | 'micro-app' {
     // 简单的来源检测逻辑
-    if ((resource as any).federation) return 'federation';
     if ((resource as any).microApp) return 'micro-app';
     return 'local';
   }

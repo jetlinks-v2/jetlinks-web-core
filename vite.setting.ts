@@ -46,19 +46,6 @@ export const v3Token = async (envDir: string) => {
   return convertLegacyToken(mapToken)
 }
 
-export const federationSharedMap = {
-  vue: ['vue'],
-  'vue-router': ['vue-router'],
-  pinia: ['pinia'],
-  'vue-i18n': ['vue-i18n'],
-  'lodash-es': ['lodash-es'],
-  echarts: ['echarts'],
-  '@jetlinks-web/core': ['@jetlinks-web/core'],
-  '@jetlinks-web/hooks': ['@jetlinks-web/hooks'],
-  '@jetlinks-web/constants': ['@jetlinks-web/constants']
-  // '@jetlinks-web/utils': ['@jetlinks-web/utils'],
-}
-
 const parseEnvFile = (envPath: string): Record<string, string> => {
   if (!fs.existsSync(envPath)) {
     return {}
@@ -161,22 +148,6 @@ export const getRuntimeAppEnv = () => {
   return {
     ...processAppEnv,
     ...parseCliAppEnv()
-  }
-}
-
-export const getFederationSetting = (mavenName: string, envDir: string) => {
-  return {
-    name: mavenName ? `${mavenName}` : 'host',
-    remotes: {},
-    enableDynamicRemotes: true,
-    filename: mavenName ? 'remoteEntry.js' : undefined,
-    isHost: true,
-    shared: Object.keys(federationSharedMap),
-    exposes: mavenName
-      ? {
-        [mavenName]: path.resolve(envDir, `modules/${mavenName}/register.ts`)
-      }
-      : undefined
   }
 }
 
