@@ -748,7 +748,26 @@ for (const entry of [
   })
 }
 
-for (const path of ['/platform/sso/authorize', '/overview']) {
+for (const path of ['/team/invite', '/organization/invite']) {
+  test(`same-tab invitation stays isolated before and after route normalization: ${path}`, context => {
+    const app = fixture(context, { href: 'http://192.168.32.183:9100/#/console' })
+    const { isAuthorizationEntryPath, isAuthorizationEntryUrl, consumeLogoutLoginEntry } = app.load('router/login-session')
+    app.utils.setToken('platform-session')
+    assert.equal(isAuthorizationEntryPath(path), true)
+    assert.equal(isAuthorizationEntryPath(`${path}/other`), false)
+    for (const entry of [`/#${path}?token=invite-value&clearToken=true`, `/#${path}#invite-value`, `${path}?token=invite-value`]) {
+      app.setLocation(entry)
+      assert.equal(isAuthorizationEntryUrl(app.window.location), true)
+      assert.equal(consumeLogoutLoginEntry(() => assert.fail('unexpected verification reset')), false)
+      assert.equal(app.storage.getItem(tokenKey), 'platform-session')
+    }
+    app.setLocation('/#/login?clearToken=true')
+    assert.equal(consumeLogoutLoginEntry(() => {}), true)
+    assert.equal(app.storage.getItem(tokenKey), null)
+  })
+}
+
+for (const path of ['/platform/sso/authorize', '/team/invite', '/organization/invite', '/overview']) {
   test(`startup only applies cross-origin application access outside authorization: ${path}`, context => {
     const app = fixture(context)
     const entry = app.load('utils/application-access').prepareApplicationAccess({

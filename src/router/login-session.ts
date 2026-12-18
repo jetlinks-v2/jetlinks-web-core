@@ -9,11 +9,12 @@ export const LOGOUT_AUTH_QUERY_KEYS = ['clearToken', 'token', 'from', 'applicati
 let logoutEntryConsumed = false
 
 export const isAuthorizationEntryPath = (path: string) => (
-  path === '/platform/sso/authorize' || path === '/organization/sso/authorize'
+  path === '/platform/sso/authorize' || path === '/organization/sso/authorize' ||
+  path === '/team/invite' || path === '/organization/invite'
 )
 
 export const isAuthorizationEntryUrl = (url: Pick<URL, 'pathname' | 'hash'>) => (
-  isAuthorizationEntryPath(url.pathname) || isAuthorizationEntryPath(url.hash.slice(1).split('?')[0])
+  isAuthorizationEntryPath(url.pathname) || isAuthorizationEntryPath(url.hash.slice(1).split(/[?#]/)[0])
 )
 
 /** 项目登录与云平台主账号会话独立，登录请求不能回退使用主账号凭证。 */
