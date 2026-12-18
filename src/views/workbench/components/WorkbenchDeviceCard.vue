@@ -1,7 +1,7 @@
 <template>
-  <WorkbenchCard :header="headerConfig" @title-click="emit('open-list', 'all')">
+  <WorkbenchCard class="wb2-device-card" :header="headerConfig" @title-click="emit('open-list', 'all')">
     <template #extra>
-      <button type="button" class="wb2-btn wb2-btn--sm wb2-btn--ghost" @click="emit('add-device')">
+      <button v-if="canAdd && section.data.total > 0" type="button" class="wb2-btn wb2-btn--sm wb2-btn--ghost" @click="emit('add-device')">
         <AIcon type="PlusOutlined" aria-hidden="true" />
         <span>{{ $t('projectWorkbench.device.addAction') }}</span>
       </button>
@@ -29,10 +29,10 @@
         mode: 'empty',
         icon: 'HddOutlined',
         title: $t('projectWorkbench.device.emptyTitle'),
-        description: $t('projectWorkbench.device.emptyDesc'),
+        description: canAdd ? $t('projectWorkbench.device.emptyDesc') : '',
       }"
     >
-      <template #actions>
+      <template v-if="canAdd" #actions>
         <button type="button" class="wb2-btn wb2-btn--sm" @click="emit('add-device')">
           {{ $t('projectWorkbench.device.addAction') }}
         </button>
@@ -40,18 +40,32 @@
     </WorkbenchStateView>
 
     <template v-else>
-      <div class="wb2-tabs" role="tablist" :aria-label="$t('projectWorkbench.device.filterAria')">
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          :aria-selected="filter === tab.key"
-          @click="emit('change-filter', tab.key)"
-        >
-          <span>{{ tab.label }}</span>
-          <em>{{ formatCount(tab.count) }}</em>
-        </button>
+      <div class="wb2-device-toolbar">
+        <div class="wb2-tabs" role="tablist" :aria-label="$t('projectWorkbench.device.filterAria')">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            role="tab"
+            :aria-selected="filter === tab.key"
+            @click="emit('change-filter', tab.key)"
+          >
+            <span>{{ tab.label }}</span>
+            <em>{{ formatCount(tab.count) }}</em>
+          </button>
+        </div>
+        <div v-if="healthNotes.length" class="wb2-health-notes">
+          <a-popover
+            v-for="note in healthNotes"
+            :key="note.key"
+            :trigger="['click', 'hover']"
+            :content="note.hint"
+          >
+            <button type="button" class="wb2-health-note" :aria-label="note.label + ' ' + note.hint">
+              {{ note.label }} <AIcon type="InfoCircleOutlined" aria-hidden="true" />
+            </button>
+          </a-popover>
+        </div>
       </div>
 
       <WorkbenchStateView
@@ -62,10 +76,8 @@
       <WorkbenchStateView
         v-else-if="!section.data.items.length"
         :config="{
-          mode: 'ok',
-          title: filter === 'online'
-            ? $t('projectWorkbench.device.emptyOnline')
-            : $t('projectWorkbench.device.emptyOffline'),
+          mode: filter === 'offline' ? 'ok' : 'empty',
+          title: emptyFilterTitle,
         }"
       />
 
@@ -76,7 +88,7 @@
               <tr>
                 <th>{{ $t('projectWorkbench.device.columns.name') }}</th>
                 <th>{{ $t('projectWorkbench.device.columns.product') }}</th>
-                <th>{{ $t('projectWorkbench.device.columns.space') }}</th>
+                <th v-if="showSpace">{{ $t('projectWorkbench.device.columns.space') }}</th>
                 <th>{{ $t('projectWorkbench.device.columns.status') }}</th>
                 <th>{{ $t('projectWorkbench.device.columns.lastReport') }}</th>
               </tr>
@@ -94,13 +106,16 @@
                   </button>
                 </td>
                 <td :title="device.productName">{{ device.productName }}</td>
-                <td class="is-muted" :title="device.spaceName">{{ device.spaceName }}</td>
+                <td v-if="showSpace" class="is-muted wb2-table__space" :title="device.spaceName">{{ device.spaceName }}</td>
                 <td>
                   <span class="wb2-cap" :class="statusTone(device.state)">
                     {{ device.stateLabel }}
                   </span>
                 </td>
-                <td class="is-muted">{{ formatReportTime(device.lastReportTime) }}</td>
+                <td class="is-muted">
+                  <span class="wb2-compact-label">{{ $t('projectWorkbench.device.columns.lastReport') }} </span>
+                  {{ formatReportTime(device.lastReportTime) }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -129,6 +144,7 @@ import { formatRelativeTime } from '../services/workbenchHelpers'
 import type {
   WorkbenchAsyncSection,
   WorkbenchDeviceFilter,
+  WorkbenchDeviceHealthSummary,
   WorkbenchDeviceItem,
   WorkbenchDeviceSummary,
 } from '../types'
@@ -138,6 +154,9 @@ defineOptions({ name: 'WorkbenchDeviceCard' })
 const props = defineProps<{
   section: WorkbenchAsyncSection<WorkbenchDeviceSummary>
   filter: WorkbenchDeviceFilter
+  canAdd?: boolean
+  showSpace: boolean
+  health?: WorkbenchDeviceHealthSummary | null
 }>()
 
 const emit = defineEmits<{
@@ -161,7 +180,25 @@ const tabs = computed(() => [
   { key: 'all' as const, label: $t('projectWorkbench.device.tabs.all'), count: props.section.data.total },
   { key: 'online' as const, label: $t('projectWorkbench.device.tabs.online'), count: props.section.data.online },
   { key: 'offline' as const, label: $t('projectWorkbench.device.tabs.offline'), count: props.section.data.offline },
+  { key: 'notActive' as const, label: $t('projectWorkbench.device.tabs.notActive'), count: props.section.data.notActive },
 ])
+
+const healthNotes = computed(() => {
+  const summary = props.health
+  if (!summary || !summary.total) return []
+  return (['watch', 'noData'] as const).filter(key => summary[key] > 0).map(key => ({
+    key,
+    label: $t(`projectWorkbench.device.health.${key}`, { count: summary[key] }),
+    hint: $t(`projectWorkbench.device.health.${key}Hint`),
+  }))
+})
+
+const emptyFilterTitle = computed(() => {
+  if (props.filter === 'online') return $t('projectWorkbench.device.emptyOnline')
+  if (props.filter === 'offline') return $t('projectWorkbench.device.emptyOffline')
+  if (props.filter === 'notActive') return $t('projectWorkbench.device.emptyNotActive')
+  return $t('projectWorkbench.device.emptyTitle')
+})
 
 const timeLabels = computed(() => ({
   justNow: $t('projectWorkbench.time.justNow'),

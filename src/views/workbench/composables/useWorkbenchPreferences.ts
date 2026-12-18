@@ -6,9 +6,14 @@ import {
 } from '@jetlinks-web-core/api/account/workbench'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
-import { DEFAULT_QUICK_LINK_IDS, WORKBENCH_HIDEABLE_BLOCKS } from '../constants'
+import {
+  DEFAULT_ADMIN_QUICK_LINK_IDS,
+  DEFAULT_QUICK_LINK_IDS,
+  WORKBENCH_HIDEABLE_BLOCKS,
+} from '../constants'
 import {
   createDefaultPreferences,
+  isWorkbenchBlockVisible,
   parseWorkbenchPreferences,
   serializeWorkbenchPreferences,
 } from '../services/workbenchHelpers'
@@ -89,12 +94,8 @@ export function useWorkbenchPreferences() {
   )
 
   const isBlockVisible = (key: WorkbenchHideableBlockKey): boolean => (
-    !preferences.value.hiddenBlocks[key]
+    isWorkbenchBlockVisible(preferences.value.hiddenBlocks, key)
   )
-
-  const hiddenCount = computed(() => (
-    WORKBENCH_HIDEABLE_BLOCKS.filter(block => Boolean(preferences.value.hiddenBlocks[block.key])).length
-  ))
 
   const blockLabel = (key: WorkbenchHideableBlockKey): string => {
     const found = WORKBENCH_HIDEABLE_BLOCKS.find(item => item.key === key)
@@ -121,18 +122,23 @@ export function useWorkbenchPreferences() {
   }
 
   const setBlockVisible = (key: WorkbenchHideableBlockKey, visible: boolean) => {
-    const next = { ...preferences.value.hiddenBlocks }
-    if (visible) delete next[key]
-    else next[key] = true
+    // 显式写入 boolean，使默认隐藏区块（如近 30 天趋势）在用户开启后可持久保存。
     preferences.value = {
       ...preferences.value,
-      hiddenBlocks: next,
+      hiddenBlocks: {
+        ...preferences.value.hiddenBlocks,
+        [key]: !visible,
+      },
     }
     void persistPreferences()
   }
 
+  const defaultQuickLinkIds = computed<readonly string[]>(() => (
+    userStore.isAdmin ? DEFAULT_ADMIN_QUICK_LINK_IDS : DEFAULT_QUICK_LINK_IDS
+  ))
+
   const activeQuickLinkIds = computed<string[]>(() => (
-    preferences.value.quickLinkIds ?? [...DEFAULT_QUICK_LINK_IDS]
+    preferences.value.quickLinkIds ?? [...defaultQuickLinkIds.value]
   ))
 
   const removeQuickLink = (id: string) => {
@@ -187,7 +193,6 @@ export function useWorkbenchPreferences() {
     preferences,
     loadingPreferences,
     toast,
-    hiddenCount,
     activeQuickLinkIds,
     showToast,
     dismissToast,
