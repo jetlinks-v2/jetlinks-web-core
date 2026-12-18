@@ -1,6 +1,6 @@
 # Search 使用说明
 
-旧版 ProSearch 查询组件，按 columns.search 配置生成简单或高级条件。
+旧版 ProSearch 查询组件，按 columns.search 配置生成条件。target 必须稳定。内置历史由 searchHistory 提供，reset 和 setValues 见 [API](API.md)。
 
 #### Props
 
@@ -30,4 +30,4 @@
 #### Rules
 
 - 新页面优先使用 ConditionFilter；仅在兼容既有轻量固定搜索时使用 ProSearch。
-- columns.search.type 支持 select、number、string、treeSelect、date、time 等，详细契约见 Search/search.md。
+- columns.search.type 支持 select、number、string、treeSelect、date、time 等，详细契约见 [AdvancedSearch](../base/Search/API.md)。

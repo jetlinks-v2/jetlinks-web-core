@@ -21,7 +21,7 @@ function load(filename, overrides = {}, cache = new Map()) {
     if (id in overrides) return overrides[id]
     if (id === '../AMapComponent') return { __esModule: true, default: () => null }
     if (id.endsWith('.css')) return {}
-    if (id === '../../api/comm') return { getFileUrlById: id => `/file/${id}` }
+    if (id === '../../services/file-address') return { getFileUrlById: id => `/file/${id}` }
     if (id === '../Upload/File/useFileDownload') return { useFileDownload: () => ({ isDownloading: () => false, handleDownload() {} }) }
     if (id === 'ant-design-vue') return { ...require(id), Button: vue.defineComponent({ setup: (_props, { attrs, slots }) => () => vue.h('AButton', attrs, slots.default?.()) }) }
     if (id.endsWith('/useObjectPresentationRegistry')) return { useObjectPresentationRegistry: () => vue.computed(() => new Map()) }

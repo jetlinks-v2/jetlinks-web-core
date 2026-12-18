@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <a-modal open :title="$t('BatchImport.index.250528-1')" :width="width" :mask-closable="false" @cancel="emits('close')">
     <slot name="alert">
       <div class="alert" v-if="message">
@@ -20,7 +20,7 @@
         @change="uploadChange"
         :accept="'.xlsx,.csv'"
         :before-upload="beforeUpload"
-        :disabled="disabled"
+        :disabled="result.loading"
     >
       <div class="draggable-box">
         <AIcon class="icon" type="PlusCircleFilled"/>
@@ -28,11 +28,12 @@
         <span>{{ $t('BatchImport.index.250528-4') }}</span>
       </div>
     </a-upload-dragger>
-    <div class="result" v-if="loading">
+    <div class="result" v-if="started">
       <div v-if="result.loading">
         <a-spin size="small" style="margin-right: 0.625rem"/>
         {{ $t('BatchImport.index.250528-5') }}
       </div>
+      <a-alert v-else-if="result.failed" type="error" :message="$t('BatchImport.failed')" />
       <div v-else>
         <AIcon style="color: var(--ok); margin-right: 0.625rem;font-size: var(--fs-16);" type="CheckCircleOutlined"/>
         {{ $t('BatchImport.index.250528-6') }}
@@ -67,139 +68,14 @@
   </a-modal>
 </template>
 
-<script setup>
-import {FileStaticPath} from "@jetlinks-web-core/api/comm";
-import {downloadFileByUrl, onlyMessage} from "@jetlinks-web/utils";
-import {useI18n} from "vue-i18n";
-import { getUploadHeaders } from '../../utils'
+<script setup lang="ts">
+import { useBatchImport, type BatchImportProps } from './useBatchImport'
 
 defineOptions({ name: 'BatchImport' })
-
-const props = defineProps({
-  beforeUpload: {
-    type: Function,
-    default: undefined
-  },
-  message: {
-    type: String,
-    default: '',
-  },
-  downloadUrlBuilder: {
-    type: Function,
-    default: undefined
-  },
-  templateName: {
-    type: String,
-    default: ''
-  },
-  request: {
-    type: Function,
-    default: undefined
-  },
-  width: {
-    type: Number || String,
-    default: 600
-  },
-})
-const emits = defineEmits(['close', 'save'])
-
-const {t: $t} = useI18n();
-const value = ref()
-const loading = ref(false)
-const result = reactive({
-  loading: false,
-  success: 0,
-  error: 0,
-  errMessage: undefined
-})
-const disabled = ref(false)
-const templateLoading = ref(false)
-
-const submitData = (url) => {
-  if (props.request) {
-    result.loading = true
-    result.success = 0
-    result.error = 0
-    result.errMessage = undefined
-    props.request(url).subscribe({
-      next: data => {// 处理数据
-        console.log('Received data:', data)
-        if(data.success ){
-          result.success = data.result.total
-        }else{
-          if(data.detailFile){
-            result.errMessage = data.detailFile
-          }else if(data.result?.total){
-            result.error = data.result.total
-          } else {
-            result.error++
-          }
-        }
-
-        // if(data.success) {
-        //   result.success = data.result.added + data.result.updated
-        // } else if(!data.success && data.rowNumber !== -1) {
-        //   result.error = data.result.total
-        // } else if(!data.success && data.rowNumber === -1) {
-        //   result.errMessage = data.detailFile
-        // }
-        // result.success
-      },
-      error: err => {
-        console.error('Error:', err)
-        //   result.error
-        // result.errMessage
-      },
-      complete: () => {
-        console.log('Stream complete')
-        emits('save')
-        disabled.value = false
-        result.loading = false
-      }
-    });
-  } else {
-    disabled.value = false
-  }
-}
-
-const uploadChange = async (info) => {
-  disabled.value = true;
-  loading.value = true
-  if (info.file.status === 'done') {
-    const resp = info.file.response?.result || {accessUrl: ''};
-    submitData(resp?.accessUrl || '');
-  } else {
-    disabled.value = false;
-  }
-}
-
-const beforeUpload = (_file, fileList) => {
-  if (props.beforeUpload) {
-    return props.beforeUpload(_file, fileList)
-  }
-  const isCsv = _file.type === 'text/csv';
-  const isXlsx = _file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  if (!isCsv && !isXlsx) {
-    onlyMessage($t('BatchImport.index.250528-13'), 'warning');
-  }
-  return isCsv || isXlsx;
-};
-
-const downError = () => {
-  window.open(result.errMessage);
-};
-
-const downTemplate = async (type) => {
-  templateLoading.value = true;
-  const resp = await props.downloadUrlBuilder(type).finally(() => {
-    templateLoading.value = false;
-  })
-  if (resp) {
-    const blob = new Blob([resp], {type: type});
-    const url = URL.createObjectURL(blob);
-    downloadFileByUrl(url, props.templateName || '导入模板', type);
-  }
-};
+const props = withDefaults(defineProps<BatchImportProps>(), { message: '', templateName: '', width: 600 })
+const emits = defineEmits<{ close: []; save: [] }>()
+const { value, result, started, templateLoading, uploadChange, beforeUpload, downTemplate,
+  downError, getUploadHeaders, FileStaticPath } = useBatchImport(props, () => emits('save'))
 </script>
 
 <style scoped>

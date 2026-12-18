@@ -47,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import type { CSSProperties } from 'vue'
 /**
  * JlDrawerShell —— 平台级抽屉骨架（v2.9 · 大 vision 需求开工前 C 阶段抽出）

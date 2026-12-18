@@ -55,12 +55,7 @@
       style="display: none"
     >
       <a-image-preview-group
-        :preview="{
-          visible: visible,
-          minScale: 0.1,
-          current: currentPreviewIndex,
-          onVisibleChange: (vis: boolean) => (visible = vis)
-        }"
+        :preview="preview"
       >
         <a-image
           v-for="(item, index) in previewImage"
@@ -75,9 +70,9 @@
 
 <script setup lang="ts">
 import type { UploadChangeParam, UploadProps } from 'ant-design-vue'
-import { ref, watch, type PropType } from 'vue'
+import { computed, ref, watch, type PropType } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { getImageUrl } from '../../../api/comm'
+import { getImageUrl } from '../../../services/file-address'
 import { createFileUploadCustomRequest } from '../utils'
 import { useI18n } from 'vue-i18n'
 import { getFileDownloadUrl, getFileUploadResponse, useFileDownload } from './useFileDownload'
@@ -151,6 +146,10 @@ const uploadCustomRequest: UploadProps['customRequest'] = (options) =>
   createFileUploadCustomRequest(props.publicAccess)(options)
 const visible = ref(false)
 const currentPreviewIndex = ref(0)
+const preview = computed(() => ({
+  visible: visible.value, minScale: 0.1, current: currentPreviewIndex.value,
+  onVisibleChange: (open: boolean) => { visible.value = open }
+}))
 const previewImage = ref<any>([])
 
 function getBase64(file: File) {

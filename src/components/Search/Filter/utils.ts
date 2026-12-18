@@ -1,24 +1,4 @@
-
-export const buildIdToTitle = (tree: any[], filedNames: Record<string, string> = {key: 'id', title: 'name'})=> {
-  const map = new Map()
-
-  const walk = (nodes: any[]) => {
-    nodes.forEach(n => {
-      const id = n[filedNames.key]
-      const title = n[filedNames.title]
-      map.set(id, title)
-      if (id !== undefined && id !== null) {
-        map.set(String(id), title)
-      }
-      if (n.children?.length) walk(n.children)
-    })
-  }
-
-  walk(tree)
-  return map
-}
-
-export const normalizeOptionTree = (options: any[] = []) => {
+export const normalizeOptionTree = (options: Record<string, unknown>[] = []): Record<string, unknown>[] => {
   return options.map(item => {
     const id = item?.id ?? item?.value ?? item?.key
     const name = item?.name ?? item?.label ?? item?.title ?? id

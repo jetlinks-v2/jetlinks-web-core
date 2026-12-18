@@ -14,7 +14,7 @@ const module = { exports: {} }
 new Function('require', 'module', 'exports', 'ref', 'computed', 'watch', transformSync(source, { loader: 'js', format: 'cjs' }).code)(id => {
   if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
   if (id === './InputMonacoEditor.vue') return {}
-  if (id === '@jetlinks-web-core/api/comm') return { FileStaticPath: () => '' }
+  if (id === '@jetlinks-web-core/services/file-address') return { FileStaticPath: () => '' }
   if (id === '../../utils/request-context') return { getUploadHeaders: () => ({}) }
   return require(id)
 }, module, module.exports, ref, computed, watch)

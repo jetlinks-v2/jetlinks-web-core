@@ -7,3 +7,5 @@ export default {
   FormItemRole,
   FormItemPosition
 }
+
+export { FormItemOrg, FormItemRole, FormItemPosition }

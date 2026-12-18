@@ -3,65 +3,28 @@
 </template>
 
 <script setup lang="ts">
-import * as echarts from 'echarts';
+import 'echarts'
+import { ref, type CSSProperties } from 'vue'
+import { useEcharts, type EchartsProps } from '../../../hooks/Echarts/useEcharts'
 
-const {proxy} = <any>getCurrentInstance();
-
-const props = defineProps({
-  // 图表数据
-  options: {
-    type: Object,
-    default: () => {
+// 旧流量看板使用完整图表库、复数 options 与副标题点击协议。
+const props = defineProps<{ options?: EchartsProps['option']; style?: CSSProperties }>()
+const emit = defineEmits<{ subTitleClick: [] }>()
+const chart = ref<HTMLDivElement>()
+useEcharts(chart, {
+  get option() { return props.options },
+  events: {
+    click(params) {
+      if (params && typeof params === 'object' && 'componentType' in params && params.componentType === 'title')
+        emit('subTitleClick')
     }
-  },
-  style: {
-    type: Object,
-    default: () => ({
-      width: '100%',
-      height: '100%'
-    })
   }
-});
-const emits = defineEmits(['subTitleClick'])
-
-/**
- * 绘制图表
- */
-const createChart = () => {
-  nextTick(() => {
-    const myChart = echarts.init(proxy.$refs.chart);
-    myChart.setOption(props.options);
-    myChart.on('click', function (params) {
-      if (params.componentType === 'title') {
-        emits('subTitleClick')
-      }
-    });
-    window.addEventListener('resize', function () {
-      myChart.resize();
-    });
-  });
-};
-
-watch(
-    () => props.options,
-    () => createChart(),
-    {immediate: true, deep: true},
-);
-watch(
-    () => props.style,
-    () => {
-      nextTick(() => {
-        // console.log('resize');
-        const myChart = echarts.init(proxy.$refs.chart);
-        myChart.resize();
-      });
-    },
-    {immediate: true, deep: true},
-)
+})
 </script>
 
 <style scoped>
 .chart {
   width: 100%;
   height: 100%;
-}</style>
+}
+</style>

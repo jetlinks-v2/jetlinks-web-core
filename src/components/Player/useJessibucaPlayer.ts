@@ -26,7 +26,7 @@ export function useJessibucaPlayer(
   let jessibucaConfigKey = '';
   let resizeObserver: ResizeObserver | null = null;
   let resizeFrame = 0;
-  let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  let resizeTimer: number | null = null;
   const aiOverlayVideoInfo = ref<AiOverlayVideoInfo | null>(null);
   const clearAiOverlayVideoInfo = () => {
     aiOverlayVideoInfo.value = null;

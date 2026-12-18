@@ -15,7 +15,7 @@
   </ConfigProvider>
 </template>
 <script setup lang="ts">
-import { ConfigProvider } from '@jetlinks-web/components'
+import { ConfigProvider } from './components/base'
 import { paginationThemeComponents, runtimeTableConfig } from './components/CorePagination/defaults'
 import PageRouteView from '@jetlinks-web-core/components/PageRouteView/index.vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
@@ -23,8 +23,8 @@ import enUs from 'ant-design-vue/es/locale/en_US'
 import jaJP from 'ant-design-vue/es/locale/ja_JP'
 import { Modal, theme as antdTheme } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import componentsZhCN from '@jetlinks-web/components/es/locale/zh-CN'
-import componentsEnUS from '@jetlinks-web/components/es/locale/en-US'
+import componentsZhCN from './components/base/locale/zh-CN'
+import componentsEnUS from './components/base/locale/en-US'
 import componentsJa from './locales/componentsJa'
 import theme from '@theme-config'
 import { useAuthStore, useMenuStore, useSystemStore } from '@jetlinks-web-core/store';

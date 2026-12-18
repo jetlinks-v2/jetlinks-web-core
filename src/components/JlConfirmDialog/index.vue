@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 /**
  * JlConfirmDialog —— JetLinks AI 通用确认弹窗
  *

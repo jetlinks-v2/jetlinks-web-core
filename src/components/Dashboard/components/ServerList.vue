@@ -21,11 +21,11 @@ defineOptions({ name: 'ServerList' })
 
 const props = defineProps({
  options: {
-   type: Array,
+   type: Array as import('vue').PropType<string[]>,
    default: () => []
  },
  value: {
-   type: Array,
+   type: Array as import('vue').PropType<string[]>,
    default: () => []
  },
  color: {
@@ -36,7 +36,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:value'])
 
-const myValue = ref<any[]>([])
+const myValue = ref<string[]>([])
 const change = (id: string) => {
  const ids = new Set<string>(myValue.value)
  console.log(ids)

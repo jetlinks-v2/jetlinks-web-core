@@ -1,9 +1,8 @@
-import { defineComponent, ref } from "vue";
+import { defineComponent } from "vue";
 import type { CSSProperties, PropType } from "vue";
 import { Modal } from 'ant-design-vue'
 import { VueCropper } from 'vue-cropper';
-import { useRequest } from '@jetlinks-web/hooks'
-import { fileUpload } from '@jetlinks-web-core/api/comm'
+import { useCropUpload } from '../useCropUpload'
 import 'vue-cropper/dist/index.css'
 
 const CropperModalProps = {
@@ -72,7 +71,7 @@ const CropperModalProps = {
     default: true
   },
   fixedNumber: {
-    type: Array as PropType<[number, number]>,
+    type: Array as PropType<number[]>,
     default: () => [0.5, 0.5] as [number, number]
   },
   centerBox: {
@@ -87,44 +86,14 @@ const CropperModal = defineComponent({
   emits: ['cancel', 'ok', 'change', 'processing-change'],
   setup( props, { emit }) {
 
-    const { loading, run } = useRequest(fileUpload, {
-      immediate: false,
-      onSuccess(resp) {
-        if (resp.success) {
-          emit('ok', resp.result.accessUrl)
-        } else {
-          emit('processing-change', false)
-        }
+    const { loading, cropper: cropperRef, cancel: onCancel, ok: onOk } = useCropUpload(() => props.openServer, {
+      complete(result) {
+        if (typeof result !== 'string') emit('change', result)
+        emit('ok', result)
       },
-      onError() {
-        emit('processing-change', false)
-      }
+      processing: active => emit('processing-change', active),
+      cancel: () => emit('cancel')
     })
-
-    const cropperRef = ref()
-    const imgUrl = ref()
-
-    const onCancel = () => {
-      emit('processing-change', false)
-      emit('cancel')
-    }
-
-    const onOk = () => {
-      emit('processing-change', true)
-      cropperRef.value.getCropBlob( async (data: Blob) => {
-        if (props.openServer) {
-          const formData = new FormData()
-          formData.append('file', data, new Date().getTime() + '.jpg')
-          imgUrl.value = data
-          loading.value = true
-          // 上传文件
-          run(formData)
-        } else {
-          emit('change', data)
-          emit('ok', data)
-        }
-      })
-    }
 
     const stopPointerStartEvent = (e: MouseEvent) => {
       e.stopPropagation()

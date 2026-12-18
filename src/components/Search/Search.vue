@@ -3,34 +3,32 @@
     <j-advanced-search
       :target='target'
       :type='type'
-      :request='(data) => saveSearchHistory(data, target)'
-      :historyRequest='() => getSearchHistory(target)'
-      :deleteRequest='(_target: string, id: string) => deleteSearchHistory(target, id)'
+      v-bind="history"
       :columns='columns'
       :class='props.class'
       :style='myStyles'
-      @search='searchSubmit'
-      @reset="onReset"
+      @search="emit('search', $event)"
+      @reset="emit('reset')"
       ref="searchRef"
     />
   </div>
 </template>
 
 <script setup lang='ts'>
-import { PropType } from 'vue'
-import { saveSearchHistory, getSearchHistory, deleteSearchHistory } from '@jetlinks-web-core/api/comm'
-import {isObject} from "lodash-es";
+import type { PropType, StyleValue } from 'vue'
+import type { JColumnsProps } from '../base/Search/typing'
+import { useProSearch } from './useProSearch'
 
 defineOptions({ name: 'ProSearch' })
 
 interface Emit {
-  (e: 'search', data: any): void
+  (e: 'search', data: unknown): void
   (e: 'reset'): void
 }
 
 const props = defineProps({
   columns: {
-    type: Array as PropType<any[]>,
+    type: Array as PropType<JColumnsProps[]>,
     default: () => [],
     required: true
   },
@@ -52,7 +50,7 @@ const props = defineProps({
     default: false
   },
   style: {
-    type: [String, Object],
+    type: [String, Object] as PropType<StyleValue>,
     default: () => ({
       paddingTop: '1.125rem',
       paddingBottom: '1.125rem',
@@ -62,41 +60,8 @@ const props = defineProps({
 
 const emit = defineEmits<Emit>()
 
-const searchRef = ref()
-const classNames = computed(() => {
-  return {
-    'j-advanced-search-warp': true,
-    'no-margin': props.noMargin !== false
-  }
-})
-
-const myStyles = computed(() => {
-  if (isObject(props.style)) {
-    return {
-      paddingTop: '1.125rem',
-      paddingBottom: '1.125rem',
-      ...props.style
-    }
-  }
-  return props.style
-})
-
-/**
- * 提交
- */
-const searchSubmit = (data: any) => {
-  emit('search', data)
-}
-
-const reset = () => {
-  searchRef.value?.reset?.()
-}
-
-const onReset = () => {
-  emit('reset')
-}
-
-defineExpose({ reset, setValues: (data: Record<string, any>) => searchRef.value?.setValues(data) })
+const { history, searchRef, classNames, myStyles, api } = useProSearch(props)
+defineExpose(api)
 </script>
 
 <style scoped>

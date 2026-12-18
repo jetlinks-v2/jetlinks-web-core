@@ -1,5 +1,7 @@
 # `@jetlinks-web-core/hooks` Hook 索引
 
+组件内部交互优先在本目录或对应组件的 hook 复用，详见[分层选型](../components/README.md)。[useChoiceState](shared/useChoiceState.ts) 是内部共用的键集合逻辑，监听受控值并返回 selected 和 toggle，不触发请求或改写选项。清空、表单校验与事件顺序由选择器各自维护。筛选回填、查找、提交与布局分别见 [ConditionFilter](../components/ConditionFilter/readme.md) 和组件旁的 useCondition 系列。单组件 hook 不自动从包根导出。
+
 本文件是 hooks 的轻量导航。使用前按下表定位候选，再核验 [index.ts](index.ts)、Hook 源码和相邻生产用法。表中“根入口”指 `@jetlinks-web-core/hooks` 的当前 `index.ts` 导出；不是根入口的文件只能按已有生产用法使用深层路径。
 
 ## 运行态、平台与路由
@@ -62,7 +64,10 @@ const verification = useCaptchaVerify<string, { requestId: string }>()
 | 能力 | 入口文件 | 根入口 | 适用场景 |
 | --- | --- | --- | --- |
 | `useEmptyCreateState` | `useEmptyCreateState.ts` | 是 | 按已生效的用户搜索状态控制空态新增与搜索提示 |
-| `useRequest` | `useRequest.ts` | 否 | 请求状态封装；仅沿用已有深层生产用法，不把文件存在当作根 API |
+| `useRequest` | [shared/useRequest.ts](shared/useRequest.ts) | 是 | 通过 `run` 查询，`reload` 使用默认参数。`pollingInterval` 默认关闭，卸载或 `stopPolling` 后不再轮询。手动调用需处理拒绝 |
+| `usePermission` / `usePermissionContext` | [shared/usePermission.ts](shared/usePermission.ts) | 是 | 按宿主注入的权限函数判断按钮授权，支持响应式权限码 |
+| `useRouterParams` / `setParamsValue` | [shared/useRouterParams.ts](shared/useRouterParams.ts) | 是 | 单次路由上下文传递，离开目标页时清除 |
+| `useContext` / `useIcon` / `useNetwork` | [shared/index.ts](shared/index.ts) | 是 | 读取注入上下文、图标配置，跟踪浏览器网络状态 |
 | `useDiagnosticQuery` | `useDiagnosticQuery.ts` | 是 | 注入 loader 和显式授权，管理诊断快照状态、旧响应失效、停用与销毁清理 |
 | `useRetainedScroll` | `useRetainedScroll.ts` | 是 | 对显式容器在当前组件内存保留双轴阅读位置，支持工具隐藏与 KeepAlive 恢复 |
 | `useWebSocket` | `useWebSocket.ts` | 是 | WebSocket 订阅和连接状态 |

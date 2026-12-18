@@ -37,6 +37,6 @@ export type TermsValueType = Ref<{
   termType?: string,
   value: {
     source: string
-    value: string | Record<string, any> | Array<any> | number
+    value: string | Record<string, any> | Array<any> | number | undefined
   }
 }>

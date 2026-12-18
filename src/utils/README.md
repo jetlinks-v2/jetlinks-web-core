@@ -1,6 +1,12 @@
 # `@jetlinks-web-core/utils` Utils 索引
 
+[组件层级与依赖方向](../components/README.md)适用于新增代码。[action-value.ts](action-value.ts) 只解析卡片和表格的动态显示值。旧 CrudTable/utils 转出同一 handleFuncValue。文件地址需要运行环境和凭证，见 [file-address.ts](../services/file-address.ts)，旧 api/comm 保留出口。历史查询的用户设置由 [search-history.ts](../services/search-history.ts) 编排，接口定义仍在 api。以上均为内部叶子能力。
+
 本文件是 utils 的轻量导航。先按业务场景选择候选，再核验 [index.ts](index.ts)、工具源码和生产用法。只有 `index.ts` 明确导出的文件才可作为 `@jetlinks-web-core/utils` 根入口事实；其余能力需使用已有深层路径证据。
+
+## 基础工具
+
+[共享工具入口](shared/index.ts) 由 `@jetlinks-web-core/utils` 转出。消息提示用 `onlyMessage`，文件下载用 `downloadFileByUrl`、`downloadBlob` 或 `downloadJson`。`LocalStore`、`getToken`、`setToken`、`removeToken` 读取或更新当前入口的浏览器存储。`EventEmitter` 和 `publish` / `subscribe` 各沿用自己的事件协议，订阅方负责清理。完整清单见[公共能力迁移清单](../../docs/公共能力迁移清单.md)。
 
 ## 查询、路由与菜单
 
@@ -99,3 +105,5 @@
 业务模块通过默认导出的 `getAgentPagePoints(): AgentPagePointDeclaration[]` 声明入口，类型位于 `src/types/agent-page-point.ts`。工厂在同步时读取当前语言文案。
 
 `src/utils/agent-page-points.ts` 中的 `getAgentPagePointDeclarations()` 汇总内置入口与已启用模块的声明。同一 `clientId` 由优先级更高的模块覆盖并记录警告。菜单初始化与部署弹窗通过 `saveAgentList` 增量保存目录条目，智能体部署和授权走各自的接口。
+
+上传请求、进度空闲超时及取消统一从 `utils/upload-request` 复用，接口及历史兼容路径见 [上传传输请求](upload-request.md)。

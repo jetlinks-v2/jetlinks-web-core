@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 /**
  * 通用胶囊。两种用法：
  *   <MetaChip label="项目" :value="12" />
