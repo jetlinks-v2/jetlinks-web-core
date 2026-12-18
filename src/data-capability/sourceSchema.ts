@@ -1,3 +1,5 @@
+import { isNumber, isSafeNumber } from 'lossless-json'
+
 export interface SourceSemantics { semanticId?:string; semanticTypes?:string[]; semanticRole?:string }
 export interface SourceReference {
   provider: string
@@ -16,7 +18,14 @@ export function sourceMatchesSemantics(required:SourceSemantics | undefined, met
 }
 
 export type SourceScalarType = 'number' | 'boolean' | 'string'
-const numericTypes = new Set(['byte', 'short', 'int', 'long', 'bigint', 'float', 'double', 'number', 'integer', 'decimal'])
+const integerTypes = new Set<unknown>(['byte', 'short', 'int', 'long', 'integer', 'bigint'])
+const numericTypes = new Set([...integerTypes, 'float', 'double', 'number', 'decimal'])
+
+/** 编码和字面量在进入表达式前必须可安全表示。整数类型还须拒绝小数。 */
+export function isSourceNumber(value: number, type?: unknown): boolean {
+  return Number.isSafeInteger(value)
+    || (!integerTypes.has(type) && Number.isFinite(value) && !Number.isInteger(value))
+}
 
 function primitive(type: unknown): SourceScalarType | undefined {
   if (typeof type !== 'string') return
@@ -27,9 +36,15 @@ function primitive(type: unknown): SourceScalarType | undefined {
 
 /** 仅按显式编码类型还原序列化的枚举值，保留字符串编码中的前导零。 */
 export function sourceEnumCode(schema: Record<string, unknown>, value: unknown): unknown {
-  const type = primitive((schema.valueType as { type?: unknown } | undefined)?.type)
-  if (type === 'number' && typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value)
+  const declared = (schema.valueType as { type?: unknown } | undefined)?.type
+  const type = primitive(declared)
+  if (type === 'number' && typeof value === 'string') {
+    if (!isNumber(value) || !isSafeNumber(value)) return
+    value = Number(value)
+  }
   if (type === 'boolean' && (value === 'true' || value === 'false')) return value === 'true'
+  if (declared != null && type !== typeof value) return
+  if (typeof value === 'number' && !isSourceNumber(value, declared)) return
   return value
 }
 
@@ -51,8 +66,20 @@ export function sourceMatchesType(required:Record<string,unknown> | undefined, a
     return (Array.isArray(required.properties) ? required.properties : []).every(field=>fields.has(field.id) && sourceMatchesType(field.valueType,fields.get(field.id)))
   }
   if (required.type === 'array' && actual.type === 'array') return sourceMatchesType(required.elementType as Record<string,unknown> | undefined,actual.elementType as Record<string,unknown> | undefined)
-  if (required.type === 'enum' && actual.type === 'enum' && Array.isArray(required.elements) && required.elements.length) {
-    return Array.isArray(actual.elements) && actual.elements.length > 0 && actual.elements.every(item=>(required.elements as {value:unknown}[]).some(option=>sourceEnumCode(required,option.value) === sourceEnumCode(actual,item.value)))
+  if (actual.type === 'enum') {
+    if (!Array.isArray(actual.elements)) return false
+    const type = sourceScalarType(actual)
+    if (!type) return false
+    if (required.type === 'enum') {
+      if (!Array.isArray(required.elements) || !required.elements.length) return true
+      if (sourceScalarType(required) !== type) return false
+      const allowed = new Set(required.elements.map(item => sourceEnumCode(required, item.value)))
+      return actual.elements.every(item => allowed.has(sourceEnumCode(actual, item.value)))
+    }
+    if (integerTypes.has(required.type)) {
+      return actual.elements.every(item => Number.isSafeInteger(sourceEnumCode(actual, item.value)))
+    }
+    return primitive(required.type) === type
   }
   const type = primitive(required.type)
   return required.type === actual.type || (type !== undefined && type === sourceScalarType(actual))
