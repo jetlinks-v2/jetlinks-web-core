@@ -1,6 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useMenuStore } from '@/store'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { useBasicLayoutControllerContext } from './basicLayoutContext'
+import { isNavigationDisabled } from './useProjectNavigation'
 
 export type MenuSearchItem = {
   key: string
@@ -46,6 +48,7 @@ const writeRecentKeys = (keys: string[]) => {
 /** 管理菜单搜索的层级结果、最近访问、键盘导航、展开状态与页面跳转。 */
 export const useMenuSearch = (options: UseMenuSearchOptions = {}) => {
   const menuStore = useMenuStore()
+  const { navigationMenus } = useBasicLayoutControllerContext()
 
   const keyword = ref('')
   const open = ref(false)
@@ -60,12 +63,12 @@ export const useMenuSearch = (options: UseMenuSearchOptions = {}) => {
     ancestors: MenuSearchItem['ancestors'] = [],
   ): MenuSearchItem[] => {
     menus.forEach((menu) => {
+      if (isNavigationDisabled(menu)) return
       const meta = menu.meta || {}
       const key = String(menu.name || menu.path)
       const title = String(meta.title || '')
       const visible = meta.hideInMenu !== true && !!title
-      const disabled = meta.disabled === true
-      if (visible && !disabled) {
+      if (visible) {
         result.push({
           key,
           name: String(menu.name || ''),
@@ -78,7 +81,7 @@ export const useMenuSearch = (options: UseMenuSearchOptions = {}) => {
 
       if (menu.children?.length) {
         collectMenus(
-          menu.children as RouteRecordRaw[],
+          menu.children,
           result,
           visible ? [...ancestors, { key, title }] : ancestors,
         )
@@ -88,7 +91,7 @@ export const useMenuSearch = (options: UseMenuSearchOptions = {}) => {
     return result
   }
 
-  const menuItems = computed(() => collectMenus(menuStore.siderMenus as RouteRecordRaw[]))
+  const menuItems = computed(() => collectMenus(navigationMenus.value))
 
   const results = computed(() => {
     const searchText = keyword.value.trim().toLowerCase()

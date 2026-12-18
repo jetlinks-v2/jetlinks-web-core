@@ -32,6 +32,7 @@ export type MenuRuntimeRouterOptions = {
 
 export type MenuRuntimeContext = {
   sourceMenus: any[]
+  hasResponseMenu: boolean
   asyncRoutes: Record<string, any>
   extraMenus: Record<string, any>
   menuRoutes: RouteRecordRaw[]
@@ -93,6 +94,7 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
   const createRoutes = async (
     menuResult: any[],
     shouldApply: () => boolean = () => true,
+    hasResponseMenu = menuResult.length > 0,
   ) => {
     const asyncRoutes = await options.getAsyncRoutes()
     const sourceMenus = await (options.prepareMenus?.(menuResult, { asyncRoutes }) || menuResult)
@@ -105,6 +107,7 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
     )
     const context: MenuRuntimeContext = {
       sourceMenus,
+      hasResponseMenu,
       asyncRoutes,
       extraMenus,
       menuRoutes,
@@ -137,6 +140,7 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
     menusMap.value = context.menuMap
     menu.value = context.menuRoutes
 
+    hasResponeMenu.value = hasResponseMenu
     siderMenus.value = context.menus
 
     authStore.setPermissionsAll(context.authButtons)

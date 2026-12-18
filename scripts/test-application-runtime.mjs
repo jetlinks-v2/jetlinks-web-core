@@ -306,33 +306,36 @@ const withNavigationDeadline = async promise => {
 }
 
 try {
-  // 空服务端菜单仍应保留运营端默认导航，且不能向运行端传播默认入口。
+  // 仅 SaaS 云运营端主入口按 /menu/user-own/tree 是否为空选择租户默认导航，且不能向私有化或运行端传播默认入口。
   const cloudRoot = 'http://localhost:9200/#/'
   const cloudScenarios = [
     { name: 'new account root', target: '/' },
+    { name: 'platform admin with empty menus enters tenant console', target: '/', admin: true },
     { name: 'login', login: true, target: '/' },
     { name: 'workbench direct', target: '/console/index' },
+    { name: 'organization settings with empty menus', target: '/console/organization/settings', expected: '/console/organization/settings' },
     { name: 'application center', target: '/application', expected: '/application/module' },
     { name: 'application home refresh', target: '/application/module', expected: '/application/module' },
     { name: 'module category', target: '/application/module/agent', expected: '/application/module/agent' },
     { name: 'module detail', target: '/application/module/detail/agent-a', expected: '/application/module/detail/agent-a' },
     { name: 'ability detail', target: '/application/ability/scene-pack/scene-a', expected: '/application/ability/scene-pack/scene-a' },
     { name: 'old no-menu URL', target: '/403?reason=no-menu', query: {} },
-    { name: 'old no-menu URL with business menus', target: '/403?reason=no-menu', menus: [menu], query: {} },
+    { name: 'old no-menu URL with business menus', target: '/403?reason=no-menu', menus: [menu], expected: '/overview', defaultEntry: '/overview', query: {} },
     { name: 'old no-menu URL preserves remaining query', target: '/403?reason=no-menu&tab=gateways', query: { tab: 'gateways' } },
     { name: 'old no-menu URL with menu request failure', target: '/403?reason=no-menu', menuResponse: { success: false, result: [] }, expected: '/403', initialized: false, query: {} },
     { name: 'generic forbidden', target: '/403', expected: '/403', initialized: false },
     { name: 'sub-account denied', target: '/console/index', subAccount: true, expected: '/403', initialized: false },
     { name: 'signed out', target: '/console/index', signedOut: true, expected: '/login', initialized: false },
-    { name: 'business navigation', target: '/overview', menus: [menu], expected: '/overview' },
-    { name: 'duplicate workbench menu', target: '/', menus: [{ code: 'saas-console', url: '/console', name: '工作台' }] },
+    { name: 'business navigation', target: '/overview', menus: [menu], expected: '/overview', defaultEntry: '/overview' },
+    { name: 'business menus open first server page from root', target: '/', menus: [menu], expected: '/overview', defaultEntry: '/overview' },
+    { name: 'duplicate workbench menu', target: '/', menus: [{ code: 'saas-console', url: '/console', name: '工作台' }], defaultEntry: '/console' },
   ]
   // 共享 core 在纯运行端工作区也可独立运行；SaaS 装配回归仅在宿主模块存在时执行。
   for (const scenario of existsSync(saasEntry) ? cloudScenarios : []) {
     const api = await bundle('cloud', 'auto', false, { saas: true, url: cloudRoot })
     reset(api, cloudRoot)
     const state = globalThis.__applicationRuntimeTest
-    state.user.isAdmin = false
+    state.user.isAdmin = Boolean(scenario.admin)
     state.user.isSubAccount = Boolean(scenario.subAccount)
     state.menus = scenario.menus || []
     state.menuResponse = scenario.menuResponse
@@ -345,19 +348,21 @@ try {
     const store = api.useMenuStore()
     if (scenario.initialized !== false) {
       assert.equal(store.initialized, true, scenario.name)
-      assert.equal(store.defaultEntryPath, '/console/index', scenario.name)
+      assert.equal(store.defaultEntryPath, scenario.defaultEntry || '/console/index', scenario.name)
       assert.equal(store.hasNoAccessibleMenu, false, scenario.name)
       assert.equal(api.runtime.isCloudTenantRuntime(), true, scenario.name)
-      assert.equal(store.siderMenus.filter(item => item.name === 'saas-console').length, 1, scenario.name)
-      assert.equal(store.siderMenus.filter(item => item.name === 'ApplicationCenter').length, 1, scenario.name)
       assert.equal(api.router.resolve('/console/index').meta.security, 'authenticated', scenario.name)
       assert.equal(api.router.resolve('/application/module/detail/agent-a').meta.security, 'authenticated', scenario.name)
       assert.notEqual(api.router.resolve('/console/Detail/project-a').meta.security, 'authenticated', scenario.name)
       assert.ok(state.requests.some(request => request.url === '/menu/user-own/tree'), scenario.name)
       if (!scenario.menus?.length) {
-        assert.deepEqual(store.siderMenus.map(item => item.name), ['saas-console', 'ApplicationCenter'], scenario.name)
+        assert.deepEqual(store.siderMenus.map(item => item.name), ['saas-console/index', 'workbench/gateways', 'saas-console/organizations'], scenario.name)
         assert.equal(store.firstMenuPath, undefined, scenario.name)
+        assert.equal(store.hasResponeMenu, false, scenario.name)
         assert.deepEqual(api.useAuthStore().permissions, {}, scenario.name)
+      } else {
+        assert.equal(store.hasResponeMenu, true, scenario.name)
+        assert.deepEqual(store.siderMenus.map(item => item.name), scenario.menus.map(item => item.code), scenario.name)
       }
       store.init()
       api.startup.resetRouteStartupState()
@@ -391,6 +396,8 @@ try {
     ['saas', 'project', false, 'http://localhost:9200/project/#/'],
     ['saas', 'auto', false, 'http://localhost:9200/#/'],
     ['', 'project', false, 'http://localhost:9200/#/'],
+    ['', 'auto', false, 'http://localhost:9200/#/'],
+    ['', 'tenant', false, 'http://localhost:9200/#/'],
     ['cloud', 'tenant', true, cloudRoot],
   ]
   for (const [environment, runtimeScope, subApp, url] of existsSync(saasEntry) ? isolatedRuntimeEntries : []) {
@@ -401,6 +408,7 @@ try {
     await withNavigationDeadline(api.router.push('/'))
     const label = `${environment}/${runtimeScope}/${subApp}/${url}`
     assert.equal(api.runtime.isCloudTenantRuntime(), false, label)
+    assert.equal(api.router.hasRoute('saas-admin'), false, label)
     assert.equal(api.router.hasRoute('saas-console'), false, label)
     assert.equal(api.router.hasRoute('ApplicationCenter'), false, label)
     assert.equal(api.router.hasRoute('saas-tenant-root'), false, label)
@@ -408,6 +416,14 @@ try {
     assert.equal(api.useMenuStore().hasNoAccessibleMenu, true, label)
     assert.equal(api.router.currentRoute.value.path, '/403', label)
     assert.equal(api.router.currentRoute.value.query.reason, 'no-menu', label)
+    if (environment === '' && runtimeScope !== 'project') {
+      api.useMenuStore().init()
+      api.startup.resetRouteStartupState()
+      state.menus = [menu]
+      await withNavigationDeadline(api.router.push('/'))
+      assert.equal(api.router.currentRoute.value.path, '/overview', `${label}: server menu`)
+      assert.deepEqual(api.useMenuStore().siderMenus.map(item => item.name), ['overview'], `${label}: server menu`)
+    }
     scenarios++
   }
 
