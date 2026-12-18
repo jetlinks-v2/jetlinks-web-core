@@ -163,6 +163,31 @@ for (const name of ['DetailHeader', 'PageHeader']) {
   })
 }
 
+test('detail topbar renders only the breadcrumb and separates list selection from delegated back', t => {
+  const Tabs = load('layout/components/project-shell/HeaderContextTabs.vue').default
+  const tab = { key: '/devices', label: '设备列表' }
+  const context = {
+    mode: 'breadcrumb', canGoBack: true, title: '设备列表', activeTabKey: tab.key,
+    tabs: [tab, { key: '/products', label: '产品列表' }],
+    breadcrumbs: [
+      { key: tab.key, label: tab.label, tab, current: false },
+      { key: '/detail', label: '设备详情', current: true },
+    ],
+  }
+  const calls = []
+  const { find } = mount(t, () => h(Tabs, { context, onSelect: item => calls.push(item), onBack: () => calls.push('back') }))
+  assert.deepEqual(find('nav').map(node => node.props['aria-label']), ['Breadcrumb'])
+  assert.equal(find('li').length, 2)
+  assert.equal(find('h1').length, 0)
+  assert.equal(find('span').find(node => node.props['aria-current'] === 'page').props.title, '设备详情')
+  const buttons = find('button')
+  assert.equal(buttons.length, 2)
+  assert.equal(buttons[1].props.title, tab.label)
+  buttons[1].props.onClick()
+  buttons[0].props.onClick()
+  assert.deepEqual(calls, [tab, 'back'])
+})
+
 test('project topbar uses the delegated label and action, respects pure mode and restores its default', async t => {
   const state = reactive({ pure: false })
   const context = ref({ mode: 'title', title: '设备', tabs: [], canGoBack: true })

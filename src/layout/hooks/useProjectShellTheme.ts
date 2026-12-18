@@ -50,6 +50,15 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
   if (isDark) return undefined
 
   const p = PROJECT_WQ1_PALETTE
+  // 状态文字使用深墨色，容器和图标独立指定，避免由文字色推导出偏褐的底色。
+  const statusContainers = {
+    colorWarningBg: '#FFF7E8',
+    colorWarningBorder: '#FFE4BA',
+    colorSuccessBg: '#E8FFEA',
+    colorSuccessBorder: '#AFF0B5',
+    colorErrorBg: '#FFECE8',
+    colorErrorBorder: '#FDCDC5',
+  }
   const theme = {
     token: {
       colorPrimary: p.primary,
@@ -69,6 +78,10 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
       colorLinkActive: p.primaryActive,
       colorSuccess: p.success,
       colorWarning: p.warning,
+      ...statusContainers,
+      colorWarningBgHover: '#FFEFD4',
+      colorWarningBorderHover: '#FFCF8B',
+      colorWarningText: p.warning,
       colorError: p.error,
       colorTextBase: p.textPrimary,
       colorText: p.textPrimary,
@@ -85,6 +98,12 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
       controlItemBgHover: p.rowHover,
     },
     components: {
+      Alert: {
+        ...statusContainers,
+        colorWarning: '#FF7D00',
+        colorSuccess: '#00B42A',
+        colorError: '#F53F3F',
+      },
       Button: {
         borderRadius: 999,
         borderRadiusSM: 999,

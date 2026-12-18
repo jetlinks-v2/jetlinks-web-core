@@ -17,7 +17,7 @@
 <script lang="ts" setup>
 import { Device, DeviceActive, Comprehensive,ComprehensiveActive, OpsActive, Ops} from '@jetlinks-web-core/assets'
 
-const ImageMap = {
+const ImageMap: Record<string, string> = {
   'device': Device,
   'device-active': DeviceActive,
   'comprehensive': Comprehensive,

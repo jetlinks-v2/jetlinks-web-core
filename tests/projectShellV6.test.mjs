@@ -116,7 +116,7 @@ const sampleMenus = () => [
   },
 ]
 
-function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = sampleMenus() } = {}) {
+function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = sampleMenus(), previous = null } = {}) {
   const scope = vue.effectScope()
   t.after(() => {
     scope.stop()
@@ -125,7 +125,7 @@ function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = samp
   globalThis.window = {}
   const route = vue.reactive({ path, meta, query: {}, matched: [] })
   const pushes = []
-  const router = { push: target => { pushes.push(target); return Promise.resolve() } }
+  const router = { options: { history: { state: { back: previous } } }, push: target => { pushes.push(target); return Promise.resolve() } }
   const load = createLoader(runtimeStubs)
   const { useProjectShellNavigation } = load(resolve(src, 'layout/hooks/useProjectShellNavigation.ts'))
   const menuRef = vue.ref(menus)
@@ -186,8 +186,9 @@ test('accordion enforces single-open mutex and preserves manual collapse within 
   assert.equal(nav.topbarContext.value.title, '基础配置')
 })
 
-test('detail sub-route keeps parent list tab highlighted with back button and detail tail', (t) => {
-  const { nav } = setupNav(t, {
+test('detail breadcrumbs retain the parent selection and its last list filters', (t) => {
+  const { nav, pushes } = setupNav(t, {
+    previous: '/resources/devices/list?page=3#top',
     path: '/resources/devices/list/detail/dev-01',
     meta: {
       title: '徐家汇 前门门禁',
@@ -198,11 +199,39 @@ test('detail sub-route keeps parent list tab highlighted with back button and de
 
   assert.equal(nav.activeGroupKey.value, '/resources')
   assert.equal(nav.activeAreaKey.value, '/resources/devices')
-  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.equal(nav.topbarContext.value.mode, 'breadcrumb')
+  const crumbs = nav.topbarContext.value.breadcrumbs
+  assert.deepEqual(crumbs.map(item => item.label), ['设备列表', '徐家汇 前门门禁'])
+  assert.equal(crumbs.at(-1).current, true)
+  nav.navigateTab(crumbs[0].tab)
+  assert.deepEqual(pushes, ['/resources/devices/list?page=3#top'])
   assert.equal(nav.topbarContext.value.activeTabKey, '/resources/devices/list')
   assert.equal(nav.topbarContext.value.isDetail, true)
   assert.equal(nav.topbarContext.value.canGoBack, true)
   assert.equal(nav.topbarContext.value.detailTitle, '徐家汇 前门门禁')
+})
+
+test('detail breadcrumbs keep distinct destinations and deduplicate titles from the nearest level', t => {
+  const { nav, route, menuRef, pushes } = setupNav(t, {
+    path: '/space/situation/detail/1', meta: { title: '态势详情' },
+    previous: '/unrelated?foo=bar',
+  })
+  const labels = () => nav.topbarContext.value.breadcrumbs.map(item => item.label)
+  assert.deepEqual(labels(), ['空间与设施', '空间态势', '态势详情'])
+  nav.topbarContext.value.breadcrumbs.slice(0, -1).forEach(item => nav.navigateTab(item.tab))
+  assert.deepEqual(pushes, ['/space/area', '/space/situation'])
+  menuRef.value[2].children[0].meta.title = '空间态势'
+  assert.deepEqual(labels(), ['空间态势', '态势详情'])
+  assert.equal(nav.topbarContext.value.breadcrumbs[0].tab.entryPath, '/space/situation')
+  route.meta.title = '空间态势'
+  assert.deepEqual(labels(), ['空间态势'])
+  assert.equal(nav.topbarContext.value.breadcrumbs[0].current, true)
+  route.path = '/overview/item'
+  route.meta.title = '概览详情'
+  assert.deepEqual(labels(), ['数据概览', '概览详情'])
+  route.path = '/overview'
+  assert.equal(nav.topbarContext.value.mode, 'title')
+  assert.equal(nav.topbarContext.value.breadcrumbs, undefined)
 })
 
 test('fourth-level routes expose level-3 topbar tabs and level-4 content secondary items', (t) => {
@@ -273,6 +302,18 @@ test('project shell WQ1 porcelain theme tokens apply in light mode and yield in 
   assert.equal(lightTheme.token.colorError, '#CB2634')
   assert.equal(lightTheme.token.colorPrimaryBg, '#E8F3FF')
   assert.equal(lightTheme.token.colorBorder, '#E5E6EB')
+  const containers = {
+    colorWarningBg: '#FFF7E8', colorWarningBorder: '#FFE4BA',
+    colorSuccessBg: '#E8FFEA', colorSuccessBorder: '#AFF0B5',
+    colorErrorBg: '#FFECE8', colorErrorBorder: '#FDCDC5',
+  }
+  for (const [name, color] of Object.entries(containers)) assert.equal(lightTheme.token[name], color)
+  assert.equal(lightTheme.token.colorWarningBgHover, '#FFEFD4')
+  assert.equal(lightTheme.token.colorWarningBorderHover, '#FFCF8B')
+  assert.equal(lightTheme.token.colorWarningText, '#B25900')
+  assert.deepEqual(lightTheme.components.Alert, {
+    ...containers, colorWarning: '#FF7D00', colorSuccess: '#00B42A', colorError: '#F53F3F',
+  })
   assert.deepEqual(lightTheme.components.Button, {
     borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
   })
@@ -302,11 +343,39 @@ test('small and large buttons use the shell radius in both themes except for cir
     filename, source: readFileSync(filename, 'utf8'), id: 'data-v-controls', scoped: false, preprocessLang: 'less',
   })
   assert.deepEqual(errors, [])
+  const compact = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-btn.ant-btn-sm.shell-compact-action'))
+  const compactStyle = Object.fromEntries(compact.nodes.map(node => [node.prop, node.value]))
+  assert.equal(compactStyle.height, '28px')
+  assert.equal(compactStyle['font-size'], '12px')
+  assert.equal(compactStyle['--shell-action-padding'], '10px')
   for (const size of ['sm', 'lg']) {
     const selector = '.ant-btn.ant-btn-' + size + ':not(.ant-btn-circle)'
     const rule = rawResult.root.nodes.find(node => node.selectors?.includes(selector))
     assert.equal(rule?.nodes.find(node => node.prop === 'border-radius')?.value, 'var(--shell-radius-control)', selector)
   }
+  const segmentedGroup = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-segmented .ant-segmented-group'))
+  assert.equal(segmentedGroup?.nodes.find(node => node.prop === 'isolation')?.value, 'isolate')
+  const segmentedItem = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-segmented .ant-segmented-item'))
+  assert.equal(segmentedItem?.nodes.find(node => node.prop === 'isolation'), undefined)
+  const segmentedItemAfter = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-segmented .ant-segmented-item::after'))
+  assert.equal(segmentedItemAfter?.nodes.find(node => node.prop === 'z-index')?.value, '0')
+  const segmentedThumb = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-segmented .ant-segmented-thumb') && node.nodes.some(prop => prop.prop === 'z-index'))
+  assert.equal(segmentedThumb?.nodes.find(node => node.prop === 'z-index')?.value, '1')
+  const segmentedLabel = rawResult.root.nodes.find(node => node.selectors?.includes('.ant-segmented .ant-segmented-item-label'))
+  assert.equal(segmentedLabel?.nodes.find(node => node.prop === 'position')?.value, 'relative')
+  assert.equal(segmentedLabel?.nodes.find(node => node.prop === 'z-index')?.value, '2')
+  const segmentedHoverOverlay = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-segmented:not(.ant-segmented-disabled) .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after'),
+  )
+  assert.ok(segmentedHoverOverlay, 'segmented hover overlay rule should exist')
+  const hoverBgValues = segmentedHoverOverlay.nodes
+    .filter(node => node.prop === 'background' || node.prop === 'background-color')
+    .map(node => node.value)
+  assert.ok(hoverBgValues.length > 0 && hoverBgValues.every(value => !value.includes('--shell-surface-hover')), 'segmented hover overlay must stay translucent')
+  const segmentedMotionReset = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-segmented:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after'),
+  )
+  assert.equal(segmentedMotionReset?.nodes.find(node => node.prop === 'background-color')?.value, 'transparent')
 })
 
 test('status pill text meets AA on default, project and dark surfaces', () => {
@@ -355,11 +424,11 @@ test('project shell provides ProLayout RouteContext with card layoutType and bac
   let backed = false
   const load = createLoader({
     ...runtimeStubs,
-    '@jetlinks-web/components/es/ProLayout/RouteContext': {
+    '@jetlinks-web-core/components/base/ProLayout/RouteContext': {
       defaultRouteContext: { getPrefixCls: () => 'ant-pro', locale: t => t, contentWidth: 'Fluid', hasFooterToolbar: false },
       provideRouteContext: ctx => provided.push(ctx),
     },
-    '@jetlinks-web/components/es/ProLayout/defaultSettings': {
+    '@jetlinks-web-core/components/base/ProLayout/defaultSettings': {
       LayoutType: { CARD: 'card', PAD: 'pad', LIST: 'list' },
     },
   })

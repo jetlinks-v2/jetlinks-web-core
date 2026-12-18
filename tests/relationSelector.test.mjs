@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -26,7 +27,7 @@ const catalog = () => ({
 })
 const load = createModuleLoader({ '@jetlinks-web-core/utils/ndjson': { createRuntimeNdJson: () => ({}) },
   '@jetlinks-web/core': { request: {} },
-  [new URL('../src/utils/ndjson.ts', import.meta.url).pathname]: { createRuntimeNdJson: () => ({}) },
+  [fileURLToPath(new URL('../src/utils/ndjson.ts', import.meta.url))]: { createRuntimeNdJson: () => ({}) },
 })
 const path = load('components/RelationSelector/path.ts')
 const { useRelationSelector } = load('components/RelationSelector/useRelationSelector.ts')
@@ -155,7 +156,7 @@ test('真实查询适配使用原接口、分页样例搜索、有限流读取�
   const calls = []; let unsubscribed = false
   const apiLoad = createModuleLoader({
     '@jetlinks-web/core': { request: { post: async (...args) => { calls.push(args); return { result: [{ id: 'd1', name: 'Sample' }] } } } },
-    [new URL('../src/utils/ndjson.ts', import.meta.url).pathname]: { createRuntimeNdJson: () => ({ post: (url, body) => {
+    [fileURLToPath(new URL('../src/utils/ndjson.ts', import.meta.url))]: { createRuntimeNdJson: () => ({ post: (url, body) => {
       calls.push([url, body]); return new Observable(subscriber => {
         for (let i = 0; i < 100 && !subscriber.closed; i++) subscriber.next({ result: { id: String(i), type: 'user', properties: { name: `User ${i}` } } })
         return () => { unsubscribed = true }

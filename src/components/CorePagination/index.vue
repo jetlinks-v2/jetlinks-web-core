@@ -6,7 +6,6 @@
     :page-index="current - 1"
     :page-size="pageSize"
     :total="total"
-    :size="size"
     :disabled="disabled"
     :page-size-options="pageSizeOptions"
     :show-size-changer="showSizeChanger"
@@ -17,8 +16,7 @@
 </template>
 
 <script setup lang="ts">
-/// <reference path="./j-pagination.d.ts" />
-import JPagination from '@jetlinks-web/components/es/ProTable/Pagination.js'
+import JPagination from '../base/ProTable/Pagination.vue'
 
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, paginationAppearance } from './defaults'
 

@@ -23,37 +23,28 @@ function combineSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
  */
 function splitStream(
   source: ReadableStream<Uint8Array>,
-  signal?: AbortSignal,
 ): [ReadableStream<Uint8Array>, ReadableStream<Uint8Array>] {
-  let c1: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let c2: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const controllers = new Set<ReadableStreamDefaultController<Uint8Array>>()
+  function branch() {
+    let active: ReadableStreamDefaultController<Uint8Array>
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        active = controller
+        controllers.add(controller)
+      },
+      cancel() { controllers.delete(active) }
+    })
+  }
+  const s1 = branch()
+  const s2 = branch()
 
-  const s1 = new ReadableStream<Uint8Array>({
-    start(controller) {
-      c1 = controller;
-    },
-    cancel() {
-      // propagate cancel — handled by AbortController
-    },
-  });
-
-  const s2 = new ReadableStream<Uint8Array>({
-    start(controller) {
-      c2 = controller;
-    },
-    cancel() {
-      // propagate cancel — handled by AbortController
-    },
-  });
-
-  (async () => {
+  void (async () => {
     const reader = source.getReader();
     try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        c1?.enqueue(value);
-        c2?.enqueue(value);
+        for (const controller of controllers) controller.enqueue(value)
       }
     } catch (e) {
       // AbortError on cancellation — expected
@@ -61,8 +52,8 @@ function splitStream(
         console.warn('[mp4Fetcher] splitStream error:', e);
       }
     } finally {
-      try { c1?.close(); } catch { /* already closed */ }
-      try { c2?.close(); } catch { /* already closed */ }
+      for (const controller of controllers) controller.close()
+      controllers.clear()
       reader.releaseLock();
     }
   })();
@@ -85,7 +76,7 @@ export async function fetchMp4Stream(
     throw new Error('Response has no body');
   }
 
-  const [playbackStream, seiStream] = splitStream(resp.body, sig);
+  const [playbackStream, seiStream] = splitStream(resp.body);
 
   return {
     playbackStream: playbackStream as ReadableStream<Uint8Array>,

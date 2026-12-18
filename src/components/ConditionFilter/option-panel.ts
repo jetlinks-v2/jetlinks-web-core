@@ -1,5 +1,5 @@
-import { ref, type Ref } from 'vue'
-import { request } from '@jetlinks-web/core'
+import { shallowRef, type Ref } from 'vue'
+import { dictionaryItems, queryConditionOptions } from '../../api/condition-options'
 import type { ConditionOptionPanelLoadOptionsParams } from './types'
 
 export interface ConditionFilterNoPagingOptionSourceConfig<T = any> {
@@ -76,8 +76,8 @@ const buildKeywordTerms = (keyword = '', columns: string[] = []) => {
 export const createQueryNoPagingOptionSource = <T = any>(
   config: ConditionFilterNoPagingOptionSourceConfig<T>,
 ): ConditionFilterNoPagingOptionSource<T> => {
-  const options = ref<T[]>([])
-  const defaultOptions = ref<T[]>([])
+  const options = shallowRef<T[]>([])
+  const defaultOptions = shallowRef<T[]>([])
   const queryMode = config.queryMode || 'no-paging'
   const requestUrl = normalizeQueryUrl(config.url, queryMode)
   const pageSize = config.pageSize ?? 12
@@ -160,7 +160,7 @@ export const createQueryNoPagingOptionSource = <T = any>(
             ],
           }
 
-      const response = await request.post(requestUrl, query)
+      const response = await queryConditionOptions(requestUrl, query)
       const list = resolveResultList(response)
       const mapped = (config.mapOption ? list.map(config.mapOption) : list).slice(0, currentPageSize)
       options.value = currentPageIndex === 0
@@ -233,7 +233,7 @@ export const createQueryNoPagingOptionSource = <T = any>(
             ],
           }
 
-      const response = await request.post(requestUrl, query)
+      const response = await queryConditionOptions(requestUrl, query)
       const list = resolveResultList(response)
       const mapped = sortOptionsByValues(config.mapOption ? list.map(config.mapOption) : list, normalizedValues)
       options.value = mergeOptions(options.value || [], mapped)
@@ -261,7 +261,7 @@ export const createQueryNoPagingOptionSource = <T = any>(
 export const createDictionaryOptionSource = <T = any>(
   config: ConditionFilterDictionaryOptionSourceConfig<T>,
 ): ConditionFilterNoPagingOptionSource<T> => {
-  const options = ref<T[]>([])
+  const options = shallowRef<T[]>([])
   const pageSize = config.pageSize ?? 12
   let sourceItems: any[] | undefined
 
@@ -318,9 +318,7 @@ export const createDictionaryOptionSource = <T = any>(
       return sourceItems
     }
 
-    const response = await request.get(`/dictionary/${config.dictId}/items`)
-    const list = response?.result || response?.data || []
-    sourceItems = Array.isArray(list) ? list : []
+    sourceItems = await dictionaryItems(config.dictId)
     return sourceItems
   }
 

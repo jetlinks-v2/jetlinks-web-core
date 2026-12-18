@@ -1,5 +1,7 @@
 # ConditionFilter
 
+[组件契约与真实用法](API.md) · [场景选型](../README.md) · [提交调度](useConditionSubmission.ts) · [选项回显](useConditionLookups.ts) · [值转换](termEditing.ts)
+
 原生 `QueryParamEntity/Term` 的叶条件可能包含空 `terms: []`。有列名且子条件为空时仍按叶条件回显；真实分组和空白编辑分组保持分组语义。回读有效条件不会因这类序列化字段差异改写宿主模型。
 
 远程候选可携带标准字段 `field`，其 `dataIndex` 用作条件的稳定查询列；通过 `search.resolveFields(columns, { signal })` 批量恢复动态字段名称、类型与操作符。候选可显示图标、来源说明及示例，失效或解析失败的字段不能静默丢弃。操作符菜单采用平铺选项、含义图标和简短示例，数值示例沿用字段单位，展示文案随中、英、日文切换。
@@ -88,7 +90,7 @@
 </template>
 
 <script setup lang="ts">
-import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import { ConditionFilter } from '@jetlinks-web-core/components'
 
 const terms = ref([])
 const where = ref('')

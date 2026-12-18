@@ -11,7 +11,19 @@
       </button>
     </a-tooltip>
 
-    <template v-if="context.mode === 'tabs' && context.tabs.length > 1">
+    <nav v-if="context.mode === 'breadcrumb' && context.breadcrumbs?.length" class="header-context-breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li v-for="(item, index) in context.breadcrumbs" :key="item.key">
+          <span v-if="index" class="header-context-breadcrumb__separator" aria-hidden="true">/</span>
+          <span v-if="item.current" aria-current="page" :title="item.label">{{ item.label }}</span>
+          <button v-else type="button" :title="item.label" @click="emit('select', item.tab)">
+            {{ item.label }}
+          </button>
+        </li>
+      </ol>
+    </nav>
+
+    <template v-else-if="context.mode === 'tabs' && context.tabs.length > 1">
       <div
         ref="measureRef"
         class="header-context-tabs__measure"
@@ -100,13 +112,6 @@
     <h1 v-else-if="context.title" class="header-context-tabs__title" :title="context.title">
       {{ context.title }}
     </h1>
-
-    <div v-if="context.isDetail && context.detailTitle" class="header-context-tabs__detail">
-      <span class="header-context-tabs__detail-sep" aria-hidden="true">›</span>
-      <a-tooltip :title="context.detailTitle">
-        <span class="header-context-tabs__detail-text">{{ context.detailTitle }}</span>
-      </a-tooltip>
-    </div>
   </div>
 </template>
 
@@ -134,12 +139,9 @@ const hostRef = ref<HTMLElement>()
 const measureRef = ref<HTMLElement>()
 const capsuleRef = ref<HTMLElement>()
 
-const tabsRef = computed(() => props.context.tabs)
+const tabsRef = computed(() => props.context.mode === 'tabs' ? props.context.tabs : [])
 const activeKeyRef = computed(() => props.context.activeTabKey)
-const reserveWidth = computed(() => (
-  (props.context.canGoBack ? 44 : 0)
-  + (props.context.isDetail && props.context.detailTitle ? 160 : 0)
-))
+const reserveWidth = computed(() => props.context.canGoBack ? 44 : 0)
 
 const { visibleTabs, overflowTabs, hasOverflow, hostWidth, moreOpen } = useHeaderContextTabs(
   hostRef,

@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref, computed } from 'vue'
 /**
  * StickyActionBar —— 平台级 sticky 底栏 / 操作栏（v2.9 · C 阶段抽出）
  *
