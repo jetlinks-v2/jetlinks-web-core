@@ -15,7 +15,7 @@
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out),
-    transform var(--duration-press) var(--ease-out);
+    scale var(--duration-press) var(--ease-out);
 
   &.ant-btn-sm:not(.ant-btn-circle),
   &.ant-btn-lg:not(.ant-btn-circle) {
@@ -217,8 +217,9 @@
     border-radius: var(--shell-radius-row);
   }
 
+  /* 使用独立 scale 属性，避免覆盖定位类按钮自身的 transform（如 translateY(-50%)）导致按下位移跳动 */
   &:not(:disabled):not(.ant-btn-link):active {
-    transform: scale(var(--press-scale-btn));
+    scale: var(--press-scale-btn);
   }
 }
 
@@ -745,9 +746,10 @@ textarea.ant-input,
 
 input.ant-input::placeholder,
 textarea.ant-input::placeholder,
-.ant-input-number-input::placeholder,
-.ant-picker-input > input::placeholder,
-.ant-select-selection-placeholder {
+.ant-input-affix-wrapper > input.ant-input::placeholder,
+.ant-input-number input.ant-input-number-input::placeholder,
+div.ant-picker .ant-picker-input > input::placeholder,
+.ant-select:not(.ant-select-disabled) .ant-select-selector .ant-select-selection-placeholder {
   color: var(--shell-ink-muted);
 }
 

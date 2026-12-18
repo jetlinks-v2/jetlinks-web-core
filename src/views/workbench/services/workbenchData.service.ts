@@ -1,30 +1,58 @@
 import dayjs from 'dayjs'
 import { request } from '@jetlinks-web/core'
 import { getReceivedNoticeProviders } from '@jetlinks-web-core/api/account/center'
+import { queryLevel } from '@jetlinks-web-core/api/account/notificationRecord'
 import {
-  changeStatus_api,
-  getUnreadNoPagingList_api,
-  queryLevel,
-} from '@jetlinks-web-core/api/account/notificationRecord'
-import { markNoticeProvidersRead } from '@jetlinks-web-core/layout/components/noticeListHandler'
+  getTypeList_api,
+  type NotificationTypeDefinition,
+} from '@jetlinks-web-core/api/account/notificationSubscription'
+import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
+import {
+  changeNoticeReadState,
+  filterSupportedNoticeProviders,
+  getNoticeDataSource,
+  markNoticeProvidersRead,
+  queryNoticeRecordsNoPaging,
+  queryNoticeUnreadSummary,
+  type NoticeDataSource,
+} from '@jetlinks-web-core/layout/components/noticeListHandler'
 import { resolveNoticeTexts } from '@jetlinks-web-core/layout/components/noticeTextResolver'
+import {
+  BADGE_OVERFLOW_COUNT,
+  createTabCountMap,
+  createUnreadQueryParams,
+  type NoticeProvider,
+  type NoticeTabItem,
+} from '@jetlinks-web-core/layout/components/noticeUtils'
 import type {
   WorkbenchActivitySummary,
   WorkbenchAlarmItem,
   WorkbenchAlarmSummary,
   WorkbenchDeviceFilter,
+  WorkbenchDeviceHealthSummary,
   WorkbenchDeviceItem,
   WorkbenchDeviceSummary,
+  WorkbenchGuideStatus,
+  WorkbenchMarketplaceDeviceItem,
+  WorkbenchMarketplaceSceneItem,
   WorkbenchNoticeItem,
   WorkbenchNoticeSummary,
+  WorkbenchNoticeTabKey,
+  WorkbenchNoticeTabSummary,
   WorkbenchQuotaItem,
   WorkbenchSpaceSummary,
+  WorkbenchTemplateCatalogPage,
   WorkbenchUsageSummary,
 } from '../types'
 import {
   build30DayActivityBuckets,
+  classifyNoticeProviders,
+  evaluatePeopleGuideStatus,
+  mapMarketplaceDeviceRows,
+  mapMarketplaceSceneRows,
   selectTopQuotaItems,
   summarizeSpaceTree,
+  type NoticeProviderDescriptor,
   type RawSpaceNode,
 } from './workbenchHelpers'
 
@@ -36,7 +64,18 @@ const EDGE_ACCESS_PROVIDERS = new Set([
   'official-edge-gateway',
 ])
 
-const OPERATIONAL_NOTICE_PATTERN = /告警|巡检|工单|场景|alarm|inspect|scene|workorder/i
+const VISUAL_ALARM_TOKENS = new Set([
+  'visual',
+  'visualalarm',
+  'visual_alarm',
+  'visual-alarm',
+  'ai',
+  'channel',
+  'media',
+  'video',
+  'aitask',
+  'ai_task',
+])
 
 const recordOf = (value: unknown): JsonRecord => (
   value && typeof value === 'object' && !Array.isArray(value)
@@ -76,14 +115,36 @@ const textOf = (...values: unknown[]): string => {
   return ''
 }
 
+const rawEnumValueOf = (...values: unknown[]): string => {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested = recordOf(value)
+      const raw = rawEnumValueOf(nested.value, nested.id, nested.code)
+      if (raw) return raw
+    }
+  }
+  return ''
+}
+
 const countOf = (response: unknown): number => {
   assertOkResponse(response)
   const result = unwrapResult(response)
   const rec = recordOf(result)
   const raw = Object.keys(rec).length ? rec.total ?? rec.count : result
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value < 0) return 0
+  // 缺失的计数不是零。主查询显示重试，辅助统计交由 safeCountOf 降级为未知。
+  const value = typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : NaN
+  if (!Number.isFinite(value) || value < 0) throw new Error()
   return Math.floor(value)
+}
+
+const safeCountOf = async (pending: Promise<unknown>): Promise<number | null> => {
+  try {
+    return countOf(await pending)
+  } catch {
+    return null
+  }
 }
 
 const rowsOf = (response: unknown): JsonRecord[] => {
@@ -123,7 +184,11 @@ const loadAlarmLevelMap = async (): Promise<Map<number, string>> => {
   try {
     const response = await queryLevel()
     const result = unwrapResult(response)
-    const list = Array.isArray(result) ? result : Array.isArray(recordOf(result).levels) ? recordOf(result).levels as unknown[] : []
+    const list = Array.isArray(result)
+      ? result
+      : Array.isArray(recordOf(result).levels)
+        ? recordOf(result).levels as unknown[]
+        : []
     for (const item of list) {
       const rec = recordOf(item)
       const level = normalizeLevelNumber(rec.level ?? rec.id ?? rec.value)
@@ -136,24 +201,37 @@ const loadAlarmLevelMap = async (): Promise<Map<number, string>> => {
   return map
 }
 
+const isVisualAlarmRow = (row: JsonRecord, latest: JsonRecord, targetType: string): boolean => {
+  const candidates = [
+    targetType,
+    rawEnumValueOf(row.sourceType, latest.sourceType),
+    rawEnumValueOf(row.alarmType, latest.alarmType),
+    rawEnumValueOf(row.sceneType, latest.sceneType),
+  ]
+  return candidates.some(token => VISUAL_ALARM_TOKENS.has(token.toLowerCase()))
+}
+
 export interface AlarmLabelOptions {
-  severeLabel: string
+  highestLevelFallback: string
   generalLabel: string
 }
 
-/** 查询工作台告警汇总与最新 4 条待处理告警。 */
-export async function fetchWorkbenchAlarms(labels: AlarmLabelOptions): Promise<WorkbenchAlarmSummary> {
+/** 查询工作台告警汇总与最新 4 条待处理告警；辅助统计失败保留 null（未知），不吞为 0。 */
+export async function fetchWorkbenchAlarms(labels: AlarmLabelOptions, includeDeviceConfig: boolean): Promise<WorkbenchAlarmSummary> {
   const now = Date.now()
   const from30d = dayjs(now).subtract(29, 'day').startOf('day').valueOf()
+  const levelMap = await loadAlarmLevelMap()
+  const numericLevels = [...levelMap.keys()].sort((a, b) => a - b)
+  const highestLevelValue = numericLevels[0] ?? 1
+  const highestLevelLabel = levelMap.get(highestLevelValue) || labels.highestLevelFallback
 
   const [
     pendingResp,
-    severeResp,
-    recent30dResp,
-    handled30dResp,
-    totalAllResp,
-    configCountResp,
-    levelMap,
+    highestLevelCount,
+    recent30d,
+    handled30d,
+    totalAllRaw,
+    configCount,
   ] = await Promise.all([
     request.post(
       '/alarm/record/_query',
@@ -169,24 +247,24 @@ export async function fetchWorkbenchAlarms(labels: AlarmLabelOptions): Promise<W
       },
       { hiddenError: true },
     ),
-    request.post(
+    safeCountOf(request.post(
       '/alarm/record/_count',
       {
         terms: [
           { column: 'state', termType: 'eq', value: 'warning' },
-          { column: 'level', termType: 'eq', value: 1 },
+          { column: 'level', termType: 'eq', value: highestLevelValue },
         ],
       },
       { hiddenError: true },
-    ).catch(() => ({ result: 0 })),
-    request.post(
+    )),
+    safeCountOf(request.post(
       '/alarm/record/_count',
       {
         terms: [{ column: 'alarmTime', termType: 'btw', value: [from30d, now] }],
       },
       { hiddenError: true },
-    ).catch(() => ({ result: 0 })),
-    request.post(
+    )),
+    safeCountOf(request.post(
       '/alarm/record/_count',
       {
         terms: [
@@ -195,21 +273,21 @@ export async function fetchWorkbenchAlarms(labels: AlarmLabelOptions): Promise<W
         ],
       },
       { hiddenError: true },
-    ).catch(() => ({ result: 0 })),
-    request.post('/alarm/record/_count', { terms: [] }, { hiddenError: true }).catch(() => ({ result: 0 })),
-    request.post('/alarm/config/_count', { terms: [] }, { hiddenError: true }).catch(() => ({ result: 0 })),
-    loadAlarmLevelMap(),
+    )),
+    safeCountOf(request.post('/alarm/record/_count', { terms: [] }, { hiddenError: true })),
+    includeDeviceConfig ? safeCountOf(request.post('/alarm/config/_count', { terms: [] }, { hiddenError: true })) : null,
   ])
 
   const pendingRows = rowsOf(pendingResp)
   const pendingTotal = countOf(pendingResp)
   const items: WorkbenchAlarmItem[] = pendingRows.map((row, index) => {
     const levelValue = normalizeLevelNumber(row.level)
-    const isSevere = levelValue === 1
+    const isSevere = levelValue === highestLevelValue
     const latest = recordOf(row.latestHistory)
     const targetName = textOf(row.targetName, latest.sourceName, row.sourceName, row.targetId)
+    const targetType = rawEnumValueOf(row.targetType, latest.targetType)
     const levelLabel = (levelValue !== undefined ? levelMap.get(levelValue) : '')
-      || (isSevere ? labels.severeLabel : labels.generalLabel)
+      || (isSevere ? highestLevelLabel : labels.generalLabel)
 
     return {
       id: textOf(row.id) || `alarm-${index}`,
@@ -218,20 +296,29 @@ export async function fetchWorkbenchAlarms(labels: AlarmLabelOptions): Promise<W
       levelLabel,
       isSevere,
       targetName,
+      targetType: targetType || undefined,
+      isVisual: isVisualAlarmRow(row, latest, targetType),
       alarmTime: toTimestamp(row.alarmTime ?? row.lastAlarmTime),
     }
   })
 
-  const totalAll = Math.max(countOf(totalAllResp), pendingTotal)
   return {
-    totalAll,
+    totalAll: totalAllRaw === null ? null : Math.max(totalAllRaw, pendingTotal),
     pending: pendingTotal,
-    severe: countOf(severeResp),
-    recent30d: Math.max(countOf(recent30dResp), pendingTotal),
-    handled30d: countOf(handled30dResp),
-    configCount: countOf(configCountResp),
+    highestLevelValue,
+    highestLevelLabel,
+    highestLevelCount,
+    recent30d,
+    handled30d,
+    configCount,
     items,
   }
+}
+
+/** 独立查询物联告警配置数量（供未展示告警卡时的建设引导复用）。 */
+export async function fetchWorkbenchAlarmConfigCount(): Promise<number> {
+  const response = await request.post('/alarm/config/_count', { terms: [] }, { hiddenError: true })
+  return countOf(response)
 }
 
 /** 查询当前项目空间树并汇总用于工作台空间卡片。 */
@@ -248,7 +335,21 @@ export async function fetchWorkbenchSpaces(fallbackTypeLabel: string): Promise<W
   return summarizeSpaceTree(tree, fallbackTypeLabel)
 }
 
-const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<string, string>> => {
+/** 统计空间树下设备绑定数量，与数据概览 QuickGuide 完成标准保持一致。 */
+export async function fetchWorkbenchSpaceBindingCount(spaceIds: readonly string[]): Promise<number> {
+  const uniqueIds = [...new Set(spaceIds.filter(Boolean))]
+  if (!uniqueIds.length) return 0
+  const response = await request.post(
+    '/space/data-bind/_count',
+    {
+      terms: [{ column: 'spaceId', termType: 'in', value: uniqueIds }],
+    },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
+const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<string, string> | null> => {
   const map = new Map<string, string>()
   const uniqueIds = [...new Set(deviceIds.filter(Boolean))]
   if (!uniqueIds.length) return map
@@ -271,7 +372,8 @@ const queryDeviceSpaceNames = async (deviceIds: readonly string[]): Promise<Map<
       }
     }
   } catch {
-    // 空间绑定查询失败时保留“未绑定空间”展示，不影响设备列表渲染。
+    // 请求失败不能判断为未绑定。
+    return null
   }
   return map
 }
@@ -283,18 +385,21 @@ export interface DeviceLabelOptions {
   unboundSpaceLabel: string
 }
 
-/** 查询设备总数、在线/离线计数以及当前筛选条件下的前 5 台设备。 */
+/** 查询设备总数、在线/离线/未启用计数以及当前筛选条件下的前 5 台设备。 */
 export async function fetchWorkbenchDevices(
   filter: WorkbenchDeviceFilter,
   labels: DeviceLabelOptions,
+  includeSpaces: boolean,
 ): Promise<WorkbenchDeviceSummary> {
   const filterTerms = filter === 'online'
     ? [{ column: 'state', termType: 'eq', value: 'online' }]
     : filter === 'offline'
       ? [{ column: 'state', termType: 'eq', value: 'offline' }]
-      : []
+      : filter === 'notActive'
+        ? [{ column: 'state', termType: 'eq', value: 'notActive' }]
+        : []
 
-  const [totalResp, onlineResp, offlineResp, pageResp] = await Promise.all([
+  const [totalResp, onlineResp, offlineResp, notActiveResp, pageResp] = await Promise.all([
     request.post('/device/instance/_count', { terms: [] }, { hiddenError: true }),
     request.post(
       '/device/instance/_count',
@@ -304,6 +409,11 @@ export async function fetchWorkbenchDevices(
     request.post(
       '/device/instance/_count',
       { terms: [{ column: 'state', termType: 'eq', value: 'offline' }] },
+      { hiddenError: true },
+    ),
+    request.post(
+      '/device/instance/_count',
+      { terms: [{ column: 'state', termType: 'eq', value: 'notActive' }] },
       { hiddenError: true },
     ),
     request.post(
@@ -328,7 +438,7 @@ export async function fetchWorkbenchDevices(
 
   const rows = rowsOf(pageResp)
   const deviceIds = rows.map(row => textOf(row.id)).filter(Boolean)
-  const spaceNameMap = await queryDeviceSpaceNames(deviceIds)
+  const spaceNameMap = includeSpaces ? await queryDeviceSpaceNames(deviceIds) : null
 
   const items: WorkbenchDeviceItem[] = rows.map((row, index) => {
     const id = textOf(row.id) || `device-${index}`
@@ -341,16 +451,20 @@ export async function fetchWorkbenchDevices(
         : 'notActive'
     const stateLabel = textOf(stateObj.text)
       || (state === 'online' ? labels.onlineLabel : state === 'offline' ? labels.offlineLabel : labels.notActiveLabel)
-    const accessProvider = textOf(row.accessProvider, recordOf(row.product).accessProvider)
+    const accessProvider = rawEnumValueOf(row.accessProvider, recordOf(row.product).accessProvider)
 
     return {
       id,
       name: textOf(row.name, id),
       productName: textOf(row.productName, recordOf(row.product).name) || '—',
-      spaceName: spaceNameMap.get(id) || textOf(row.spaceName) || labels.unboundSpaceLabel,
+      spaceName: includeSpaces
+        ? spaceNameMap?.get(id) || textOf(row.spaceName) || (spaceNameMap ? labels.unboundSpaceLabel : '—')
+        : '',
       state,
       stateLabel,
-      lastReportTime: toTimestamp(row.onlineTime ?? row.offlineTime ?? row.modifyTime ?? row.createTime),
+      // 取最近一次上报、上线或离线时间，不把创建时间混入设备活动。
+      lastReportTime: Math.max(...[row.lastReportTime, row.onlineTime, row.offlineTime]
+        .map(time => toTimestamp(time) ?? 0)) || undefined,
       isEdgeGateway: EDGE_ACCESS_PROVIDERS.has(accessProvider),
     }
   })
@@ -358,15 +472,74 @@ export async function fetchWorkbenchDevices(
   const total = countOf(totalResp)
   const online = Math.min(countOf(onlineResp), total)
   const offline = Math.min(countOf(offlineResp), total)
-  const filteredTotal = countOf(pageResp) || (filter === 'online' ? online : filter === 'offline' ? offline : total)
+  const notActive = Math.min(countOf(notActiveResp), total)
+  const filteredTotal = countOf(pageResp)
 
   return {
     total,
     online,
     offline,
+    notActive,
     items,
     filteredTotal,
   }
+}
+
+/** 轻计数查询已接入视频设备数量，不分页扫描全量通道。 */
+export async function fetchWorkbenchVideoDeviceCount(): Promise<number> {
+  const response = await request.post(
+    '/media/device/_query',
+    { paging: true, pageIndex: 0, pageSize: 1 },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
+/** 查询视觉告警触发任务数量，与数据概览 QuickGuide 保持一致。 */
+export async function fetchWorkbenchVisualAlarmConfigCount(): Promise<number> {
+  const response = await request.post(
+    '/ai/trigger/tasks/_query',
+    {
+      paging: true,
+      pageIndex: 0,
+      pageSize: 1,
+      terms: [{ column: 'type', termType: 'eq', value: 'visualAlarm' }],
+    },
+    { hiddenError: true },
+  )
+  return countOf(response)
+}
+
+/** 校验人员与角色引导状态：需存在除当前/内置 admin 外且已分配角色的成员。 */
+export async function fetchWorkbenchPeopleStatus(currentUserId?: string): Promise<WorkbenchGuideStatus> {
+  const response = await request.post(
+    '/user/detail/_query',
+    {
+      paging: true,
+      pageIndex: 0,
+      pageSize: 10,
+      sorts: [{ name: 'createTime', order: 'desc' }],
+    },
+    { hiddenError: true },
+  )
+  const total = countOf(response)
+  const rows = rowsOf(response).map(row => ({
+    id: textOf(row.id) || undefined,
+    username: textOf(row.username) || undefined,
+    roleList: row.roleList,
+    roles: row.roles,
+  }))
+  return evaluatePeopleGuideStatus(rows, total, currentUserId)
+}
+
+/** 查询业务应用总数，与数据概览 QuickGuide 完成标准保持一致。 */
+export async function fetchWorkbenchApplicationCount(): Promise<number> {
+  const response = await request.post(
+    '/business-application/_query',
+    { paging: true, pageIndex: 0, pageSize: 1 },
+    { hiddenError: true },
+  )
+  return countOf(response)
 }
 
 /** 查询近 30 天每天新增告警数量，用于活动柱状图。 */
@@ -411,77 +584,177 @@ export async function fetchWorkbenchAlarmActivity(): Promise<WorkbenchActivitySu
   return build30DayActivityBuckets(counts, now, 30)
 }
 
-/** 查询当前账号有效未读通知（最多返回前 3 条展示）。 */
-export async function fetchWorkbenchNotices(
-  fallbackCategory: string,
-  filterOutOperational = false,
-): Promise<WorkbenchNoticeSummary> {
-  let providers: string[] = []
-  try {
-    const providerResp = await getReceivedNoticeProviders()
-    const rawProviders: unknown[] = Array.isArray(providerResp?.result) ? providerResp.result : []
-    providers = [...new Set<string>(
-      rawProviders
-        .map(item => textOf(recordOf(item).provider))
-        .filter((id): id is string => Boolean(id)),
-    )]
-  } catch {
-    providers = []
+const queryGroupedNoticeRows = async (
+  providers: readonly string[],
+  limit: number,
+): Promise<JsonRecord[]> => {
+  if (!providers.length) return []
+  const ordinary: string[] = []
+  const bySource = new Map<NoticeDataSource, string[]>()
+
+  for (const provider of providers) {
+    const source = getNoticeDataSource([provider])
+    if (!source) {
+      ordinary.push(provider)
+    } else {
+      const bucket = bySource.get(source) || []
+      bucket.push(provider)
+      bySource.set(source, bucket)
+    }
   }
 
-  const response = await getUnreadNoPagingList_api({
-    pageSize: 30,
-    sorts: [{ name: 'notifyTime', order: 'desc' }],
-    terms: providers.length
-      ? [{ column: 'topicProvider', termType: 'in', value: providers }]
-      : [],
-  })
+  const buckets = [
+    ...(ordinary.length ? [ordinary] : []),
+    ...bySource.values(),
+  ]
 
-  const rawRecords = rowsOf(response)
-  const resolved = await resolveNoticeTexts(rawRecords)
-  const mapped: WorkbenchNoticeItem[] = resolved.map((record, index) => {
-    const title = textOf(record.title, record.topicName, record.message) || fallbackCategory
-    const category = textOf(record.noticeTag, record.topicName) || fallbackCategory
-    const topicProvider = textOf(record.topicProvider)
+  const responses = await Promise.all(buckets.map(bucket => (
+    queryNoticeRecordsNoPaging(bucket, createUnreadQueryParams(bucket, limit))
+  )))
+
+  const merged = responses.flatMap(response => rowsOf(response))
+  merged.sort((a, b) => (
+    (toTimestamp(b.notifyTime ?? b.createTime) ?? 0)
+    - (toTimestamp(a.notifyTime ?? a.createTime) ?? 0)
+  ))
+  return merged.slice(0, limit)
+}
+
+/** 复用顶栏通知目录、能力过滤、权威未读汇总与分组读取，避免正文正则过滤与误读。 */
+export async function fetchWorkbenchNotices(
+  fallbackCategory: string,
+  announcementCategory: string,
+): Promise<WorkbenchNoticeSummary> {
+  const [channelResult, typeResult] = await Promise.allSettled([
+    getReceivedNoticeProviders(),
+    getTypeList_api(),
+  ])
+
+  let catalogSuccess = false
+  const merged = new Map<string, NoticeProvider>()
+
+  if (typeResult.status === 'fulfilled') {
+    try {
+      const types = rowsOf(typeResult.value) as unknown as NotificationTypeDefinition[]
+      catalogSuccess = true
+      for (const item of types) {
+        if (item.id) merged.set(item.id, { provider: item.id, name: item.name, type: item.type })
+      }
+    } catch {
+      // 保留已成功获取的其他目录来源
+    }
+  }
+
+  if (channelResult.status === 'fulfilled') {
+    try {
+      const channels = rowsOf(channelResult.value) as unknown as NoticeProvider[]
+      catalogSuccess = true
+      for (const item of channels) {
+        if (item.provider) merged.set(item.provider, item)
+      }
+    } catch {
+      // 保留已成功获取的其他目录来源
+    }
+  }
+
+  const announcements = componentsRegistry
+    .getRegistry('notification-provider:default')
+    .filter(item => item.props?.messageCategory === 'announcement')
+  const announcementCodes = new Set(announcements.map(item => item.code).filter(Boolean))
+
+  if (!catalogSuccess && !announcementCodes.size) {
+    throw new Error('Notice catalog unavailable')
+  }
+
+  const candidateIds = [...new Set([...merged.keys(), ...announcementCodes])]
+  if (!candidateIds.length) {
+    return { tabs: [], unreadTotal: 0, overflow: false }
+  }
+
+  const supportedIds = await filterSupportedNoticeProviders(candidateIds)
+  if (!supportedIds.length) {
+    return { tabs: [], unreadTotal: 0, overflow: false }
+  }
+
+  const descriptors: NoticeProviderDescriptor[] = supportedIds.map(id => {
+    const meta = merged.get(id)
     return {
-      id: textOf(record.id) || `notice-${index}`,
-      title,
-      category,
-      notifyTime: toTimestamp(record.notifyTime ?? record.createTime),
-      topicProvider: topicProvider || undefined,
-      isOperational: OPERATIONAL_NOTICE_PATTERN.test(`${category} ${topicProvider} ${title}`),
+      provider: id,
+      typeId: meta?.type?.id,
+      isAnnouncement: announcementCodes.has(id),
     }
   })
 
-  const filtered = filterOutOperational
-    ? mapped.filter(item => !item.isOperational)
-    : mapped
+  const grouped = classifyNoticeProviders(descriptors)
+  const rawTabs: NoticeTabItem[] = [
+    ...(grouped.general.length ? [{ key: 'general', tab: 'general', type: grouped.general }] : []),
+    ...(grouped.alarm.length ? [{ key: 'alarm', tab: 'alarm', type: grouped.alarm }] : []),
+  ]
+  const allSupported = [...new Set([...grouped.general, ...grouped.alarm])]
+  if (!allSupported.length) {
+    return { tabs: [], unreadTotal: 0, overflow: false }
+  }
 
+  const summaryResp = await queryNoticeUnreadSummary(
+    allSupported,
+    createUnreadQueryParams(allSupported, BADGE_OVERFLOW_COUNT),
+  )
+  const countMap = createTabCountMap(rawTabs, summaryResp.result)
+
+  const tabs: WorkbenchNoticeTabSummary[] = await Promise.all(rawTabs.map(async tab => {
+    const key = tab.key as WorkbenchNoticeTabKey
+    const bucketCount = countMap[key]
+    const rawRows = (bucketCount?.count || 0) > 0
+      ? await queryGroupedNoticeRows(tab.type, 3)
+      : []
+    const resolved = rawRows.length ? await resolveNoticeTexts(rawRows) : []
+    const items: WorkbenchNoticeItem[] = resolved.map((record, index) => {
+      const topicProvider = textOf(record.topicProvider)
+      const meta = topicProvider ? merged.get(topicProvider) : undefined
+      const fallback = announcementCodes.has(topicProvider) ? announcementCategory : fallbackCategory
+      return {
+        id: textOf(record.id) || `notice-${key}-${index}`,
+        title: textOf(record.title, record.topicName, record.message) || fallback,
+        category: textOf(record.noticeTag, record.topicName, meta?.type?.name, meta?.name) || fallback,
+        notifyTime: toTimestamp(record.notifyTime ?? record.createTime),
+        topicProvider: topicProvider || undefined,
+        isAlarm: key === 'alarm',
+        raw: record,
+      }
+    })
+
+    return {
+      key,
+      providers: tab.type,
+      count: Number(bucketCount?.count || 0),
+      overflow: Boolean(bucketCount?.overflow),
+      items,
+    }
+  }))
+
+  const totalCount = Number(summaryResp.result?.total?.count || 0)
+  const overflow = Boolean(summaryResp.result?.total?.overflow)
   return {
-    unreadTotal: filtered.length,
-    items: filtered.slice(0, 3),
-    providers,
+    tabs,
+    unreadTotal: totalCount,
+    overflow,
   }
 }
 
-/** 标记单条通知为已读。 */
-export async function markWorkbenchNoticeRead(id: string): Promise<void> {
-  if (!id) return
-  await changeStatus_api('_read', [id])
+/** 标记单条通知为已读（兼容独立注册数据源，如系统公告）。 */
+export async function markWorkbenchNoticeRead(item: WorkbenchNoticeItem): Promise<void> {
+  if (!item.id) return
+  await changeNoticeReadState(
+    item.topicProvider ? [item.topicProvider] : [],
+    '_read',
+    [item.id],
+  )
 }
 
-/** 标记全部未读通知为已读。 */
-export async function markAllWorkbenchNoticesRead(
-  providers: readonly string[],
-  itemIds: readonly string[],
-): Promise<void> {
-  if (providers.length) {
-    await markNoticeProvidersRead(providers)
-    return
-  }
-  if (itemIds.length) {
-    await changeStatus_api('_read', [...itemIds])
-  }
+/** 仅标记当前选中分组的 provider 为已读，避免误清未展示分组的未读通知。 */
+export async function markWorkbenchNoticeGroupRead(providers: readonly string[]): Promise<void> {
+  if (!providers.length) return
+  await markNoticeProvidersRead(providers)
 }
 
 /** 查询当前项目租户额度与用量（Top 4）。 */
@@ -541,4 +814,131 @@ export async function fetchWorkbenchUsage(): Promise<WorkbenchUsageSummary> {
   }
 
   return selectTopQuotaItems(items, 4)
+}
+
+const toNonNegInt = (value: unknown): number => {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < 0) return 0
+  return Math.floor(num)
+}
+
+const emptyCatalogPage = <T>(): WorkbenchTemplateCatalogPage<T> => ({
+  items: [],
+  total: null,
+  hasMore: false,
+})
+
+const httpStatusOf = (error: unknown): number | undefined => {
+  const rec = recordOf(error)
+  const response = recordOf(rec.response)
+  if (typeof response.status === 'number') return response.status
+  if (typeof rec.status === 'number') return rec.status
+  return undefined
+}
+
+const parseMarketplacePage = <T>(
+  response: unknown,
+  pageSize: number,
+  mapper: (rows: readonly unknown[]) => T[],
+): WorkbenchTemplateCatalogPage<T> => {
+  assertOkResponse(response)
+  const result = unwrapResult(response)
+  if (Array.isArray(result)) {
+    const items = mapper(result)
+    return {
+      items,
+      total: result.length < pageSize ? items.length : null,
+      hasMore: result.length >= pageSize,
+    }
+  }
+  const rec = recordOf(result)
+  const rawRows = Array.isArray(rec.data)
+    ? rec.data
+    : Array.isArray(rec.records)
+      ? rec.records
+      : []
+  const items = mapper(rawRows)
+  const rawTotal = rec.total === undefined || rec.total === null ? Number.NaN : Number(rec.total)
+  const total = Number.isFinite(rawTotal) && rawTotal >= 0 ? Math.floor(rawTotal) : null
+  return {
+    items,
+    total,
+    hasMore: total !== null ? items.length < total : rawRows.length >= pageSize,
+  }
+}
+
+async function fetchMarketplaceCapabilityPage<T>(
+  type: 'device-template' | 'AiTaskScene',
+  pageSize: number,
+  isPrivate: boolean,
+  mapper: (rows: readonly unknown[]) => T[],
+): Promise<WorkbenchTemplateCatalogPage<T>> {
+  const payload = { type, paging: true, pageIndex: 0, pageSize }
+  if (!isPrivate) {
+    try {
+      const response = await request.post('/marketplace/capabilities/version/_query', payload, { hiddenError: true })
+      return parseMarketplacePage(response, pageSize, mapper)
+    } catch (error) {
+      const status = httpStatusOf(error)
+      if (status === 401 || status === 403) return emptyCatalogPage<T>()
+    }
+  }
+
+  try {
+    const response = await request.post('/marketplace/capabilities/version/_search', payload, { hiddenError: true })
+    return parseMarketplacePage(response, pageSize, mapper)
+  } catch (error) {
+    const status = httpStatusOf(error)
+    if (status === 401 || status === 403) return emptyCatalogPage<T>()
+    throw error
+  }
+}
+
+/** 查询能力市场设备库卡片列表（SaaS 优先分页 _query 获取总数，私有化或降级走 _search）。 */
+export const fetchWorkbenchMarketplaceDevices = (
+  isPrivate: boolean,
+  locale: string,
+): Promise<WorkbenchTemplateCatalogPage<WorkbenchMarketplaceDeviceItem>> => (
+  fetchMarketplaceCapabilityPage('device-template', 12, isPrivate, rows => mapMarketplaceDeviceRows(rows, locale))
+)
+
+/** 查询能力市场视觉场景包卡片列表（含 AiModel 依赖算法名）。 */
+export const fetchWorkbenchMarketplaceScenes = (
+  isPrivate: boolean,
+  locale: string,
+): Promise<WorkbenchTemplateCatalogPage<WorkbenchMarketplaceSceneItem>> => (
+  fetchMarketplaceCapabilityPage('AiTaskScene', 8, isPrivate, rows => mapMarketplaceSceneRows(rows, locale))
+)
+
+/**
+ * 查询设备当前状态汇总快照（复用于 device-manager-ui 的 /device/group/device/_summary）。
+ * 后端无“不健康/亚健康”评分接口；调用失败或接口不支持时静默返回 null。
+ */
+export async function fetchWorkbenchDeviceHealth(): Promise<WorkbenchDeviceHealthSummary | null> {
+  try {
+    const response = await request.post(
+      '/device/group/device/_summary',
+      {
+        pageIndex: 0,
+        pageSize: 0,
+        sorts: [{ name: 'createTime', order: 'desc' }],
+        terms: [],
+      },
+      { hiddenError: true },
+    )
+    assertOkResponse(response)
+    const rec = recordOf(unwrapResult(response))
+    const hasKnownField = ['total', 'deviceCount', 'offline', 'watch', 'noData', 'online', 'normal']
+      .some(key => rec[key] !== undefined && rec[key] !== null)
+    if (!hasKnownField) return null
+    return {
+      total: toNonNegInt(rec.total ?? rec.deviceCount),
+      offline: toNonNegInt(rec.offline),
+      watch: toNonNegInt(rec.watch),
+      noData: toNonNegInt(rec.noData),
+      normal: toNonNegInt(rec.normal),
+    }
+  } catch {
+    return null
+  }
 }

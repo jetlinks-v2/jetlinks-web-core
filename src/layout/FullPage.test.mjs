@@ -142,3 +142,27 @@ test('没有面板外头部时保留窗口缩放高度更新', async t => {
   unmount()
   assert.equal(environment.listeners.size, 0)
 })
+
+test('计入祖先底部外边距并对小数像素向上取整，避免项目壳层出现多余滚动条', async t => {
+  environment = { top: 94.2, timers: new Map(), frames: new Map(), listeners: new Map(), observers: [] }
+  const shell = node('project-shell-workspace')
+  const routeContent = node('project-route-content')
+  routeContent.parentElement = shell
+  const originalGetComputedStyle = window.getComputedStyle
+  window.getComputedStyle = el => {
+    if (el?.type === 'project-shell-workspace') return { marginBottom: '12px', paddingBottom: '0px', borderBottomWidth: '0px' }
+    if (el?.type === 'project-route-content') return { marginBottom: '0px', paddingBottom: '22px', borderBottomWidth: '0px' }
+    return { marginBottom: '0px', paddingBottom: '0px', borderBottomWidth: '0px' }
+  }
+  t.after(() => { window.getComputedStyle = originalGetComputedStyle })
+  const app = renderer.createApp({
+    setup: () => () => h(FullPage, { transparentBackground: true }),
+  })
+  app.mount(routeContent)
+  t.after(() => app.unmount())
+  await nextTick()
+  for (const callback of environment.timers.values()) callback()
+  environment.timers.clear()
+  await settleFrames()
+  assert.equal(routeContent.children[0].props.style.height, 'calc(100vh - 129px)')
+})
