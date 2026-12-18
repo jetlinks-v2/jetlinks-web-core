@@ -42,13 +42,15 @@
 .table-actions__item--more + .table-actions__item--more.table-actions__item--separated::before {
   content: '';
   position: absolute;
-  inset-inline: 0;
+  inset-inline: var(--space-2, 8px);
   top: -4px;
   border-block-start: 1px solid var(--table-actions-divider);
 }
 
-.table-actions__item--more:hover,
-.table-actions__item--more:focus-within {
+/* 与 useTableActions 的阻塞条件一致，仅取消行底色，保留禁用提示包装层的鼠标事件。 */
+.table-actions__item--more:is(:hover, :focus-within):not(:has(
+  [disabled], [aria-disabled="true"], [aria-busy="true"], .ant-btn-loading, .ant-switch-loading
+)) {
   background: var(--table-actions-hover);
 }
 

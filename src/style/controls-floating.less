@@ -776,6 +776,20 @@ textarea.ant-input::placeholder,
   border-radius: 0.625rem;
 }
 
+/* 更多面板内缩 4px，操作行与外层 1rem 圆角同心。 */
+.table-actions-popover .table-actions__item--more {
+  border-radius: 0.75rem;
+
+  /* 仅操作行绘制背景，覆盖上方高优先级的文本和图标按钮规则，保留焦点轮廓。 */
+  .ant-btn:is(.ant-btn-text, .ant-btn-link) {
+    background-color: transparent !important;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
 .ant-dropdown-menu,
 .ant-select-dropdown,
 .ant-select-dropdown .rc-virtual-list-holder,
