@@ -247,3 +247,27 @@ test('试查错误不显示为空结果，重新查询成功后可以按名称�
   assert.deepEqual(state.data.value, [])
   app.unmount()
 })
+
+test('有界选择校验方向和目标类型，超过四跳或损坏时不截断', () => {
+  const step = { objectType: 'user', relation: 'manager', options: { reverse: true } }
+  const four = path.relationValue(origin, [step, step, step, { objectType: 'org', relation: 'owner' }])
+  assert.equal(path.selectionTargetType(four.related), 'org')
+  assert.equal(path.selectionTargetType({ ...step, next: four.related }), undefined)
+  for (const value of [{ ...step, relation: ' ' }, { ...step, next: null }, { ...step, options: { reverse: 'false' } }]) {
+    assert.equal(path.selectionTargetType(value), undefined)
+  }
+})
+
+test('达到调用方跳数上限后不能继续，仍可回显和重新选择', async () => {
+  const value = path.relationValue(origin, [{ objectType: 'user', relation: 'manager' }])
+  const { state, updates, stop } = selector({ value, options: { origins: [origin], maxSteps: 1, targetTypes: ['user'] } })
+  state.setOpen(true)
+  await flush()
+  assert.deepEqual(state.rows.value.map(row => row.info.targetType), ['user'])
+  assert.equal(state.canContinue.value, false)
+  state.continueFromSaved()
+  assert.equal(state.prefix.value.length, 0)
+  state.select(state.rows.value[0].key)
+  assert.equal(updates[0].related.objectType, 'user')
+  stop()
+})
