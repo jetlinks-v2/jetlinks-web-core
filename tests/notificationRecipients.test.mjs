@@ -22,6 +22,8 @@ function loadRecipients(request = {}) {
 test('Webhook 和钉钉机器人使用固定目标', () => {
   const { notificationRecipientCapabilities } = loadRecipients()
   assert.deepEqual(notificationRecipientCapabilities({ type: 'webhook' }), { fixedRecipient: true })
+  assert.deepEqual(notificationRecipientCapabilities({ type: 'telegram', provider: 'bot' }), { fixedRecipient: true })
+  assert.deepEqual(notificationRecipientCapabilities({ type: 'telegram', provider: 'unknown' }), {})
   assert.deepEqual(notificationRecipientCapabilities({ type: 'dingTalk', provider: 'dingTalkRobotWebHook' }), { fixedRecipient: true })
 })
 

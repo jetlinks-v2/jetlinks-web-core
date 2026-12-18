@@ -2281,6 +2281,8 @@
   "PersonalCenter.notificationNoEnabledTypes": "現在、受信できない通知タイプがありますので、管理者にメッセージテンプレートの有効化と許可を依頼してください。",
   "PersonalCenter.notificationReceivingMethods": "受信方式",
   "PersonalCenter.notificationTypeUnavailable": "現在、利用可能なチャンネルはありません",
+  "PersonalCenter.notificationTelegram": "Telegram",
+  "PersonalCenter.notificationChannelNotConfigured": "このメッセージ種別には、このチャンネルがまだ設定されていません。管理者にお問い合わせください。",
   "PersonalCenter.notificationChannelUnavailable": "この種のメッセージは、現在このチャンネルでの受信はサポートされていません。",
   "PersonalCenter.notificationFillContact": "連携する ›",
   "PersonalCenter.notificationBindReceiver": "連携する ›",
