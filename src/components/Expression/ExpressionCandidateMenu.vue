@@ -8,7 +8,7 @@
             <template #icon>
               <span class="expression-functions__symbol" :title="item.name" aria-hidden="true">
                 <span v-if="item.icon?.startsWith('text:')" class="expression-functions__notation" :class="{'is-long':Array.from(item.icon.slice(5)).length > 4}">{{ item.icon.slice(5) }}</span>
-                <AIcon v-else :type="item.icon || group.icon" />
+                <AIcon v-else :type="item.icon || group.icon || ''" />
               </span>
             </template>
           </SelectOption>

@@ -24,7 +24,7 @@ export async function* readBoxes(
   stream: ReadableStream<Uint8Array>,
 ): AsyncGenerator<Mp4Box> {
   const reader = stream.getReader();
-  let buf = new Uint8Array(0);
+  let buf: Uint8Array = new Uint8Array(0);
   try {
     while (true) {
       while (buf.length >= 8) {

@@ -399,6 +399,7 @@ export interface ClientToolStringArgumentAuthoring<TArgs extends Record<string, 
 
 interface ClientToolStringArgumentAuthoringDefinition {
   argument: string
+  explicitOnly?: boolean
   contextSource?: {
     kind: 'subject'
     selection: 'primary'
@@ -415,9 +416,10 @@ const clientToolStringArgumentAuthoringDefinitions = new WeakMap<
 /** Binds one canonical catalog value to an exact top-level string input without exposing the routing DTO. */
 export const defineClientToolStringArgumentBinding = <TArgs extends Record<string, unknown>>(
   argument: Extract<keyof TArgs, string>,
+  options?: { explicitOnly?: boolean },
 ): ClientToolStringArgumentAuthoring<TArgs> => {
   const authoring = Object.freeze({}) as ClientToolStringArgumentAuthoring<TArgs>
-  clientToolStringArgumentAuthoringDefinitions.set(authoring, { argument })
+  clientToolStringArgumentAuthoringDefinitions.set(authoring, { argument, explicitOnly: options?.explicitOnly })
   return authoring
 }
 
@@ -922,6 +924,7 @@ type CompiledClientToolConsumedResources = {
   status: 'valid' | 'malformed'
   canonical: AiClientToolConsumerPort[]
   legacy: ClientToolLegacyConsumedResource[]
+  explicitArguments?: string[]
 }
 
 const isSingleStringInput = (input: ClientToolInput | undefined) => {
@@ -939,6 +942,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
   if (canonical.length !== consumes.length && legacy.length !== consumes.length) {
     throw new Error('Client tool consumers must use either canonical descriptors or legacy name-only declarations')
   }
+  const explicitArguments: string[] = []
   const compiled = canonical.map((resource): AiClientToolConsumerPort | undefined => {
     const port: AiClientToolConsumerPort = {
       name: normalizedText(resource.name),
@@ -964,6 +968,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
       || (resource.sourcePolicy === 'TOOL' && contextSource)
       || (resource.sourcePolicy === 'CONTEXT' && !contextSource)
       || (authoring?.contextSource && !contextSource)) return undefined
+    if (authoring?.explicitOnly && !resource.required) explicitArguments.push(matches[0].id)
     return {
       ...port,
       argumentBinding: {
@@ -985,6 +990,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
     })
   return {
     status: malformed ? 'malformed' : 'valid',
+    explicitArguments,
     canonical: malformed
       ? canonical.map((resource): AiClientToolConsumerPort => ({
           name: normalizedText(resource.name),
@@ -2740,6 +2746,12 @@ export const defineClientTool = <
   const resolveTemporal = definition.temporal
     ? clientToolTemporalAuthoringDefinitions.get(definition.temporal)?.resolveArguments
     : undefined
+  // Keep the closed v1 argumentBinding wire object readable by older hosts.
+  const expands: Record<string, unknown> = {}
+  if (definition.effect.kind === 'READ' && definition.effect.cacheableWithinTurn) expands.cacheableWithinTurn = true
+  if (publishedConsumes.status === 'valid' && publishedConsumes.explicitArguments?.length) {
+    expands['x-explicit-resource-arguments'] = publishedConsumes.explicitArguments
+  }
   const compiled: AiClientToolDefinition<TContext> = {
     id,
     name: id,
@@ -2756,9 +2768,7 @@ export const defineClientTool = <
     output: { type: 'object' } as AiClientToolValueType,
     annotations: effect.annotations,
     risk: effect.risk,
-    ...(definition.effect.kind === 'READ' && definition.effect.cacheableWithinTurn
-      ? { expands: { cacheableWithinTurn: true } }
-      : {}),
+    ...(Object.keys(expands).length ? { expands } : {}),
     ...(effect.confirm ? { confirm: effect.confirm } : {}),
     ...contract,
     _meta: {

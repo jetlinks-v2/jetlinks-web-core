@@ -3,7 +3,6 @@ import App from './App.vue'
 import router from '@jetlinks-web-core/router'
 import pinia from '@jetlinks-web-core/store'
 import i18n from '@jetlinks-web-core/locales'
-import JetLinksComponents from '@jetlinks-web/components'
 import components from './components'
 import directive from '@jetlinks-web-core/directive'
 import dayjs from 'dayjs'
@@ -61,6 +60,5 @@ app.provide('appInstance', app)
   .use(directive)
   .use(andtv)
   .use(i18n)
-  .use(JetLinksComponents)
   .use(components)
   .mount('#app')

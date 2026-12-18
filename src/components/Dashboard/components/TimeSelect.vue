@@ -112,7 +112,7 @@ const handleBtnChange = (val: string) => {
     type: val
   })
 }
-handleBtnChange(radioValue.value)
+if (radioValue.value !== undefined) handleBtnChange(radioValue.value)
 // watch(() => radioValue.value, { deep: true, immediate: true });
 watch(
   () => props.type,

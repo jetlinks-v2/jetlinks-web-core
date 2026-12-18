@@ -1,6 +1,6 @@
 # FormItem 使用说明
 
-组织、职位和角色选择表单项集合：OrgList、Position、RoleList。
+公开名为 FormItemOrg、FormItemPosition 和 FormItemRole，对应历史 OrgList、Position、RoleList。三项共用 DirectoryField，数据源、权限后缀和新增回传由 [useDirectoryField](useDirectoryField.ts) 配置。[契约与示例](API.md)列出真实导入路径。
 
 #### Props
 
@@ -18,17 +18,17 @@
 | 事件 | 说明 | 回调参数 |
 | --- | --- | --- |
 | `update:value` | 值变化 | `(value)` |
-| `change` | 值变化 | `(value)` |
+| `change` | 值变化 | `(value, label, extra)` |
 
 #### 用法
 
 ~~~vue
-<OrgList v-model:value="orgId" :extra-data="legacyOrgs" />
-<Position v-model:value="positionId" :extra-props="{ multiple: true }" />
-<RoleList v-model:value="roleIds" :extra-props="{ multiple: true }" />
+<FormItemOrg v-model:value="orgId" :extra-data="legacyOrgs" />
+<FormItemPosition v-model:value="positionId" :extra-props="{ multiple: true }" />
+<FormItemRole v-model:value="roleIds" :extra-props="{ multiple: true }" />
 ~~~
 
 #### Rules
 
-- OrgList/Position/RoleList 都通过 value 双向绑定；多选通过 extraProps.multiple 传给底层 TreeSelect。
+- 三项均绑定 value。组织与职位可用 extraProps 覆盖 TreeSelect，角色维持旧多选。创建后追加选中值需要 extraProps.multiple。
 - extraData 用于编辑时保留无权限但已选中的展示项；权限判断由组件及传入数据共同完成。

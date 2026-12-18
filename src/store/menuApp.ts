@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import router from '@jetlinks-web-core/router'
 import i18n from '@jetlinks-web-core/locales'
 import { resolveAppIconPreset } from '@jetlinks-web-core/assets/app-icons'
-import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import { getApplicationIdFromLocation, getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import {
   aggregateMenusToApps,
   buildMenuAppAccessUrl,
@@ -90,9 +90,9 @@ export const useMenuAppStore = defineStore('menu-app', () => {
   const userStore = useUserStore()
 
   const storageScope = computed(() => {
-    const projectCode = getProjectCodeFromLocation() || 'global'
+    const entryKey = getApplicationIdFromLocation() || getProjectCodeFromLocation() || 'global'
     const userId = userStore.userInfo?.id || userStore.userInfo?.username || 'anonymous'
-    return `${projectCode}.${userId}`
+    return `${entryKey}.${userId}`
   })
 
   const favStorageKey = computed(() => `jl.menuApp.fav.${storageScope.value}`)
