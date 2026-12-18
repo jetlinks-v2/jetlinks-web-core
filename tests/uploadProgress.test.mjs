@@ -12,7 +12,7 @@ function setup(t) {
   globalThis.setTimeout = (callback) => { const id = ++sequence; timers.set(id, callback); return id }
   globalThis.clearTimeout = id => timers.delete(id)
   t.after(() => { globalThis.setTimeout = oldSet; globalThis.clearTimeout = oldClear })
-  const source = readFileSync(new URL('../src/components/Upload/utils.ts', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/utils/upload-request.ts', import.meta.url), 'utf8')
   const module = { exports: {} }
   new Function('require', 'module', 'exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(id => {
     if (id === '@jetlinks-web/core') return { request: { post(url, data, config) {
@@ -24,7 +24,13 @@ function setup(t) {
     if (id.endsWith('/locales')) return { __esModule: true, default: { global: { t: key => key } } }
     throw new Error(`Unexpected dependency ${id}`)
   }, module, module.exports)
-  return { ...module.exports, calls, timers }
+  const legacy = { exports: {} }
+  const shim = readFileSync(new URL('../src/components/Upload/utils.ts', import.meta.url), 'utf8')
+  new Function('require', 'module', 'exports', ts.transpileModule(shim, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(id => {
+    assert.equal(id, '../../utils/upload-request')
+    return module.exports
+  }, legacy, legacy.exports)
+  return { ...module.exports, legacy: legacy.exports, calls, timers }
 }
 
 const options = () => ({ file: new Blob(['jar']), filename: 'file', onProgress() {}, onSuccess() {}, onError() {} })
@@ -74,4 +80,10 @@ test('public file access is opt-in and the flag matches its request option', asy
     assert.equal(call.url, publicAccess ? '/file/upload?options=publicAccess' : '/file/upload')
     call.resolve({ result: { id: 'file' } }); await flush()
   }
+})
+
+test('legacy upload entry exposes the same transport and cancellation factories', t => {
+  const current = setup(t)
+  assert.equal(current.legacy.createUploadCustomRequest, current.createUploadCustomRequest)
+  assert.equal(current.legacy.createFileUploadCustomRequest, current.createFileUploadCustomRequest)
 })

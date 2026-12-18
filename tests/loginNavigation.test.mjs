@@ -167,8 +167,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     return module.exports
   }
   const load = name => evaluate(resolve(root, 'src', name.endsWith('.ts') ? name : `${name}.ts`))
-  dependencies['@jetlinks-web/utils/dist/index'] = evaluate(join(dirname(require.resolve('@jetlinks-web/utils/package.json')), 'src/storage.ts'))
-  const utils = load('utils/jetlinks-utils-compat')
+  const utils = load('utils/shared/storage')
   dependencies['@jetlinks-web/utils'] = { ...utils, randomString: () => Math.random().toString(36), onlyMessage() {} }
   const core = evaluate(join(dirname(require.resolve('@jetlinks-web/core/package.json')), 'src/axios.ts'))
   const socketCalls = []

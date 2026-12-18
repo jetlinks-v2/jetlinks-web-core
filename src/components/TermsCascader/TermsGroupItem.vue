@@ -116,7 +116,7 @@ watch(() => props.value, (newValue) => {
           <Terms
             :value="item"
             v-bind="omit(props, ['value', 'minItems'])"
-            @change="(val) => handleTermChange(index, val)"
+            @change="handleTermChange(index, $event)"
           />
 
           <!-- 删除按钮 -->

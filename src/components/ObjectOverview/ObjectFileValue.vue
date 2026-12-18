@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getFileUrlById } from '../../api/comm'
+import { getFileUrlById } from '../../services/file-address'
 import { fileValue } from '../../object-capability/fileValue'
 import { useFileDownload } from '../Upload/File/useFileDownload'
 import { objectOverviewMessages } from './messages'

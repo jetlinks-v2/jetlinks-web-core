@@ -29,7 +29,7 @@ import StringItem from '../String/Item.vue'
 import DateItem from '../Date/Item.vue'
 import BooleanItem from '../Boolean/Item.vue'
 import EnumItem from '../Enum/Item.vue'
-import ObjectItem from '../Object/InlineFields.vue'
+import { useFieldEditor } from '../fieldEditor'
 import StructureLink from '../Object/StructureLink.vue'
 import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
@@ -38,6 +38,7 @@ import { objectFieldRules } from '../Object/rules'
 import {validateMetadataType} from '../../validation'
 import type { MetadataType } from '../../types'
 import type {MetadataEditorPlacement,MetadataFieldFocus} from '../editorNavigation'
+const ObjectItem = useFieldEditor()
 defineOptions({ name:'MetadataTypeParameters' })
 const props = withDefaults(defineProps<{ value: Record<string, any>; kind: MetadataType; level?: number; purpose?:'inputs'|'fields';structure?:boolean }>(), {
   level: 2,

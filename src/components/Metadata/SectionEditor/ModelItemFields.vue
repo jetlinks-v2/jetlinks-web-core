@@ -31,6 +31,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { provideFieldEditor } from '../components/fieldEditor'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TypeParameters from '../components/Type/Parameters.vue'
@@ -45,6 +46,7 @@ import type { ThingModelContext, ThingModelItem, ThingModelEditingState, ThingMo
 import { useReadonlyMetadata } from './useReadonlyMetadata'
 import EditorLayer from '../components/EditorLayer.vue'
 import { METADATA_EDITOR_NAVIGATION } from '../components/editorNavigation'
+provideFieldEditor(ObjectItem)
 const props = defineProps<{
   record: ThingModelItem
   index: number

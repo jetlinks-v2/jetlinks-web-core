@@ -1,5 +1,9 @@
 # `@jetlinks-web-core` 能力文档导航
 
+新页面先查[场景矩阵和架构边界](components/README.md)，再按需打开[基础组件](components/base/README.md)、[平台业务](components/business/README.md)或[布局契约](layout/API.md)。全量调用、风险和内部组件见[组件治理清单](../docs/组件治理清单.md)。
+
+本工作区的组件、hooks 和工具从 core 公开入口选择。查看[公共能力迁移清单](../docs/公共能力迁移清单.md)可查到新旧入口、模块使用量和兼容范围。
+
 `ObjectPresentation.directorySubtitle` 是所属模块声明的目录次行文本函数，只接收宿主已授权读取的行，不执行查询；返回空值时隐藏次行，未声明时由宿主采用默认展示。用户目录的生产用法见运行时身份模块 `objectPresentations.ts`。
 
 `ObjectPresentation.directory` 可声明 `{ mode: 'tree', load }`，由所属模块按需返回完整、已授权的 `ObjectDirectoryNode[]`（id/name/children 及业务属性），消费者负责搜索保留路径、虚拟滚动、展开与选择，不按对象类型猜测树结构。未声明的类型继续使用宿主列表查询。`fields[].surface` 默认为 `summary`，`detail`/`both` 才属于补充详情；详情字段不占卡片布局。模块也可通过 `detail.component` / `detail.available` 提供只读业务详情，接收 `ObjectDetailPresentationProps`。`lineage` 为显式追踪声明，默认关闭，不能单独作为打开详情的依据。多模块对同一类型的字段按 key 合并，目录/详情/导航声明保留到对应消费入口。

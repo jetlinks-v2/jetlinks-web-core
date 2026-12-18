@@ -149,12 +149,12 @@ test('canvas settings are shown by default and can be omitted without disabling 
   assert.equal(walk(view.root, node => node.type === 'grid')[0].props['layout-editable'], true)
 })
 
-function harness(t) {
+function harness(t, appendMissingLayoutIds) {
   const saved = new Map(), input = vue.ref(initial()), changes = []
   const oldStorage = globalThis.localStorage
   globalThis.localStorage = { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) }
   const scope = vue.effectScope()
-  const state = scope.run(() => useDashboardState({ value: () => input.value, catalog: () => ({ components: {}, groups: [] }), editable: () => false, layoutEditable: () => true, storageKey: () => 'node:regular', onChange: value => changes.push(value) }))
+  const state = scope.run(() => useDashboardState({ value: () => input.value, catalog: () => ({ components: {}, groups: [] }), editable: () => false, layoutEditable: () => true, storageKey: () => 'node:regular', appendMissingLayoutIds: () => appendMissingLayoutIds, onChange: value => changes.push(value) }))
   t.after(() => { scope.stop(); if (oldStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldStorage })
   return { saved, input, state, changes }
 }
@@ -178,6 +178,38 @@ test('expanded content respects new minimum size while collapse restores the sav
   input.value = initial()
   await vue.nextTick()
   assert.equal(state.value.value.components[0].componentProps.gridItem.h, 20)
+})
+
+test('an explicitly appendable widget preserves saved coordinates, lands below them and can save its own position', async t => {
+  const { saved, input, state, changes } = harness(t, ['metrics'])
+  const key = 'node:regular'
+  const original = { i: 'resources', x: 0, y: 19, w: 12, h: 22 }
+  const small = { i: 'small', x: 6, y: 1, w: 4, h: 6 }
+  const metrics = { id: 'metrics', type: 'metrics', componentProps: { gridItem: { x: 0, y: 25, w: 12, h: 10 } } }
+  saved.set(key, JSON.stringify([original, small]))
+  input.value = { ...initial(), components: [...initial().components,
+    { id: 'small', type: 'small', componentProps: { gridItem: { x: 3, y: 0, w: 6, h: 5 } } }, metrics] }
+  await vue.nextTick()
+  const coordinates = () => state.value.value.components.map(({ id, componentProps: { gridItem: { x, y, w, h } } }) => ({ i: id, x, y, w, h }))
+  assert.deepEqual(coordinates(), [original, small, { i: 'metrics', x: 0, y: 41, w: 12, h: 10 }])
+  assert.deepEqual(JSON.parse(saved.get(key)), [original, small], 'mounting the revised dashboard does not overwrite storage')
+
+  const moved = { i: 'metrics', x: 1, y: 9, w: 8, h: 9 }
+  state.updateLayout([original, small, moved])
+  assert.deepEqual(JSON.parse(saved.get(key)), [original, small, moved])
+  input.value = { ...input.value, canvas: { backgroundColor: 'transparent' } }
+  await vue.nextTick()
+  assert.deepEqual(coordinates(), [original, small, moved], 'a saved metric is not appended again')
+  assert.deepEqual(changes, [], 'personal coordinates do not edit the underlying dashboard')
+})
+
+test('any unapproved layout mismatch still follows the existing invalidation rule', async t => {
+  const { saved, input, state } = harness(t, ['metrics'])
+  saved.set('node:regular', JSON.stringify([{ i: 'resources', x: 0, y: 4, w: 12, h: 17 }]))
+  input.value = { ...initial(), components: [...initial().components, { id: 'other', type: 'other', componentProps: {} }] }
+  await vue.nextTick()
+  assert.equal(saved.has('node:regular'), false)
+  assert.equal(state.value.value.components[0].componentProps.gridItem.y, 0)
 })
 
 test('a saved render-only widget stays in the layout and cannot be added by click or drop', t => {

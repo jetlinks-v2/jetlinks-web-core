@@ -1573,6 +1573,19 @@ const withoutInlineSource = (result: JsonRecord, path: string): JsonRecord => {
   return copy
 }
 
+const replaceSourceBinding = (result: JsonRecord, binding: AiClientToolOutputBinding): JsonRecord => {
+  const replace = (values: unknown) => Array.isArray(values)
+    ? values.map(value => isRecord(value) && value.name === binding.name ? binding : value)
+    : values
+  const evidence = result.evidence
+  return {
+    ...result,
+    outputBindings: replace(result.outputBindings),
+    ...(isRecord(evidence) && Array.isArray(evidence.outputBindings)
+      ? { evidence: { ...evidence, outputBindings: replace(evidence.outputBindings) } } : {}),
+  }
+}
+
 /** Backs an explicitly permitted typed source before the reply guard can discard its records. */
 const materializeDeclaredStructuredSources = async (
   result: unknown,
@@ -1589,36 +1602,45 @@ const materializeDeclaredStructuredSources = async (
     const outputs = options.outputs?.filter(output => output.name === binding.name) || []
     const output = outputs.length === 1 ? outputs[0] : undefined
     const path = binding.path
+    const inline = output?.delivery === 'inline' && output.audience === 'reusable-source'
     if (!output || output.type !== 'structured-data'
-      || (output.delivery !== 'auto' && output.delivery !== 'file')
+      || (!inline && output.delivery !== 'auto' && output.delivery !== 'file')
       || binding.type !== output.type || binding.shape !== output.shape
       || binding.mediaType !== output.mediaType || binding.audience !== output.audience
-      || !/\bjson\b/i.test(output.mediaType) || !binding.fields?.length
+      || !/\bjson\b/i.test(output.mediaType)
       || binding.ref || !path || !/^\$(?:\.[A-Za-z_][A-Za-z0-9_-]*)+$/.test(path)
-      || !normalizeAiClientToolRecordPath(binding.recordPath)
+      || (!inline && (!binding.fields?.length || !normalizeAiClientToolRecordPath(binding.recordPath)))
       || bindings.filter(candidate => candidate.name === binding.name).length !== 1
       || bindings.some(candidate => candidate !== binding && candidate.path && (
         candidate.path === path || candidate.path.startsWith(`${path}.`) || path.startsWith(`${candidate.path}.`)
       ))) continue
-    if (output.audience !== 'model-evidence'
+    if (!inline && output.audience !== 'model-evidence'
       && !resolveMaterializedDeliveryPolicy(output, options.call.presentationCapabilities).allowFile) continue
     if (output.delivery === 'auto' && replyBudget === undefined) continue
     const selected = resolveAiClientToolBindingPath(delivered, path)
     if (!selected.resolved || selected.values.length !== 1) continue
     const logicalSource = selected.values[0]
-    if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
+    if (inline) {
+      if (binding.sourceDigest || binding.complete !== true || binding.truncated || logicalSource == null) continue
+    } else if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
     let content: string | undefined
     try {
       content = JSON.stringify(logicalSource)
     } catch {
       continue
     }
+    if (content === undefined) continue
+    if (inline) {
+      // Hash the exact JSON value at the carrier path, including quotes around string values.
+      const sourceDigest = await createSha256SourceDigest(new TextEncoder().encode(content))
+      if (sourceDigest) delivered = replaceSourceBinding(delivered, { ...binding, sourceDigest })
+      continue
+    }
     const requiresFile = output.delivery === 'file'
     const exceedsAutoReplyBudget = output.delivery === 'auto'
       && replyBudget !== undefined
-      && content !== undefined
       && content.length > replyBudget
-    if (content === undefined || (!requiresFile && !exceedsAutoReplyBudget)) continue
+    if (!requiresFile && !exceedsAutoReplyBudget) continue
     const artifact = createAiClientToolArtifact({
       content,
       mimeType: output.mediaType,
@@ -1640,19 +1662,7 @@ const materializeDeclaredStructuredSources = async (
     const { path: inlinePath, ...sourceBinding } = binding
     const backedBinding = { ...sourceBinding, ref: delivery.fileRef, sourceDigest: digest,
       sourceDigestProfile: delivery.sourceDigestProfile }
-    const replace = (values: unknown) => Array.isArray(values)
-      ? values.map(value => isRecord(value) && value.name === binding.name ? backedBinding : value)
-      : values
-    delivered = withoutInlineSource(delivered, inlinePath!)
-    delivered.outputBindings = replace(delivered.outputBindings)
-    if (isRecord(delivered.evidence)) {
-      delivered.evidence = {
-        ...delivered.evidence,
-        ...(Array.isArray(delivered.evidence.outputBindings)
-          ? { outputBindings: replace(delivered.evidence.outputBindings) }
-          : {}),
-      }
-    }
+    delivered = replaceSourceBinding(withoutInlineSource(delivered, inlinePath!), backedBinding)
   }
   return delivered
 }

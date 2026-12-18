@@ -1,0 +1,111 @@
+<template>
+  <div
+    :class="['jtable-body-spin', hashId]"
+    :style="bodyStyle"
+    ref="container"
+  >
+    <div class="jtable-body">
+      <Header
+        :initMode="mode"
+        :mode="_mode"
+        :modeValue="modeValue"
+        @change="onCheck"
+      >
+        <template #headerLeftRender>
+          <slot name="headerLeftRender"></slot>
+        </template>
+        <template #headerRightRender>
+          <slot name="headerRightRender"></slot>
+        </template>
+      </Header>
+      <Alert
+        v-if="showAlert"
+        :rowSelection="rowSelection || _rowSelection"
+        @close="onClose"
+      >
+        <slot
+          name="alertRender"
+          :rowSelection="rowSelection || _rowSelection"
+          :onClose="onClose"
+        ></slot>
+      </Alert>
+      <Spin
+        :spinning="loading"
+        wrapperClassName="jtable-content-spin"
+      >
+        <Content
+          v-bind="props"
+          :mode="_mode"
+          :dataSource="_dataSource"
+          :column="column"
+        >
+          <template
+            v-for="(_, key) in slots"
+            :key="key"
+            v-slot:[key]="slotProps"
+          >
+            <template v-if="!extraSlots.includes(String(key))">
+              <slot
+                :name="key"
+                v-bind="slotProps"
+              ></slot>
+            </template>
+          </template>
+        </Content>
+      </Spin>
+      <Pagination
+        @change="onPageChange"
+        v-if="showPagination"
+        v-bind="myPagination"
+        :total="page.total"
+        :pageIndex="page.pageIndex"
+        :pageSize="page.pageSize"
+        :totalLoading="page.loading"
+        :totalRequest="totalRequest"
+      >
+        <slot
+          name="paginationRender"
+          :total="page.total"
+          :pageSize="page.pageSize"
+          :current="page.pageIndex + 1"
+          :onChange="onPageChange"
+        ></slot>
+      </Pagination>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { proTableProps } from './setting'
+import { Spin } from 'ant-design-vue'
+import Header from './Header.vue'
+import Alert from './Alert.vue'
+import Content from './Content.vue'
+import Pagination from './Pagination.vue'
+import { useSlots } from 'vue'
+import { useProTable } from './hooks/useProTable'
+
+defineOptions({ name: 'JProTable' })
+const props = defineProps(proTableProps)
+const slots = useSlots()
+const emit = defineEmits<{ (event: 'requestError', error: unknown): void }>()
+const {
+  container,
+  hashId,
+  _mode,
+  _dataSource,
+  _rowSelection,
+  column,
+  loading,
+  showAlert,
+  showPagination,
+  myPagination,
+  page,
+  extraSlots,
+  onCheck,
+  onClose,
+  onPageChange,
+  reload
+} = useProTable(props, emit)
+defineExpose({ reload, dataSource: _dataSource })
+</script>

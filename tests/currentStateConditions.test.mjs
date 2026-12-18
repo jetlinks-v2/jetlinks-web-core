@@ -52,7 +52,7 @@ const mount = (filename, props) => {
   globalThis.document = { activeElement: null }
   const app = renderer.createApp(load(resolve(root, filename)).default, props)
   app.mount({})
-  return { state: app._instance.setupState, api: app._instance.exposed,
+  return { state: app._instance.setupState.editor ? vue.proxyRefs(app._instance.setupState.editor) : app._instance.setupState, api: app._instance.exposed,
     stop: () => { app.unmount(); globalThis.window = previousWindow; globalThis.document = previousDocument } }
 }
 const scalarFields = [

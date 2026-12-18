@@ -1,15 +1,7 @@
-import { resolveFileUrl } from '@jetlinks-web-core/utils/file-url'
 import {request} from '@jetlinks-web/core'
-import {getImage, getToken} from "@jetlinks-web/utils";
-import { TOKEN_KEY_URL} from '@jetlinks-web/constants';
-import { getBaseApi } from '@jetlinks-web-core/utils/request-context'
 import type { AgentPagePointDeclaration } from '@jetlinks-web-core/types/agent-page-point'
-
-export const FileStatic = '/file/upload'
-export const FileStaticPath = () => `${getBaseApi()}${FileStatic}`
-export const getFileUrlById = (id: string) => resolveFileUrl(id) || `${getBaseApi()}/file/${id}?${TOKEN_KEY_URL}=${getToken()}`
-/** Local image resources and server files retain the same public URL semantics. */
-export const getImageUrl = (id: string) => id.includes('localhost') ? getImage(id.replace('localhost', '')) : getFileUrlById(id)
+import { FileStatic } from '../services/file-address'
+export { FileStatic, FileStaticPath, getFileUrlById, getImageUrl } from '../services/file-address'
 export const fileUpload = (data: any) => request.post(FileStatic, data)
 // 分片上传
 export const fileShardingUpload = (sessionId: string, offset: number, length: number, data: any) => request.post(`/file/upload/sharding/${sessionId}?offset=${offset}&length=${length}`, data);

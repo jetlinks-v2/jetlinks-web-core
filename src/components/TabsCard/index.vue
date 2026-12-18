@@ -21,10 +21,13 @@
   </div>
 </template>
 
-<script setup>
-const props = defineProps({
+<script setup lang="ts">
+import type { PropType } from 'vue'
+interface CardTab { value: string; img?: string; label: string; desc?: string }
+
+defineProps({
   options: {
-    type: Array,
+    type: Array as PropType<CardTab[]>,
     default: () => [],
   },
   activeKey: {
@@ -35,7 +38,7 @@ const props = defineProps({
 
 const emits = defineEmits(['change', 'update:activeKey'])
 
-const onClick = (key) => {
+const onClick = (key: string) => {
   emits('update:activeKey', key)
   emits('change', key)
 }

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import KvGrid from '../KvGrid/index.vue'
-import ObjectDataView from './ObjectDataView.vue'
+import { objectValueRenderer } from './recursiveRenderer'
 import { objectOverviewMessages } from './messages'
 import { childValueContext, fieldRole, isStateFields, observationFields, valueFieldName, type ObjectValueField } from '../../object-capability/valueDisplay'
 import type { ObjectReference, ObjectValueContext, ObjectValueType } from '../../object-capability/types'
 
+const ObjectDataView = inject(objectValueRenderer)
 const props = defineProps<{ fields: ObjectValueField[]; value: Record<string, unknown>; metadata?: ObjectValueType; context?: ObjectValueContext }>()
 defineEmits<{ open: [object: ObjectReference] }>()
 const { t, locale } = useI18n({ useScope: 'local', messages: objectOverviewMessages })

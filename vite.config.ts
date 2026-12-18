@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { sharedUiAliases } from './configs/shared-ui'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import tailwindcss from '@tailwindcss/vite'
@@ -49,12 +50,13 @@ export default defineConfig(async ({ mode, command }) => {
     base: publicPath,
     resolve: {
       alias: [
-        // 只接管包根导入。兼容层直接透传包内 dist 入口，避免再次命中别名。
-        { find: /^@jetlinks-web\/utils$/, replacement: path.resolve(__dirname, 'src/utils/jetlinks-utils-compat.ts') },
-        { find: '@theme-config', replacement: themeConfigPath },
-        { find: '@jetlinks-web-core', replacement: path.resolve(__dirname, 'src') },
-        { find: '@', replacement: path.resolve(__dirname, 'src') },
-        ...Object.entries(registerModulesAlias()).map(([find, replacement]) => ({ find, replacement })),
+        ...sharedUiAliases(path.resolve(__dirname, 'src')),
+        ...Object.entries({
+          '@theme-config': themeConfigPath,
+          '@jetlinks-web-core': path.resolve(__dirname, 'src'),
+          '@': path.resolve(__dirname, 'src'),
+          ...registerModulesAlias()
+        }).map(([find, replacement]) => ({ find, replacement }))
       ]
     },
     define: envDefine,

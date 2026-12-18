@@ -1,4 +1,18 @@
-import {isFunction} from "lodash-es";
+import type { PropType } from 'vue'
+
+export type CrudRow = Record<string, unknown>
+type ActionValue<T> = T | ((row: CrudRow) => T)
+export interface CrudAction {
+  key: string
+  text?: string
+  icon?: ActionValue<string>
+  show?: ActionValue<boolean>
+  disabled?: ActionValue<boolean>
+  hasPermission?: string | boolean
+  tooltip?: { title: ActionValue<string> }
+  onClick?: (row: CrudRow, event: MouseEvent) => void
+  popConfirm?: { title: ActionValue<string>; onConfirm?: (row: CrudRow, event?: MouseEvent) => unknown }
+}
 
 export const crudTableProps = {
     rowKey: {
@@ -33,7 +47,7 @@ export const crudTableProps = {
         default: undefined
     },
     actions: {
-        type: Array,
+        type: Array as PropType<CrudAction[]>,
         default: () => []
     },
     gridColumns: {
@@ -42,7 +56,7 @@ export const crudTableProps = {
     },
     schema: {
         type: Array,
-        default: []
+        default: () => []
     },
     contentList: {
         type: Function
@@ -97,10 +111,5 @@ export const crudTableProps = {
     },
 }
 
-export const handleFuncValue = (item: any, record: any) => {
-    if(isFunction(item)) {
-        return item(record)
-    } else {
-        return item
-    }
-}
+// 兼容旧模块的深导入，动作求值不依赖 CRUD 权限或表格状态。
+export { handleFuncValue } from '../../utils/action-value'
