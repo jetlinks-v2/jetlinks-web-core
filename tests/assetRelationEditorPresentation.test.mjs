@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import * as vue from 'vue'
 import { transformSync } from 'esbuild'
 
 const require = createRequire(import.meta.url)
-const filename = new URL('../src/components/AssetRelationEditor/index.vue', import.meta.url).pathname
+const filename = fileURLToPath(new URL('../src/components/AssetRelationEditor/index.vue', import.meta.url))
 const permissionRules = { exports: {} }
 new Function(
   'module',
@@ -76,7 +77,7 @@ function mount(supportsOptionExtra, owner = false) {
                 ? {
                     __esModule: true,
                     default: compileComponent(
-                      new URL('../src/components/AssetRelationEditor/AssetBindingActions.vue', import.meta.url).pathname
+                      fileURLToPath(new URL('../src/components/AssetRelationEditor/AssetBindingActions.vue', import.meta.url))
                     )
                   }
                 : id.endsWith('.vue')
