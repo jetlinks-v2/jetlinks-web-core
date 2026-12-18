@@ -6,7 +6,7 @@
   >
     <a-empty
       :description="!hasSearch && (heading || $slots.description) ? undefined : resolvedDescription"
-      :image="emptyImage"
+      :image="bigEmptyImg"
       :image-style="mergedImageStyle"
     >
       <template v-if="!hasSearch && (heading || $slots.description)" #description>
@@ -27,7 +27,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEmptyCreateState } from '../../hooks/useEmptyCreateState'
 import type { EmptyCreateSearch } from '../../hooks/useEmptyCreateState'
-import emptyImg from '@jetlinks-web-core/assets/components/empty.svg'
 import bigEmptyImg from '@jetlinks-web-core/assets/components/big-empty.svg'
 
 defineOptions({ name: 'CloudEmpty' })
@@ -75,14 +74,8 @@ const resolvedDescription = computed(() => hasSearch.value
   ? t('components.CloudEmpty.searchEmpty', { name: props.searchName })
   : props.description || defaultDescription.value)
 
-const emptyImage = computed(() => props.type === 'page' ? bigEmptyImg : emptyImg)
-
-const defaultImageStyle = computed(() => ({
-  height: props.type === 'page' ? '180px' : props.type === 'compact' ? '64px' : '60px'
-}))
-
 const mergedImageStyle = computed(() => ({
-  ...defaultImageStyle.value,
+  ...(props.type === 'compact' ? { height: '64px' } : {}),
   ...props.imageStyle
 }))
 </script>

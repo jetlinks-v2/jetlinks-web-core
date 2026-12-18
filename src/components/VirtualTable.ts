@@ -1,2 +1,2 @@
-/// <reference path="../types/virtual-table.d.ts" />
-export { default } from '@jetlinks-web/components/es/VirtualTable'
+export { default } from './base/VirtualTable'
+export type { VirtualTableProps } from './base/VirtualTable/Table'

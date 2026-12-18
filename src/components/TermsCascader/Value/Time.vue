@@ -29,7 +29,7 @@
 
 <script setup lang='ts'>
 import dayjs from 'dayjs'
-import {isNumber, isString} from "lodash-es";
+
 
 defineOptions({ name: 'DropdownTime' })
 
@@ -55,26 +55,20 @@ const props = defineProps({
 
 const emit = defineEmits<Emit>()
 const myFormat = props.format || ( props.type === 'time' ? 'HH:mm:ss' : 'YYYY-MM-DD HH:mm:ss')
-const myValue = ref<string|number>(props.modelValue)
+const myValue = ref(props.modelValue)
 
 const dropdownTimePickerRef = ref()
 const getPopupContainer = (trigger: HTMLElement) => {
   return dropdownTimePickerRef.value
 }
 
-const change = (e: string) => {
+const change = (input: unknown) => {
+  const e = dayjs.isDayjs(input) ? input.format(myFormat) : input
+  if (typeof e !== 'string') return
   myValue.value = e
   emit('update:modelValue', e)
   emit('change', e)
 }
-
-onMounted(() => {
-  if (isNumber(props.value) || isString(props.value)) {
-    myValue.value = props.value
-  } else {
-    dayjs(new Date()).format(myFormat)
-  }
-})
 
 </script>
 

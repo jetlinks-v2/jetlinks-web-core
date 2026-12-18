@@ -54,7 +54,7 @@
 <script lang="ts" setup>
 import { UploadChangeParam, UploadProps } from 'ant-design-vue';
 import {getBase64ByImg, onlyMessage} from '@jetlinks-web/utils';
-import { CSSProperties } from 'vue';
+import type { CSSProperties, PropType } from 'vue';
 import ImageCropper from './Cropper.vue';
 import { useI18n } from 'vue-i18n';
 import { uploadByRequest } from './utils'
@@ -105,7 +105,7 @@ const props: JUploadProps = defineProps({
         default: undefined,
     },
     types: {
-      type: Array,
+      type: Array as PropType<string[]>,
       default: undefined
     }
 });
@@ -144,7 +144,7 @@ const handleChange = (info: UploadChangeParam) => {
     }
 };
 
-const beforeUpload = (file: UploadProps['fileList'][number]) => {
+const beforeUpload = (file: File) => {
     const isType = imageTypes.includes(file.type);
     const maxSize = props.size || 2 // 最大值
     if (!isType) {

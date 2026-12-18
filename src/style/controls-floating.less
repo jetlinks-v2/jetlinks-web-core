@@ -27,7 +27,21 @@
   }
 
   &.ant-btn-sm:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
-    padding-inline: var(--space-3);
+    padding-inline: var(--shell-action-padding, var(--space-3));
+  }
+
+  /* 紧凑行操作显式启用，避免改变概览、链接和表单内嵌触发器的尺寸。 */
+  &.ant-btn-sm.shell-compact-action {
+    --shell-action-padding: 10px;
+    height: 28px;
+    font-size: 12px;
+    border-radius: var(--r-pill, 999px);
+
+    &.ant-btn-icon-only {
+      width: 28px;
+      padding: 0;
+      font-size: 14px;
+    }
   }
 
   &.ant-btn-lg:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
@@ -604,6 +618,8 @@ textarea.ant-input,
     }
 
     .ant-segmented-item-label {
+      position: relative;
+      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -613,8 +629,14 @@ textarea.ant-input,
     }
   }
 
+  .ant-segmented-group {
+    isolation: isolate;
+  }
+
   .ant-segmented-item-icon { display: inline-flex; }
 
+  // 层叠顺序固定在 .ant-segmented-group 内：悬停伪元素(0) < 白色滑块(1) < 文案层(2)。
+  // 不能给 .ant-segmented-item 建立独立层叠上下文，否则未选中项的 ::after 会盖在移动中的白色滑块上方产生重影。
   .ant-segmented-item {
     color: var(--shell-ink-2);
     transition: color var(--duration-fast) var(--ease-out);
@@ -623,12 +645,28 @@ textarea.ant-input,
       outline: 2px solid var(--shell-input-focus-border);
       outline-offset: 1px;
     }
+
+    &::after {
+      z-index: 0;
+    }
   }
 
+  // 悬停层保持半透明且在滑块移动期间让位于白色滑块。
   &:not(.ant-segmented-disabled) .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled) {
     color: var(--shell-ink-1);
 
-    &::after { background: var(--shell-surface-hover); }
+    &::after {
+      background-color: rgb(31 35 41 / 0.06);
+      background-color: color-mix(in srgb, var(--shell-ink-1) 6%, transparent);
+    }
+  }
+
+  &:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after {
+    background-color: transparent;
+  }
+
+  .ant-segmented-thumb {
+    z-index: 1;
   }
 
   .ant-segmented-thumb,

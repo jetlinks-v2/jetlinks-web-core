@@ -21,7 +21,9 @@ const props = defineProps({
   }
 })
 const { Preview } = moduleRegistry.getResource('visualization-designer-ui', 'components')
-const { useDesignerHook } = moduleRegistry.getResource('visualization-designer-ui', 'hooks')
+const { useDesignerHook } = moduleRegistry.getResource('visualization-designer-ui', 'hooks') as {
+  useDesignerHook: () => { initPreview: (resources: unknown) => void }
+}
 const { ResourceBasicComponentsInstance } = moduleRegistry.getResource('visualization-resources', 'events')
 const { initPreview } = useDesignerHook()
 const pageInfo = ref<any>({
@@ -57,7 +59,7 @@ const pageInfo = ref<any>({
   components: []
 })
 
-const isValidJSON = (str: string) => {
+const isValidJSON = (str: unknown) => {
   if (!str || typeof str !== 'string') return false
 
   try {

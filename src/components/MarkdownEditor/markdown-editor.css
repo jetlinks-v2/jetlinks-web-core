@@ -1,0 +1,182 @@
+.j-md-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.j-md-editor__addon-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2rem;
+}
+
+.j-md-editor__section-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.j-md-editor__toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-inline-end: var(--space-2);
+}
+
+/* 附加操作固定在右侧，窄屏时仅格式工具区横向滚动。 */
+.j-md-editor__inner.has-toolbar-right :deep(.md-editor-toolbar-left) {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.j-md-editor__inner.has-toolbar-right :deep(.md-editor-toolbar-left::-webkit-scrollbar) {
+  display: none;
+}
+
+.j-md-editor__inner.has-toolbar-right :deep(.md-editor-toolbar-right) {
+  flex-shrink: 0;
+}
+
+.j-md-editor__readonly-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-1) 6%, transparent);
+}
+
+.j-md-editor__bar-label,
+.j-md-editor__domain-hint {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}
+
+.j-md-editor__section-btn {
+  height: 1.625rem;
+  padding: 0 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--ink-1) 8%, transparent);
+  border-radius: var(--r-1);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.j-md-editor__section-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.j-md-editor__section-btn:disabled {
+  cursor: not-allowed;
+  color: color-mix(in srgb, var(--ink-1) 25%, transparent);
+  background: var(--bg-elev);
+}
+
+.j-md-editor__surface {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ink-1) 8%, transparent);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.j-md-editor__surface.is-dragover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--bg);
+}
+
+.j-md-editor__surface.is-disabled {
+  background: var(--bg-elev);
+}
+
+.j-md-editor__surface :deep(.md-editor) {
+  border: 0;
+}
+
+.j-md-editor__surface :deep(.md-editor-toolbar) {
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-1) 6%, transparent);
+}
+
+.j-md-editor__surface :deep(.md-editor-toolbar-wrapper) {
+  padding-inline: 0.5rem;
+}
+
+.j-md-editor__surface :deep(.md-editor-input-wrapper),
+.j-md-editor__surface :deep(.md-editor-preview-wrapper) {
+  font-size: var(--fs-14);
+}
+
+.j-md-editor__surface :deep(.md-editor-input) { }
+
+.j-md-editor__surface :deep(.md-editor-preview) { }
+
+.j-md-editor__surface :deep(.md-editor-footer) {
+  display: none;
+}
+
+.j-md-editor__preview-only {
+  min-height: 13.75rem;
+  padding: var(--space-4);
+}
+
+.j-md-editor__empty {
+  padding: 2.5rem 0;
+}
+
+.j-md-editor__drop-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--jet-theme-primary-active);
+  text-align: center;
+  pointer-events: none;
+}
+
+.j-md-editor__drop-title {
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.j-md-editor__drop-subtitle {
+  font-size: var(--fs-12);
+  color: var(--ink-2);
+}
+
+.j-md-editor__hint-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.j-md-editor__hint {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+}
+
+.j-md-editor__error {
+  margin: 0;
+  color: var(--err);
+  font-size: var(--fs-12);
+}
+
+.j-md-editor__toolbar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-16);
+}

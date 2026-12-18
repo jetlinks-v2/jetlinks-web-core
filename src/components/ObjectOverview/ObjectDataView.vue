@@ -9,6 +9,7 @@ import { objectValuePresentation } from '../../object-capability/presentations'
 import { booleanValue, childValueContext, dateValue, enumValueText, fieldPresentation, fieldRole, isBooleanCollection, isValueRecord, numericValueTypes, otherValueFields, presentationAttention, presentationValue, summaryValueFields, valueFields, valueSemantics, valueTableColumns, valueFieldName, VALUE_BATCH_SIZE, VALUE_PREVIEW_SIZE } from '../../object-capability/valueDisplay'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
 import { formatCompactNumber } from '../../utils/numberFormat'
+import { provideObjectValueRenderer } from './recursiveRenderer'
 import ObjectValueFields from './ObjectValueFields.vue'
 import ObjectFileValue from './ObjectFileValue.vue'
 import ObjectGeoPointValue from './ObjectGeoPointValue.vue'
@@ -19,6 +20,7 @@ import ObjectLinkView from './ObjectLinkView.vue'
 import { objectLinks } from '../../object-capability/participation'
 import { getPresentationIcon } from '../IconValue/objectMemberIcons'
 
+provideObjectValueRenderer()
 const props = withDefaults(defineProps<{ value?: unknown; metadata?: ObjectValueType; context?: ObjectValueContext; state?: ObjectMemberState['status']; compact?: boolean; emptyText?: string; defaultExpanded?: boolean }>(), { defaultExpanded: undefined })
 const links = computed(() => objectLinks(props.value).filter(link => link.role || link.context))
 defineEmits<{ retry: []; open: [object: import('../../object-capability/types').ObjectReference] }>()

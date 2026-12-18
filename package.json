@@ -35,7 +35,15 @@
     "dev:proxy": "vite -- --backend-url",
     "prepare:translation-model": "node scripts/prepare-translation-model.mjs",
     "test:page-translation": "node --test tests/pageTranslation.test.mjs",
-    "test:page-translation-browser": "node tests/pageTranslation.browser.mjs"
+    "test:page-translation-browser": "node tests/pageTranslation.browser.mjs",
+    "audit:components": "node scripts/audit-components.mjs --json",
+    "docs:components": "node scripts/audit-components.mjs --write",
+    "check:components": "node scripts/audit-components.mjs --check",
+    "typecheck:components": "pnpm typecheck:shared-ui && node scripts/audit-components.mjs --types",
+    "test:components": "node --test --test-concurrency=4 tests/componentLayers.test.mjs tests/conditionFilterScheduling.test.mjs tests/currentStateConditions.test.mjs tests/conditionOverflow.test.mjs tests/conditionFieldHelp.test.mjs tests/emptyCreateState.test.mjs tests/inlineEditing.test.mjs tests/metadataValueInput.test.mjs tests/objectOverview.test.mjs tests/objectArrayInput.test.mjs tests/objectInputValue.test.mjs tests/metadataEditor.test.mjs tests/virtualScrollRange.test.mjs tests/virtualScrollRangeEvent.test.mjs tests/streamList.test.mjs tests/termsGroupItem.test.mjs tests/relationSelector.test.mjs tests/uploadProgress.test.mjs && pnpm test:shared-ui",
+    "audit:shared-ui": "node scripts/audit-shared-ui.mjs",
+    "typecheck:shared-ui": "vue-tsc --noEmit -p tests/tsconfig.shared-ui.json",
+    "test:shared-ui": "node --test tests/sharedUi.test.mjs tests/sharedRequests.test.mjs tests/corePagination.test.mjs tests/permissionButtonTooltip.test.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.8",
@@ -60,14 +68,30 @@
     "vue-clipboard3": "^2.0.0",
     "opencc-js": "1.4.2",
     "async-validator": "^4.2.5",
-    "vue-draggable-plus": "0.6.1"
+    "vue-draggable-plus": "0.6.1",
+    "@vue/shared": "3.5.25",
+    "jsencrypt": "3.3.2",
+    "markdown-it": "14.3.1",
+    "markdown-it-abbr": "2.0.0",
+    "markdown-it-anchor": "9.2.1",
+    "markdown-it-deflist": "3.0.1",
+    "markdown-it-footnote": "4.0.0",
+    "markdown-it-highlightjs": "4.3.0",
+    "markdown-it-ins": "4.0.0",
+    "markdown-it-mark": "4.0.0",
+    "markdown-it-sub": "2.0.0",
+    "markdown-it-sup": "2.0.0",
+    "markdown-it-task-lists": "2.1.1",
+    "markdown-it-toc-done-right": "4.2.0",
+    "pubsub-js": "1.9.5"
   },
   "devDependencies": {
     "c8": "^10.1.3",
     "@types/crypto-js": "^4.2.2",
     "@types/node": "24.3.0",
     "vite-plugin-monaco-editor": "^1.1.0",
-    "vite-svg-loader": "^5.1.3"
+    "vite-svg-loader": "^5.1.3",
+    "@types/markdown-it": "14.1.2"
   },
   "volta": {
     "node": "22.18.0",

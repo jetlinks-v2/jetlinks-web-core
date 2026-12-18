@@ -1,0 +1,178 @@
+.quick-filter-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 14.5rem;
+  height: 100%;
+  overflow: auto;
+}
+.quick-filter-sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.quick-filter-sidebar__section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+.quick-filter-sidebar__section-header--static {
+  align-items: flex-start;
+}
+.quick-filter-sidebar__section-title {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.375rem;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.quick-filter-sidebar__section-title:disabled {
+  cursor: default;
+}
+.quick-filter-sidebar__caret {
+  color: var(--ink-4);
+  font-size: var(--fs-12);
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+.quick-filter-sidebar__caret--open {
+  transform: rotate(0);
+}
+.quick-filter-sidebar__header-action {
+  padding: 0;
+  font-size: var(--fs-12);
+  line-height: 1.25rem;
+}
+.quick-filter-sidebar__header-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.quick-filter-sidebar__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.quick-filter-sidebar__row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  border-radius: var(--r-2);
+}
+.quick-filter-sidebar__row--active {
+  background: var(--accent-soft);
+}
+.quick-filter-sidebar__item {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
+  color: var(--ink-2);
+  font-size: var(--fs-14);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-2);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.quick-filter-sidebar__item:hover {
+  color: var(--ink-1);
+  background: var(--bg-hover);
+}
+.quick-filter-sidebar__item:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+.quick-filter-sidebar__item--active {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+.quick-filter-sidebar__item-content {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+.quick-filter-sidebar__item-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--ink-4);
+}
+.quick-filter-sidebar__item-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.quick-filter-sidebar__item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-filter-sidebar__item-description {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--ink-1) 40%, transparent);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  line-height: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-filter-sidebar__item-meta {
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--ink-1) 40%, transparent);
+  font-size: var(--fs-12);
+  line-height: 1.125rem;
+}
+.quick-filter-sidebar__item-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.quick-filter-sidebar__item-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--ink-4);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-2);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.quick-filter-sidebar__item-action-btn:hover {
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 8%, transparent);
+}
+.quick-filter-sidebar__item-action-btn:disabled {
+  color: color-mix(in srgb, var(--ink-1) 20%, transparent);
+  cursor: not-allowed;
+  background: transparent;
+}
+.quick-filter-sidebar__item-action-btn--danger {
+  color: var(--err);
+}
+.quick-filter-sidebar__empty {
+  padding: 0.25rem 0.625rem;
+  color: color-mix(in srgb, var(--ink-1) 40%, transparent);
+  font-size: var(--fs-12);
+  line-height: 1.25rem;
+}

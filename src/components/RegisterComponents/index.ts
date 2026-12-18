@@ -3,7 +3,7 @@ import { useRoute } from 'vue-router'
 import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
 import {
   useRegistryVNodeMerge
-} from '@jetlinks-web-core/hooks'
+} from '../../hooks/useRegistryComponentsMerge'
 
 export default defineComponent({
   name: 'RegisterComponents',

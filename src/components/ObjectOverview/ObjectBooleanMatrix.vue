@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ObjectDataView from './ObjectDataView.vue'
+import { objectValueRenderer } from './recursiveRenderer'
 import type { ObjectValueContext, ObjectValueType } from '../../object-capability/types'
 import { booleanValue, childValueContext } from '../../object-capability/valueDisplay'
 import { objectOverviewMessages } from './messages'
 
+const ObjectDataView = inject(objectValueRenderer)
 const props = defineProps<{ values: readonly unknown[]; metadata?: ObjectValueType; context?: ObjectValueContext }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const trueText = computed(() => props.metadata?.trueText ?? t('trueValue'))

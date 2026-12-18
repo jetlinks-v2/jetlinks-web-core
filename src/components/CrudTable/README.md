@@ -1,6 +1,8 @@
 # CrudTable 使用说明
 
-标准管理表格组合，内置查询、分页、选择、查看/编辑/删除动作和卡片插槽。
+兼容旧页面的管理表格组合，内置查询、分页、选择、查看/编辑/删除动作和卡片插槽。
+
+新列表优先用 [ProTable](../base/ProTable/API.md#ui-protable) 与 [ConditionFilter](../ConditionFilter/readme.md)。旧版内置 :add、:update、:delete 权限后缀，勿向该组件追加新业务分支。
 
 #### Props
 
@@ -40,4 +42,4 @@
 #### Rules
 
 - 完整属性以 CrudTable/utils.ts 的 crudTableProps 为准。
-- 新页面若需要复杂动态筛选，优先用 ConditionFilter；CrudTable 保留给已有标准管理表格组合。
+- 新页面若需要复杂动态筛选，优先用 ConditionFilter；CrudTable 保留给已有兼容旧页面的管理表格组合。

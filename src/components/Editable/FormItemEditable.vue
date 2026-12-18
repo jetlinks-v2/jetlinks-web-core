@@ -12,40 +12,17 @@
   </a-form-item>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { FormItemProps } from 'ant-design-vue'
 import Editable from './index.vue'
+import type { EditableFieldProps } from './useEditableField'
 
-const props = defineProps({
-  value: {
-    type: String,
-  },
-  type: {
-    type: String,
-    default: 'string'
-  },
-  componentProps: {
-    type: Object,
-    default: () => ({})
-  },
-  label: {
-    type: String,
-    default: ''
-  },
-  rules: {
-    type: Array,
-    default: () => []
-  },
-  name: {
-    type: [String, Array],
-  }
+withDefaults(defineProps<EditableFieldProps & { label?: string; rules?: FormItemProps['rules']; name?: FormItemProps['name'] }>(), {
+  type: 'string', componentProps: () => ({}), label: '', rules: () => []
 })
-
-const emit = defineEmits(['update:value', 'change'])
-
-const onChange = (val) => {
-  emit('update:value', val)
-  emit('change', val)
+const emit = defineEmits<{ 'update:value': [value: unknown]; change: [value: unknown] }>()
+function onChange(value: unknown) {
+  emit('update:value', value)
+  emit('change', value)
 }
 </script>
-
-<style scoped></style>

@@ -31,7 +31,7 @@ test('upload acquisition blocks confirmation until success; failed replacement p
   const load = createComponentLoader({
     'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
     '../Upload/File/index.vue': { default: Upload, __esModule: true },
-    '../../api/comm': { getFileUrlById: (id) => `/file/${id}` }
+    '../../services/file-address': { getFileUrlById: (id) => `/file/${id}` }
   })
   const Component = load('components/ObjectOverview/ObjectFileInput.vue').default
   const value = ref({ id: 'v1', name: '原报告.pdf' }),

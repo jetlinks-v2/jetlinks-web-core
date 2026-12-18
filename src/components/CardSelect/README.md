@@ -1,4 +1,6 @@
-# CardSelect 使用说明
+# IconCardSelect 图标网格
+
+使用根具名 `IconCardSelect` 或原目录默认导入。通用卡片选项见 [CardSelect](../base/CardSelect/API.md)，该入口的全局名为 JCardSelect。
 
 网格卡片选择器，支持单选、多选、图标、横纵布局和清空。
 
@@ -24,12 +26,12 @@
 | --- | --- | --- |
 | `update:value` | 值变化 | `(value)` |
 | `change` | 值变化 | `(value, options)` |
-| `select` | 选中选项 | `(value, option)` |
+| `select` | 选中选项 | `(value, clickedKey, selected)` |
 
 #### 用法
 
 ~~~vue
-<CardSelect
+<IconCardSelect
   v-model:value="selected"
   :options="[{ label: '设备', value: 'device', iconUrl: icon }]"
 />
@@ -37,5 +39,5 @@
 
 #### Rules
 
-- options 至少包含 label、value、iconUrl；选项可单独设置 disabled。
+- options 至少包含 label、value，iconUrl 可选；选项可单独设置 disabled。
 - 单选且 allowClear=false 时，重复点击当前项不会清空。

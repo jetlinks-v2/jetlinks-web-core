@@ -16,7 +16,7 @@ import { VirtualScroll } from '@jetlinks-web-core/components'
 
 | 参数 | 说明 | 类型 | 默认值 |
 | --- | --- | --- | --- |
-| `data` | 列表数据 | `unknown[]` | 必填 |
+| `data` | 列表数据 | `T[]`，对象提供稳定的 id 或 key | 必填 |
 | `itemHeight` | 单项高度 | `number` | 50 |
 | `endPadding` | 列表末尾的可滚动留白；用于将最后一行滚动到可展开位置，不新增数据行 | `number` | 0 |
 | `expandedKey` | 可选的展开项 `id` / `key`，最多一项 | `string \| number` | 无 |

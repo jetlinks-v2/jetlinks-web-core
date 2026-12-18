@@ -2,11 +2,12 @@
   "extends": "../tsconfig.base.json",
   "include": ["./**/*.ts", "./**/*.tsx", "./**/*.vue", "./**/*.json", "./src/auto-imports.d.ts", "./src/env.d.ts"],
   "compilerOptions": {
+    "jsxImportSource": "vue",
     "baseUrl": "./",
-      "paths": {
-        "@jetlinks-web-core/*": ["./src/*"],
-        "@/*": ["./src/*"],
-        "@theme-config": ["../configs/theme/index.ts", "./configs/theme/index.ts"],
-      }
-  },
+    "paths": {
+      "@jetlinks-web-core/*": ["./src/*"],
+      "@/*": ["./src/*"],
+      "@theme-config": ["../configs/theme/index.ts", "./configs/theme/index.ts"]
+    }
+  }
 }

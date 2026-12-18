@@ -16,66 +16,16 @@
   </a-modal>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { useSlots } from 'vue'
+import { omit } from 'lodash-es'
 import Form from './Form.vue'
-import {omit} from "lodash-es";
+import { useEditDialog, type EditDialogProps } from './useEditDialog'
 
-const props = defineProps({
-  title: {
-    type: String,
-  },
-  layout: {
-    type: String,
-    default: 'vertical'
-  },
-  schema: {
-    type: Array,
-    default: []
-  },
-  data: {
-    type: Object,
-    default: () => ({})
-  },
-  request: {
-    type: Function,
-    default: undefined
-  },
-  handleRequestData: {
-    type: Function,
-    default: undefined
-  }
+const props = withDefaults(defineProps<EditDialogProps>(), {
+  layout: 'vertical', schema: () => [], data: () => ({})
 })
-const emits = defineEmits(['close','save'])
-
+const emit = defineEmits<{ close: []; save: [] }>()
 const slots = useSlots()
-
-const loading = ref(false)
-const formRef = ref()
-const onClose = () => {
-  emits('close')
-}
-
-const onSave = async () => {
-  const resp = await formRef.value.onSave()
-  if(resp){
-    // 先处理数据
-    let params;
-    if(props.handleRequestData) {
-      params = props.handleRequestData(resp, props.data)
-    } else {
-      params = resp
-    }
-    if(props.request){
-      loading.value = true
-      const response = await props.request(params).finally(() => {
-        loading.value = false
-      })
-      if(response.success){
-        emits('save')
-      }
-    }
-  }
-}
+const { loading, formRef, onClose, onSave } = useEditDialog(props, emit)
 </script>
-
-<style scoped></style>

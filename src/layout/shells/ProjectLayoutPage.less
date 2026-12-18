@@ -785,30 +785,65 @@
   color: var(--shell-ink-1);
 }
 
-.project-shell :deep(.header-context-tabs__detail) {
-  flex: 0 1 9.25rem;
+/* 详情窄屏仍保留菜单入口，返回键排在它前面。 */
+.project-shell--has-topbar-back :deep(.header-context-tabs) {
+  order: -1;
+}
+
+.project-shell :deep(.header-context-breadcrumb) {
+  min-width: 0;
   align-self: center;
-  margin-left: 0.75rem;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--shell-ink-1);
   font-size: var(--fs-15);
-  font-weight: 600;
-}
 
-.project-shell :deep(.header-context-tabs__detail-sep) {
-  flex: none;
-  color: var(--shell-ink-muted);
-  font-weight: 400;
-}
+  ol, li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
 
-.project-shell :deep(.header-context-tabs__detail-text) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  button, [aria-current] {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 4px 6px;
+    background: transparent;
+    font: inherit;
+    color: var(--shell-ink-2);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background: var(--shell-control-bg);
+      color: var(--shell-ink-1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--shell-input-focus-border, #1677ff);
+      outline-offset: 1px;
+    }
+  }
+
+  [aria-current] {
+    padding-inline-start: 6px;
+    color: var(--shell-ink-1);
+    font-weight: 600;
+  }
+
+  .header-context-breadcrumb__separator {
+    flex: none;
+    margin-inline: 4px;
+    color: var(--shell-ink-muted);
+    opacity: 0.65;
+  }
 }
 
 /* 顶栏入口包含注册组件注入的文档按钮。 */
@@ -1163,8 +1198,7 @@
     gap: 1rem;
   }
 
-  .project-shell :deep(.header-context-tabs__more > span:first-child),
-  .project-shell :deep(.header-context-tabs__detail) {
+  .project-shell :deep(.header-context-tabs__more > span:first-child) {
     display: none;
   }
 }
@@ -1184,6 +1218,13 @@
 
   .project-shell :deep(.header-context-tabs__back) {
     margin-right: 0.25rem;
+  }
+
+  .project-shell :deep(.header-context-breadcrumb) {
+    font-size: var(--fs-13);
+
+    button, [aria-current] { padding-inline: 3px; }
+    .header-context-breadcrumb__separator { margin-inline: 1px; }
   }
 
   .project-shell :deep(.header-context-tabs__capsule),
