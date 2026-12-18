@@ -9,7 +9,12 @@ import {
 import { getProjectStorage, isProjectStorageEnabled } from './project-storage'
 import { isPrivateDeployment } from './deployment'
 import { edgeDefaultUrl, isCloud, isSubApp } from './consts'
-import { createApplicationRuntimeHref, resolveApplicationRuntimeEntry } from './application-scope'
+import {
+  APPLICATION_SCOPE_QUERY_KEY,
+  createApplicationRuntimeHref,
+  getRouteQueryParam,
+  resolveApplicationRuntimeEntry,
+} from './application-scope'
 
 export {
   getApplicationIdFromLocation,
@@ -84,6 +89,14 @@ export const getProjectRuntimeConfig = (): ProjectRuntimeConfig => {
 
 export const getProjectCodeFromLocation = () => getProjectRuntimeConfig().projectCode
 
+/** 旧单段应用链接与项目共用路径，显式 Scope 和已有项目 ID、域名的入口无须再匹配。 */
+export const getLegacyApplicationPathCode = () => {
+  const code = getProjectCodeFromPathnameLocation()
+  if (!code || getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY) !== null) return ''
+  const project = getProjectStorage(code)
+  return project?.id && project.domain === code && !project.scope ? '' : code
+}
+
 export const isProjectRuntime = () => {
   const { fixedProject, projectCode } = getProjectRuntimeConfig()
   return (fixedProject && isPrivateDeployment()) || !!projectCode || !!getApplicationIdFromLocation()
@@ -145,3 +158,11 @@ export const getApplicationRuntimeEntry = () => resolveApplicationRuntimeEntry(
 )
 
 export const isApplicationRuntime = () => getApplicationRuntimeEntry().type === 'application'
+
+/** 名单迟到时只允许从原入口或首屏默认落点继续跳转，用户已主动选择的页面优先。 */
+export const isCurrentProjectEntry = (source: URL) => {
+  const location = window.location
+  return location.pathname === source.pathname && getApplicationRuntimeEntry().type === 'project'
+    && getRouteQueryParam(location, APPLICATION_SCOPE_QUERY_KEY) === null
+    && (location.hash === source.hash || ['#/', '#/workbench', '#/403?reason=no-menu'].includes(location.hash))
+}

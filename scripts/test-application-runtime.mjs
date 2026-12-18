@@ -62,8 +62,9 @@ const fixtures = {
       state().axios.requestOptions(request)
       state().requests.push({ ...request, headers: { ...request.headers }, data })
       if (url === '/business-application/me') {
+        if (state().applicationWait) return state().applicationWait
         if (state().applicationError) throw state().applicationError
-        return { success: true, result: state().applications }
+        return state().applicationResponse ?? { success: true, result: state().applications }
       }
       if (url === '/authorize/me') {
         if (state().authorizationError) throw state().authorizationError
@@ -491,19 +492,15 @@ try {
       }
     }
 
-    // 裸应用入口必须先核验授权身份，不能在首个请求中把应用 ID 当作租户域名。
+    // 裸应用入口并行读取账号和名单，不能在首个请求中把应用 ID 当作租户域名。
     for (const domain of [undefined, applicationId, 'project']) {
       reset(api, `http://localhost:9200/${applicationId}/#/`)
       if (environment && domain !== undefined) {
         localStorage.setItem(`project_${applicationId}`, JSON.stringify({ token: 'saas-token', domain }))
       }
       const state = globalThis.__applicationRuntimeTest
-      state.user.userInfo = {}
-      state.user.getUserInfo = async () => {
-        const request = state.axios.requestOptions({ url: '/user/detail', applicationScope: false })
-        state.requests.push(request)
-        state.user.userInfo = { id: 'user' }
-      }
+      state.user = api.useSessionUserStore()
+      state.identity = { id: 'user', username: 'member', type: { id: 'user' } }
       await startup.bootstrapSession()
       assert.equal(state.requests[0].url, '/business-application/me')
       assert.equal(state.requests[0].headers['X-Tenant-Domain'], undefined)
@@ -513,6 +510,7 @@ try {
       if (environment && !expectedDomain) {
         assert.equal(api.useBusinessApplicationStore().applications.some(item => item.runtimeType === 'project'), false)
       }
+      assert.equal(state.requests[1].url, '/user/detail')
       assert.equal(state.requests[1].headers['X-Tenant-Domain'], expectedDomain)
       await startup.ensureMenuRoutes(api.router, false)
       assert.equal(state.requests.at(-1).headers['X-Asset-Scope'], `business_application:${applicationId}`)
@@ -844,14 +842,36 @@ try {
       scenarios++
     }
 
-    for (const failure of ['authorization-network', 'authorization-result', 'empty-applications', 'menu-response', 'menu-network', 'application-network']) {
+    // 名单不可用时没有默认应用可选，登录和已有会话都应继续按项目菜单判断权限。
+    for (const failure of [
+      { applicationError: new Error('application network failed') },
+      { applicationError: { response: { status: 500 } } },
+      { applicationResponse: { success: false, result: apps } },
+      { applicationResponse: { success: true, result: null } },
+    ]) {
+      const state = prepareProject([applicationRole])
+      Object.assign(state, failure)
+      state.menus = [{ ...menu, owner: 'iot' }]
+      await api.useLoginSuccess().handleLoginSuccess('new-token')
+      assert.equal(window.location.hash, '#/')
+      assert.equal(state.assignedUrl, undefined)
+      assert.equal(await startup.bootstrapSession(), false)
+      assert.equal(await startup.ensureMenuRoutes(api.router, false), true)
+      assert.equal(state.requests.filter(request => request.url === '/business-application/me').length, 1)
+      const menuRequest = state.requests.find(request => request.url === '/menu/user-own/tree')
+      assert.equal(menuRequest.data.terms[0].value, 'iot')
+      assert.equal(menuRequest.headers[scope.APPLICATION_SCOPE_HEADER], undefined)
+      assert.deepEqual(state.messages, [])
+      scenarios++
+    }
+
+    for (const failure of ['authorization-network', 'authorization-result', 'empty-applications', 'menu-response', 'menu-network']) {
       const state = prepareProject([applicationRole])
       if (failure === 'authorization-network') state.authorizationError = new Error('authorization network failed')
       if (failure === 'authorization-result') state.authorizationResponse = { success: false }
       if (failure === 'empty-applications') state.applications = []
       if (failure === 'menu-response') state.menuResponse = { success: false, result: [] }
       if (failure === 'menu-network') state.menuError = new Error('menu request failed')
-      if (failure === 'application-network') state.applicationError = new Error('application network failed')
       const originalError = console.error
       try {
         console.error = () => {}
@@ -1014,19 +1034,69 @@ try {
       scenarios++
     }
 
-    for (const failure of ['missing', 'invalid-menu-response', 'endpoint-missing', 'network']) {
+    // 名单查询失败只能使用原入口的 Scope 请求菜单，不能伪造应用信息或改用项目菜单。
+    for (const failure of [
+      { applicationError: { status: 404 } },
+      { applicationError: new Error('network unavailable') },
+      { applicationResponse: { success: false, status: 500, result: [] } },
+      { applicationResponse: '<html>Bad Gateway</html>' },
+    ]) {
+      reset(api)
+      const state = globalThis.__applicationRuntimeTest
+      Object.assign(state, failure)
+      const store = api.useBusinessApplicationStore()
+      await startup.bootstrapSession()
+      assert.equal(store.loading, false)
+      assert.equal(store.scopeSupported, false)
+      assert.equal(store.currentApplication, undefined)
+      assert.equal(await startup.ensureMenuRoutes(api.router, false), true)
+      const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
+      assert.equal(menuRequests.length, 1)
+      assert.equal(menuRequests[0].data.terms[0].value, 'app')
+      assert.equal(menuRequests[0].headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+      assert.equal(context.getRequestHeaders()[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+      state.applicationError = undefined
+      state.applicationResponse = undefined
+      await store.refreshApplications()
+      assert.equal(store.scopeSupported, true)
+      assert.equal(store.currentApplication.id, applicationId)
+      state.applicationError = new Error('refresh failed')
+      await assert.rejects(store.refreshApplications(), /refresh failed/)
+      assert.equal(store.currentApplication.id, applicationId)
+      assert.equal(store.loading, false)
+      scenarios++
+    }
+
+    // 超时后仅保留原应用的菜单查询。切换目标或重试确认不是成员时不能复用。
+    {
+      reset(api)
+      const state = globalThis.__applicationRuntimeTest
+      state.applicationError = Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })
+      await startup.bootstrapSession()
+      assert.equal(state.requests[0].timeout, undefined)
+      window.location.hash = '#/overview?applicationScope=application-b'
+      await assert.rejects(startup.ensureMenuRoutes(api.router, false), scope.ApplicationEntryUnavailableError)
+      window.location.hash = `#/overview?applicationScope=${applicationId}`
+      state.applicationError = undefined
+      state.applications = [apps[1]]
+      await assert.rejects(api.useBusinessApplicationStore().refreshApplications(), scope.ApplicationEntryUnavailableError)
+      await assert.rejects(startup.ensureMenuRoutes(api.router, false), scope.ApplicationEntryUnavailableError)
+      assert.equal(state.requests.some(request => request.url === '/menu/user-own/tree'), false)
+      scenarios++
+    }
+
+    for (const failure of ['missing', 'invalid-menu-response', 'unauthorized']) {
       reset(api)
       const state = globalThis.__applicationRuntimeTest
       if (failure === 'missing') state.applications = []
       if (failure === 'invalid-menu-response') state.menus = null
-      if (failure === 'endpoint-missing') state.applicationError = { status: 404 }
-      if (failure === 'network') state.applicationError = new Error('network unavailable')
+      if (failure === 'unauthorized') state.applicationError = { response: { status: 401 } }
       if (failure === 'invalid-menu-response') {
         await startup.bootstrapSession()
         await assert.rejects(startup.ensureMenuRoutes(api.router, false), /Failed to load menus/)
         assert.equal(api.useMenuStore().initialized, false)
       } else {
-        await assert.rejects(startup.bootstrapSession())
+        await startup.bootstrapSession()
         await assert.rejects(startup.ensureMenuRoutes(api.router, false), scope.ApplicationEntryUnavailableError)
         assert.equal(state.requests.some(request => request.url === '/menu/user-own/tree'), false)
       }
@@ -1051,13 +1121,12 @@ try {
     assert.equal(runtime.isApplicationRuntime(), true)
     scenarios++
 
-    for (const failure of ['missing', 'empty-menu', 'menu-request', 'network']) {
+    for (const failure of ['missing', 'empty-menu', 'menu-request']) {
       reset(api)
       const state = globalThis.__applicationRuntimeTest
       if (failure === 'missing') state.applications = []
       if (failure === 'empty-menu') state.menus = []
       if (failure === 'menu-request') state.menuResponse = { success: false, result: [], message: 'menu unavailable' }
-      if (failure === 'network') state.applicationError = new Error('network unavailable')
       const errors = []
       const originalError = console.error
       try {
@@ -1079,14 +1148,13 @@ try {
         }
       } else {
         assert.equal(errors.length, 1)
-        if (failure === 'network') assert.equal(errors[0][1], state.applicationError)
-        else if (failure === 'menu-request') assert.equal(errors[0][1].message, 'menu unavailable')
+        if (failure === 'menu-request') assert.equal(errors[0][1].message, 'menu unavailable')
         else assert.ok(errors[0][1] instanceof scope.ApplicationEntryUnavailableError)
       }
       assert.equal(api.router.currentRoute.value.path, '/403')
       assert.equal(state.requests.some(request => request.url === '/menu/user-own/tree' && request.data.terms[0].value === 'iot'), false)
       assert.equal(api.router.currentRoute.value.query.reason, failure === 'empty-menu' ? 'no-menu' : undefined)
-      if (failure === 'network' || failure === 'menu-request') assert.equal(state.messages.at(-1)[0], 'components.BusinessApplicationSwitcher.loadFailed')
+      if (failure === 'menu-request') assert.equal(state.messages.at(-1)[0], 'components.BusinessApplicationSwitcher.loadFailed')
       scenarios++
     }
 
@@ -1289,24 +1357,138 @@ try {
     scenarios++
   }
 
-  // A fresh router must stop on 403 after a discovery failure, without redirecting to 403 repeatedly.
-  {
-    const api = await bundle('saas', 'auto')
-    reset(api, 'http://localhost:9100/p_vdhvrs/#/')
+  // 名单一直未返回时，登录、菜单加载和动态路由重匹配都应完成。
+  for (const [environment, url, application, onlyApplicationRole] of [
+    ['saas', `http://localhost:9100/app/${applicationId}/#/login`, true, false],
+    ['', `http://localhost:9100/#/login?applicationScope=${applicationId}`, true, false],
+    ['saas', applicationUrl, true, false],
+    ['saas', 'http://localhost:9100/p_vdhvrs/#/', false, false],
+    ['saas', 'http://localhost:9100/p_vdhvrs/#/login', false, true],
+  ]) {
+    const api = await bundle(environment, 'project')
+    reset(api, url)
     const state = globalThis.__applicationRuntimeTest
     state.user.isAdmin = false
-    state.applicationError = new Error('application discovery unavailable')
-    const originalError = console.error
-    try {
-      console.error = () => {}
-      await api.router.push('/')
-    } finally {
-      console.error = originalError
+    if (onlyApplicationRole) state.dimensions = [{ type: 'role', options: { applicationId } }]
+    state.menus = [{ ...menu, owner: application ? 'app' : 'iot' }]
+    const pending = Promise.withResolvers()
+    state.applicationWait = pending.promise
+    if (url.includes('#/login')) {
+      await withNavigationDeadline(api.useLoginSuccess().handleLoginSuccess('new-token'))
+      assert.ok(!window.location.hash.includes('/login'))
     }
-    assert.equal(api.router.currentRoute.value.path, '/403')
-    assert.equal(state.requests.some(request => request.url === '/menu/user-own/tree'), false)
-    assert.ok(state.requests.filter(request => request.url === '/business-application/me').length <= 2)
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.path, application ? '/overview' : '/workbench')
+    const store = api.useBusinessApplicationStore()
+    assert.equal(store.loading, true)
+    assert.equal(store.switching, false)
+    assert.equal(state.requests.filter(request => request.url === '/business-application/me').length, 1)
+    const menus = state.requests.filter(request => request.url === '/menu/user-own/tree')
+    assert.equal(menus.length, 1)
+    assert.equal(menus[0].headers['X-Asset-Scope'], application ? `business_application:${applicationId}` : undefined)
+    pending.resolve({ success: true, result: apps })
+    await store.initialize()
+    await new Promise(resolve => setImmediate(resolve))
+    if (application) {
+      assert.equal(store.currentApplication.id, applicationId)
+      assert.equal(document.title, apps[0].name)
+    }
+    if (onlyApplicationRole) {
+      assert.equal(new URL(state.assignedUrl).pathname, `/app/${applicationId}/`)
+      assert.equal(state.requests.filter(request => request.url === '/menu/user-own/tree').length, 2)
+    } else {
+      assert.equal(state.assignedUrl, undefined)
+    }
     scenarios++
+  }
+
+  // 旧链接在项目菜单后才匹配应用时走规范入口，不能就地把项目菜单改成应用请求上下文。
+  for (const mode of ['legacy', 'navigated', 'denied', 'failed']) {
+    const direct = mode === 'denied' || mode === 'failed'
+    const api = await bundle('saas', 'auto')
+    reset(api, `http://localhost:9100/${direct ? 'app/' : ''}${applicationId}/#/overview?tab=1`)
+    const state = globalThis.__applicationRuntimeTest
+    const pending = Promise.withResolvers()
+    state.applicationWait = pending.promise
+    state.menus = [{ ...menu, owner: direct ? 'app' : 'iot' }]
+    state.user.isAdmin = false
+    if (mode === 'navigated') state.dimensions = [{ type: 'role', options: { applicationId } }]
+    await withNavigationDeadline(api.router.push('/overview?tab=1'))
+    assert.equal(api.router.currentRoute.value.path, '/overview')
+    if (mode === 'navigated') window.location.hash = '#/account/center'
+    if (mode === 'failed') pending.reject(new Error('network unavailable'))
+    else pending.resolve({ success: true, result: mode === 'denied' ? [apps[1]] : apps })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(api.useMenuStore().initialized, mode !== 'denied')
+    assert.equal(state.assignedUrl, mode === 'legacy' ? `/app/${applicationId}/#/overview?tab=1` : undefined)
+    assert.equal(api.runtime.getApplicationRuntimeEntry().type, direct ? 'application' : 'project')
+    if (mode === 'denied') {
+      assert.equal(window.location.hash, '#/403')
+      assert.equal(api.router.hasRoute('overview'), false)
+    }
+    if (mode === 'failed') assert.equal(window.location.hash, '#/overview?tab=1')
+    if (mode === 'navigated') assert.equal(window.location.hash, '#/account/center')
+    assert.equal(state.requests.filter(request => request.url === '/menu/user-own/tree').length, 1)
+    scenarios++
+  }
+
+  // 入口已明确为项目时，切换器的名单请求仍在等待也能完成首屏。换号后旧结果不得回写。
+  for (const [environment, url] of [
+    ['', 'http://localhost:9100/#/'],
+    ['saas', 'http://localhost:9100/p_vdhvrs/#/?applicationScope='],
+    ['saas', 'http://localhost:9100/p_vdhvrs/#/'],
+  ]) {
+    const api = await bundle(environment, 'project')
+    reset(api, url)
+    if (environment && !url.includes('applicationScope')) {
+      localStorage.setItem('project_p_vdhvrs', JSON.stringify({ domain: 'p_vdhvrs', id: 'project-id', token: 'project-token' }))
+    }
+    const state = globalThis.__applicationRuntimeTest
+    state.user.isAdmin = false
+    state.menus = [{ ...menu, owner: 'iot' }]
+    const store = api.useBusinessApplicationStore()
+    const pending = Promise.withResolvers()
+    state.applicationWait = pending.promise
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.path, '/workbench')
+    assert.equal(store.loading, true)
+    assert.equal(state.requests.filter(request => request.url === '/business-application/me').length, 1)
+    const old = store.initialize()
+    store.init()
+    assert.equal(state.requests.find(request => request.url === '/business-application/me').signal.aborted, true)
+    state.applicationWait = undefined
+    state.applications = [apps[1]]
+    await store.initialize()
+    pending.resolve({ success: true, result: [apps[0]] })
+    await old
+    assert.deepEqual(store.applications.filter(item => item.runtimeType === 'application').map(item => item.id), ['application-b'])
+    scenarios++
+  }
+
+  // 路由冷启动时仅由实际菜单决定首页和无菜单 403，重匹配不能反复查询失败的名单。
+  for (const application of [false, true]) {
+    for (const hasMenu of [false, true]) {
+      const api = await bundle('saas', 'auto')
+      reset(api, application ? `http://localhost:9100/app/${applicationId}/#/` : 'http://localhost:9100/p_vdhvrs/#/')
+      const state = globalThis.__applicationRuntimeTest
+      state.user.isAdmin = false
+      state.applicationError = new Error('application discovery unavailable')
+      state.menus = hasMenu ? [{ ...menu, owner: application ? 'app' : 'iot' }] : []
+      if (application && hasMenu) {
+        window.location.hash = '#/login'
+        await api.useLoginSuccess().handleLoginSuccess('application-token', { username: 'member@p_vdhvrs' })
+        assert.equal(window.location.hash, '#/')
+      }
+      await withNavigationDeadline(api.router.push('/'))
+      assert.equal(api.router.currentRoute.value.path, hasMenu ? (application ? '/overview' : '/workbench') : '/403')
+      assert.equal(api.router.currentRoute.value.query.reason, hasMenu ? undefined : 'no-menu')
+      const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
+      assert.equal(menuRequests.length, 1)
+      assert.equal(menuRequests[0].headers['X-Asset-Scope'], application ? `business_application:${applicationId}` : undefined)
+      assert.equal(state.requests.filter(request => request.url === '/business-application/me').length, 1)
+      assert.deepEqual(state.messages, [])
+      scenarios++
+    }
   }
 
   // Successful full-page navigation cancels the pending project navigation before its menus load.

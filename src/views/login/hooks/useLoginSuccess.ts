@@ -106,8 +106,11 @@ export function useLoginSuccess() {
 
     let loginRedirect: string
     try {
-      if (isBusinessApplicationRuntime()) await initializeBusinessApplicationEntry()
+      if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
       await userStore.getUserInfo()
+      if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
+        throw new ApplicationEntryUnavailableError()
+      }
       // 身份确认后立即消费，默认应用、项目和外部回调优先，均不遗留回跳。
       loginRedirect = takeLoginRedirect(route.query.redirect, {
         currentUserId: userStore.userInfo?.id,
