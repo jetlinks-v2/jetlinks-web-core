@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import * as vue from 'vue'
 import { parse, compileScript } from 'vue/compiler-sfc'
 
 // Compile the actual SFC so replacing a widget's layout exercises its production watcher.
-const filename = new URL('../src/components/DashBoardCanvas/components/WidgetRenderer.vue', import.meta.url).pathname
+const filename = fileURLToPath(new URL('../src/components/DashBoardCanvas/components/WidgetRenderer.vue', import.meta.url))
 const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
 const script = compileScript(descriptor, { id: 'widget-renderer-test', inlineTemplate: true })
 const output = ts.transpileModule(script.content, { compilerOptions: {
