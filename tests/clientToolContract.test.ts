@@ -125,6 +125,7 @@ import { resolveAiClientToolBindingPath } from '../src/layout/components/AiChat/
 import {
   createAiClientToolArtifact,
   createAiClientToolArrayRecordSource,
+  type AiClientToolResultOutputDefinition,
   createAiClientToolRecordStream,
   deliverAiClientToolResult,
 } from '../src/layout/components/AiChat/clientToolResultDelivery'
@@ -132,6 +133,7 @@ import { createAiClientToolRecordFactCollector } from '../src/layout/components/
 import {
   AI_CLIENT_TOOL_EVIDENCE_CONTRACT,
   type AiClientToolClaim,
+  type AiClientToolOutputBinding,
   normalizeAiClientToolOutputBindings,
   normalizeAiClientToolOutputFields,
   normalizeAiClientToolOrdering,
@@ -2470,6 +2472,24 @@ test('catalog argument and root temporal wire fail closed without suppressing va
     }]) as any[]
     assert.equal(malformed.expands?.['x-ai-routing'], undefined)
     assert.deepEqual(sibling.expands['x-ai-routing'], siblingRouting)
+  }
+
+  for (const explicitOnly of [false, true]) {
+    const tool = defineClientTool<Args>({
+      id: 'anonymous_selector',
+      description: { text: 'Read an optional source', capabilities: ['generic.catalog.read'] },
+      inputs: [{ id: 'entityRef', valueType: 'string' }],
+      consumes: [{ name: 'catalog-value', type: 'structured-data', mediaType: 'application/json',
+        shape: 'catalog.value', required: false, sourcePolicy: 'EITHER',
+        bindArgument: defineClientToolStringArgumentBinding<Args>('entityRef', { explicitOnly }) }],
+      effect: { kind: 'READ' },
+      output: clientToolOutput.detail({ name: 'result', shape: 'catalog.detail' }),
+      execute: () => clientToolResult.success({}),
+    })
+    const wire = toAiClientToolSessionDefinition(tool) as any
+    assert.deepEqual(wire.expands['x-explicit-resource-arguments'], explicitOnly ? ['entityRef'] : undefined)
+    assert.deepEqual(wire.expands['x-ai-routing'].consumerPorts[0].argumentBinding,
+      { argument: 'entityRef', valueCardinality: 'exactly-one', encoding: 'single-string' })
   }
 
   const invalidContextAuthoring = [{
@@ -8009,6 +8029,37 @@ test('explicit source backing preserves true truncated coverage and continuation
     assert.equal(delivered.outputBindings[0].completeness, partial ? 'partial' : 'truncated')
     assert.deepEqual(delivered.outputBindings[0].continuation, partial ? continuation : undefined)
     assert.match(delivered.outputBindings[0].ref, /^fs:\/\//)
+  }
+})
+
+test('only an exact declared reusable inline value gains a digest without file or HTTPS support', async () => {
+  const value = JSON.stringify({ axes: ['東京', 'north'] })
+  const descriptor = { name: 'filter', type: 'structured-data', shape: 'filter-state',
+    mediaType: 'application/json', audience: 'reusable-source', delivery: 'inline' } as const
+  const source = { ...descriptor, path: '$.snapshot', complete: true, truncated: false }
+  const deliver = (bindings: AiClientToolOutputBinding[] = [source], outputs: AiClientToolResultOutputDefinition[] = [descriptor]) =>
+    deliverAiClientToolResult({ snapshot: value, outputBindings: bindings, evidence: { outputBindings: bindings } }, {
+      call: { id: 'read', toolName: 'read' }, outputs,
+    }) as Promise<any>
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+  try {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined })
+    const delivered = await deliver()
+    const expected = 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    assert.equal(delivered.outputBindings[0].sourceDigest, expected)
+    assert.deepEqual(delivered.outputBindings, delivered.evidence.outputBindings)
+    assert.equal(delivered.outputBindings[0].path, source.path)
+    assert.equal(delivered.snapshot, value)
+    const wrong = 'sha256:' + '0'.repeat(64)
+    assert.equal((await deliver([{ ...source, sourceDigest: wrong }])).outputBindings[0].sourceDigest, wrong)
+    for (const response of [
+      await deliver([source, source]), await deliver([source], [descriptor, descriptor]),
+      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, path: '$.missing' }]),
+      await deliver([source], [{ ...descriptor, shape: 'other' }]),
+    ]) assert.equal(response.outputBindings[0].sourceDigest, undefined)
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, 'crypto', crypto)
+    else Reflect.deleteProperty(globalThis, 'crypto')
   }
 })
 
