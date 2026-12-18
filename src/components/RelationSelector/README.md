@@ -27,3 +27,5 @@
 ### 预览与执行
 
 选择器只提交起点和关系描述。需要受控预览时，在已知真实起点后使用 `objectCapabilitiesApi(context).resolve(spec, signal, 2)`。仅在 `limited=false` 且返回一个对象时按该实例读取动作。以触发变量为起点时保存变量和路径，不保存预览实例。实际执行仍在服务端解析和授权。
+
+使用有界对象选择时传入 `maxSteps: OBJECT_SELECTION_MAX_STEPS`，与服务端 `ObjectSelectionSpec` 的四跳限制保持一致。通过 `selectionTargetType(related)` 校验已保存的有向路径并取得终点类型。无效或超限的路径返回 `undefined`，调用方应保留原值并阻止提交。其他关系编辑场景可省略 `maxSteps`。

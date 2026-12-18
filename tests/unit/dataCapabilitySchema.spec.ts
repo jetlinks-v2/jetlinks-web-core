@@ -10,6 +10,23 @@ import {
   type OperationDefinition,
 } from '../../src/data-capability'
 
+import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '../../src/data-capability/sourceSchema'
+
+for (const [type, raw, value] of [['int', '0', 0], ['boolean', 'false', false], ['string', '001', '001']] as const) {
+  const schema = { type: 'enum', valueType: { type }, elements: [{ value: raw }] }
+  assert.equal(sourceEnumCode(schema, raw), value)
+  assert.equal(sourceScalarType(schema), typeof value)
+  assert.equal(sourceMatchesType({ type: typeof value }, schema), true)
+  assert.equal(sourceMatchesType({ type: 'string' }, schema), typeof value === 'string')
+}
+for (const type of ['decimal', 'integer', 'double', 'bigint']) {
+  assert.equal(sourceScalarType({ type }), 'number')
+  assert.equal(sourceMatchesType({ type: 'number' }, { type }), true)
+}
+assert.equal(sourceScalarType({ type: 'enum', elements: [{ value: 1 }, { value: '1' }] }), undefined)
+assert.equal(sourceScalarType({ type: 'enum', valueType: { type: 'int' }, elements: [{ value: 'bad' }] }), undefined)
+assert.equal(sourceScalarType({ type: 'object' }), undefined)
+
 const wait = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const validator = new CapabilitySchemaValidator()
