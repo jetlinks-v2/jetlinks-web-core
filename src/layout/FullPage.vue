@@ -81,16 +81,17 @@ const updateHeight = () => {
 	
 	const top = fullPage.value.getBoundingClientRect().top
 	const _y = top < 0 ? 0 : top
-	let bottomInset = parseFloat(window.getComputedStyle(fullPage.value).marginBottom) || 0
+	let bottomInset = Math.max(0, parseFloat(window.getComputedStyle(fullPage.value).marginBottom) || 0)
 
 	// 元素 top 不包含自身外边距和祖先的底部间距；按真实留白预留高度，避免多层容器撑出整页滚动条。
 	for (let ancestor = fullPage.value.parentElement; ancestor; ancestor = ancestor.parentElement) {
 		const style = window.getComputedStyle(ancestor)
 		bottomInset += parseFloat(style.paddingBottom) || 0
 		bottomInset += parseFloat(style.borderBottomWidth) || 0
+		bottomInset += Math.max(0, parseFloat(style.marginBottom) || 0)
 	}
 
-	const height = _y + props.extraHeight + Math.max(props.padding, bottomInset)
+	const height = Math.ceil(_y + props.extraHeight + Math.max(props.padding, bottomInset))
 	
 	MinHeight.value = `calc(100vh - ${height}px)`
 	

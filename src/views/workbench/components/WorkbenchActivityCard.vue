@@ -5,12 +5,12 @@
     </template>
 
     <WorkbenchStateView
-      v-if="section.loading && kind === 'alarm'"
+      v-if="section.loading"
       :config="{ mode: 'loading', skeletonRows: 4 }"
     />
 
     <WorkbenchStateView
-      v-else-if="section.error && kind === 'alarm'"
+      v-else-if="section.error"
       :config="{
         mode: 'error',
         title: $t('projectWorkbench.common.loadFailedTitle'),
@@ -21,7 +21,7 @@
     />
 
     <WorkbenchStateView
-      v-else-if="isFresh"
+      v-else-if="section.data.total <= 0"
       :config="{
         mode: 'empty',
         icon: 'LineChartOutlined',
@@ -31,72 +31,41 @@
     />
 
     <template v-else>
-      <div class="wb2-tabs" role="tablist" :aria-label="$t('projectWorkbench.activity.kindAria')">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="kind === 'alarm'"
-          @click="emit('change-kind', 'alarm')"
-        >
-          {{ $t('projectWorkbench.activity.tabs.alarm') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="kind === 'workOrder'"
-          @click="emit('change-kind', 'workOrder')"
-        >
-          {{ $t('projectWorkbench.activity.tabs.workOrder') }}
-        </button>
+      <div class="wb2-activity__big">
+        <b>{{ formatCount(section.data.total) }}</b>
+        <small>
+          {{ $t('projectWorkbench.activity.alarmSummary', { today: formatCount(section.data.today) }) }}
+        </small>
       </div>
 
-      <WorkbenchStateView
-        v-if="kind === 'workOrder'"
-        :config="{
-          mode: 'empty',
-          icon: 'FileTextOutlined',
-          title: $t('projectWorkbench.activity.workOrderEmptyTitle'),
-          description: $t('projectWorkbench.activity.workOrderEmptyDesc'),
-        }"
-      />
-
-      <template v-else>
-        <div class="wb2-activity__big">
-          <b>{{ formatCount(section.data.total) }}</b>
-          <small>
-            {{ $t('projectWorkbench.activity.alarmSummary', { today: formatCount(section.data.today) }) }}
-          </small>
-        </div>
-
-        <svg
-          class="wb2-bars"
-          width="100%"
-          :height="CHART_HEIGHT + 22"
-          :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT + 22}`"
-          preserveAspectRatio="none"
-          role="img"
-          :aria-label="$t('projectWorkbench.activity.chartAria')"
-        >
-          <line x1="0" :y1="CHART_HEIGHT" :x2="CHART_WIDTH" :y2="CHART_HEIGHT" stroke="#eff0f1" />
-          <g v-for="bar in bars" :key="bar.dateKey">
-            <title>{{ bar.tooltip }}</title>
-            <rect
-              :x="bar.x"
-              :y="bar.y"
-              :width="bar.w"
-              :height="bar.h"
-              rx="3"
-              :fill="bar.count > 0 ? '#4096ff' : '#eff0f1'"
-            />
-          </g>
-          <text x="0" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e">
-            {{ $t('projectWorkbench.activity.axisStart') }}
-          </text>
-          <text :x="CHART_WIDTH" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e" text-anchor="end">
-            {{ $t('projectWorkbench.activity.axisToday') }}
-          </text>
-        </svg>
-      </template>
+      <svg
+        class="wb2-bars"
+        width="100%"
+        :height="CHART_HEIGHT + 22"
+        :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT + 22}`"
+        preserveAspectRatio="none"
+        role="img"
+        :aria-label="$t('projectWorkbench.activity.chartAria')"
+      >
+        <line x1="0" :y1="CHART_HEIGHT" :x2="CHART_WIDTH" :y2="CHART_HEIGHT" stroke="#eff0f1" />
+        <g v-for="bar in bars" :key="bar.dateKey">
+          <title>{{ bar.tooltip }}</title>
+          <rect
+            :x="bar.x"
+            :y="bar.y"
+            :width="bar.w"
+            :height="bar.h"
+            rx="3"
+            :fill="bar.count > 0 ? '#4096ff' : '#eff0f1'"
+          />
+        </g>
+        <text x="0" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e">
+          {{ $t('projectWorkbench.activity.axisStart') }}
+        </text>
+        <text :x="CHART_WIDTH" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e" text-anchor="end">
+          {{ $t('projectWorkbench.activity.axisToday') }}
+        </text>
+      </svg>
     </template>
   </WorkbenchCard>
 </template>
@@ -107,7 +76,6 @@ import { useI18n } from 'vue-i18n'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchStateView from './WorkbenchStateView.vue'
 import type {
-  WorkbenchActivityKind,
   WorkbenchActivitySummary,
   WorkbenchAsyncSection,
 } from '../types'
@@ -120,12 +88,9 @@ const BAR_GAP = 6
 
 const props = defineProps<{
   section: WorkbenchAsyncSection<WorkbenchActivitySummary>
-  kind: WorkbenchActivityKind
-  isFresh: boolean
 }>()
 
 const emit = defineEmits<{
-  'change-kind': [kind: WorkbenchActivityKind]
   hide: []
   retry: []
 }>()

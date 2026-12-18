@@ -1,23 +1,43 @@
 <template>
   <main class="wb2-page">
-    <WorkbenchHero
-      :user-name="displayUserName"
-      :chips="statusChips"
-      @chip-click="handleChipClick"
-    />
+    <div class="wb2-top">
+      <WorkbenchHero
+        :user-name="displayUserName"
+        :chips="statusChips"
+        @chip-click="handleChipClick"
+      />
+      <WorkbenchCustomizePanel
+        :blocks="availableHideableBlocks"
+        :hidden-blocks="preferences.hiddenBlocks"
+        @toggle="setBlockVisible"
+      />
+    </div>
 
-    <div class="wb2-layout">
-      <div class="wb2-col wb2-col--main">
-        <WorkbenchAskBar
-          v-model="askQuery"
-          @submit="submitAskQuery"
-          @register-input="registerAskInput"
+    <div class="wb2-layout" :class="{ 'is-side-only': !hasMainContent }">
+      <div v-if="hasMainContent" class="wb2-col wb2-col--main">
+        <WorkbenchTemplateStartCard
+          v-if="templateStartPlacement === 'top-expanded'"
+          :catalog="templateCatalog"
+          :can-show-devices="access.hasMarketplaceService && access.canAddDevice"
+          :can-show-scenes="access.hasMarketplaceService && access.canAddVisualScene"
+          :extra-links="templateExtraLinks"
+          @open-device="handleOpenDeviceTemplate"
+          @open-scene="handleOpenSceneTemplate"
+          @retry="reloadTemplateCatalog"
+          @open-link="openTarget"
+          @hide="hideBlock('templateStart')"
         />
 
-        <div class="wb2-pair">
+        <div
+          v-if="showAlarms || showSpaces"
+          class="wb2-pair"
+          :class="{ 'is-single': !(showAlarms && showSpaces) }"
+        >
           <WorkbenchAlarmCard
+            v-if="showAlarms"
             :section="alarms"
-            :is-fresh="isFresh"
+            :config-status="alarmConfigStatus"
+            :can-config="access.canConfigAlarm"
             @open-list="openTarget(WORKBENCH_TARGETS.alarmList)"
             @open-config="openTarget(WORKBENCH_TARGETS.alarmConfig)"
             @open-item="handleOpenAlarm"
@@ -25,15 +45,25 @@
           />
 
           <WorkbenchSpaceCard
+            v-if="showSpaces"
             :section="spaces"
-            @open-space="openTarget(WORKBENCH_TARGETS.space)"
+            :can-create="access.canCreateSpace"
+            @create="openTarget(WORKBENCH_TARGETS.createSpace)"
+            @manage="openTarget(WORKBENCH_TARGETS.space)"
+            @open-space="handleOpenSpace()"
+            @open-item="handleOpenSpace"
+            @hide="hideBlock('space')"
             @retry="reloadSpaces"
           />
         </div>
 
         <WorkbenchDeviceCard
+          v-if="showDevices"
           :section="devices"
           :filter="deviceFilter"
+          :can-add="access.canAddDevice"
+          :show-space="access.canViewSpaces"
+          :health="deviceHealth"
           @open-list="handleOpenDeviceList"
           @add-device="openTarget(WORKBENCH_TARGETS.addDevice)"
           @open-detail="handleOpenDeviceDetail"
@@ -42,11 +72,8 @@
         />
 
         <WorkbenchActivityCard
-          v-if="isBlockVisible('act')"
+          v-if="showActivity"
           :section="activity"
-          :kind="activityKind"
-          :is-fresh="isFresh"
-          @change-kind="setActivityKind"
           @hide="hideBlock('act')"
           @retry="reloadActivity"
         />
@@ -54,7 +81,7 @@
 
       <div class="wb2-col wb2-col--side">
         <WorkbenchSetupCard
-          v-if="isBlockVisible('setup')"
+          v-if="showSetup && setupSteps.length > 0"
           :steps="setupSteps"
           @action="handleSetupAction"
           @toggle-complete="setStepCompleted"
@@ -62,19 +89,24 @@
         />
 
         <WorkbenchNoticesCard
+          v-if="showNotices"
           :section="notices"
+          :active-tab="activeNoticeTab"
           :marking-all="markingNoticesRead"
           @open-center="openTarget(WORKBENCH_TARGETS.messageCenter)"
           @open-item="handleOpenNotice"
+          @change-tab="setNoticeTab"
           @mark-all-read="markAllNoticesRead"
           @retry="reloadNotices"
         />
 
         <WorkbenchQuickLinksCard
-          v-if="isBlockVisible('quick')"
+          v-if="showQuickLinks"
           :active-links="visibleQuickLinks"
           :available-links="availableQuickLinks"
+          :recent-items="recentItems"
           @open="handleOpenQuickLink"
+          @open-recent="handleOpenRecent"
           @add="addQuickLink"
           @remove="removeQuickLink"
           @hide="hideBlock('quick')"
@@ -84,30 +116,10 @@
           v-if="showUsage"
           :section="usage"
           @open-usage="openTarget(WORKBENCH_TARGETS.usage)"
-          @renew="handleStaticPlanAction('renew')"
-          @expand="handleStaticPlanAction('expand')"
           @retry="reloadUsage"
-        />
-
-        <WorkbenchMobileCard
-          v-if="isBlockVisible('mobile')"
-          :seed="mobileQrSeed"
-          @hide="hideBlock('mobile')"
-        />
-
-        <WorkbenchCustomizePanel
-          :hidden-blocks="preferences.hiddenBlocks"
-          @toggle="setBlockVisible"
         />
       </div>
     </div>
-
-    <WorkbenchAiDrawer
-      :open="drawerOpen"
-      :initial-prompt="pendingPrompt"
-      :ai-component="aiWorkspaceComponent"
-      @close="closeDrawer"
-    />
 
     <Transition name="wb2-toast-fade">
       <div v-if="toast" class="wb2-toast" role="status">
@@ -126,22 +138,20 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import WorkbenchActivityCard from './components/WorkbenchActivityCard.vue'
-import WorkbenchAiDrawer from './components/WorkbenchAiDrawer.vue'
 import WorkbenchAlarmCard from './components/WorkbenchAlarmCard.vue'
-import WorkbenchAskBar from './components/WorkbenchAskBar.vue'
 import WorkbenchCustomizePanel from './components/WorkbenchCustomizePanel.vue'
 import WorkbenchDeviceCard from './components/WorkbenchDeviceCard.vue'
 import WorkbenchHero from './components/WorkbenchHero.vue'
-import WorkbenchMobileCard from './components/WorkbenchMobileCard.vue'
 import WorkbenchNoticesCard from './components/WorkbenchNoticesCard.vue'
 import WorkbenchQuickLinksCard from './components/WorkbenchQuickLinksCard.vue'
 import WorkbenchSetupCard from './components/WorkbenchSetupCard.vue'
 import WorkbenchSpaceCard from './components/WorkbenchSpaceCard.vue'
+import WorkbenchTemplateStartCard from './components/WorkbenchTemplateStartCard.vue'
 import WorkbenchUsageCard from './components/WorkbenchUsageCard.vue'
 import { useWorkbenchActions } from './composables/useWorkbenchActions'
-import { useWorkbenchAiDrawer } from './composables/useWorkbenchAiDrawer'
 import { useWorkbenchData } from './composables/useWorkbenchData'
 import { useWorkbenchPreferences } from './composables/useWorkbenchPreferences'
 import { WORKBENCH_TARGETS } from './constants'
@@ -152,6 +162,7 @@ const { t: $t } = useI18n()
 
 const {
   preferences,
+  loadingPreferences,
   toast,
   activeQuickLinkIds,
   showToast,
@@ -165,22 +176,37 @@ const {
 } = useWorkbenchPreferences()
 
 const {
+  grantedMenuCodes,
+  access,
+  showAlarms,
+  showSpaces,
+  showDevices,
+  showActivity,
   showUsage,
-  isFresh,
+  showSetup,
+  showNotices,
+  showQuickLinks,
+  availableHideableBlocks,
   alarms,
+  alarmConfigStatus,
   spaces,
   devices,
   activity,
   notices,
   usage,
+  templateCatalog,
+  deviceHealth,
   deviceFilter,
-  activityKind,
+  activeNoticeTab,
   markingNoticesRead,
   setupSteps,
+  templateExtraLinks,
+  templateStartPlacement,
   statusChips,
   setDeviceFilter,
-  setActivityKind,
+  setNoticeTab,
   reloadAlarms,
+  reloadTemplateCatalog,
   reloadSpaces,
   reloadDevices,
   reloadActivity,
@@ -188,41 +214,38 @@ const {
   reloadUsage,
   markSingleNoticeRead,
   markAllNoticesRead,
-} = useWorkbenchData(preferences)
-
-const {
-  askQuery,
-  askInputEl,
-  drawerOpen,
-  pendingPrompt,
-  aiWorkspaceComponent,
-  submitAskQuery,
-  closeDrawer,
-} = useWorkbenchAiDrawer()
+} = useWorkbenchData({
+  preferences,
+  loadingPreferences,
+  isBlockVisible,
+})
 
 const {
   displayUserName,
-  mobileQrSeed,
+  recentItems,
   visibleQuickLinks,
   availableQuickLinks,
   openTarget,
   handleChipClick,
+  handleOpenDeviceTemplate,
+  handleOpenSceneTemplate,
   handleOpenAlarm,
+  handleOpenSpace,
   handleOpenDeviceList,
   handleOpenDeviceDetail,
   handleSetupAction,
   handleOpenNotice,
   handleOpenQuickLink,
-  handleStaticPlanAction,
+  handleOpenRecent,
 } = useWorkbenchActions({
+  grantedMenuCodes,
   activeQuickLinkIds,
   showToast,
   markSingleNoticeRead,
 })
 
-const registerAskInput = (el: HTMLInputElement | null) => {
-  askInputEl.value = el
-}
+const hasMainContent = computed(() => templateStartPlacement.value !== 'hidden'
+  || showAlarms.value || showSpaces.value || showDevices.value || showActivity.value)
 </script>
 
 <style lang="less" src="./workbench.less"></style>
