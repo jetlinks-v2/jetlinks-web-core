@@ -1,5 +1,11 @@
 <template>
   <WorkbenchCard :header="headerConfig" @title-click="emit('open-usage')">
+    <template #extra>
+      <button type="button" class="wb2-link-btn" @click="emit('open-usage')">
+        {{ $t('projectWorkbench.usage.manageAction') }}
+      </button>
+    </template>
+
     <WorkbenchStateView
       v-if="section.loading"
       :config="{ mode: 'loading', skeletonRows: 4 }"
@@ -36,16 +42,6 @@
         </span>
       </div>
     </div>
-
-    <div class="wb2-plan">
-      <span>{{ $t('projectWorkbench.usage.staticPlanHint') }}</span>
-      <button type="button" class="wb2-btn wb2-btn--sm" @click="emit('renew')">
-        {{ $t('projectWorkbench.usage.renew') }}
-      </button>
-      <button type="button" class="wb2-btn wb2-btn--sm wb2-btn--ghost" @click="emit('expand')">
-        {{ $t('projectWorkbench.usage.expand') }}
-      </button>
-    </div>
   </WorkbenchCard>
 </template>
 
@@ -68,8 +64,6 @@ defineProps<{
 
 const emit = defineEmits<{
   'open-usage': []
-  renew: []
-  expand: []
   retry: []
 }>()
 

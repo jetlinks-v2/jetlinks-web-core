@@ -84,7 +84,7 @@ interface TransformTreeType<S>{
 /**
  * 树结构处理器
  */
-export const transformTree = <T extends Record<string, any>, S extends T>(data: T[], options?: TransformTreeType<S> = {}): {tree: S[], map: Map<string, S> } => {
+export const transformTree = <T extends Record<string, any>, S extends T>(data: T[], options: TransformTreeType<S> = {}): {tree: S[], map: Map<string, S> } => {
   const nodeMap = new Map()
   const _options = Object.assign({filedNames: { title: 'name', children: 'children', key: 'id'} }, options)
   const filedNames = _options.filedNames

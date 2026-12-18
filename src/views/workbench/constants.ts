@@ -1,26 +1,52 @@
 import type {
+  WorkbenchHideableBlockDefinition,
   WorkbenchHideableBlockKey,
   WorkbenchMenuTarget,
   WorkbenchQuickLinkDefinition,
   WorkbenchSetupStepDefinition,
+  WorkbenchTemplateExtraLink,
 } from './types'
 
+const addPermission = (menu: string) => [`${menu}:add`]
+const spaceMenus = ['space/Situation', 'space/AreaManagement', 'project/space/Situation', 'project/space/AreaManagement']
+const spacePermissions = () => spaceMenus.flatMap(code => [`${code}:add`, `${code}:update`])
+
 export const WORKBENCH_TARGETS = {
+  deviceAlarm: {
+    menus: ['iot-user/device/alarm'],
+  },
+  visualAlarm: {
+    menus: ['machine-vision/VisualAlarm'],
+  },
   alarmList: {
-    menus: ['iot-user/device/alarm', 'machine-vision/VisualAlarm', 'rule-engine/DashBoard'],
+    menus: ['iot-user/device/alarm', 'machine-vision/VisualAlarm'],
   },
   alarmConfig: {
-    menus: ['iot-user/device/alarm', 'rule-engine/Scene', 'alarm-rules'],
+    menus: ['iot-user/device/alarm', 'rule-engine/Scene', 'machine-vision/VisualAlarm'],
+    permissions: (code: string) => code === 'machine-vision/VisualAlarm' ? [`${code}:add-alarm`] : addPermission(code),
   },
   space: {
-    menus: ['space/AreaManagement', 'space'],
+    menus: spaceMenus,
+    query: { view: 'management' },
+  },
+  createSpace: {
+    menus: spaceMenus,
+    permissions: () => spaceMenus.map(code => `${code}:add`),
+    query: { view: 'management', action: 'create' },
+  },
+  spaceSituation: {
+    menus: ['space/Situation', 'project/space/Situation'],
+  },
+  spaceManagement: {
+    menus: ['space/AreaManagement', 'project/space/AreaManagement'],
   },
   devices: {
     menus: ['iot-user-device-list', 'iot-user/device/list'],
   },
   addDevice: {
     menus: ['iot-user-device-list', 'iot-user/device/list'],
-    query: { action: 'create' },
+    permissions: () => ['iot-user-device-list:add', 'iot-user/device/list:add', 'device/Instance:add'],
+    query: { type: 'device', action: 'create' },
   },
   devicesOnline: {
     menus: ['iot-user-device-list', 'iot-user/device/list'],
@@ -30,11 +56,52 @@ export const WORKBENCH_TARGETS = {
     menus: ['iot-user-device-list', 'iot-user/device/list'],
     query: { status: 'offline' },
   },
+  devicesNotActive: {
+    menus: ['iot-user-device-list', 'iot-user/device/list'],
+    query: { status: 'disabled' },
+  },
   products: {
     menus: ['device/Product'],
   },
   video: {
     menus: ['video/resources', 'media/Device', 'video/live'],
+  },
+  addVideoSaas: {
+    menus: ['video/resources'],
+    permissions: () => ['video/resources:access-video'],
+    query: { perspective: 'edge-node', action: 'access' },
+  },
+  addVideoPrivate: {
+    menus: ['iot-user-device-list', 'iot-user/device/list'],
+    permissions: () => ['video/resources:add'],
+    query: { type: 'video', action: 'create' },
+  },
+  visualScene: {
+    menus: ['machine-vision/VisualScene'],
+  },
+  addVisualScene: {
+    menus: ['machine-vision/VisualScene'],
+    permissions: () => ['machine-vision/VisualScene:add-scene'],
+  },
+  visualizationTemplate: {
+    menus: ['visualization/resource/template', 'visualization/resource'],
+  },
+  ruleInstance: {
+    menus: ['rule-engine/Instance'],
+  },
+  alarmRule: {
+    menus: ['iot-user/device/alarm', 'rule-engine/Scene'],
+  },
+  algorithmCenter: {
+    menus: ['algorithm-center'],
+  },
+  applications: {
+    menus: ['application-center/ProjectApplication'],
+  },
+  createApplication: {
+    menus: ['application-center/ProjectApplication'],
+    permissions: addPermission,
+    query: { action: 'create' },
   },
   users: {
     menus: ['system/User'],
@@ -50,7 +117,6 @@ export const WORKBENCH_TARGETS = {
   },
   overview: {
     menus: ['project/Overview', 'resources/Dashboard'],
-    fallbackPath: '/overview',
   },
   usage: {
     menus: ['system/ProjectUsage', 'system/Operations/Quota'],
@@ -59,10 +125,12 @@ export const WORKBENCH_TARGETS = {
     menus: ['account/center'],
     params: { tabKey: 'StationMessage' },
     fallbackPath: '/account/center',
+    allowCoreRoute: true,
   },
   accountCenter: {
     menus: ['account/center'],
     fallbackPath: '/account/center',
+    allowCoreRoute: true,
   },
   scene: {
     menus: ['iot-user/scene-linkage', 'rule-engine/Scene', 'rule-engine/scene'],
@@ -75,14 +143,16 @@ export const WORKBENCH_TARGETS = {
   },
 } satisfies Record<string, WorkbenchMenuTarget>
 
-export const WORKBENCH_HIDEABLE_BLOCKS: ReadonlyArray<{
-  key: WorkbenchHideableBlockKey
-  labelKey: string
-}> = [
+export const WORKBENCH_DEFAULT_HIDDEN_BLOCKS: Readonly<Partial<Record<WorkbenchHideableBlockKey, boolean>>> = {
+  act: true,
+}
+
+export const WORKBENCH_HIDEABLE_BLOCKS: readonly WorkbenchHideableBlockDefinition[] = [
+  { key: 'templateStart', labelKey: 'projectWorkbench.blocks.templateStart' },
+  { key: 'space', labelKey: 'projectWorkbench.blocks.space' },
   { key: 'act', labelKey: 'projectWorkbench.blocks.activity' },
   { key: 'setup', labelKey: 'projectWorkbench.blocks.setup' },
   { key: 'quick', labelKey: 'projectWorkbench.blocks.quickLinks' },
-  { key: 'mobile', labelKey: 'projectWorkbench.blocks.mobile' },
 ]
 
 export const WORKBENCH_SETUP_STEPS: readonly WorkbenchSetupStepDefinition[] = [
@@ -95,23 +165,7 @@ export const WORKBENCH_SETUP_STEPS: readonly WorkbenchSetupStepDefinition[] = [
     actions: [
       {
         labelKey: 'projectWorkbench.setup.steps.space.actionPrimary',
-        target: WORKBENCH_TARGETS.space,
-      },
-    ],
-  },
-  {
-    key: 'people',
-    titleKey: 'projectWorkbench.setup.steps.people.title',
-    descKey: 'projectWorkbench.setup.steps.people.desc',
-    icon: 'TeamOutlined',
-    actions: [
-      {
-        labelKey: 'projectWorkbench.setup.steps.people.actionUsers',
-        target: WORKBENCH_TARGETS.users,
-      },
-      {
-        labelKey: 'projectWorkbench.setup.steps.people.actionRoles',
-        target: WORKBENCH_TARGETS.roles,
+        target: { ...WORKBENCH_TARGETS.space, permissions: spacePermissions },
       },
     ],
   },
@@ -126,8 +180,12 @@ export const WORKBENCH_SETUP_STEPS: readonly WorkbenchSetupStepDefinition[] = [
         target: WORKBENCH_TARGETS.addDevice,
       },
       {
+        labelKey: 'projectWorkbench.setup.steps.device.actionVideo',
+        target: WORKBENCH_TARGETS.addVideoSaas,
+      },
+      {
         labelKey: 'projectWorkbench.setup.steps.device.actionProduct',
-        target: WORKBENCH_TARGETS.products,
+        target: { ...WORKBENCH_TARGETS.products, permissions: addPermission },
       },
     ],
   },
@@ -148,20 +206,34 @@ export const WORKBENCH_SETUP_STEPS: readonly WorkbenchSetupStepDefinition[] = [
     ],
   },
   {
-    key: 'inspect',
-    titleKey: 'projectWorkbench.setup.steps.inspect.title',
-    descKey: 'projectWorkbench.setup.steps.inspect.desc',
-    icon: 'ScheduleOutlined',
+    key: 'people',
+    titleKey: 'projectWorkbench.setup.steps.people.title',
+    descKey: 'projectWorkbench.setup.steps.people.desc',
+    icon: 'TeamOutlined',
     actions: [
       {
-        labelKey: 'projectWorkbench.setup.steps.inspect.actionPlan',
-        target: WORKBENCH_TARGETS.inspectionPlan,
-        staticNoticeKey: 'projectWorkbench.toast.staticInspectionEntry',
+        labelKey: 'projectWorkbench.setup.steps.people.actionUsers',
+        target: { ...WORKBENCH_TARGETS.users, permissions: addPermission },
       },
       {
-        labelKey: 'projectWorkbench.setup.steps.inspect.actionTemplate',
-        target: WORKBENCH_TARGETS.inspectionTask,
-        staticNoticeKey: 'projectWorkbench.toast.staticInspectionEntry',
+        labelKey: 'projectWorkbench.setup.steps.people.actionRoles',
+        target: { ...WORKBENCH_TARGETS.roles, permissions: code => [`${code}:add`, `${code}:update`] },
+      },
+    ],
+  },
+  {
+    key: 'application',
+    titleKey: 'projectWorkbench.setup.steps.application.title',
+    descKey: 'projectWorkbench.setup.steps.application.desc',
+    icon: 'AppstoreAddOutlined',
+    actions: [
+      {
+        labelKey: 'projectWorkbench.setup.steps.application.actionCreate',
+        target: WORKBENCH_TARGETS.createApplication,
+      },
+      {
+        labelKey: 'projectWorkbench.setup.steps.application.actionManage',
+        target: { ...WORKBENCH_TARGETS.applications, permissions: code => [`${code}:update`, `${code}:bind-device`] },
       },
     ],
   },
@@ -174,6 +246,7 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
     icon: 'EnvironmentOutlined',
     target: WORKBENCH_TARGETS.space,
     isDefault: true,
+    isAdminDefault: true,
   },
   {
     id: 'devices',
@@ -181,33 +254,55 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
     icon: 'HddOutlined',
     target: WORKBENCH_TARGETS.devices,
     isDefault: true,
+    isAdminDefault: true,
   },
   {
     id: 'alarmConfig',
     labelKey: 'projectWorkbench.quickLinks.items.alarmConfig',
     icon: 'AlertOutlined',
     target: WORKBENCH_TARGETS.alarmConfig,
-    isDefault: true,
+    isAdminDefault: true,
   },
   {
-    id: 'inspection',
-    labelKey: 'projectWorkbench.quickLinks.items.inspection',
-    icon: 'ScheduleOutlined',
-    target: WORKBENCH_TARGETS.inspectionPlan,
-    isDefault: true,
+    id: 'applications',
+    labelKey: 'projectWorkbench.quickLinks.items.applications',
+    icon: 'AppstoreAddOutlined',
+    target: WORKBENCH_TARGETS.applications,
+    isAdminDefault: true,
   },
   {
     id: 'users',
     labelKey: 'projectWorkbench.quickLinks.items.users',
     icon: 'TeamOutlined',
     target: WORKBENCH_TARGETS.users,
-    isDefault: true,
+    isAdminDefault: true,
   },
   {
     id: 'notify',
     labelKey: 'projectWorkbench.quickLinks.items.notify',
     icon: 'NotificationOutlined',
     target: WORKBENCH_TARGETS.notifyChannels,
+    isAdminDefault: true,
+  },
+  {
+    id: 'alarmList',
+    labelKey: 'projectWorkbench.quickLinks.items.alarmList',
+    icon: 'BellOutlined',
+    target: WORKBENCH_TARGETS.alarmList,
+    isDefault: true,
+  },
+  {
+    id: 'overview',
+    labelKey: 'projectWorkbench.quickLinks.items.overview',
+    icon: 'DashboardOutlined',
+    target: WORKBENCH_TARGETS.overview,
+    isDefault: true,
+  },
+  {
+    id: 'messages',
+    labelKey: 'projectWorkbench.quickLinks.items.messages',
+    icon: 'MailOutlined',
+    target: WORKBENCH_TARGETS.messageCenter,
     isDefault: true,
   },
   {
@@ -223,10 +318,10 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
     target: WORKBENCH_TARGETS.video,
   },
   {
-    id: 'alarmList',
-    labelKey: 'projectWorkbench.quickLinks.items.alarmList',
-    icon: 'BellOutlined',
-    target: WORKBENCH_TARGETS.alarmList,
+    id: 'visualScene',
+    labelKey: 'projectWorkbench.quickLinks.items.visualScene',
+    icon: 'ScanOutlined',
+    target: WORKBENCH_TARGETS.visualScene,
   },
   {
     id: 'scene',
@@ -241,16 +336,10 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
     target: WORKBENCH_TARGETS.roles,
   },
   {
-    id: 'overview',
-    labelKey: 'projectWorkbench.quickLinks.items.overview',
-    icon: 'DashboardOutlined',
-    target: WORKBENCH_TARGETS.overview,
-  },
-  {
-    id: 'messages',
-    labelKey: 'projectWorkbench.quickLinks.items.messages',
-    icon: 'MailOutlined',
-    target: WORKBENCH_TARGETS.messageCenter,
+    id: 'inspection',
+    labelKey: 'projectWorkbench.quickLinks.items.inspection',
+    icon: 'ScheduleOutlined',
+    target: WORKBENCH_TARGETS.inspectionPlan,
   },
   {
     id: 'account',
@@ -263,3 +352,37 @@ export const WORKBENCH_QUICK_LINKS: readonly WorkbenchQuickLinkDefinition[] = [
 export const DEFAULT_QUICK_LINK_IDS: readonly string[] = WORKBENCH_QUICK_LINKS
   .filter(item => item.isDefault)
   .map(item => item.id)
+
+export const DEFAULT_ADMIN_QUICK_LINK_IDS: readonly string[] = WORKBENCH_QUICK_LINKS
+  .filter(item => item.isAdminDefault)
+  .map(item => item.id)
+
+export const WORKBENCH_TEMPLATE_EXTRA_LINKS: readonly WorkbenchTemplateExtraLink[] = [
+  {
+    key: 'visualization',
+    labelKey: 'projectWorkbench.templateStart.more.visualization',
+    target: WORKBENCH_TARGETS.visualizationTemplate,
+  },
+  {
+    key: 'ruleInstance',
+    labelKey: 'projectWorkbench.templateStart.more.ruleInstance',
+    target: WORKBENCH_TARGETS.ruleInstance,
+  },
+  {
+    key: 'alarmRule',
+    labelKey: 'projectWorkbench.templateStart.more.alarmRule',
+    target: WORKBENCH_TARGETS.alarmRule,
+  },
+  {
+    key: 'algorithmCenter',
+    labelKey: 'projectWorkbench.templateStart.more.algorithmCenter',
+    target: WORKBENCH_TARGETS.algorithmCenter,
+  },
+  {
+    key: 'application',
+    labelKey: 'projectWorkbench.templateStart.more.application',
+    target: WORKBENCH_TARGETS.createApplication,
+  },
+]
+
+export const MARKETPLACE_SERVICE_ID = 'marketplaceService'

@@ -130,7 +130,7 @@ withDefaults(
 .ec-footer {
   margin-top: auto;
   padding-top: 0.625rem;
-  //background: var(--bg-sunken);
+  /* background: var(--bg-sunken); */
   border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
