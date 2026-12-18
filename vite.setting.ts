@@ -39,24 +39,74 @@ export const loadThemeConfig = async (envDir: string) => {
   return themeModule.default || {}
 }
 
+// 全仓 Less 实际引用的 Ant Design v3 兼容变量子集；避免向 3300+ Less 编译实例重复注入 920 个未使用变量。
+const USED_V3_LESS_TOKEN_KEYS = new Set([
+  'ant-prefix',
+  'primary-color',
+  'primary-color-hover',
+  'primary-color-active',
+  'primary-color-outline',
+  'primary-1',
+  'primary-2',
+  'primary-5',
+  'primary-6',
+  'primary-7',
+  'success-color',
+  'success-color-hover',
+  'success-color-active',
+  'success-color-deprecated-bg',
+  'warning-color',
+  'warning-color-hover',
+  'warning-color-active',
+  'error-color',
+  'error-color-hover',
+  'error-color-active',
+  'error-color-outline',
+  'error-color-deprecated-bg',
+  'info-color',
+  'text-color',
+  'text-color-secondary',
+  'disabled-color',
+  'disabled-bg',
+  'disabled-active-bg',
+  'border-color-base',
+  'border-color-split',
+  'border-radius-base',
+  'modal-border-radius',
+  'item-hover-bg',
+  'shadow-1-down',
+  'screen-md-min',
+  'blue',
+  'green',
+  'red',
+  'gold',
+])
+
 export const v3Token = async (envDir: string) => {
   const customTheme = await loadThemeConfig(envDir)
   const { defaultAlgorithm, defaultSeed } = theme
   const mapToken = defaultAlgorithm({ ...defaultSeed, ...customTheme })
-  return convertLegacyToken(mapToken)
-}
-
-export const federationSharedMap = {
-  vue: ['vue'],
-  'vue-router': ['vue-router'],
-  pinia: ['pinia'],
-  'vue-i18n': ['vue-i18n'],
-  'lodash-es': ['lodash-es'],
-  echarts: ['echarts'],
-  '@jetlinks-web/core': ['@jetlinks-web/core'],
-  '@jetlinks-web/hooks': ['@jetlinks-web/hooks'],
-  '@jetlinks-web/constants': ['@jetlinks-web/constants']
-  // '@jetlinks-web/utils': ['@jetlinks-web/utils'],
+  const legacyTokens = convertLegacyToken(mapToken) as Record<string, unknown>
+  // 自动补齐被保留 token 值内部引用的上游 Less 变量（如 primary-color-outline -> @outline-fade、screen-md-min -> @screen-md）
+  const requiredKeys = new Set(USED_V3_LESS_TOKEN_KEYS)
+  const queue = [...requiredKeys]
+  while (queue.length > 0) {
+    const key = queue.pop()!
+    const val = legacyTokens[key]
+    if (typeof val !== 'string') continue
+    const refs = val.match(/@[a-zA-Z][a-zA-Z0-9_-]*/g)
+    if (!refs) continue
+    for (const ref of refs) {
+      const refKey = ref.slice(1)
+      if (refKey in legacyTokens && !requiredKeys.has(refKey)) {
+        requiredKeys.add(refKey)
+        queue.push(refKey)
+      }
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(legacyTokens).filter(([key]) => requiredKeys.has(key)),
+  )
 }
 
 const parseEnvFile = (envPath: string): Record<string, string> => {
@@ -161,22 +211,6 @@ export const getRuntimeAppEnv = () => {
   return {
     ...processAppEnv,
     ...parseCliAppEnv()
-  }
-}
-
-export const getFederationSetting = (mavenName: string, envDir: string) => {
-  return {
-    name: mavenName ? `${mavenName}` : 'host',
-    remotes: {},
-    enableDynamicRemotes: true,
-    filename: mavenName ? 'remoteEntry.js' : undefined,
-    isHost: true,
-    shared: Object.keys(federationSharedMap),
-    exposes: mavenName
-      ? {
-        [mavenName]: path.resolve(envDir, `modules/${mavenName}/register.ts`)
-      }
-      : undefined
   }
 }
 

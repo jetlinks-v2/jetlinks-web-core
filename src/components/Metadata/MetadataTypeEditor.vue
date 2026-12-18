@@ -8,6 +8,8 @@
   </EditorPopover>
 </template>
 <script setup lang="ts">
+import { provideFieldEditor } from './components/fieldEditor'
+import InlineFields from './components/Object/InlineFields.vue'
 import { computed, provide, ref, watch } from 'vue';
 import { cloneDeep, isEqual } from 'lodash-es';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +22,7 @@ import { METADATA_UNIT } from './consts';
 import { validateMetadataType } from './validation';
 import type { MetadataValueType, MetadataType } from './types';
 import type { ThingModelContext } from './SectionEditor/types';
+provideFieldEditor(InlineFields)
 const props = withDefaults(defineProps<{
     value?: MetadataValueType;
     kind?: MetadataType;

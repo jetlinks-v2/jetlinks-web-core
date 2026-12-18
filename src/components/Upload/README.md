@@ -1,8 +1,8 @@
 # Upload 使用说明
 
-文件与图片上传组件族：FileUpload、ProUpload、ImageUpload、UploadCropper。
+文件列表用 FileUpload，单图用 ImageUpload。ProUpload 保留旧 modelValue 协议。独立 Cropper 与图片弹层共用 [useCropUpload](useCropUpload.ts)，关闭或卸载后不接收迟到结果。各入口的类型和示例见 [API](API.md)。
 
-`FileUpload` 从 `@jetlinks-web-core/components` 根入口具名导入，实际实现为 `Upload/File/index.vue`，不全局注册；`ProUpload` 与 `ImageUpload` 沿用原全局注册，属于图片上传能力。
+`FileUpload` 从 `@jetlinks-web-core/components` 根入口具名导入，实际实现为 `Upload/File/index.vue`，不全局注册。`ProUpload` 与 `ImageUpload` 可具名导入，也保留原全局名。
 
 #### 请求进度与取消
 

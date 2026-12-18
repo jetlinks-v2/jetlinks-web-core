@@ -18,7 +18,6 @@ let nextKey = 0
 let requestContext
 const boundary = {
   '@jetlinks-web/core': { request: { get: async () => { networkCalls++; return { result: requestContext } } } },
-  '@jetlinks-web/vite/dist/dynamic-remote': { dynamicRemoteManager: {} },
   '@jetlinks-web-core/utils/consts': { isSubApp: false },
   '@jetlinks-web/utils': { randomString: () => `test-${++nextKey}` },
   'vue-i18n': { useI18n: () => ({ t: translate }) },

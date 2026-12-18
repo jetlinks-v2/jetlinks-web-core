@@ -35,15 +35,13 @@
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 
 interface Props {
-  /** 远程应用名称 */
+  /** 模块名称 */
   remoteName: string
   /** 组件名称 */
   componentName: string
-  /** 远程组件地址 */
-  remotePath?: string
-  /** 传递给远程组件的props */
+  /** 传递给组件的props */
   componentProps?: Record<string, any>
-  /** 传递给远程组件的事件 */
+  /** 传递给组件的事件 */
   componentEvents?: Record<string, (...args: any[]) => void>
   /** 超时时间 */
   timeout?: number
@@ -60,11 +58,7 @@ const component = ref()
 const loading = ref(true)
 
 onMounted(async () => {
-  // 默认是从注册中心获取远程或者本地组件
-  if (!moduleRegistry.hasModule(props.remoteName) && props.remotePath) {
-    await moduleRegistry.loadRemoteComponent(props.remoteName, props.remotePath, props.componentName)
-  }
-
+  // 从模块注册中心获取目标模块已注册的组件
   component.value = await moduleRegistry.getResourceItem(props.remoteName, 'components', props.componentName)
   loading.value = false
 })

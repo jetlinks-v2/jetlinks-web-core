@@ -3,8 +3,8 @@ import {
   defaultRouteContext,
   provideRouteContext,
   type ProLayoutRouteContext,
-} from '@jetlinks-web/components/es/ProLayout/RouteContext'
-import { LayoutType } from '@jetlinks-web/components/es/ProLayout/defaultSettings'
+} from '@jetlinks-web-core/components/base/ProLayout/RouteContext'
+import { LayoutType } from '@jetlinks-web-core/components/base/ProLayout/defaultSettings'
 
 export interface ProjectProLayoutContextOptions {
   back?: () => void

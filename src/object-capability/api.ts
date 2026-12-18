@@ -56,7 +56,7 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     command: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>, query: boolean, signal?: AbortSignal) =>
       read<unknown[]>(http.post(`${root(object)}/commands/${part(command)}${query ? '/_query' : ''}`, input,
         { params: { providerId }, signal, hiddenError: true })),
-    resolve: (spec: ObjectSpec, signal?: AbortSignal) => read<{ objects: ObjectReference[]; limited: boolean }>(
-      http.post('/relation/objects/_resolve', spec, { signal, hiddenError: true })),
+    resolve: (spec: ObjectSpec, signal?: AbortSignal, limit?: number) => read<{ objects: ObjectReference[]; limited: boolean }>(
+      http.post('/relation/objects/_resolve', spec, { signal, hiddenError: true, ...(limit === undefined ? {} : { params: { limit } }) })),
   }
 }

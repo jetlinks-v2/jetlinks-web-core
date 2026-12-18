@@ -1,0 +1,35 @@
+import type { CSSObject } from 'ant-design-vue'
+
+export const genEditTableFormItemStyle = (config: any): CSSObject => {
+  const { token } = config
+  return {
+    ['.jetlinks-table-form-error-target']: {
+      position: 'absolute',
+      right: '0',
+      top: '0',
+      border: '16px solid transparent',
+      borderTopColor: token.colorError,
+      borderRightWidth: 0,
+      borderBottomWidth: 0
+    },
+    ['.jetlinks-edit-table-form-has-error']: {
+      ['.select-no-value']: {
+        ['.ant-select-selector']: {
+          borderColor: `${token.colorError} !important`,
+          ['&:focus']: {
+            boxShadow: '0 0 0 2px var(--ant-error-color-outlined) !important'
+          }
+        }
+      },
+      ['> input']: {
+        borderColor: `${token.colorError} !important`,
+        ['&:focus']: {
+          boxShadow: '0 0 0 2px var(--ant-error-color-outlined) !important'
+        }
+      },
+      ['.jetlinks-table-form-required-aicon']: {
+        color: token.colorError
+      }
+    }
+  }
+}

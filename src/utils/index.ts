@@ -25,3 +25,8 @@ export * from './deployment'
 
 export * from './documentHelpRegistry'
 export * from './documentHelpContent'
+
+// 版本判断沿用宿主 system_edition 字段，旧动态组件从 shared 读取 version_code。
+export { getProjectIdFromPathname } from './project-path'
+export { isNoCommunity } from './utils'
+export * from './shared'

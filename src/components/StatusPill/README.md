@@ -1,6 +1,6 @@
 # StatusPill 使用说明
 
-标准状态胶囊，将 draft、review、published、deprecated、archived 映射为本地化文案。
+仅用于存量发布生命周期。通用状态优先 [StatusTag](../StatusTag/API.md)。本组件将 draft、review、published、deprecated、archived 映射为本地化文案。
 
 #### Props
 

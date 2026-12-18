@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const resolve = path => fileURLToPath(new URL(path, import.meta.url))
 
-// 打包真实工具包和兼容层，确保根别名不会拦截原入口或丢失其他导出。
+// 直接加载 2.21 共享工具实际使用的存储实现，校验入口与凭证隔离。
 const fixture = async (t, environment) => {
   const values = new Map()
   const storage = {
@@ -24,15 +24,12 @@ const fixture = async (t, environment) => {
   })
   const bundle = await build({
     stdin: { contents: `
-      export * from '@jetlinks-web/utils'
+      export * from './shared/storage'
       export { parseRuntimePathEntry, getProjectCodeFromPathname, getApplicationIdFromPathname } from './project-path'
     `, resolveDir: resolve('../src/utils/') },
     bundle: true, write: false, platform: 'node', format: 'cjs',
     resolveExtensions: ['.mjs', '.ts', '.js', '.json'],
     define: { 'import.meta.env': JSON.stringify({ VITE_APP_ENVIRONMENT: environment, VITE_TOKEN_KEY: 'X-Access-Token' }) },
-    plugins: [{ name: 'compat', setup(builder) {
-      builder.onResolve({ filter: /^@jetlinks-web\/utils$/ }, () => ({ path: resolve('../src/utils/jetlinks-utils-compat.ts') }))
-    } }],
   })
   const module = { exports: {} }
   new Function('module', 'exports', bundle.outputFiles[0].text)(module, module.exports)
@@ -41,7 +38,6 @@ const fixture = async (t, environment) => {
 
 test('SaaS application, project and cloud tokens are isolated', async t => {
   const { utils, values, location } = await fixture(t, 'saas')
-  assert.equal(typeof utils.randomString, 'function')
   assert.deepEqual(utils.parseRuntimePathEntry('/app/a%20b/extra'), { type: 'app', id: 'a b', storageKey: 'a b' })
   assert.deepEqual(utils.parseRuntimePathEntry('/p_test/extra'), { type: 'project', code: 'p_test', storageKey: 'p_test' })
   for (const path of ['/', '/index.html', '/app', '/app/', '/api/', '/edge/', '/assets/', '/app/%ZZ']) {

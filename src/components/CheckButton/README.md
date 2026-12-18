@@ -1,4 +1,6 @@
-# CheckButton 使用说明
+# GuardedCheckButton 校验式选择
+
+全局模板保留 `CheckButton`，局部导入使用 `GuardedCheckButton`。根具名 `CheckButton` 对应另一个可清空的 [JCheckButton](../base/CheckButton/API.md)。
 
 按钮式选项组，支持单选、多选、禁用和异步变更前校验。
 
@@ -6,7 +8,7 @@
 
 | 参数 | 说明 | 类型 | 默认值 |
 | --- | --- | --- | --- |
-| `value` | 当前值 | `string \| string[]` | - |
+| `value` | 当前值 | `string \| number \| (string \| number)[]` | - |
 | `options` | 按钮选项 | `Array<{ label, value, disabled? }>` | [] |
 | `multiple` | 是否多选 | `boolean` | false |
 | `columns` | 栅格列数 | `number` | 3 |
@@ -24,7 +26,7 @@
 #### 用法
 
 ~~~vue
-<CheckButton
+<GuardedCheckButton
   v-model:value="state"
   :options="options"
   :before-change="checkBeforeChange"

@@ -1,14 +1,14 @@
 <template>
     <div>
-        <a-space v-if="_item.key && visible">
+        <a-space v-if="selected.key && visible">
             <j-permission-button
                 :type="'primary'"
                 :ghost="true"
-                :hasPermission="_item.permission ? _item.permission : true"
-                v-bind="{ ...omit(_item, 'icon'), ..._item.selected }"
+                :hasPermission="selected.permission ? selected.permission : true"
+                v-bind="{ ...omit(selected, 'icon'), ...selected.selected }"
             >
-                <template #icon><AIcon :type="_item.icon" /></template>
-                {{ _item.text }}
+                <template #icon><AIcon :type="selected.icon" /></template>
+                {{ selected.text }}
             </j-permission-button>
             <a-button type="link" @click="reload"
                 ><AIcon type="RedoOutlined" />{{ $t('BatchDropdown.index.755305-0') }}</a-button
@@ -19,24 +19,12 @@
             <template #overlay>
                 <a-menu @click="handleMenuClick">
                     <a-menu-item v-for="item in actions" :key="item.key" :disabled="item.disabled">
-                        <a-flex class="batch-dropdown__item" align="center" gap="small">
+                        <a-flex class="batch-dropdown_selected" align="center" gap="small">
                         <j-permission-button
                             style="flex: 1; min-width: 0"
                             :hasPermission="item.permission || true "
                             v-bind="omit(item, 'icon')"
-                            :popConfirm="
-                                item.popConfirm
-                                    ? {
-                                          ...item.popConfirm,
-                                          onCancel: onPopCancel,
-                                          onConfirm: (e) =>
-                                              onPopConfirm(
-                                                  e,
-                                                  item?.popConfirm?.onConfirm,
-                                              ),
-                                      }
-                                    : undefined
-                            "
+                            :popConfirm="confirmation(item)"
                         >
                             <template #icon
                                 ><AIcon :type="item.icon"
@@ -53,12 +41,11 @@
 </template>
 
 <script lang="ts" setup>
-import { PropType } from 'vue';
-import { BatchActionsType } from './types';
-import { defineExpose } from 'vue';
-import { AIcon } from '@jetlinks-web/components'
+import type { PropType } from 'vue';
+import type { BatchActionsType } from './types';
+import AIcon from '../base/Icon'
 import {omit} from "lodash-es";
-import { useAuthStore } from '@jetlinks-web-core/store'
+import { useBatchActions } from './useBatchActions'
 
 defineOptions({ name: 'BatchDropdown' })
 
@@ -75,48 +62,12 @@ const props = defineProps({
 
 const emits = defineEmits(['update:isCheck', 'change']);
 
-const authStore = useAuthStore();
-const visible = ref<boolean>(false);
-const _item = ref<Partial<BatchActionsType>>({});
-
-const handleMenuClick = (e: any) => {
-    const val = props.actions.find((item) => item.key === e.key);
-
-    if (val?.permission && !authStore.hasPermission(val.permission)) return
-
-    if(!(val?.popConfirm || val?.onClick)){
-        emits('update:isCheck', true);
-        emits('change', true);
-        visible.value = true;
-    } else {
-        visible.value = false;
-    }
-    _item.value = (val || {}) as any;
-};
-
-const reload = () => {
-    _item.value = {};
-    emits('update:isCheck', false);
-    emits('change', false);
-};
-
-const onPopConfirm = (e: any, fun: any) => {
-    if (fun) {
-        onPopCancel();
-        return fun(e);
-    }
-};
-
-const onPopCancel = () => {
-    visible.value = false;
-};
-defineExpose({
-    reload
-})
+const { visible, selected, handleMenuClick, reload, confirmation } = useBatchActions(props, emits)
+defineExpose({ reload })
 </script>
 
 <style scoped lang="less">
-.batch-dropdown__item:has(> .document-help__trigger) {
+.batch-dropdown_selected:has(> .document-help__trigger) {
     position: relative;
     :deep(> .ant-btn:first-child) { padding-right: 36px; }
     :deep(> .document-help__trigger) {

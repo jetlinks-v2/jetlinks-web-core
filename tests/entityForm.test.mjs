@@ -8,7 +8,7 @@ import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 const require = createRequire(import.meta.url)
 function load(path) {
   const output = buildSync({ entryPoints: [resolve(import.meta.dirname, path)], bundle: true, platform: 'node', format: 'cjs',
-    external: ['vue', '@jetlinks-web/vite/*'], write: false }).outputFiles[0].text
+    external: ['vue'], write: false }).outputFiles[0].text
   const module = { exports: {} }
   new Function('require', 'module', 'exports', output)(require, module, module.exports)
   return module.exports

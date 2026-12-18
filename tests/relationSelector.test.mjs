@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -26,7 +27,7 @@ const catalog = () => ({
 })
 const load = createModuleLoader({ '@jetlinks-web-core/utils/ndjson': { createRuntimeNdJson: () => ({}) },
   '@jetlinks-web/core': { request: {} },
-  [new URL('../src/utils/ndjson.ts', import.meta.url).pathname]: { createRuntimeNdJson: () => ({}) },
+  [fileURLToPath(new URL('../src/utils/ndjson.ts', import.meta.url))]: { createRuntimeNdJson: () => ({}) },
 })
 const path = load('components/RelationSelector/path.ts')
 const { useRelationSelector } = load('components/RelationSelector/useRelationSelector.ts')
@@ -155,7 +156,7 @@ test('真实查询适配使用原接口、分页样例搜索、有限流读取�
   const calls = []; let unsubscribed = false
   const apiLoad = createModuleLoader({
     '@jetlinks-web/core': { request: { post: async (...args) => { calls.push(args); return { result: [{ id: 'd1', name: 'Sample' }] } } } },
-    [new URL('../src/utils/ndjson.ts', import.meta.url).pathname]: { createRuntimeNdJson: () => ({ post: (url, body) => {
+    [fileURLToPath(new URL('../src/utils/ndjson.ts', import.meta.url))]: { createRuntimeNdJson: () => ({ post: (url, body) => {
       calls.push([url, body]); return new Observable(subscriber => {
         for (let i = 0; i < 100 && !subscriber.closed; i++) subscriber.next({ result: { id: String(i), type: 'user', properties: { name: `User ${i}` } } })
         return () => { unsubscribed = true }
@@ -245,4 +246,28 @@ test('试查错误不显示为空结果，重新查询成功后可以按名称�
   assert.equal(state.queryState.value, 'idle')
   assert.deepEqual(state.data.value, [])
   app.unmount()
+})
+
+test('有界选择校验方向和目标类型，超过四跳或损坏时不截断', () => {
+  const step = { objectType: 'user', relation: 'manager', options: { reverse: true } }
+  const four = path.relationValue(origin, [step, step, step, { objectType: 'org', relation: 'owner' }])
+  assert.equal(path.selectionTargetType(four.related), 'org')
+  assert.equal(path.selectionTargetType({ ...step, next: four.related }), undefined)
+  for (const value of [{ ...step, relation: ' ' }, { ...step, next: null }, { ...step, options: { reverse: 'false' } }]) {
+    assert.equal(path.selectionTargetType(value), undefined)
+  }
+})
+
+test('达到调用方跳数上限后不能继续，仍可回显和重新选择', async () => {
+  const value = path.relationValue(origin, [{ objectType: 'user', relation: 'manager' }])
+  const { state, updates, stop } = selector({ value, options: { origins: [origin], maxSteps: 1, targetTypes: ['user'] } })
+  state.setOpen(true)
+  await flush()
+  assert.deepEqual(state.rows.value.map(row => row.info.targetType), ['user'])
+  assert.equal(state.canContinue.value, false)
+  state.continueFromSaved()
+  assert.equal(state.prefix.value.length, 0)
+  state.select(state.rows.value[0].key)
+  assert.equal(updates[0].related.objectType, 'user')
+  stop()
 })

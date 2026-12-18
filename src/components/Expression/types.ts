@@ -3,6 +3,7 @@ export interface StructuredExpression { version: 1; root: ExpressionNode }
 export type ExpressionNode =
   | { type:'literal'; valueType:'null'|'boolean'|'string'|'int'|'long'|'bigint'|'decimal'|'double'; value:unknown }
   | { type:'reference'; id:string; path:string[] }
+  | { type:'object'; entries:Record<string,ExpressionNode> }
   | { type:'unary'; operator:'positive'|'negate'|'not'; operand:ExpressionNode }
   | { type:'binary'; operator:string; left:ExpressionNode; right:ExpressionNode }
   | { type:'logical'; operator:'and'|'or'; operands:ExpressionNode[] }

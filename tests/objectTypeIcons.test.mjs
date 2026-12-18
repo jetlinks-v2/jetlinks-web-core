@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { build } from 'esbuild'
 
 const require = createRequire(import.meta.url)
 const icons = require('@ant-design/icons-vue')
 const compiled = await build({
-  entryPoints: [new URL('../src/components/IconValue/objectTypeIcons.ts', import.meta.url).pathname],
+  entryPoints: [fileURLToPath(new URL('../src/components/IconValue/objectTypeIcons.ts', import.meta.url))],
   bundle: true,
   write: false,
   platform: 'node',
@@ -24,6 +25,7 @@ test('semantic types have distinct, installed outline glyphs and one neutral fal
   }
   assert.notEqual(getObjectTypeIcon('org'), getObjectTypeIcon('space'))
   assert.notEqual(getObjectTypeIcon('device'), getObjectTypeIcon('deviceGroup'))
+  assert.equal(getObjectTypeIcon('mediaChannel'), 'VideoCameraOutlined')
   for (const unknown of [undefined, '', 'customPump', '设备', 'toString', '__proto__']) {
     assert.equal(getObjectTypeIcon(unknown), 'AppstoreOutlined')
   }

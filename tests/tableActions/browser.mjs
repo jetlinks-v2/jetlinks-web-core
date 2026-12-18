@@ -29,12 +29,28 @@ async (page) => {
   }
   const closed = () => panel.waitFor({ state: 'hidden' })
   const countText = () => page.getByTestId('counts').innerText()
+  const copy = panel.getByRole('button', { name: 'copy-more', exact: true })
+  const transparent = 'rgba(0, 0, 0, 0)'
+  // 等待主题的背景和按压过渡结束，避免在动画首帧将叠色或缩放误判为透明、无变换。
+  const checkButton = async (button, state) => {
+    const style = await button.evaluate(async (el, state) => {
+      await Promise.all(el.getAnimations().map(animation => animation.finished))
+      const row = getComputedStyle(el.closest('.table-actions__item--more'))
+      const button = getComputedStyle(el)
+      return [el.matches(state), row.borderRadius, row.backgroundColor, button.backgroundColor, button.transform]
+    }, state)
+    assert.deepEqual(style, [true, '12px', 'rgba(0, 0, 0, 0.06)', transparent, 'none'])
+  }
   try {
     await page.locator('.table-actions').waitFor()
     await check('two inline, three folded, body portal outside fixed table', async () => {
       assert.equal(await page.locator('.table-actions__item--inline').count(), 2)
       await open()
       assert.equal(await panel.locator('.table-actions__item--more').count(), 3)
+      assert.deepEqual(await panel.evaluate(el => {
+        const inner = getComputedStyle(el.closest('.ant-popover-inner'))
+        return [inner.borderRadius, inner.padding]
+      }), ['16px', '4px'])
       assert.equal(await panel.evaluate(element => !element.closest('table') && element.ownerDocument.body.contains(element)), true)
       const triggerBox = await trigger.boundingBox()
       const panelBox = await panel.boundingBox()
@@ -44,7 +60,14 @@ async (page) => {
     await check('controlled switch remains open; stop modifier closes once without row click', async () => {
       await panel.getByRole('switch').click()
       assert.equal(await panel.getByRole('switch').getAttribute('aria-checked'), 'false')
-      await panel.getByRole('button', { name: 'copy-more', exact: true }).click()
+      await copy.hover()
+      await checkButton(copy, ':hover')
+      await page.mouse.down()
+      try {
+        await checkButton(copy, ':active')
+      } finally {
+        await page.mouse.up()
+      }
       await closed()
       assert.equal(await countText(), 'clicks:1 rows:0 confirmed:0')
     })
@@ -69,6 +92,9 @@ async (page) => {
       assert.equal(await page.locator('.table-actions__item--inline').count(), 0)
       await open()
       assert.equal(await panel.locator('.table-actions__item--more').count(), 5)
+      const edit = panel.getByRole('button', { name: 'edit-more', exact: true })
+      await edit.hover()
+      await checkButton(edit, ':hover')
       await page.getByRole('button', { name: 'Clear', exact: true }).dispatchEvent('click')
       await page.locator('.table-actions').waitFor({ state: 'detached' })
       assert.equal(await panel.count(), 0)
@@ -82,6 +108,7 @@ async (page) => {
       const permission = panel.locator('.ant-tooltip-disabled-compatible-wrapper')
       await permission.hover()
       await page.locator('.ant-tooltip:visible').waitFor()
+      assert.equal(await permission.evaluate(el => getComputedStyle(el.closest('.table-actions__item--more')).backgroundColor), transparent)
       await permission.click()
       assert.equal(await countText(), 'clicks:1 rows:0 confirmed:0')
       await panel.getByRole('button', { name: 'prevent close', exact: true }).click()
@@ -135,6 +162,8 @@ async (page) => {
       await trigger.focus()
       await page.keyboard.press('ArrowDown')
       await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'switch')
+      await page.keyboard.press('Tab')
+      await checkButton(copy, ':focus-visible')
       await page.keyboard.press('Escape')
       await closed()
       assert.equal(await trigger.evaluate(element => element === document.activeElement), true)

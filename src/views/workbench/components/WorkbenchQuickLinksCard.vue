@@ -1,7 +1,12 @@
 <template>
   <WorkbenchCard :header="headerConfig" @hide="emit('hide')">
     <template #extra>
-      <button type="button" class="wb2-link-btn" @click="editing = !editing">
+      <button
+        v-if="activeLinks.length > 0 || availableLinks.length > 0"
+        type="button"
+        class="wb2-link-btn"
+        @click="editing = !editing"
+      >
         {{ editing ? $t('projectWorkbench.quickLinks.done') : $t('projectWorkbench.quickLinks.edit') }}
       </button>
     </template>
@@ -45,6 +50,23 @@
       </span>
     </div>
 
+    <div v-if="!editing && recentItems && recentItems.length > 0" class="wb2-ql-recent">
+      <div class="wb2-ql-label">{{ $t('projectWorkbench.quickLinks.recentSection') }}</div>
+      <div class="wb2-ql">
+        <button
+          v-for="item in recentItems"
+          :key="item.id"
+          type="button"
+          class="wb2-qi is-recent"
+          :title="item.fullPath || item.title"
+          @click="emit('open-recent', item)"
+        >
+          <AIcon :type="item.icon" class="wb2-qi__icon" aria-hidden="true" />
+          <span class="wb2-qi__text">{{ item.title }}</span>
+        </button>
+      </div>
+    </div>
+
     <WorkbenchCollapse :open="editing && availableLinks.length > 0">
       <div class="wb2-ql-add-wrap">
         <div class="wb2-ql-label">{{ $t('projectWorkbench.quickLinks.addSection') }}</div>
@@ -71,17 +93,19 @@ import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchCollapse from './WorkbenchCollapse.vue'
-import type { WorkbenchQuickLinkDefinition } from '../types'
+import type { WorkbenchQuickLinkDefinition, WorkbenchRecentVisitItem } from '../types'
 
 defineOptions({ name: 'WorkbenchQuickLinksCard' })
 
-const props = defineProps<{
+defineProps<{
   activeLinks: readonly WorkbenchQuickLinkDefinition[]
   availableLinks: readonly WorkbenchQuickLinkDefinition[]
+  recentItems?: readonly WorkbenchRecentVisitItem[]
 }>()
 
 const emit = defineEmits<{
   open: [item: WorkbenchQuickLinkDefinition]
+  'open-recent': [item: WorkbenchRecentVisitItem]
   add: [id: string]
   remove: [id: string]
   hide: []

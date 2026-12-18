@@ -25,7 +25,7 @@
         class="metric-cards__icon"
         :style="getIconStyle(item)"
       >
-        <AIcon :type="item.icon" />
+        <AIcon :type="item.icon || ''" />
       </div>
 
       <div class="metric-cards__content">

@@ -29,7 +29,6 @@
             <RemoteComponent
               remoteName="authentication-manager-ui"
               componentName="Calendar"
-              remotePath="http://localhost:8081/assets/remoteEntry.js"
               :componentProps="{
                 data: '这是一段文字'
               }"
