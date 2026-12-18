@@ -229,6 +229,9 @@ const renderEmpty = () => {
 
 watch(() => JSON.stringify(route.query || {}), () => {
   if (changingSessionDocument.value || (isSubApp && usesShareSession(route.meta))) return
+  // 公开授权页独立消费回调证明，避免把一次性参数写入同源的全局存储。
+  const hashRoute = window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : ''
+  if (route.meta.deferSessionBootstrap || hashRoute && router.resolve(hashRoute).meta.deferSessionBootstrap) return
   const routeQuery = route.query || {}
   const query = Object.keys(routeQuery).length ? routeQuery : parseHashQuery()
 
@@ -265,6 +268,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
       name: query.pNmae as string,
       runtime: query.pRuntime as string,
       id: query.pId as string,
+      organizationId: typeof query.pOrg === 'string' ? query.pOrg : undefined,
     })
   }
 

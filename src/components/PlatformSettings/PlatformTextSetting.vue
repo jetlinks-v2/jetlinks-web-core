@@ -21,7 +21,6 @@ const props = defineProps({ ...sectionProps, fieldKey: { type: String as PropTyp
 const emit = defineEmits<{ change: [patch: PlatformSettingsPatch]; cancel: [key: PlatformSettingKey] }>()
 const { t } = useI18n()
 const editor = ref<InstanceType<typeof InlineEditForm>>()
-const failure = ref('')
 const showEditButton = computed(() => props.editButton && props.mode === 'detail' && !props.disabled && !props.readonly)
 const groups = computed<InlineEditGroup[]>(() => [{ key: props.fieldKey, fields: [{
   key: props.fieldKey, label: props.label, hint: props.hint, value: props.model[props.fieldKey], initialValue: props.saved[props.fieldKey],

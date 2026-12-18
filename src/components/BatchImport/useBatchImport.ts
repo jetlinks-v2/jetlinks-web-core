@@ -7,6 +7,10 @@ import { onlyMessage } from '../../utils/shared/feedback'
 import { getUploadHeaders } from '../../utils/request-context'
 import { FileStaticPath } from '../../services/file-address'
 
+interface UploadResponse {
+  code?: string
+  result?: { accessUrl?: string; resource?: string }
+}
 interface Progress {
   success: boolean
   result?: { total?: number }
@@ -27,39 +31,44 @@ export function useBatchImport(props: BatchImportProps, saved: () => void) {
   const value = ref<UploadFile[]>([])
   const started = ref(false)
   const templateLoading = ref(false)
-  const result = reactive({ loading: false, failed: false, success: 0, error: 0, errMessage: '' })
+  const result = reactive({ loading: false, failed: false, failureMessage: '', success: 0, error: 0, errMessage: '' })
   let subscription: Subscription | undefined
   onScopeDispose(() => subscription?.unsubscribe())
 
-  function fail() {
+  function fail(messageKey = 'BatchImport.index.requestFailed') {
     result.loading = false
     result.failed = true
-    result.error++
+    result.failureMessage = t(messageKey)
   }
 
-  function uploadChange({ file }: UploadChangeParam<UploadFile<{ result?: { accessUrl?: string } }>>) {
-    if (file.status === 'removed') return
+  function uploadChange({ file }: UploadChangeParam<UploadFile<UploadResponse>>) {
+    const { status, response } = file
+    if (status !== 'uploading' && status !== 'done' && status !== 'error') return
+    subscription?.unsubscribe()
     started.value = true
-    if (file.status === 'uploading') {
-      Object.assign(result, { loading: true, failed: false, success: 0, error: 0, errMessage: '' })
-      return
+    Object.assign(result, { loading: true, failed: false, failureMessage: '', success: 0, error: 0, errMessage: '' })
+    if (status === 'uploading') return
+
+    // 上传接口可能返回 HTTP 成功但业务失败，缺少文件地址时不能启动导入。
+    const accessUrl = response?.result?.accessUrl
+    if (status === 'error' || !accessUrl) {
+      return fail(response?.code === 'out_of_quota' && response?.result?.resource === 'file'
+        ? 'BatchImport.index.fileQuotaExceeded'
+        : 'Upload.index.805902-1')
     }
-    if (file.status === 'error') return fail()
-    if (file.status !== 'done') return
     if (!props.request) {
       result.loading = false
       return
     }
-    subscription?.unsubscribe()
     try {
-      subscription = props.request(file.response?.result?.accessUrl ?? '').subscribe({
+      subscription = props.request(accessUrl).subscribe({
         next(data) {
           const total = data.result?.total
           if (data.success) result.success = total ?? result.success
           else if (data.detailFile) result.errMessage = data.detailFile
           else result.error = total || result.error + 1
         },
-        error: fail,
+        error: () => fail(),
         complete() {
           result.loading = false
           saved()

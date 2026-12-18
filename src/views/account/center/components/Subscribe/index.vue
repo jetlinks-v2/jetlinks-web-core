@@ -37,7 +37,8 @@ function handleHeaderAction(type: string) {
     <p class="notification-settings__intro-text">{{ $t('PersonalCenter.deliveryHint') }}</p>
 
     <div class="notification-settings__card">
-      <a-spin :spinning="loading">
+      <slot v-if="loading && $slots.loading" name="loading" />
+      <a-spin v-else :spinning="loading">
         <!-- 公共表格会缓存插槽名；异步渠道改变列结构时重新建立动态列插槽。 -->
         <j-pro-table
           :key="displayedTypes.join('|')"

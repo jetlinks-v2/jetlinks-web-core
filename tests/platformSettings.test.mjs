@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { transformSync } from 'esbuild'
 import * as vue from 'vue'
@@ -28,7 +28,9 @@ const user = vue.reactive({
   userInfo: {},
   get isSuperAdmin() { return this.userInfo.username === 'admin' },
 })
-const saas = load('../../modules/saas-runtime-ui/index.ts', {
+// 运营端与运行端可分别检出，优先使用当前工作区的真实注册入口。
+const runtimeEntry = '../../modules/saas-runtime-ui/index.ts'
+const saas = load(existsSync(resolve(root, runtimeEntry)) ? runtimeEntry : '../../../saas-runtime-ui/modules/saas-runtime-ui/index.ts', {
   '@jetlinks-web-core/locales': { global: { t: key => key } },
   '@jetlinks-web-core/store': { handleSiderBreadcrumb: value => value },
   '@jetlinks-web-core/store/user': { useUserStore: () => user },
@@ -71,6 +73,7 @@ async function mount(t, mode = 'detail', options = {}) {
   }
   const useSystemPlatformSettings = load('hooks/useSystemPlatformSettings.ts', {
     './usePlatformSettings': hooks,
+    '../components/PlatformSettings/model': model,
     '@jetlinks-web-core/store/system': { useSystemStore: () => system },
     '@jetlinks-web-core/store/auth': { useAuthStore: () => ({ hasPermission: code => code === 'system/Basis:update' && options.editable !== false }) },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
@@ -84,7 +87,7 @@ async function mount(t, mode = 'detail', options = {}) {
     return () => null
   } })
   app.mount({}); t.after(() => app.unmount()); await tick()
-  return { state, source, writes, appliedLanguages, current: () => data }
+  return { state, system, source, writes, appliedLanguages, current: () => data }
 }
 
 async function mountSections(t, mode = 'detail', options = {}) {
@@ -157,6 +160,30 @@ test('saving a section preserves other drafts and validation errors, hidden fiel
   assert.deepEqual(v.writes[1].map(item => item.scope), ['amap'])
   assert.equal(v.current().amap.unknown, 8)
   assert.equal(v.current().front.title, 'Appearance')
+})
+
+test('detail appearance saves retain extension updates and clears made after mounting', async t => {
+  const v = await mountSections(t, 'detail', {
+    systemBinding: true,
+    front: {
+      logo: '/logo.png', background: '', recordNumber: '', showRecordNumber: false,
+      accountManagerName: 'Old', accountManagerQrCode: '/old.png',
+    },
+  })
+  for (const [index, extension] of [
+    { accountManagerName: 'New', accountManagerQrCode: '/new.png' },
+    { accountManagerName: '', accountManagerQrCode: '' },
+    {},
+  ].entries()) {
+    v.appearance.start()
+    const title = `Appearance ${index}`
+    v.appearance.change({ title })
+    const { accountManagerName, accountManagerQrCode, ...rest } = v.system.systemInfo.front
+    v.system.systemInfo.front = { ...rest, ...extension, layout: 'mix', custom: index }
+    const expected = { ...v.system.systemInfo.front, title }
+    assert.equal(await v.appearance.save(), true)
+    assert.deepEqual(v.writes[index], [{ scope: 'front', properties: expected }])
+  }
 })
 
 test('failed section saves keep drafts for retry, while unchanged saves and map clear cancellations never write', async t => {

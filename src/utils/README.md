@@ -2,6 +2,8 @@
 
 [组件层级与依赖方向](../components/README.md)适用于新增代码。[action-value.ts](action-value.ts) 只解析卡片和表格的动态显示值。旧 CrudTable/utils 转出同一 handleFuncValue。文件地址需要运行环境和凭证，见 [file-address.ts](../services/file-address.ts)，旧 api/comm 保留出口。历史查询的用户设置由 [search-history.ts](../services/search-history.ts) 编排，接口定义仍在 api。以上均为内部叶子能力。
 
+应用 SSO 发起地址由 `utils/application-sso.ts#getApplicationSsoLoginUrl` 生成。登录、重登录和账号绑定弹窗通过 `browserHandoff=true` 选择无 Cookie 的认证承接页，原目标地址作为独立查询参数编码。地址生成和个人中心绑定定向回归通过 79 项。
+
 本文件是 utils 的轻量导航。先按业务场景选择候选，再核验 [index.ts](index.ts)、工具源码和生产用法。只有 `index.ts` 明确导出的文件才可作为 `@jetlinks-web-core/utils` 根入口事实；其余能力需使用已有深层路径证据。
 
 ## 基础工具

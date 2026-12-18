@@ -3365,5 +3365,25 @@
     "searchPlaceholder": "搜索菜单",
     "recentVisits": "最近访问"
   },
-  "Error.backHome": "返回首页"
+  "Error.backHome": "返回首页",
+  "ProjectExpansion.contactTitle": "联系客服",
+  "ProjectExpansion.officialContact": "官方联系方式",
+  "Error404.description": "当前页面不存在或暂未开放访问权限",
+  "Error404.backToWorkbench": "返回工作台",
+  "Error404.backToHome": "返回首页",
+  "Error404.goBack": "返回上一页",
+  "BatchImport.index.fileQuotaExceeded": "文件容量已达上限，上传失败",
+  "BatchImport.index.requestFailed": "导入失败，请稍后重试",
+  "comm.api.serverError": "服务暂时不可用，请稍后重试",
+  "comm.api.notFound": "请求的资源不存在",
+  "comm.api.forbidden": "当前账号暂无该操作权限",
+  "comm.api.requestFailed": "请求处理失败，请稍后重试",
+  "error.resource_not_found": "请求的资源不存在或暂未就绪",
+  "PlatformSettings.clear": "清除配置",
+  "PlatformSettings.clearMapConfirm": "确认清除全部高德地图配置？",
+  "components.ConditionFilter.summary.count": "… 等 {count} 项条件",
+  "applicationEntry.loading": "正在进入应用…",
+  "applicationEntry.failed": "无法进入应用",
+  "applicationEntry.invalidTarget": "应用访问地址无效，请重新打开授权地址。",
+  "applicationEntry.unavailable": "当前服务未提供应用接入信息，请联系管理员。"
 }

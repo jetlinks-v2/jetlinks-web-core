@@ -16,6 +16,7 @@
         </slot>
       </template>
       <slot v-if="showEmptyCreate" />
+      <slot v-else name="search-action" />
     </a-empty>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <template>
   <component
     :is="routeLoading.loadingComponent"
-    v-if="showRouteLoading && routeLoading.visible && routeLoading.loadingComponent"
+    v-if="showLoadingComponent"
     :class="{ 'page-route-loading-overlay': routeLoading.overlay }"
   />
   <RouterView
@@ -84,16 +84,17 @@ const props = withDefaults(defineProps<{
 const routeLoading = useRouteLoadingStore()
 const route = useRoute()
 const injectedDepth = inject(viewDepthKey, 0)
-const shouldRenderRouteContent = computed(() => (
-  !props.showRouteLoading
-  || !routeLoading.visible
-  || !routeLoading.loadingComponent
-  || routeLoading.overlay
+// 嵌套页的加载组件由内容区承载，避免切换子路由时卸载整个布局。
+const nestedLayout = computed(() => props.skeletonVariant === 'layout' && route.matched.length > 1)
+const showLoadingComponent = computed(() => (
+  props.showRouteLoading && routeLoading.visible && routeLoading.loadingComponent
+  && (!nestedLayout.value || routeLoading.overlay)
 ))
+const shouldRenderRouteContent = computed(() => !showLoadingComponent.value || routeLoading.overlay)
 
 // afterEach 会先结束导航 pending，当前路由 meta 继续为异步后代保留同一个 fallback。
 const activeRouteLoadingComponent = computed(() => (
-  routeLoading.loadingComponent || route.meta.routeLoadingComponent
+  nestedLayout.value ? undefined : routeLoading.loadingComponent || route.meta.routeLoadingComponent
 ))
 
 // 按当前 RouterView 嵌套深度取 key：中间容器保活，叶路由按 path 过渡，改 query 不重挂载。

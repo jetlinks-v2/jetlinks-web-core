@@ -28,12 +28,12 @@
         <span>{{ $t('BatchImport.index.250528-4') }}</span>
       </div>
     </a-upload-dragger>
-    <div class="result" v-if="started">
+    <a-alert v-if="result.failed" class="result" type="error" show-icon :message="result.failureMessage" />
+    <div class="result" v-else-if="started">
       <div v-if="result.loading">
         <a-spin size="small" style="margin-right: 0.625rem"/>
         {{ $t('BatchImport.index.250528-5') }}
       </div>
-      <a-alert v-else-if="result.failed" type="error" :message="$t('BatchImport.failed')" />
       <div v-else>
         <AIcon style="color: var(--ok); margin-right: 0.625rem;font-size: var(--fs-16);" type="CheckCircleOutlined"/>
         {{ $t('BatchImport.index.250528-6') }}

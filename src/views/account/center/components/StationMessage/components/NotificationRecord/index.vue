@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import ViewDialog from './components/ViewDialog.vue'
 import { useNotificationRecords, type MessageFilterState, type MessageProvider } from './useNotificationRecords'
 import type { MessageTypeRequest } from '../../useStationMessage'
@@ -19,14 +20,25 @@ const {
   columns, defaultParams, rowSelection, requestNotifications,
   titleOf, summaryOf, typeOf, stateOf, stateText, formatTime, refresh, toggleRead, view, confirmDetail,
 } = useNotificationRecords(props, state => emit('filter-change', state), sequence => emit('type-filter-applied', sequence))
+const initialLoading = ref(true)
+let queryVersion = 0
+async function requestWithLoading(params: Record<string, unknown>) {
+  const version = ++queryVersion
+  if (listFailed.value) initialLoading.value = true
+  try {
+    return await requestNotifications(params)
+  } finally {
+    if (version === queryVersion) initialLoading.value = false
+  }
+}
 defineExpose({ refresh })
 </script>
 
 <template>
-  <div class="notification-record-container">
+  <div class="notification-record-container" :class="{ 'is-initial-loading': $slots.loading && initialLoading }">
     <a-alert v-if="failed" type="error" show-icon :message="$t('PersonalCenter.messageOperationFailed')" />
     <a-alert v-if="listFailed" type="error" show-icon :message="$t('PersonalCenter.messageListFailed')"><template #action><a-button type="link" @click="refresh">{{ $t('AccountCenter.retry') }}</a-button></template></a-alert>
-    <j-pro-table ref="tableRef" row-key="id" mode="TABLE" :columns="columns" :request="requestNotifications"
+    <j-pro-table ref="tableRef" row-key="id" mode="TABLE" :columns="columns" :request="$slots.loading ? requestWithLoading : requestNotifications"
       :params="queryParams" :default-params="defaultParams" :row-selection="rowSelection" :row-class-name="rowClassName"
       :alert-show="false" :body-style="{ padding: 0 }" :scroll="{ x: 820, y: false }">
       <template #headerLeftRender>
@@ -39,7 +51,8 @@ defineExpose({ refresh })
         </a-space>
       </template>
       <template #emptyText>
-        <CloudEmpty v-if="!listFailed" :image-style="{ height: '64px' }">
+        <slot v-if="$slots.loading && initialLoading" name="loading" />
+        <CloudEmpty v-else-if="!listFailed" :image-style="{ height: '64px' }">
           <template #description>
             <template v-if="queryParams.terms.length">{{ $t(category === 'announcement' ? 'PersonalCenter.announcementNoResults' : 'PersonalCenter.notificationNoResults') }}</template>
             <template v-else>
@@ -74,6 +87,10 @@ defineExpose({ refresh })
 
 <style scoped>
 .notification-record-container { min-width: 0; }
+.is-initial-loading :deep(.jtable-content-spin .ant-spin-spinning),
+.is-initial-loading :deep(.jtable-content-spin .ant-spin-blur::after) { display: none; }
+.is-initial-loading :deep(.jtable-content-spin .ant-spin-blur) { opacity: 1; }
+.is-initial-loading :deep(.ant-table-placeholder > td) { padding: 0; }
 .notification-record-container__filter { min-width: 0; width: 26.25rem; max-width: 100%; }
 .notification-record-container__status { white-space: nowrap; }
 

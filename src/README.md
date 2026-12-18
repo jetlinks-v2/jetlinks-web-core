@@ -37,6 +37,14 @@
 
 当前用户菜单的实现与验证边界见下文“顶部用户菜单”。
 
+## 项目应用续接
+
+`/application-entry?applicationId=<id>` 在项目站点内完成应用进入：沿已有项目 Token 启动，只要求登录，不要求项目管理菜单；实际应用访问仍由成员列表、自助绑定及后端 `_redirect` 校验。此入口不接收目标 URL 或 Provider 参数，避免公网控制台直接请求内网 API。`api/application.ts#getBusinessApplicationEntry` 消费后端授权结果中的 `provider/name/customDomain/location`：内建应用复用 `prepareApplicationAccess`，第三方仅跳转服务器生成的 HTTP(S) 地址，不携带项目 Token。
+
+该入口需与返回上述可信元数据的认证服务配套，缺少 Provider 明确报错，不猜测目标类型。`tests/applicationEntry.test.mjs` 覆盖成员、本人绑定、拒绝、非法目标、协议及离页取消；跨站实际跳转由控制台端联调验证。
+
+定向验证：应用续接 14 项通过，Vue SFC 编译、三语言资源和 `git diff --check` 通过；全量类型检查有 512 条现有诊断，本次文件无诊断。原应用加载 36 项有 3 项失败，替换为原始 `api/application.ts` 的基线同样失败。模块构建被既有缺失依赖 `@huggingface/transformers` 阻塞，需补齐后重跑 `pnpm build -- --module-name authentication-manager-ui`；不以定向用例代替完整构建和实际浏览器跳转。
+
 历史交付入口：退出菜单提交 `aebcab1`，构建内存配置提交 `1def30c`；PR https://github.com/jetlinks-v2/jetlinks-web-core/pull/164。
 
 ## 页面资源加载失败
@@ -109,7 +117,7 @@
 
 账号判断复用 `/user/detail` 返回的 `type.id` 及 `store/user.ts` 的 `isSubAccount`，顶部菜单不展示主/子账号及 `type.name` 用户类型标签。姓名、账号及角色内容保持相同左边界；角色按接口实际数据去重，首个角色以标签展示，多角色以 `+N` 标签结合 Tooltip 展开全部角色清单。长姓名、账号及角色单行省略并保留完整内容提示。此调整仅影响顶部菜单摘要，账号类型和角色权限保持现有业务规则。后端接口与权限规则无需调整。
 
-`layout/components/useLayoutSidebarUser.ts` 承接展示派生、入口导航和退出状态；消息角标复用 `useHeaderNotice.ts` 写入 `store/user.ts` 的未读结果，不另建查询或实时订阅。入口沿用 `account/center` 路由及 `CenterTabKey`，每次导航同时携带规范化的 query.tab 与兼容旧入口的 params.tabKey；BindThirdAccount 映射为 BasicInfo。内容及 Store 由个人中心的 URL 监听统一同步，避免同页导航清空 query 后被框架侧栏恢复为默认页，也避免 Store 与路由竞争更新。项目覆盖页复用 core 个人中心，显式导航继续清除旧通知上下文。按用户要求，本次直接修复，未重复复现或运行检查/构建。
+`layout/components/useLayoutSidebarUser.ts` 承接展示派生、入口导航和退出状态；消息角标复用 `useHeaderNotice.ts` 写入 `store/user.ts` 的未读结果，不另建查询或实时订阅。入口沿用 `account/center` 路由及 `CenterTabKey`，每次导航同时携带规范化的 query.tab 与兼容旧入口的 params.tabKey；BindThirdAccount 映射为 BasicInfo。内容及 Store 由个人中心的 URL 监听统一同步，避免同页导航清空 query 后被框架侧栏恢复为默认页，也避免 Store 与路由竞争更新。项目覆盖页复用 core 个人中心，显式导航继续清除旧通知上下文。头像菜单的快捷入口通过 `layout:sidebarUserMenu` 按入口 key 支持产品模块替换。按用户要求，本次直接修复，未重复复现或运行检查/构建。
 
 验证：两处 Vue 脚本与模板、相关 TypeScript 语法、布局 Less 和中英文词条检查通过，差异空白检查通过。使用实际菜单组件、菜单 hook、AppTag、项目个人中心和 Ant Design Vue，在同一个浏览器页完成 30 项隔离交互检查，覆盖 240px 布局、375px 长名称、角标 0/7/99+、中英文、主/子账号标签、三个入口及重复导航、旧通知清理、退出加载等高、防重复点击、失败恢复与成功回跳；浏览器没有错误或警告。接口、Store 宿主与业务子组件使用替身，尚未进行真实主/子账号登录及后端退出联调。
 

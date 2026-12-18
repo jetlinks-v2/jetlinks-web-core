@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict'
 
-import {
+import { build } from 'esbuild'
+import { fileURLToPath } from 'node:url'
+
+const bundle = await build({
+  stdin: {
+    contents: "export * from './application-access.ts'; export { createApplicationRuntimeHref } from './application-scope.ts'",
+    resolveDir: fileURLToPath(new URL('../src/utils/', import.meta.url)),
+  },
+  bundle: true, write: false, platform: 'node', format: 'esm',
+  define: { 'import.meta.env': JSON.stringify({ BASE_URL: '/', VITE_APP_ENVIRONMENT: 'cloud' }) },
+})
+const {
   APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY,
   consumeApplicationAccessBootstrap,
+  consumeProjectApplicationEntry,
   createApplicationAccessDisplayUrl,
   prepareApplicationAccess,
-} from '../src/utils/application-access.ts'
-
-import { createApplicationRuntimeHref } from '../src/utils/application-scope.ts'
+  createApplicationRuntimeHref,
+} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 
 const projectStorage = {
   token: 'project-token',
@@ -393,6 +404,37 @@ for (const [path, expected] of [
   assert.equal(result.status, expected)
   assert.equal(target.writes.length, expected === 'applied' ? 1 : 0)
   assert.equal(cleaned, path)
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/application-entry?token=project-token&pCode=project-code&pName=Project&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash.includes('token='), false)
+  assert.equal(location.hash.includes('applicationId=application-a'), true)
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+}
+
+{
+  const { dependencies, writes } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-a/#/application-entry?token=project-token&pCode=project-b&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+  assert.equal(writes.length, 0)
+  assert.equal(location.hash.includes('token='), false)
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/?projectEntry=true&token=project-token&pCode=project-code&pId=project-id')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash, '#/?pCode=project-code&pId=project-id')
 }
 
 console.log('application access tests passed')

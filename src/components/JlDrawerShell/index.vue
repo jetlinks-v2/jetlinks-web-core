@@ -28,7 +28,7 @@
           </slot>
         </div>
         <slot name="head-extra" />
-        <button class="close" type="button" @click="$emit('update:open', false)">
+        <button class="close" type="button" :aria-label="closeLabel" @click="$emit('update:open', false)">
           <AIcon type="CloseOutlined" />
         </button>
       </header>
@@ -49,6 +49,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
 /**
  * JlDrawerShell —— 平台级抽屉骨架（v2.9 · 大 vision 需求开工前 C 阶段抽出）
  *
@@ -92,6 +93,15 @@ const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
   (e: 'submit'): void
 }>()
+
+let resolveCloseLabel = () => 'Close'
+try {
+  const { t } = useI18n()
+  resolveCloseLabel = () => t('components.DocumentHelp.close')
+} catch {
+  // Standalone test harnesses may mount JlDrawerShell without vue-i18n.
+}
+const closeLabel = computed(() => resolveCloseLabel())
 
 const viewportWidth = ref<number>(typeof window === 'undefined' ? 0 : window.innerWidth)
 
@@ -180,10 +190,20 @@ function onFormSubmit(e: Event) {
   border-radius: var(--r-3);
   color: var(--ink-3);
   flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
 }
 .close:hover {
   background: var(--bg-sunken);
   color: var(--ink-1);
+}
+.close:active {
+  transform: scale(var(--press-scale-btn));
+}
+.close:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 .close :deep(svg) {
   width: 1rem;

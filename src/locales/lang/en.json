@@ -3365,5 +3365,23 @@
     "searchPlaceholder": "Search menu",
     "recentVisits": "Recent"
   },
-  "Error.backHome": "Back Home"
+  "Error.backHome": "Back Home",
+  "ProjectExpansion.contactTitle": "Contact support",
+  "ProjectExpansion.officialContact": "Official contact information",
+  "Error404.description": "This page does not exist or is currently unavailable",
+  "Error404.backToWorkbench": "Back to Workbench",
+  "Error404.backToHome": "Back to Home",
+  "Error404.goBack": "Go Back",
+  "BatchImport.index.fileQuotaExceeded": "Upload failed because the file storage quota was exceeded",
+  "BatchImport.index.requestFailed": "Import failed. Please try again later.",
+  "comm.api.serverError": "Service temporarily unavailable. Please try again later.",
+  "comm.api.notFound": "Requested resource was not found",
+  "comm.api.forbidden": "You do not have permission for this action",
+  "comm.api.requestFailed": "Request failed. Please try again later.",
+  "error.resource_not_found": "Requested resource was not found or is not ready yet",
+  "components.ConditionFilter.summary.count": "… {count} condition | … {count} conditions",
+  "applicationEntry.loading": "Opening application…",
+  "applicationEntry.failed": "Unable to open application",
+  "applicationEntry.invalidTarget": "The application address is invalid. Open the authorization link again.",
+  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator."
 }

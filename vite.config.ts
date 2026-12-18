@@ -94,7 +94,13 @@ export default defineConfig(async ({ mode, command }) => {
       dedupeWatchPlugin(),
       tailwindcss(),
       hasMenuPlugin(),
-      vue(),
+      vue({
+        template: {
+          compilerOptions: {
+            isCustomElement: (tag) => tag === 'altcha-widget',
+          },
+        },
+      }),
       svgLoader({
         defaultImport: 'url',
         svgoConfig: {
@@ -143,6 +149,7 @@ export default defineConfig(async ({ mode, command }) => {
       // },
       allowedHosts: [
         '.local-host.cn', // 允许的自定义域名
+        'assure-highly-pine-dictionaries.trycloudflare.com',
       ],
       proxy: {
         [env.VITE_APP_BASE_API]: {
