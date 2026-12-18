@@ -3,10 +3,10 @@ import { defineAsyncComponent, defineComponent, useSlots } from 'vue'
 import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ProjectSecondaryMenu from '@jetlinks-web-core/layout/components/ProjectSecondaryMenu.vue'
 import BasicInfo from './components/BasicInfo.vue'
-import { useCenter } from './useCenter'
+import { useCenter, type AccountCenterTab } from './useCenter'
 
 defineOptions({ name: 'Center' })
-defineProps<{ embedded?: boolean; hideNavigation?: boolean }>()
+const props = defineProps<{ embedded?: boolean; hideNavigation?: boolean; extensionTab?: AccountCenterTab }>()
 
 const fullPageProps = { transparentBackground: true, fixed: false, padding: 0, margin: '0' }
 
@@ -33,7 +33,7 @@ const {
   profile, loading, loadError, contactVerificationState, contactTarget, confirmedContactValue,
   accountInfoVisible, homeViewVisible, editPasswordVisible,
   selectContent, loadAccount, openAccountInfo, closeAccountInfo,
-} = useCenter()
+} = useCenter(() => props.extensionTab)
 
 </script>
 
@@ -74,6 +74,9 @@ const {
         <Subscribe v-else-if="activeKey === 'Subscribe'" :can-edit-profile="profile.canEdit" @edit-contact="openAccountInfo">
           <template v-if="$slots['loading-subscriptions']" #loading><slot name="loading-subscriptions" /></template>
         </Subscribe>
+        <template v-else-if="extensionTab && activeKey === extensionTab.key">
+          <slot name="extension-tab" />
+        </template>
       </div>
     </component>
     <ContactDialog

@@ -1,20 +1,20 @@
 <template>
-  <span ref="rootRef" class="input-editable" :class="[`input-editable--${size}`, { 'input-editable--text': trigger === 'text', 'input-editable--has-action': !!$slots.action, 'input-editable--multiline': textarea, 'input-editable--has-feedback': saveFeedback || actionPlacement === 'inside' && !!$slots.action, 'input-editable--action-inside': actionPlacement === 'inside' && !!$slots.action }]" :style="textStyle" @focusout="blur">
-    <span class="input-editable__value" :class="{ 'is-editing': isEdit }" :aria-hidden="isEdit || undefined">
+  <span ref="rootRef" class="input-editable" :class="[`input-editable--${size}`, { 'input-editable--text': trigger === 'text' || mode === 'form', 'input-editable--has-action': !!$slots.action, 'input-editable--multiline': textarea, 'input-editable--has-feedback': saveFeedback || actionPlacement === 'inside' && !!$slots.action, 'input-editable--action-inside': actionPlacement === 'inside' && !!$slots.action }]" :style="textStyle" @focusout="blur">
+    <span class="input-editable__value" :class="{ 'is-editing': editing }" :aria-hidden="editing || undefined">
       <button v-if="textarea" ref="triggerRef" type="button" class="input-editable__text inline-edit-trigger" :disabled="disabled || isEdit || submitting" :aria-label="label" @click="startEdit"><span class="input-editable__paragraph">{{ _value || placeholder || $t('comm.table.empty') }}</span></button>
         <button v-else ref="triggerRef" type="button" class="input-editable__text inline-edit-trigger" :disabled="disabled || isEdit || submitting" :aria-label="label" @click="startEdit">
           <AutoFitText v-if="fitMinSize !== undefined" :text="readingValue" :min-size="fitMinSize" max-size="inherit" :tooltip="false" />
           <template v-else>{{ readingValue }}</template>
         </button>
     </span>
-    <span v-if="isEdit" class="input-editable__control inline-edit-surface" :aria-disabled="disabled || submitting || undefined" :aria-invalid="currentError ? true : undefined">
-      <a-textarea v-if="textarea" ref="inputRef" v-model:value="_value" :bordered="false" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled || submitting" :status="currentError ? 'error' : undefined" :aria-label="label" @keydown="keydown" />
-      <a-input v-else ref="inputRef" v-model:value="_value" :bordered="false" :size="size" :maxLength="maxLength"
-        @press-enter="!$event.isComposing && submit()" @keydown="keydown" :disabled="disabled || submitting" :status="currentError ? 'error' : undefined" :aria-label="label" />
+    <span v-if="editing" class="input-editable__control inline-edit-surface" :data-edit-mode="mode" :aria-disabled="disabled || submitting || undefined" :aria-invalid="currentError ? true : undefined">
+      <a-textarea v-if="textarea" ref="inputRef" :value="_value" @update:value="updateDraft" :bordered="false" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled || submitting" :status="currentError ? 'error' : undefined" :aria-label="label" @keydown="keydown" />
+      <a-input v-else ref="inputRef" :value="_value" @update:value="updateDraft" :bordered="false" :size="size" :maxLength="maxLength" :placeholder="placeholder"
+        @press-enter="mode !== 'form' && !$event.isComposing && submit()" @keydown="keydown" :disabled="disabled || submitting" :status="currentError ? 'error' : undefined" :aria-label="label" />
     </span>
     <SaveFeedback v-if="actionPlacement !== 'inside' || !$slots.action" :state="feedback" class="input-editable__status" />
     <span v-if="$slots.action" class="input-editable__action"><slot name="action" :value="_value" :editing="isEdit" :feedback="feedback" :submitting="submitting" :cancel="() => cancel(false)" /></span>
-    <a-button v-else-if="trigger === 'icon'" class="input-editable__action" :class="{ 'input-editable__action--hidden': disabled || isEdit }" type="link"
+    <a-button v-else-if="trigger === 'icon' && mode !== 'form'" class="input-editable__action" :class="{ 'input-editable__action--hidden': disabled || isEdit }" type="link"
       :disabled="disabled || isEdit" :tabindex="disabled || isEdit ? -1 : 0" :aria-label="label || $t('Editable.edit')" @click="startEdit" size="small">
       <AIcon type="EditOutlined" />
     </a-button>
@@ -49,12 +49,19 @@ const props = withDefaults(defineProps<{
   actionPlacement?: 'outside' | 'inside'
   /** 仅缩放单行阅读文字，输入继续使用宿主字号。 */
   fitMinSize?: number
+  /** 连续录入仅同步宿主草稿，提交与取消由宿主处理。 */
+  mode?: 'detail' | 'form'
 }>(), { value: '', disabled: false, textarea: false, textStyle: () => ({}), size: 'middle', trigger: 'icon', error: '', saveFeedback: false, actionPlacement: 'outside' })
-const emit = defineEmits<{ (event: 'update:value' | 'change', value: string): void }>()
+const emit = defineEmits<{
+  (event: 'update:value' | 'change', value: string): void
+  (event: 'dirty-change', value: boolean): void
+}>()
 defineSlots<{ action?: (scope: { value: string; editing: boolean; feedback: string; submitting: boolean; cancel: () => void }) => unknown }>()
 const _value = ref('')
 const isEdit = ref(false)
+const editing = computed(() => props.mode === 'form' || isEdit.value)
 const isDirty = computed(() => isEdit.value && _value.value !== props.value)
+watch(isDirty, value => emit('dirty-change', value), { flush: 'sync' })
 const submitting = ref(false)
 const failure = ref('')
 const currentError = computed(() => props.error || failure.value)
@@ -76,6 +83,7 @@ function restoreFocus() {
 
 async function startEdit() {
   if (props.disabled || submitting.value) return
+  if (props.mode === 'form') { inputRef.value?.focus({ preventScroll: true }); return }
   if (isEdit.value) { inputRef.value?.focus({ preventScroll: true }); return }
   const version = ++generation
   failure.value = ''
@@ -85,7 +93,11 @@ async function startEdit() {
   await nextTick()
   if (version === generation) inputRef.value?.focus({ preventScroll: true })
 }
-defineExpose({ edit: startEdit })
+async function commit() {
+  await submit(false)
+  return !isEdit.value && !submitting.value
+}
+defineExpose({ edit: startEdit, commit, dirty: isDirty })
 
 async function submit(returnFocus = true) {
   if (!isEdit.value || props.disabled || submitting.value) return
@@ -115,7 +127,7 @@ async function submit(returnFocus = true) {
 }
 
 async function blur(event: FocusEvent) {
-  if (props.textarea) return
+  if (props.textarea || props.mode === 'form') return
   const scope = event.currentTarget as HTMLElement
   if (scope.contains(event.relatedTarget as Node | null)) return
   const version = generation
@@ -134,7 +146,7 @@ function cancel(returnFocus = true) {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (event.isComposing) return
+  if (event.isComposing || props.mode === 'form') return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -144,6 +156,15 @@ function keydown(event: KeyboardEvent) {
   } else if (props.textarea && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
     void submit()
+  }
+}
+
+function updateDraft(value: string) {
+  if (props.disabled || submitting.value) return
+  _value.value = value
+  if (props.mode === 'form') {
+    emit('update:value', value)
+    emit('change', value)
   }
 }
 
@@ -182,7 +203,7 @@ onBeforeUnmount(() => { ++generation; clearSavedFeedback() })
 .input-editable__paragraph { width:100%; min-width:0 }
 .input-editable__paragraph::after { content:'\200b' }
 .input-editable--multiline .input-editable__control { position:relative; inset:auto; grid-area:1/1; width:100%; max-width:100%; height:auto; min-height:0; align-self:stretch; overflow:hidden }
-.input-editable--multiline :deep(textarea.ant-input) { position:absolute; inset:0; display:block; height:100%; line-height:inherit; resize:none; overflow:auto }
+.input-editable--multiline :deep(textarea.ant-input) { position:absolute; inset:0; display:block; height:100%; min-height:0; line-height:inherit; resize:none; overflow:auto }
 .input-editable--multiline .input-editable__action { grid-column:2; grid-row:1 }
 .input-editable__footer { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:var(--space-2,8px); padding-top:var(--space-2,8px) }
 @media (pointer:coarse) {

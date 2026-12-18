@@ -209,6 +209,7 @@ const contractRoutingIssues = (
     mediaType: (output.mediaType || 'application/json').toLowerCase(),
     shape: output.shape.toLowerCase(),
     audience: output.audience,
+    ...(output.defaultPurpose ? { defaultPurpose: output.defaultPurpose, purposeArgument: output.purposeArgument } : {}),
   }))
   if (!sameOrderedList(routingConsumes, contractConsumes)
     || !sameOrderedList(routingProducerNames, contractProduces)

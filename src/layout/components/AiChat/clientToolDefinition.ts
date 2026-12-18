@@ -17,6 +17,7 @@ import {
   type AiClientToolCanonicalOutputField,
   type AiClientToolClaim,
   type AiClientToolFailureOptions,
+  type AiClientToolOutputBinding,
   type AiClientToolOutputField,
   type AiClientToolOrdering,
 } from './clientToolResult'
@@ -205,6 +206,13 @@ type ClientToolBoundedAnalyticalAxisBinding<
   | { axis: string; axisFromInput?: never }
   | { axis?: never; axisFromInput: Extract<keyof TArgs, string> }
 
+export interface ClientToolBoundedAnalyticalMeasureField {
+  /** Semantic measure selected by the existing measureSelector argument. */
+  measure: string
+  /** Physical scalar field carrying that measure in the bounded output. */
+  valueField: string
+}
+
 export type ClientToolBoundedAnalyticalCriterion<
   TArgs extends Record<string, unknown> = Record<string, unknown>,
 > = {
@@ -212,8 +220,13 @@ export type ClientToolBoundedAnalyticalCriterion<
   /** Semantic measure used to rank the bounded records. */
   measure: string
   direction: 'asc' | 'desc'
-  /** Physical scalar field that carries the ranked measure. */
+  /** Physical scalar field that carries the default ranked measure. */
   valueField: string
+  /** Optional closed measure-to-field projection. The static pair above remains the omitted-selector default. */
+  measureFields?: readonly [
+    ClientToolBoundedAnalyticalMeasureField,
+    ...ClientToolBoundedAnalyticalMeasureField[],
+  ]
   /** Physical dimension field that identifies each ranked coordinate. */
   coordinateField: string
 } & ClientToolBoundedAnalyticalAxisBinding<TArgs>
@@ -273,9 +286,11 @@ export interface ClientToolTemporalRangeDefinition<
   endArgument: Extract<keyof TArgs, string>
   customValue: string
   encoding: AiClientToolAnalyticalTemporalArgumentBinding['encoding']
+  /** Execution-only normalization owned by the time scope. Never sent to the model. */
+  resolveArguments?: (args: Record<string, unknown>, turnStartedAt?: number) => Record<string, unknown>
 }
 
-/** Opaque input-semantic edge created by shared time-scope helpers and consumed only by the analytical compiler. */
+/** Opaque input-semantic edge created by shared time-scope helpers for binding metadata and execution. */
 export interface ClientToolTemporalAuthoring<TArgs extends Record<string, unknown>> {
   readonly [CLIENT_TOOL_TEMPORAL_AUTHORING]: TArgs
 }
@@ -537,6 +552,8 @@ interface ClientToolOutputBase<TResult> {
   recordPath?: string
   label?: string
   fields?: readonly AiClientToolOutputField[]
+  /** Localize display metadata only. The selected fields and their semantic identities remain producer-owned. */
+  fieldLabels?: (field: AiClientToolOutputField, locale: string) => Pick<AiClientToolOutputField, 'label' | 'unitLabel'> | undefined
   /** Renderer-neutral ordering guaranteed by the producer. */
   ordering?: AiClientToolOrdering
   /**
@@ -563,6 +580,9 @@ interface ClientToolOutputBase<TResult> {
     fields: readonly AiClientToolOutputField[],
   ) => string | undefined
   optional?: boolean
+  /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
+  defaultPurpose?: AiClientToolOutputContract['defaultPurpose']
+  purposeArgument?: string
   select?: (result: TResult) => unknown
 }
 
@@ -993,6 +1013,7 @@ const compileOutputContract = <TResult>(
     audience: output.audience || defaultOutputAudience(output.kind),
     ...(output.recordPath !== undefined ? { recordPath: output.recordPath } : {}),
     ...(output.label ? { label: output.label } : {}),
+    ...(output.defaultPurpose ? { defaultPurpose: output.defaultPurpose, purposeArgument: output.purposeArgument } : {}),
     ...(output.fields?.length ? { fields: output.fields.map(field => ({ ...field })) } : {}),
     ...(!output.resolveOrdering && output.ordering ? { ordering: output.ordering } : {}),
   }
@@ -1112,14 +1133,17 @@ const compileStringInputConstraints = (toolId: string, inputs: readonly ClientTo
   const properties: Record<string, unknown> = {}
   const visit = (valueType: string | ClientToolValueType | undefined, path: string): Record<string, unknown> | undefined => {
     if (!valueType || typeof valueType === 'string') return undefined
-    if (valueType.minLength !== undefined) {
-      if (valueType.type !== 'string' || !Number.isSafeInteger(valueType.minLength) || valueType.minLength < 0
-        || (valueType.maxLength !== undefined
-          && (!Number.isSafeInteger(valueType.maxLength) || valueType.minLength > valueType.maxLength))) {
+    const { minLength, maxLength } = valueType
+    if (minLength !== undefined || maxLength !== undefined) {
+      if (valueType.type !== 'string'
+        || (minLength !== undefined && (!Number.isSafeInteger(minLength) || minLength < 0))
+        || (maxLength !== undefined && (!Number.isSafeInteger(maxLength) || maxLength < 0))
+        || (minLength !== undefined && maxLength !== undefined && minLength > maxLength)) {
         throw new Error(`Client tool ${toolId} has invalid string bounds for ${path}`)
       }
-      return { type: 'string', minLength: valueType.minLength,
-        ...(valueType.maxLength !== undefined ? { maxLength: valueType.maxLength } : {}) }
+      return { type: 'string',
+        ...(minLength !== undefined ? { minLength } : {}),
+        ...(maxLength !== undefined ? { maxLength } : {}) }
     }
     if (valueType.type === 'array') {
       const items = visit(valueType.elementType || valueType.valueType, `${path}[]`)
@@ -1264,6 +1288,7 @@ const prepareMaterializedValue = <TResult>(
       bindingName: output.name,
       ...(label ? { bindingLabel: label } : {}),
       outputShape: output.shape,
+      ...(output.recordPath ? { recordPath: output.recordPath } : {}),
       ...(fields?.length ? { fields: fields.map(field => ({ ...field })) } : {}),
       ...(ordering ? { ordering } : {}),
     })
@@ -1291,6 +1316,8 @@ type CompiledClientToolAnalyticalAuthoring =
       fieldBinding: {
         valueField: string
         coordinateField: string
+        measureSelector?: string
+        measureFields?: readonly ClientToolBoundedAnalyticalMeasureField[]
         axis?: string
         axisFromInput?: string
       }
@@ -1772,6 +1799,7 @@ const compileMeasureSelector = <TArgs extends Record<string, unknown>>(
   selector: Extract<keyof TArgs, string> | undefined,
   semanticIntentBindings: readonly AiClientToolAnalyticalSemanticIntentBinding[] | undefined,
   inputs: readonly ClientToolInput[],
+  defaultMeasure?: string,
 ): CompiledClientToolMeasureSelector | undefined => {
   if (selector === undefined) return undefined
   const binding: AiClientToolAnalyticalMeasureArgumentBinding = {
@@ -1787,6 +1815,7 @@ const compileMeasureSelector = <TArgs extends Record<string, unknown>>(
     { inputs: inputs.map(input => ({ ...input })) },
     binding,
     intentMeasures,
+    defaultMeasure,
   )
     ? { status: 'valid', binding }
     : { status: 'malformed' }
@@ -1823,6 +1852,7 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
     definition.measureSelector,
     semanticIntentBindings,
     inputs,
+    boundedDefinition?.criterion.measure,
   )
   if (measureSelector?.status === 'malformed') return { status: 'malformed' }
   const closedEnumSelector = compileClosedEnumSelector(definition.closedEnumSelector, inputs)
@@ -1857,10 +1887,42 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
   const coordinateField = boundedCriterion ? normalizedText(boundedCriterion.coordinateField) : undefined
   const staticAxis = boundedCriterion ? normalizedText(boundedCriterion.axis).toLowerCase() : undefined
   const axisFromInput = boundedCriterion ? normalizedText(boundedCriterion.axisFromInput) : undefined
+  const rawMeasureFields = boundedCriterion?.measureFields
+  const criterionMeasureFields = rawMeasureFields === undefined
+    ? criterionMeasure && valueField ? [{ measure: criterionMeasure, valueField }] : []
+    : Array.isArray(rawMeasureFields)
+      ? rawMeasureFields.map(binding => ({
+          measure: normalizedText(binding?.measure).toLowerCase(),
+          valueField: normalizedText(binding?.valueField),
+        }))
+      : []
+  const selectedMeasures = new Set(criterionMeasureFields.map(binding => binding.measure))
+  const selectedValueFields = new Set(criterionMeasureFields.map(binding => binding.valueField))
+  const intentMeasures = new Set((semanticIntentBindings || []).flatMap(binding => binding.measures))
+  const dynamicMeasureFields = rawMeasureFields !== undefined
   if (boundedDefinition && (!boundedCriterion || !criterionName || !criterionMeasure
     || !valueField || !coordinateField || valueField === coordinateField
     || !['asc', 'desc'].includes(criterionDirection || '')
-    || (!!staticAxis === !!axisFromInput))) return { status: 'malformed' }
+    || (!!staticAxis === !!axisFromInput)
+    || !criterionMeasureFields.length
+    || criterionMeasureFields.some(binding => !binding.measure || !binding.valueField
+      || binding.valueField === coordinateField)
+    || selectedMeasures.size !== criterionMeasureFields.length
+    || selectedValueFields.size !== criterionMeasureFields.length
+    || !criterionMeasureFields.some(binding => binding.measure === criterionMeasure
+      && binding.valueField === valueField)
+    || dynamicMeasureFields && (measureSelector?.status !== 'valid'
+      || selectedMeasures.size !== intentMeasures.size
+      || [...selectedMeasures].some(measure => !intentMeasures.has(measure))))) return { status: 'malformed' }
+  if (dynamicMeasureFields) {
+    const selectorInput = inputs.find(input => input.id === measureSelector?.binding.argument)
+    if (selectorInput?.defaultValue !== undefined && selectorInput.defaultValue !== criterionMeasure) {
+      return { status: 'malformed' }
+    }
+    // The canonical first ordering is the omitted selector's default, independent of authoring order.
+    criterionMeasureFields.sort((left, right) => Number(right.measure === criterionMeasure) - Number(left.measure === criterionMeasure)
+      || left.measure.localeCompare(right.measure))
+  }
   const criteria = boundedDefinition ? [criterionName!] : standardDefinition!.criteria
   const completeness = boundedDefinition
     ? { complete: true, partial: true, continuation: false }
@@ -1918,7 +1980,10 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
     grains: [...(definition.grains || [])],
     criteria: [...criteria],
     ordering: (boundedDefinition
-      ? [{ axis: criterionMeasure!, direction: criterionDirection as 'asc' | 'desc' }]
+      ? criterionMeasureFields.map(binding => ({
+          axis: binding.measure,
+          direction: criterionDirection as 'asc' | 'desc',
+        }))
       : (standardDefinition!.ordering || [])).map(ordering => ({
       ...ordering,
       producerGuaranteed: true,
@@ -1983,12 +2048,12 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
   // Bounded scope uses explicit authoring bindings only. Semantic filters, output shapes, labels and array positions never
   // select a physical port because doing so would turn a coincidental representation match into completion authority.
   const normalizedFields = normalizeAiClientToolOutputFields(output.fields)
-  const measureFields = (normalizedFields || []).filter(field => (
+  const boundedMeasureFields = criterionMeasureFields.map(binding => (normalizedFields || []).filter(field => (
     isCanonicalAiClientToolOutputField(field)
-    && field.name === valueField
+    && field.name === binding.valueField
     && field.role === 'measure'
-    && normalizedText(field.measure).toLowerCase() === criterionMeasure
-  ))
+    && normalizedText(field.measure).toLowerCase() === binding.measure
+  )))
   const coordinateFields = (normalizedFields || []).filter(field => (
     isCanonicalAiClientToolOutputField(field)
     && field.name === coordinateField
@@ -2000,15 +2065,16 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
   if (!boundedInput
     || matchingInputs.length !== 1
     || capability.criteria.length !== 1
-    || capability.ordering.length !== 1
+    || capability.ordering.length !== criterionMeasureFields.length
     || declaredMeasures.length !== 1
+    || criterionMeasureFields.some(binding => capability.measures.filter(measure => measure.name === binding.measure).length !== 1)
     || !normalizedFields
     || normalizedFields.length !== (output.fields?.length || 0)
     || normalizedFields.some(field => (
       isCanonicalAiClientToolOutputField(field)
       && !isAnalyticalFieldTypeAndDisplayFormatCompatible(field)
     ))
-    || measureFields.length !== 1
+    || boundedMeasureFields.some(fields => fields.length !== 1)
     || coordinateFields.length !== 1
     || output.ordering !== undefined
     || (axisFromInput
@@ -2045,6 +2111,10 @@ const compileAnalyticalAuthoring = <TArgs extends Record<string, unknown>, TResu
     fieldBinding: {
       valueField: valueField!,
       coordinateField: coordinateField!,
+      ...(dynamicMeasureFields ? {
+        measureSelector: measureSelector!.binding.argument,
+        measureFields: criterionMeasureFields,
+      } : {}),
       ...(staticAxis ? { axis: staticAxis } : {}),
       ...(axisFromInput ? { axisFromInput } : {}),
     },
@@ -2072,7 +2142,7 @@ const applyCompiledAnalyticalOutputSemantics = <TResult>(
     return {
       ...output,
       ...(fields ? { fields } : {}),
-      ordering: analytical.physicalOrdering,
+      ...(analytical.fieldBinding.measureFields ? {} : { ordering: analytical.physicalOrdering }),
     }
   })
 }
@@ -2093,6 +2163,24 @@ const downgradeUnprovenAnalyticalResult = <TResult>(
   }
 }
 
+const resolveBoundedMeasureField = (
+  args: Record<string, unknown>,
+  analytical: Extract<CompiledClientToolAnalyticalAuthoring, { status: 'bounded' }>,
+): ClientToolBoundedAnalyticalMeasureField | undefined => {
+  const bindings = analytical.fieldBinding.measureFields
+  const selector = analytical.fieldBinding.measureSelector
+  if (!bindings || !selector) {
+    return { measure: analytical.capability.ordering[0]?.axis || '', valueField: analytical.fieldBinding.valueField }
+  }
+  const supplied = args[selector]
+  if (supplied === undefined) {
+    return bindings.find(binding => binding.valueField === analytical.fieldBinding.valueField)
+  }
+  return typeof supplied === 'string'
+    ? bindings.find(binding => binding.measure === supplied)
+    : undefined
+}
+
 /** Resolves only explicitly authored semantic bindings; physical names and runtime values are never guessed. */
 const resolveBoundedAnalyticalFields = (
   args: Record<string, unknown>,
@@ -2106,12 +2194,13 @@ const resolveBoundedAnalyticalFields = (
       isCanonicalAiClientToolOutputField(field)
       && !isAnalyticalFieldTypeAndDisplayFormatCompatible(field)
     ))) return undefined
-  const semanticMeasure = analytical.capability.ordering[0]?.axis
+  const measureField = resolveBoundedMeasureField(args, analytical)
+  if (!measureField) return undefined
   const valueFields = normalizedFields.filter(field => (
     isCanonicalAiClientToolOutputField(field)
-    && field.name === analytical.fieldBinding.valueField
+    && field.name === measureField.valueField
     && field.role === 'measure'
-    && normalizedText(field.measure).toLowerCase() === semanticMeasure
+    && normalizedText(field.measure).toLowerCase() === measureField.measure
   ))
   const requestedAxis = analytical.fieldBinding.axis
     || normalizedText(args[analytical.fieldBinding.axisFromInput!]).toLowerCase()
@@ -2125,11 +2214,30 @@ const resolveBoundedAnalyticalFields = (
     || !analytical.capability.dimensions.includes(requestedAxis)
     || valueFields.length !== 1
     || coordinateFields.length !== 1) return undefined
-  return normalizedFields.map<AiClientToolOutputField>((field) => {
-    if (field.name !== analytical.fieldBinding.coordinateField
-      || !isCanonicalAiClientToolOutputField(field)) return field
-    return { ...field, axis: requestedAxis }
-  })
+  return normalizedFields
+    .filter(field => !isCanonicalAiClientToolOutputField(field)
+      || field.role !== 'measure'
+      || field.name === measureField.valueField)
+    .map<AiClientToolOutputField>((field) => {
+      if (field.name !== analytical.fieldBinding.coordinateField
+        || !isCanonicalAiClientToolOutputField(field)) return field
+      return { ...field, axis: requestedAxis }
+    })
+}
+
+const resolveBoundedExecutionOrdering = (
+  args: Record<string, unknown>,
+  output: ClientToolOutput<any>,
+  analytical: CompiledClientToolAnalyticalAuthoring | undefined,
+): AiClientToolOrdering | undefined => {
+  if (!analytical || analytical.status !== 'bounded' || output.name !== analytical.output) return undefined
+  const measureField = resolveBoundedMeasureField(args, analytical)
+  if (!measureField) return undefined
+  const ordering = analytical.capability.ordering.find(item => item.axis === measureField.measure)
+  return ordering ? {
+    keys: [{ field: measureField.valueField, direction: ordering.direction }],
+    producerGuaranteed: ordering.producerGuaranteed,
+  } : undefined
 }
 
 const isExecutionAuthoredAnalyticalOutput = <TResult>(
@@ -2247,6 +2355,7 @@ const adaptExecutionResult = async <TResult>(
   outputs: readonly ClientToolOutput<TResult>[],
   contract: AiClientToolContractFragment,
   analytical: CompiledClientToolAnalyticalAuthoring | undefined,
+  locale?: string,
 ) => {
   if (isExecutionResult<TResult>(result) && result.outcome === 'failure') {
     return createAiClientToolFailureResult(result.failure)
@@ -2343,7 +2452,8 @@ const adaptExecutionResult = async <TResult>(
         throw createSelectionError(toolId, output.name, error)
       }
     } else {
-      ordering = resolveClosedEnumExecutionOrdering(args, output, fields, analytical)
+      ordering = resolveBoundedExecutionOrdering(args, output, analytical)
+        || resolveClosedEnumExecutionOrdering(args, output, fields, analytical)
     }
     selected.push({
       output,
@@ -2400,6 +2510,14 @@ const adaptExecutionResult = async <TResult>(
       : axisBoundState)
   })
 
+  // Complete results may become opaque resources. Mixed audiences can redact an entire envelope.
+  // Only remove the identical inline page, never separately authored candidates or previews.
+  let summary = execution.summary
+  if (summary && !execution.complete && !materialized && selected.every(({ output }) => output.audience === 'model-evidence')) {
+    const pages = selected.filter(({ output }) => output.kind === 'recordSet')
+    summary = Object.fromEntries(Object.entries(summary).filter(([, item]) =>
+      !Array.isArray(item) || !item.length || !pages.some(({ value }) => value === item)))
+  }
   const selectedOutputNames = new Set(selected.map(({ output }) => output.name))
   const claims = (execution.claims || []).flatMap((claim) => {
     const binding = String(claim.binding || '').trim()
@@ -2417,7 +2535,7 @@ const adaptExecutionResult = async <TResult>(
     ...(execution.exhaustive !== undefined ? { exhaustive: execution.exhaustive } : {}),
     ...(execution.displayTruncated !== undefined ? { displayTruncated: execution.displayTruncated } : {}),
     __clientToolOutputs: inlineValues,
-    ...(execution.summary ? { summary: execution.summary } : {}),
+    ...(summary ? { summary } : {}),
     ...(materialized ? { data: materialized } : {}),
   }
   const resultWithEvidence = withAiClientToolContractEvidence(envelope, contract, {
@@ -2439,27 +2557,34 @@ const adaptExecutionResult = async <TResult>(
     resultStatus: execution.status,
     outputs: inlineStates,
   })
-  if (analytical?.status !== 'standard' || analytical.validationMode !== 'execution-authored') {
+  const dynamic = analytical?.status === 'bounded'
+    || analytical?.status === 'standard' && analytical.validationMode === 'execution-authored' ? analytical : undefined
+  const executionOutput = dynamic && selected.find(({ output }) => output.name === dynamic.output)
+  if (!resultWithEvidence.outputBindings || (!executionOutput && !(locale && outputs.some(output => output.fieldLabels)))) {
     return resultWithEvidence
   }
-  const executionOutput = selected.find(({ output }) => output.name === analytical.output)
-  if (!executionOutput || !resultWithEvidence.outputBindings) return resultWithEvidence
-  const outputBindings = normalizeAiClientToolOutputBindings(resultWithEvidence.outputBindings.map(binding => (
-    binding.name !== analytical.output
-      ? binding
-      : (() => {
-          const { fields: _fields, ordering: _ordering, ...baseBinding } = binding
-          return executionOutput.fields
-            ? {
-                ...baseBinding,
-                fields: executionOutput.fields.map(field => ({ ...field })),
-                ordering: executionOutput.output.resolveOrdering
-                  ? executionOutput.ordering
-                  : executionOutput.output.ordering,
-              }
-            : baseBinding
-        })()
-  )), { maxFields: analytical.capability.output.fieldSet?.maxFields })
+  const outputBindings = normalizeAiClientToolOutputBindings(resultWithEvidence.outputBindings.map(binding => {
+    let resolved: AiClientToolOutputBinding = binding
+    if (executionOutput && binding.name === executionOutput.output.name) {
+      const { fields: _fields, ordering: _ordering, ...base } = binding
+      const fields = dynamic?.status === 'bounded' ? boundedOutput?.fields : executionOutput.fields
+      resolved = fields ? {
+        ...base,
+        fields: fields.map(field => ({ ...field })),
+        ordering: dynamic?.status === 'bounded' || executionOutput.output.resolveOrdering
+          ? executionOutput.ordering : executionOutput.output.ordering,
+      } : base
+    }
+    const labels = outputs.find(output => output.name === binding.name)?.fieldLabels
+    if (!labels || !locale || !resolved.fields) return resolved
+    return {
+      ...resolved,
+      fields: resolved.fields.map(field => {
+        const display = labels(field, locale)
+        return display ? { ...field, label: display.label ?? field.label, unitLabel: display.unitLabel ?? field.unitLabel } : field
+      }),
+    }
+  }), { maxFields: dynamic?.capability.output.fieldSet?.maxFields })
   if (outputBindings.length !== resultWithEvidence.outputBindings.length) return resultWithEvidence
   return {
     ...resultWithEvidence,
@@ -2612,6 +2737,9 @@ export const defineClientTool = <
     effect: definition.effect.kind,
     outputCount: outputs.length,
   }
+  const resolveTemporal = definition.temporal
+    ? clientToolTemporalAuthoringDefinitions.get(definition.temporal)?.resolveArguments
+    : undefined
   const compiled: AiClientToolDefinition<TContext> = {
     id,
     name: id,
@@ -2645,14 +2773,11 @@ export const defineClientTool = <
         await definition.prepare!(args as TArgs, context, call),
       ),
     } : {}),
-    execute: async (args, context, call) => adaptExecutionResult(
-      id,
-      args,
-      await definition.execute(args as TArgs, context, call),
-      outputs,
-      contract,
-      analytical,
-    ),
+    execute: async (args, context, call) => {
+      const resolved = resolveTemporal?.(args, call?.environment?.turnStartedAt) ?? args
+      const result = await definition.execute(resolved as TArgs, context, call)
+      return adaptExecutionResult(id, args, result, outputs, contract, analytical, call?.executionContext?.locale)
+    },
   }
   compiled._meta!.executionHandlers = [compiled.prepare, compiled.execute, definition.prepare, definition.execute]
   return compiled

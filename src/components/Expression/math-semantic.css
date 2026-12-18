@@ -1,6 +1,9 @@
-/* 编辑和反显共用语义墨色；不添加角标、底色或额外原子，保持字号及选区一致。 */
+/* 来源与字段仍由 MathLive 排版，不用 padding 或字距改变原生测量与选区。 */
 .expression-math-reference { color:var(--expression-reference-ink,var(--accent,#1677ff)); font-family:inherit }
+.expression-math-reference-source { color:var(--ink-3,#8c8c8c); font-weight:400 }
+:host [data-expression-reference-index] .expression-math-reference { background:color-mix(in srgb,var(--accent,#1677ff) 7%,transparent); box-shadow:0 1px 0 color-mix(in srgb,var(--accent,#1677ff) 45%,transparent); border-radius:3px; cursor:pointer }
 .expression-math-reference.is-parameter { color:var(--expression-parameter-ink,#7655a4); font-weight:500 }
+.expression-math-reference.is-unavailable { color:var(--warning,#d89614) }
 /* 数学分式/分支的排版盒可能覆盖文本命中区，让声明的交互原子接收指针。 */
 :host [data-expression-reference-index] { position:relative; z-index:1 }
 .expression-math-constant,.expression-math-predicate,.expression-math-logic { color:var(--expression-special-ink,#8b624c); font-weight:500 }

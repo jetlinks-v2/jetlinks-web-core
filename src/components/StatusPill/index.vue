@@ -37,6 +37,7 @@ const label = computed(() => (props.status in LABELS ? LABELS[props.status as St
   font-size: var(--fs-14);
   font-weight: 500;
   line-height: 1.5;
+  white-space: nowrap;
 }
 .draft {
   background: var(--jet-theme-primary-soft);

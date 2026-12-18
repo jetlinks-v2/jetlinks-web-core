@@ -2,6 +2,7 @@
   <aside class="fw-settings" :aria-label="t('settings')">
     <header><div><Button type="text" class="fw-rename" :aria-label="t('rename')" @click="emit('rename')">{{ label(field, item) }} <EditOutlined /></Button><small>{{ t(field.multiple && field.type === 'enum' ? 'type_multiple' : `type_${field.type}`) }}</small></div><Button type="text" :aria-label="t('close')" @click="emit('close')"><CloseOutlined /></Button></header>
     <div class="fw-settings-body">
+      <slot name="field-settings" :field="field" :item="item" />
       <section v-if="displays.length" class="fw-setting">
         <h4>{{ t('appearance') }}</h4>
         <div class="fw-visual-options">
@@ -92,9 +93,13 @@ small { color: var(--jet-theme-text-secondary, #697586); font-size: 11px; }
 .fw-setting { margin: 0 0 20px; }
 h4 { font-size: 12px; font-weight: 500; margin: 0 0 10px; color: var(--jet-theme-text-secondary, #697586); }
 .fw-setting :deep(.ant-select), .fw-setting :deep(.ant-segmented) { width: 100%; }
-.fw-setting :deep(.ant-segmented-group) { display: flex; }
 .fw-setting :deep(.ant-segmented-item) { flex: 1; min-width: 0; }
-.fw-setting :deep(.ant-segmented-item-label) { padding: 5px 6px; font-size: 12px; min-height: 32px; white-space: normal; line-height: 22px; }
+.fw-setting :deep(.ant-segmented-item-label) {
+  height: 100%;
+  padding-inline: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .fw-setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .fw-setting-row label { font-size: 12px; color: var(--jet-theme-text-secondary, #697586); flex-shrink: 0; }
 .fw-setting-row :deep(.ant-select) { width: 148px; }

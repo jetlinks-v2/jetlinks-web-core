@@ -61,10 +61,10 @@ function wheel(api, delta) {
   return event
 }
 
-function fixture(t, { width = 300, trackWidth, fill = false, options, activeKey = 'a', echo = true, keyboard = true } = {}) {
+function fixture(t, { width = 300, trackWidth, keyboard = true, fill = false, options, activeKey = 'a', echo = true } = {}) {
   observers = { resize: [], mutation: [] }
   const observation = observers
-  const props = vue.reactive({ fill, options: options ?? 'abcdef'.split('').map(key => ({ key, label: key })), activeKey, state: {}, keyboard })
+  const props = vue.reactive({ keyboard, fill, options: options ?? 'abcdef'.split('').map(key => ({ key, label: key })), activeKey, state: {} })
   const layout = { width, trackWidth, paddingLeft: 0, paddingRight: 0, lineHeight: 20, widths: new Map() }
   const events = []
   const scope = vue.effectScope()
@@ -301,6 +301,27 @@ test('externally controlled selection scrolls into view without emitting a chang
   f.api.onScroll()
   await settle()
   assert.equal(f.scroll.scrollLeft, 120)
+})
+
+test('shrinking the container keeps the active tab visible after reserving the overflow button', async t => {
+  const f = fixture(t, { width: 1000, activeKey: 'f' })
+  await settle()
+  assert.equal(f.api.hasOverflow.value, false)
+  f.resize(300)
+  await settle()
+  assert.equal(f.api.hasOverflow.value, true)
+  assert.equal(f.scroll.scrollLeft, 340)
+  assert.equal(f.hidden().includes('f'), false)
+  f.resize(150)
+  await settle()
+  assert.equal(f.scroll.scrollLeft, 490)
+  assert.equal(f.hidden().includes('f'), false)
+  f.resize(1000)
+  await settle()
+  assert.equal(f.api.hasOverflow.value, false)
+  assert.equal(f.scroll.scrollLeft, 0)
+  assert.deepEqual(f.events, [])
+  assert.equal(f.document.activeElement, null)
 })
 
 test('number and string keys remain distinct, and rejected controlled updates preserve the active tab', async t => {

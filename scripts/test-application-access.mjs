@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict'
 
-import {
+import { build } from 'esbuild'
+import { fileURLToPath } from 'node:url'
+
+const bundle = await build({
+  stdin: {
+    contents: "export * from './application-access.ts'; export { createApplicationRuntimeHref } from './application-scope.ts'",
+    resolveDir: fileURLToPath(new URL('../src/utils/', import.meta.url)),
+  },
+  bundle: true, write: false, platform: 'node', format: 'esm',
+  define: { 'import.meta.env': JSON.stringify({ BASE_URL: '/', VITE_APP_ENVIRONMENT: 'cloud' }) },
+})
+const {
   APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY,
   consumeApplicationAccessBootstrap,
+  consumeProjectApplicationEntry,
   createApplicationAccessDisplayUrl,
   prepareApplicationAccess,
-} from '../src/utils/application-access.ts'
+  createApplicationRuntimeHref,
+} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 
 const projectStorage = {
   token: 'project-token',
@@ -19,7 +32,11 @@ const projectStorage = {
 
 assert.equal(
   createApplicationAccessDisplayUrl('application-a', '', 'https://cloud.example.com'),
-  'https://cloud.example.com/application-a',
+  'https://cloud.example.com/app/application-a/',
+)
+assert.equal(
+  createApplicationAccessDisplayUrl('/application-a/', '', 'http://localhost:9200'),
+  'http://localhost:9200/app/application-a/',
 )
 assert.equal(
   createApplicationAccessDisplayUrl(
@@ -27,7 +44,7 @@ assert.equal(
     'https://application.example.com/custom/path',
     'https://cloud.example.com',
   ),
-  'https://application.example.com/application-a',
+  'https://application.example.com/app/application-a/',
 )
 
 const createDependencies = (initial = new Map([['project-code', projectStorage]])) => {
@@ -43,7 +60,7 @@ const createDependencies = (initial = new Map([['project-code', projectStorage]]
         writes.push({ code, value })
         values.set(code, value)
       },
-      createProjectRuntimeHref: (code, path) => `/${encodeURIComponent(code)}/#${path}`,
+      createApplicationRuntimeHref,
       isProjectStorageEnabled: () => true,
     },
   }
@@ -61,7 +78,7 @@ const createDependencies = (initial = new Map([['project-code', projectStorage]]
   }, dependencies)
 
   assert.equal(result.success, true)
-  assert.equal(result.url, 'https://standalone.example.com/application-a/#/?applicationScope=application-a')
+  assert.equal(result.url, 'https://standalone.example.com/app/application-a/#/')
   assert.equal(writes.length, 1)
   assert.equal(values.get('application-a').token, accessContext.token)
   assert.equal(values.get('application-a').scope, 'application-a')
@@ -143,7 +160,7 @@ for (const storedDomain of [undefined, '', '   ']) {
   assert.equal(consumed.status, 'applied')
   assert.equal(target.values.get('application-a').scope, 'application-a')
   assert.equal(target.values.get('application-a').token, 'standalone-token')
-  assert.equal(cleanedUrl, '/application-a/#/?applicationScope=application-a')
+  assert.equal(cleanedUrl, '/app/application-a/#/')
 }
 
 {
@@ -163,7 +180,7 @@ for (const storedDomain of [undefined, '', '   ']) {
   assert.equal(result.crossOrigin, false)
   assert.equal(
     result.url,
-    'https://cloud.example.com/application-a/#/device/list?applicationScope=application-a',
+    'https://cloud.example.com/app/application-a/#/device/list',
   )
   assert.deepEqual(writes, [{
     code: 'application-a',
@@ -182,7 +199,7 @@ for (const storedDomain of [undefined, '', '   ']) {
     applicationName: 'Application B',
     location: {
       origin: 'https://cloud.example.com',
-      pathname: '/application-a/',
+      pathname: '/app/application-a/',
     },
   }, dependencies)
 
@@ -212,9 +229,9 @@ for (const storedDomain of [undefined, '', '   ']) {
 
   const targetUrl = new URL(result.url)
   assert.equal(targetUrl.origin, 'https://application.example.com')
-  assert.equal(targetUrl.pathname, '/application-cross-origin/')
+  assert.equal(targetUrl.pathname, '/app/application-cross-origin/')
   const targetHashQuery = new URLSearchParams(targetUrl.hash.split('?')[1])
-  assert.equal(targetHashQuery.get('applicationScope'), 'application-cross-origin')
+  assert.equal(targetHashQuery.get('applicationScope'), null)
   assert.ok(targetHashQuery.has(APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY))
 
   const target = createDependencies(new Map())
@@ -241,7 +258,7 @@ for (const storedDomain of [undefined, '', '   ']) {
   }])
   assert.equal(
     cleanedUrl,
-    '/application-cross-origin/#/?applicationScope=application-cross-origin',
+    '/app/application-cross-origin/#/',
   )
 }
 
@@ -258,7 +275,7 @@ for (const storedDomain of [undefined, '', '   ']) {
     },
   }, {
     ...source.dependencies,
-    createProjectRuntimeHref: (_code, path) => `/project/#${path}`,
+    createApplicationRuntimeHref: (code, path) => `/project/#${path}?applicationScope=${code}`,
     isProjectStorageEnabled: () => false,
   })
 
@@ -284,7 +301,7 @@ for (const storedDomain of [undefined, '', '   ']) {
     },
   }, {
     ...source.dependencies,
-    createProjectRuntimeHref: (_code, path) => `/project/#${path}`,
+    createApplicationRuntimeHref: (code, path) => `/project/#${path}?applicationScope=${code}`,
     isProjectStorageEnabled: () => false,
   })
 
@@ -364,6 +381,60 @@ for (const storedDomain of [undefined, '', '   ']) {
   assert.deepEqual(consumed, { status: 'invalid', reason: 'application-code-mismatch' })
   assert.equal(target.writes.length, 0)
   assert.equal(cleanedUrl, '/another-application/?applicationScope=application-a#/')
+}
+
+// 兼容旧链接仍要求匹配的 Scope；新入口以路径为准，同时拒绝矛盾的交接信息。
+for (const [path, expected] of [
+  ['/application-a/#/?applicationScope=application-a', 'applied'],
+  ['/application-a/#/', 'invalid'],
+  ['/app/application-a/#/?applicationScope=application-b', 'invalid'],
+  ['/app/application-b/#/', 'invalid'],
+  ['/app/application-a/#/overview?tab=1', 'applied'],
+]) {
+  const target = createDependencies(new Map())
+  const url = new URL(path, 'https://application.example.com')
+  url.searchParams.set(APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY, JSON.stringify({
+    version: 1, applicationCode: 'application-a', applicationId: 'application-a',
+    projectStorage: { ...projectStorage, scope: 'application-a' },
+  }))
+  let cleaned
+  const result = consumeApplicationAccessBootstrap(url, {
+    state: null, replaceState: (_state, _unused, next) => { cleaned = next },
+  }, target.dependencies)
+  assert.equal(result.status, expected)
+  assert.equal(target.writes.length, expected === 'applied' ? 1 : 0)
+  assert.equal(cleaned, path)
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/application-entry?token=project-token&pCode=project-code&pName=Project&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash.includes('token='), false)
+  assert.equal(location.hash.includes('applicationId=application-a'), true)
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+}
+
+{
+  const { dependencies, writes } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-a/#/application-entry?token=project-token&pCode=project-b&applicationId=application-a')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  assert.equal(consumeProjectApplicationEntry(location, history, dependencies), undefined)
+  assert.equal(writes.length, 0)
+  assert.equal(location.hash.includes('token='), false)
+}
+
+{
+  const { dependencies, values } = createDependencies(new Map())
+  const location = new URL('https://runtime.example/project-code/#/?projectEntry=true&token=project-token&pCode=project-code&pId=project-id')
+  const history = { state: null, replaceState: (_, __, target) => { location.href = new URL(target, location).href } }
+  const context = consumeProjectApplicationEntry(location, history, dependencies)
+  assert.equal(context.token, 'project-token')
+  assert.equal(values.get('project-code'), context)
+  assert.equal(location.hash, '#/?pCode=project-code&pId=project-id')
 }
 
 console.log('application access tests passed')

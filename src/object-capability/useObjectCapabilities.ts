@@ -4,11 +4,13 @@ import { useDataCapabilityRequest } from '../data-capability/request'
 import type { DataCapabilityRequest, DataCapabilityRuntime } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
 import { objectCapabilityId, objectMembers } from './metadata'
+import { objectDataPreparation } from './dataAccess'
 import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './references'
+import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
-import type { ObjectCapabilityValue, ObjectMember, ObjectReference, ObjectReferenceValue } from './types'
+import type { ObjectCapabilityValue, ObjectMember, ObjectMemberState, ObjectReference, ObjectReferenceValue, ObjectProviderModel } from './types'
 
-export interface ObjectMemberState { status: 'loading' | 'ready' | 'failed'; value?: unknown; references?: ObjectReferenceValue; refreshError?: boolean }
+export type { ObjectMemberState } from './types'
 
 /** Instance-local model/data lifetime. A slow old request cannot update the next object. */
 export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | undefined>>, options: {
@@ -17,35 +19,51 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
 } & ObjectAutoRefreshOptions = {}) {
   const request = options.request ?? useDataCapabilityRequest()
   const members = shallowRef<ObjectMember[]>([])
+  const models = shallowRef<ObjectProviderModel[]>([])
   const values = shallowRef<Record<string, ObjectMemberState>>({})
   const loading = shallowRef(false), failed = shallowRef(false)
   const runtime = shallowRef<DataCapabilityRuntime>()
   let generation = 0, readRevision = 0, controller = new AbortController()
   let reading = false, backgroundRead = false, readController = new AbortController()
-  const visible = computed(() => options.selected?.value === undefined
+  const visible = computed(() => options.active?.value === false ? [] : options.selected?.value === undefined
     ? members.value.filter(member => member.ref.kind === 'property').slice(0, 6)
     : members.value.filter(member => options.selected!.value!.includes(objectCapabilityId(member.ref))))
 
   function context() { return { request, attributes: { object: object.value }, parameters: { object: object.value } } }
   async function read(selected: ObjectMember[] = visible.value, background = false) {
-    if (!object.value) return
+    if (!object.value || options.active?.value === false) {
+      readRevision++; readController.abort(); reading = false
+      return
+    }
     readController.abort(); readController = new AbortController(); reading = true; backgroundRead = background
     const current = generation, revision = ++readRevision, api = objectCapabilitiesApi(context()), target = { ...object.value }
     const signal = readController.signal, session = runtime.value
     const stale = () => current !== generation || revision !== readRevision
     const next = { ...values.value }
-    const groups = new Map<string, ObjectMember[]>()
+    const groups = new Map<string, { provider: string; entries: ObjectMember[] }>()
     for (const member of selected) {
       if (member.ref.kind === 'action') continue
       if (!background || !next[objectCapabilityId(member.ref)]) next[objectCapabilityId(member.ref)] = { status: 'loading' }
-      if (member.ref.kind === 'property') groups.set(member.ref.providerId, [...(groups.get(member.ref.providerId) || []), member])
+      if (member.ref.kind === 'property') {
+        const key = JSON.stringify([member.ref.providerId, objectDataPreparation(member)])
+        const group = groups.get(key) || { provider: member.ref.providerId, entries: [] }
+        group.entries.push(member)
+        groups.set(key, group)
+      }
     }
     values.value = next
     const references: Array<{ key: string; value: ObjectReferenceValue }> = []
-    await Promise.all([...groups].map(async ([provider, entries]) => {
+    await Promise.all([...groups.values()].map(async ({ provider, entries }) => {
       try {
         const data = []
-        const keys = [...new Set(entries.flatMap(referencePropertyKeys))]
+        const preparation = [...new Set(entries.map(objectDataPreparation).filter((id): id is string => !!id))]
+        for (const command of preparation) {
+          if (stale()) return
+          if (!members.value.some(member => member.ref.providerId === provider && member.ref.kind === 'query' && member.ref.id === command))
+            throw new Error('Unavailable source preparation query')
+          await api.command(target, provider, command, {}, true, signal)
+        }
+        const keys = [...new Set(entries.flatMap(member => referencePropertyKeys(member, members.value)))]
         for (let offset = 0; offset < keys.length; offset += 128) {
           if (stale()) return
           data.push(...await api.properties(target, provider, keys.slice(offset, offset + 128), signal))
@@ -55,7 +73,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
         const properties = new Map(data.map(row => [row.property, row.value]))
         for (const member of entries) {
           const key = objectCapabilityId(member.ref), value = properties.get(member.ref.id)
-          const reference = referenceValue(member, value, properties)
+          const reference = referenceValue(member, value, properties, target, members.value)
           result[key] = { status: reference ? 'loading' : 'ready', value }
           if (reference) references.push({ key, value: reference })
         }
@@ -68,7 +86,9 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
       }
     }))
     if (stale()) return
-    const resolved = await resolveReferenceNames(references.map(item => item.value), (type, ids) => api.objects(type, ids, signal))
+    const named = await resolveReferenceNames(references.map(item => item.value), (type, ids) => api.objects(type, ids, signal))
+    if (stale()) return
+    const resolved = await resolveReferenceDisplays(named, api, signal)
     if (stale()) return
     values.value = { ...values.value, ...Object.fromEntries(references.map((item, index) => [item.key,
       { ...values.value[item.key], status: 'ready', references: resolved[index] }])) }
@@ -90,13 +110,14 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     controller.abort(); controller = new AbortController()
     readRevision++; readController.abort(); reading = false
     void runtime.value?.dispose(); runtime.value = undefined
-    members.value = []; values.value = {}; failed.value = false
+    members.value = []; models.value = []; values.value = {}; failed.value = false
     if (!object.value) { loading.value = false; return }
     loading.value = true
     runtime.value = dataCapabilityRegistry.createRuntime({ ...context(), runtimeId: `object:${current}:${crypto.randomUUID()}` })
     try {
       const data = await objectCapabilitiesApi(context()).models(object.value.type, object.value.id, controller.signal)
       if (current !== generation) return
+      models.value = data
       members.value = objectMembers(object.value.type, data)
     } catch { if (current === generation) failed.value = true }
     finally { if (current === generation) loading.value = false }
@@ -109,5 +130,5 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     () => { if (!reading) void read(undefined, true) },
     () => { if (backgroundRead) { readRevision++; readController.abort(); reading = false } })
   onBeforeUnmount(() => { generation++; controller.abort(); readController.abort(); void runtime.value?.dispose() })
-  return { members, visible, values, loading, failed, refresh: load, read, getRuntime: () => runtime.value }
+  return { members, models, visible, values, loading, failed, refresh: load, read, getRuntime: () => runtime.value }
 }

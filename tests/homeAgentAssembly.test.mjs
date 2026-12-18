@@ -47,6 +47,7 @@ const router = {
 // Execute production providers, registration declarations and loader. Only transport and browser integration are replaced.
 const load = filename => {
   if (cache.has(filename)) return cache.get(filename)
+  if (filename.endsWith('.json')) return { __esModule: true, default: JSON.parse(readFileSync(filename, 'utf8')) }
   const exports = {}
   cache.set(filename, exports)
   const source = readFileSync(filename, 'utf8').replaceAll('import.meta.glob', '__glob').replaceAll('import.meta.env', '{}')
@@ -57,6 +58,7 @@ const load = filename => {
     ? ['device/Domain', 'device/DashBoard', 'device/Instance', 'device/Product']
     : ['DashBoard', 'Instance']).map(path => [`./views/${path}/homeAgentProvider.ts`, async () => load(resolve(dirname(filename), `views/${path}/homeAgentProvider.ts`))]))
   new Function('require', 'exports', '__glob', 'defineAsyncComponent', code)(id => {
+    if (/\.(vue|svg)(\?raw)?$/.test(id)) return { __esModule: true, default: {} }
     if (filename.endsWith('/register.ts') && id !== 'vue' && !id.includes('agentCapabilities/')) return {}
     if (id === '@jetlinks-web/core') return { request, ndJson: {}, createNdJson: () => ({}) }
     if (id === '@jetlinks-web/utils') return { getToken: () => undefined }
@@ -125,10 +127,16 @@ for (const entry of entries) {
     const result = await invoke(toolsFor(ctx).find(tool => tool.id === 'device_instance_search'), ctx)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url, '/device-instance/detail/_query')
+    assert.deepEqual(calls[0].data.context, {
+      includeTags: false, includeBind: false, includeRelations: false, includeFirmwareInfos: false, includeParent: false,
+    })
     assert.equal(result.summary.menu.path, entry.path)
     assert.equal(result.summary.menu.code, entry.code)
     const item = result.__clientToolOutputs.output1[0]
-    assert.deepEqual(result.summary.items, [item])
+    const { detailLink, detailRoute, ...facts } = item
+    assert.deepEqual(result.summary.items, [facts])
+    assert.ok(facts.markdownLink.endsWith(`](${detailLink})`))
+    assert.ok(detailRoute)
     const link = new URLSearchParams(item.detailLink.slice(1))
     assert.equal(link.get('menu'), entry.code)
     assert.equal(link.get('route'), `${entry.code}/Detail`)
@@ -285,6 +293,13 @@ test('device and product searches publish records, IDs and truthful pagination f
       assert.equal(result.outputBindings.find(binding => binding.name === recordName).recordCount, page.data.length)
       assert.deepEqual(result.__clientToolOutputs.output0, page.data.map(item => item.id))
       assert.equal(result.summary.nextPage, page.complete ? undefined : 1)
+      const rows = result.__clientToolOutputs.output1
+      const type = id === 'device_instance_search' ? 'device' : 'product'
+      assert.deepEqual(rows.map(row => row.reference), page.data.map(({ id }) => ({ type, id })))
+      if (!page.complete) {
+        assert.equal(result.summary.items, undefined)
+        assert.ok(rows.every(row => row.markdownLink))
+      }
     }
   }
 })
@@ -377,6 +392,26 @@ test('home and general navigation reuse registered device types, route parameter
   } finally {
     registry.unregister('navigation-type-test')
     navigationRoutes.delete(routeName)
+  }
+})
+
+test('device lists publish the same scalar columns without losing dictionaries and navigation', async () => {
+  const ctx = context([entries[0]])
+  const general = load(resolve(device, 'agentCapabilities/deviceAnalysis/tools.ts')).createDeviceAnalysisTools()
+    .find(tool => tool.id === 'device_search').build()
+  const record = { id: '1000000000000000001', name: 'Node', state: { value: 'offline', text: 'Offline' },
+    status: 'offline', connectionStatus: 'offline', productName: 'Sensor' }
+  respond = () => ({ total: 1, data: [record] })
+  for (const tool of [toolsFor(ctx).find(item => item.id === 'device_instance_search'), general]) {
+    const result = await invoke(tool, ctx)
+    const binding = result.outputBindings.find(item => item.name === 'device-records')
+    assert.equal(binding.recordPath, '$')
+    assert.deepEqual(binding.fields.map(item => item.name), ['name', 'id', 'stateText', 'productName', 'deviceTypeText'])
+    const [row] = result.__clientToolOutputs.output1
+    assert.equal(row.id, record.id)
+    assert.equal(row.state.value, 'offline')
+    assert.equal(row.stateText, 'IotDeviceDetail.connection.status.offline')
+    assert.ok(row.detailLink || row.navigation)
   }
 })
 

@@ -236,13 +236,24 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .altcha-captcha {
+  --altcha-max-width: 100%;
   display: block;
   margin: 0 auto;
   width: 100%;
 }
 
+.altcha-captcha :deep(.altcha-checkbox-wrap label) {
+  white-space: nowrap;
+}
+
 .altcha-captcha.is-loading {
   pointer-events: none;
   opacity: 0.65;
+}
+
+@media (max-width: 30rem) {
+  .altcha-captcha :deep(.altcha-checkbox-wrap label) {
+    white-space: normal;
+  }
 }
 </style>

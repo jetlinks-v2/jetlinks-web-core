@@ -1,3 +1,21 @@
+export const editableModelFileExtensions = [
+  'py',
+  'pyi',
+  'txt',
+  'md',
+  'json',
+  'yaml',
+  'yml',
+  'toml',
+  'ini',
+  'cfg',
+  'conf',
+  'env',
+  'properties',
+  'xml',
+  'proto'
+]
+
 export interface ModelFile {
   id: string
   modelId?: string

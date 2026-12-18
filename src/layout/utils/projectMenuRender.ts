@@ -23,9 +23,8 @@ type MenuItemRenderContext = {
   icon?: VNode
 }
 
-const getMenuTitle = (item: ProjectMenuRouteRecord) => String(
-  i18n.global.t(String(item.meta?.title || item.name || item.path)),
-)
+// 菜单组装时已解析当前语言的标题，渲染时直接使用。
+export const getMenuTitle = (item: ProjectMenuRouteRecord) => String(item.meta?.title || item.name || item.path)
 
 export const renderPrimaryMenuGroup = ({ item, children }: SubMenuRenderContext) => h(
   Menu.ItemGroup,
@@ -45,11 +44,12 @@ export const createLayoutMenuItemRenderer = (navigate: (path: string) => void) =
     return undefined
   }
 
+  const title = getMenuTitle(item)
   const children: VNode[] = []
   if (icon) children.push(icon)
   children.push(h('span', {
     class: ['ant-pro-menu-item-title', { 'basic-layout-menu-placeholder__title': comingSoon }],
-  }, getMenuTitle(item)))
+  }, title))
 
   if (comingSoon) {
     const badge = item.meta?.menuBadge
@@ -61,6 +61,7 @@ export const createLayoutMenuItemRenderer = (navigate: (path: string) => void) =
 
   return h(Menu.Item, {
     key: item.key || item.path,
+    title,
     disabled: comingSoon || item.meta?.disabled === true,
     danger: item.meta?.danger,
     class: { 'basic-layout-menu-placeholder': comingSoon },

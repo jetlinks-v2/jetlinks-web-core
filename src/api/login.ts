@@ -24,6 +24,11 @@ export const logout = async () => {
     complete(response.success === true)
     return response
   } catch (error) {
+    // 注销时服务端会话已经结束，不能让并发 401 恢复退出前页面。
+    if ((error as { response?: { status?: number } } | null)?.response?.status === 401) {
+      complete(true)
+      return { success: true }
+    }
     complete(false)
     throw error
   }

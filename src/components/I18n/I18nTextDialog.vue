@@ -7,7 +7,7 @@
   </component>
 </template>
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Button, Drawer, Modal } from 'ant-design-vue'
@@ -24,6 +24,7 @@ const mobile = ref(narrow.value)
 watch([() => props.visible, narrow], ([, value], [wasOpen]) => { if (!wasOpen) mobile.value = value }, { flush: 'sync' })
 const { t } = useI18n()
 const editor = ref<InstanceType<typeof I18nTextEditor>>()
+defineExpose({ commit: () => editor.value?.confirm() ?? false, dirty: computed(() => editor.value?.dirty ?? false) })
 </script>
 <style scoped>
 .i18n-text-dialog__actions { display:flex; justify-content:flex-end; gap:var(--space-2); padding-bottom:env(safe-area-inset-bottom); }

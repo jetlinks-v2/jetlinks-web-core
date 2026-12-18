@@ -152,6 +152,7 @@
     &.ant-pro-basicLayout-top,
     &.ant-pro-basicLayout-mix {
       .ant-pro-top-nav-header-menu {
+        position: relative;
         display: flex;
         align-items: center;
         min-width: 0;
@@ -159,6 +160,7 @@
       }
 
       .ant-menu-horizontal {
+        z-index: auto;
         display: inline-flex;
         align-items: center;
         width: fit-content;
@@ -186,7 +188,10 @@
         > .ant-menu-item,
         > .ant-menu-submenu,
         > .ant-menu-overflow-item-rest {
+          position: relative;
+          z-index: 2;
           display: inline-flex;
+          animation: shell-menu-enter 180ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
           align-items: center;
           height: var(--shell-nav-item-height);
           margin: 0;
@@ -237,6 +242,18 @@
           &:hover {
             background: var(--shell-active-bg) !important;
             color: var(--shell-active-ink) !important;
+          }
+        }
+
+        &.has-shell-menu-slider {
+          > .ant-menu-item-selected,
+          > .ant-menu-submenu-selected {
+            background: transparent !important;
+            box-shadow: none !important;
+
+            &:hover {
+              background: transparent !important;
+            }
           }
         }
       }
@@ -457,9 +474,11 @@
         background: var(--shell-surface) !important;
         box-shadow:var(--shadow-shell-island) !important;
         overflow: hidden;
+        animation: shell-sider-enter 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
       }
 
       .ant-pro-sider-body {
+        position: relative;
         flex: 0 1 auto !important;
         min-height: 0;
         overflow-x: hidden !important;
@@ -476,11 +495,14 @@
 
       .ant-pro-sider-menu,
       .ant-menu-inline {
+        z-index: auto;
         background: transparent;
         border-inline-end: 0;
 
         .ant-menu-item,
         .ant-menu-submenu-title {
+          position: relative;
+          z-index: 2;
           height: var(--shell-sider-item-height);
           margin: 0 0 var(--space-1);
           padding-inline: var(--space-3) !important;
@@ -530,6 +552,11 @@
           a .ant-pro-menu-item-title {
             color: var(--shell-active-ink) !important;
           }
+        }
+
+        &.has-shell-menu-slider .ant-menu-item-selected {
+          background: transparent !important;
+          box-shadow: none !important;
         }
       }
 
@@ -753,6 +780,14 @@
               color: var(--shell-active-ink) !important;
             }
           }
+
+          &.has-shell-menu-slider {
+            .ant-menu-item-selected,
+            .ant-menu-submenu-selected > .ant-menu-submenu-title {
+              background: transparent !important;
+              box-shadow: none !important;
+            }
+          }
         }
 
         .shell-sider-collapse {
@@ -812,6 +847,13 @@
       backdrop-filter: none;
       box-shadow:none;
       border-radius: var(--shell-radius-inner);
+    }
+
+    /* 贴合式页签切换为平直底线风格后，移除浮岛白卡内冗余的 U 型边框 */
+    .route-content-surface--panel:has(> .route-content-surface__chrome > .page-chrome--flush) {
+      > .route-content-surface__panel:not(.content-panel--bordered) {
+        border: 0;
+      }
     }
 
     /* 分组左侧二级导航（双栏工作区，1px 发丝线分隔） */
@@ -1025,35 +1067,111 @@
   backdrop-filter: blur(12px) saturate(140%);
 }
 
-/* 下拉浮层（用户菜单、通知、搜索、租户多列导航）统一柔雾圆角与轻阴影 */
-.layout-sidebar-user__menu,
-.ant-pro-menu-popup.tenant-menu-popup > .ant-menu {
+/* 下拉浮层（用户菜单、通知、搜索、折叠侧栏二级菜单与租户多列导航）统一柔雾圆角与轻阴影 */
+.layout-sidebar-user__menu {
   border-color: var(--shell-border);
   border-radius: var(--shell-radius-popover);
-  box-shadow:var(--shadow-shell-island);
+  box-shadow: var(--shadow-shell-island);
 }
 
-.ant-pro-menu-popup.tenant-menu-popup {
-  .ant-menu-item {
-    border-radius: var(--r-pill);
-    color: var(--shell-ink-2);
-    transition:
-      background-color var(--duration-fast) var(--ease-out),
-      color var(--duration-fast) var(--ease-out);
+.ant-menu-submenu-popup.ant-pro-menu-popup {
+  > .ant-menu {
+    border: 1px solid var(--shell-border);
+    border-radius: var(--shell-radius-popover);
+    background: var(--shell-surface-solid);
+    box-shadow: var(--shadow-shell-island);
+  }
 
-    &:hover {
-      background: var(--shell-surface-hover) !important;
-      color: var(--shell-ink-1);
+  &:not(.tenant-menu-popup) {
+    > .ant-menu {
+      min-width: 10.5rem;
+      padding: var(--space-2);
+    }
+
+    .ant-menu-item,
+    .ant-menu-submenu-title {
+      width: 100% !important;
+      height: var(--shell-sider-item-height);
+      margin: 0 0 var(--space-1) !important;
+      padding-inline: var(--space-3) !important;
+      font-size: var(--fs-13);
+      line-height: var(--shell-sider-item-height);
+    }
+
+    > .ant-menu > .ant-menu-item:last-child,
+    > .ant-menu > .ant-menu-submenu:last-child > .ant-menu-submenu-title {
+      margin-bottom: 0 !important;
     }
   }
 
-  .ant-menu-item-selected {
+  .ant-menu-item,
+  .ant-menu-submenu-title {
+    border-radius: var(--r-pill);
+    color: var(--shell-ink-2);
+    font-weight: 500;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+
+    .anticon {
+      color: var(--shell-ink-muted);
+      transition: color var(--duration-fast) var(--ease-out);
+    }
+
+    a {
+      color: inherit;
+    }
+  }
+
+  .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,
+  .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):active,
+  .ant-menu-submenu-title:hover,
+  .ant-menu-submenu-title:active {
+    background: var(--shell-surface-hover) !important;
+    color: var(--shell-ink-1) !important;
+
+    .anticon,
+    a,
+    a .anticon,
+    a .ant-pro-menu-item-title {
+      color: var(--shell-ink-1) !important;
+    }
+  }
+
+  .ant-menu-item-selected,
+  .ant-menu-item-selected:hover,
+  .ant-menu-item-selected:active {
     background: var(--shell-sider-active-bg) !important;
     color: var(--shell-active-ink) !important;
     font-weight: 600;
+    box-shadow: var(--shadow-shell-sider-active);
+
+    .anticon,
+    .ant-menu-title-content,
+    a,
+    a .anticon,
+    a .ant-pro-menu-item-title {
+      color: var(--shell-active-ink) !important;
+    }
+  }
+
+  .ant-menu-submenu-selected > .ant-menu-submenu-title {
+    color: var(--shell-ink-1) !important;
+    font-weight: 600;
+
+    .anticon,
+    .ant-menu-submenu-arrow {
+      color: var(--shell-ink-1) !important;
+    }
+  }
+
+  .ant-menu-item-disabled,
+  .ant-menu-submenu-disabled > .ant-menu-submenu-title {
+    color: var(--layout-menu-item-disabled-color) !important;
 
     .anticon {
-      color: var(--shell-active-ink) !important;
+      color: var(--layout-menu-item-disabled-color) !important;
     }
   }
 }
@@ -1097,6 +1215,107 @@
       .language-switch.ant-btn {
         padding-inline: 0;
       }
+    }
+  }
+}
+
+/* 项目工作台壳层：顶栏中部导航居中；工作台/数据概览无外层白底且铺满画布 */
+.basic-layout-page .ant-pro-basicLayout.cloud-project.cloud-layout-variant-project {
+  .ant-pro-top-nav-header-menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  &.cloud-project--workspace-home {
+    > .ant-layout > .ant-layout > .ant-layout-content,
+    > .ant-layout > .ant-layout-content {
+      padding: var(--space-2) var(--space-6) var(--space-6) !important;
+    }
+
+    .project-layout__content {
+      background: transparent !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      overflow: visible;
+    }
+
+    .project-layout__route-content {
+      padding: 0;
+    }
+  }
+}
+
+/* 顶部与左侧菜单高亮胶囊滑动指示器及菜单组入场动效 */
+.basic-layout-page .ant-pro-basicLayout.cloud-project {
+  .shell-menu-slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, width, height;
+
+    &--horizontal {
+      border-radius: var(--shell-radius-nav-item);
+      background: var(--shell-active-bg);
+      box-shadow: var(--shadow-shell-active);
+    }
+
+    &--vertical {
+      border-radius: var(--r-pill);
+      background: var(--shell-sider-active-bg);
+      box-shadow: var(--shadow-shell-sider-active);
+    }
+
+    &.is-animated {
+      transition:
+        transform 240ms cubic-bezier(0.23, 1, 0.32, 1),
+        width 240ms cubic-bezier(0.23, 1, 0.32, 1),
+        height 240ms cubic-bezier(0.23, 1, 0.32, 1),
+        opacity 150ms ease;
+    }
+  }
+}
+
+@keyframes shell-menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shell-sider-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .basic-layout-page .ant-pro-basicLayout.cloud-project {
+    .ant-menu-horizontal > .ant-menu-item,
+    .ant-menu-horizontal > .ant-menu-submenu,
+    .ant-menu-horizontal > .ant-menu-overflow-item-rest,
+    .ant-layout-sider-children {
+      animation: none;
+    }
+
+    .shell-menu-slider.is-animated {
+      transition: opacity 120ms ease;
     }
   }
 }

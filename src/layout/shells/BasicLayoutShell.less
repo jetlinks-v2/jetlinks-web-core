@@ -50,8 +50,20 @@
   height: var(--chrome-header-height);
   align-items: center;
   gap: var(--space-4);
+  min-width: 0;
+  // Reserve the navigation and the header/slot insets before measuring the toolbar.
+  max-width: calc(100vw - var(--layout-header-navigation-width, 0px) - var(--space-4) - var(--space-2));
   margin-left: auto;
   line-height: var(--chrome-header-height);
+}
+
+@media (max-width: 48rem) {
+  .right-content {
+    --layout-header-label-display: none;
+    --layout-header-action-size: var(--space-8);
+    --layout-header-action-padding: 0;
+    gap: var(--space-1);
+  }
 }
 
 /*
@@ -182,6 +194,7 @@
 
 :deep(.basic-layout-menu-placeholder__content) {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
@@ -190,6 +203,9 @@
 :deep(.basic-layout-menu-placeholder__title) {
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :deep(.basic-layout-menu-placeholder.ant-menu-item-disabled) {

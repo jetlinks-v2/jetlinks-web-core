@@ -41,13 +41,15 @@ export function createComponentLoader(stubs = {}, resolvePath = path => path) {
     const code = transpiled.outputText.replace(/\/\/# sourceMappingURL=.*$/, '') + `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(mapped)).toString('base64')}`
     writeFileSync(output, code)
     const loaded = new Module(output)
+    const ownerRequire=createRequire(filename)
     loaded.filename = output
     loaded.paths = Module._nodeModulePaths(coreRoot)
     cache.set(filename, loaded)
     loaded.require = id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
       if (id === 'vue') return vue
-      if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
+      if (id.endsWith('.css')) return {}
+      if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return ownerRequire(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(sourceRoot, id.slice('@jetlinks-web-core/'.length))
       if(base.endsWith('.css?inline'))return readFileSync(base.slice(0,-'?inline'.length),'utf8')
       const target = [base, `${base}.ts`, `${base}.vue`, resolve(base, 'index.ts')].map(resolvePath).find(item => existsSync(item) && /\.(ts|vue)$/.test(item))
@@ -67,7 +69,7 @@ export const passthrough = name => vue.defineComponent({ name, inheritAttrs: tru
 export const flush = async () => { await vue.nextTick(); await new Promise(resolve => setImmediate(resolve)); await vue.nextTick() }
 
 export function createComponentRenderer() {
-  const ownerDocument = { activeElement: null, body: null }
+  const ownerDocument = { activeElement: null, body: null, listeners:new Map(), addEventListener(type,listener){this.listeners.set(type,listener)},removeEventListener(type,listener){if(this.listeners.get(type)===listener)this.listeners.delete(type)} }
   class TestButton { focus(options) { this.focused = options } get isConnected() { return !!this.parent } get disabled() { return !!this.props.disabled } }
   globalThis.HTMLButtonElement = TestButton
   const node = (type, text = '') => Object.assign(type === 'button' ? new TestButton() : {}, {
@@ -82,7 +84,9 @@ export function createComponentRenderer() {
     get dataset() { return { expressionReference:this.props['data-expression-reference'] } },
     classList:{toggle() {}},
   })
+  ownerDocument.body = node('body')
   const renderer = vue.createRenderer({
+    querySelector: selector => selector === 'body' ? ownerDocument.body : null,
     createElement: type => node(type), createText: text => node('#text', text), createComment: text => node('#comment', text),
     insert(child, parent, anchor) { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = parent; const at = anchor ? parent.children.indexOf(anchor) : -1; at < 0 ? parent.children.push(child) : parent.children.splice(at, 0, child) },
     remove(child) { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },

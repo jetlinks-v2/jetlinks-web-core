@@ -2,6 +2,16 @@
 
 运行时 `/system/Basis` 与 `/init-home` 共用的配置区块。提供平台名称、Logo、页签图标、登录背景、备案信息、高德地图和接口基础地址；不承载 SaaS 域名开通流程。
 
+Logo 图片格式限制：`PlatformImageSetting.vue` 的 `logo` 分支在调用 `ImageUpload` 时恢复原 `src/views/init-home/Basic/components/upload/upload.vue` 的图片格式限制，显式传入 `accept=".jpg,.png,.jfif,.pjp,.pjpeg,.jpeg,image/jpeg,image/png"` 与 `types`（`image/jpeg`、`image/png`、`image/jpg`、`image/jfif`、`image/pjp`、`image/pjpeg`），保留 4 MB 上限与 1:1 裁剪；仅影响运行时 `/system/Basis` 与 `/init-home` 的 Logo 上传，不改公共 `ImageUpload` 默认行为、运营端或后端接口。验证：`node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs` 47 项通过（覆盖 `PlatformImageSetting` + 真实 `ImageUpload` 的 `accept`、允许/拒绝格式与 4 MB 校验，及 ICO / 背景规则回归）；`check-ui-style.mjs` 检查通过；`authentication-manager-ui` 定向 Vite 生产构建通过（35.86 秒）；`vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 报告 509 条既有诊断，`PlatformImageSetting.vue` 无诊断；工作区无独立 lint 脚本，真实浏览器文件选择框过滤仍待登录环境复核（commit/PR: pending）。
+
+设置页与初始化页共用的 `PlatformSettingsLayout.vue` 通过 `PlatformAddressSection.vue` 承载接口基础地址，沿用旧表单的字段名 `base-path` 和两行填写提示，地址格式为 `{http/https}://{前端所在服务器IP地址}:{前端暴露的服务端口}/api`。设置页按区块编辑：非编辑态及无编辑权限时只展示已保存文案，点击标题右侧“编辑”后进入编辑态并切换为“取消 / 保存”；校验或保存失败时保留草稿，支持重试或点击“取消”恢复已保存值并退出编辑态，提交仅写入 `paths` 作用域；初始化 `mode="form"` 仍直接展示输入框并随统一提交保存，SaaS 隐藏及 `PlatformSettingsFields` 扩展位不变。验证：`node --test runtime-ui/jetlinks-web-core/tests/platformSettings.test.mjs runtime-ui/jetlinks-web-core/tests/inlineEditForm.test.mjs` 49 项通过（新增 `paths` 区块编辑状态流转与 `PlatformAddressSection.vue` SFC 行为测试，覆盖默认只读、点击编辑、校验/保存失败保留草稿与取消回退、重试保存、跨区块隔离、无权限只读及初始化表单模式）；`node ui/scripts/check-ui-style.mjs --files jetlinks-web-core/src/components/PlatformSettings/PlatformAddressSection.vue jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue` 通过；`authentication-manager-ui` 定向 Vite 生产构建通过（30.73 秒）；`vue-tsc --noEmit -p runtime-ui/jetlinks-web-core/tsconfig.json` 报告 509 条既有诊断，改动文件无诊断；`git diff --check` 通过；工作区无独立 lint 脚本，真实登录环境浏览器交互与后端持久化待验收（commit/PR: pending）。
+
+基础配置详情页首次加载及读取失败重试时，`PlatformSettingsLayout.vue` 先显示平台外观和高德地图卡片，按可见字段及预览区布局展示骨架，配置就绪后再显示真实值和编辑操作。Chromium 组件验收使用模拟配置，覆盖加载、回显与失败重试；1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本；core 全量类型检查（在 runtime-ui 执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`）报告 511 条错误，均在改动文件之外。
+
+登录背景免裁剪：`PlatformImageSetting.vue` 的背景分支复用 `FileUpload` 与 `uploadByRequest` 直接上传原文件，保留 JPG / PNG、4 MB 限制、宽幅缩略图、上传忙碌状态与 `front.background` 草稿保存链路；Logo 仍使用裁剪，ICO 沿用原文件上传。范围为本组件的基础配置与初始化入口，不改运营端或后端接口。
+
+免裁剪验证：core 中 `node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs` 的 46 项通过，包含 Vue / 样式编译。实际设置组件、`FileUpload` 和上传工具配合模拟文件服务确认原文件字节及文件名不变、JPG / PNG 与 4 MB 校验、忙碌锁定、成功只更新草稿、失败保留原图，以及 ICO、Logo 裁剪分支与只读入口。core 中执行 `node --max_old_space_size=8192 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-basis-background-build -- --module-name authentication-manager-ui` 通过（25.36 秒），保留既有构建警告。在 runtime-ui 中执行 `node node_modules/vue-tsc/bin/vue-tsc.js --noEmit --pretty false -p jetlinks-web-core/tsconfig.json`，前后均为相同的 511 条既有诊断，修改组件无诊断；全量类型检查仍未通过，工作区无独立 lint 脚本。差异空白检查通过；真实浏览器布局、文件服务上传及保存后刷新回显仍待登录环境验收。
+
 ## 平台可选语言
 
 平台初始化和「基础配置 → 平台外观」共用可选语言多选。列表按选择顺序保存到 `front.languages`；已有手动偏好和浏览器语言都不匹配时，使用列表首项。移除后重新选择可调整顺序；清空恢复中、英、日，不配置也可初始化。初始化随整页提交，日常随平台外观保存，草稿不改变当前语言。
@@ -80,9 +90,9 @@
 
 从 `@jetlinks-web-core/components/PlatformSettings` 按需导入，根入口 `@jetlinks-web-core/components` 同样具名导出；不全局注册：
 
-- `PlatformSettingsEditor`：连接当前 system store 的页面容器。`mode="detail"` 的外观和地图按区块保存、接口基础地址逐项保存，`mode="form"` 只维护草稿；可注入 `save`，通过实例 `submit()` 统一校验保存并返回布尔结果。
+- `PlatformSettingsEditor`：连接当前 system store 的页面容器。`mode="detail"` 的外观、地图和接口基础地址均按区块保存，`mode="form"` 只维护草稿；可注入 `save`，通过实例 `submit()` 统一校验保存并返回布尔结果。
 - `PlatformSettingsLayout`：纯配置组合。接收 `model`、`saved`、`mode`、`assets`、`hidden`、`errors`、`loading`、`busy`、`disabled`、`error`、`warning`、`submit(patch)`；发出 `change(patch)`、`reload`、`uploading(key, busy)`。默认插槽承载宿主扩展。
-- `PlatformAppearanceSection`、`PlatformAppearancePreview`、`PlatformMapSection`：可单独组合的外观、预览与地图区块。预览只读取草稿并发出 `locate`，不修改平台全局外观。
+- `PlatformAppearanceSection`、`PlatformAppearancePreview`、`PlatformMapSection`、`PlatformAddressSection`：可单独组合的外观、预览、地图与接口基础地址区块。预览只读取草稿并发出 `locate`，不修改平台全局外观。
 - `PlatformSettingsModel`、`PlatformSettingsPatch`、`PlatformSettingsSource` 等类型：草稿、部分变更及配置源契约。`submit(patch)` 返回 `Promise<{ ok: boolean; error?: string }>`。
 
 ```vue

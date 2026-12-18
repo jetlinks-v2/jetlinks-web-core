@@ -1,10 +1,12 @@
 import {
   APPLICATION_SCOPE_QUERY_KEY,
+  createApplicationCodeUrl,
+  createApplicationRuntimeHref,
   deleteRouteQueryParam,
   getRouteQueryParam,
   setRouteQueryParam,
 } from './application-scope'
-import { createProjectPathRuntimeHref, getProjectCodeFromPathname } from './project-path'
+import { getApplicationIdFromPathname, getProjectIdFromPathname } from './project-path'
 import {
   getProjectStorage, setProjectStorage,
   isProjectStorageEnabled,
@@ -64,7 +66,7 @@ export type ApplicationBootstrapResult = {
 export interface ApplicationAccessDependencies {
   getProjectStorage: typeof getProjectStorage
   setProjectStorage: typeof setProjectStorage
-  createProjectRuntimeHref: typeof createProjectPathRuntimeHref
+  createApplicationRuntimeHref: typeof createApplicationRuntimeHref
   isProjectStorageEnabled: typeof isProjectStorageEnabled
 }
 
@@ -78,7 +80,7 @@ interface ApplicationAccessBootstrapPayload {
 const defaultDependencies: ApplicationAccessDependencies = {
   getProjectStorage,
   setProjectStorage,
-  createProjectRuntimeHref: createProjectPathRuntimeHref,
+  createApplicationRuntimeHref,
   isProjectStorageEnabled,
 }
 
@@ -174,9 +176,8 @@ export const prepareApplicationAccess = (
     return { success: false, reason: 'invalid-target' }
   }
 
-  const runtimeHref = dependencies.createProjectRuntimeHref(applicationCode, options.path || '/')
+  const runtimeHref = dependencies.createApplicationRuntimeHref(applicationCode, options.path || '/')
   const url = new URL(runtimeHref, targetOrigin)
-  setRouteQueryParam(url, APPLICATION_SCOPE_QUERY_KEY, applicationCode)
 
   const crossOrigin = url.origin !== new URL(location.origin).origin
 
@@ -191,7 +192,7 @@ export const prepareApplicationAccess = (
   }
 
   const currentProjectCode = normalizeApplicationCode(options.currentProjectCode)
-    || getProjectCodeFromPathname(location.pathname)
+    || getProjectIdFromPathname(location.pathname)
   const currentProjectStorage = dependencies.getProjectStorage(currentProjectCode)
     || options.accessContext
   if (!currentProjectStorage) {
@@ -235,6 +236,35 @@ const clearBootstrapQuery = (
 ) => {
   deleteRouteQueryParam(url, APPLICATION_ACCESS_BOOTSTRAP_QUERY_KEY)
   history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
+}
+
+/** 在首次路由守卫前承接项目凭据，随后清理地址中的 token。 */
+export const consumeProjectApplicationEntry = (
+  location: ApplicationBootstrapLocation = window.location,
+  history: ApplicationBootstrapHistory = window.history,
+  dependencies: ApplicationAccessDependencies = defaultDependencies,
+): ProjectStorageInfo | undefined => {
+  if (!dependencies.isProjectStorageEnabled()) return
+  const url = new URL(location.href)
+  const route = url.hash.split('?')[0]
+  const projectHome = route === '#/' && getRouteQueryParam(url, 'projectEntry') === 'true'
+  if (route !== '#/application-entry' && !projectHome) return
+  const token = getRouteQueryParam(url, 'token')
+  if (!token) return
+  deleteRouteQueryParam(url, 'token')
+  if (projectHome) deleteRouteQueryParam(url, 'projectEntry')
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  const code = getRouteQueryParam(url, 'pCode')
+  if (!code || url.pathname !== `/${encodeURIComponent(code)}/`) return
+  const project = {
+    domain: code,
+    token,
+    name: getRouteQueryParam(url, 'pName') || undefined,
+    runtime: getRouteQueryParam(url, 'pRuntime') || undefined,
+    id: getRouteQueryParam(url, 'pId') || undefined,
+  }
+  dependencies.setProjectStorage(code, project)
+  return project
 }
 
 const parseBootstrapPayload = (value: string): ApplicationAccessBootstrapPayload | undefined => {
@@ -281,20 +311,19 @@ export const consumeApplicationAccessBootstrap = (
     return { status: 'invalid', reason: 'invalid-bootstrap' }
   }
 
-  let pathnameCode = ''
-  try {
-    pathnameCode = getProjectCodeFromPathname(url.pathname)
-  } catch {
-    clearBootstrapQuery(url, history)
-    return { status: 'invalid', reason: 'application-code-mismatch' }
-  }
-
+  const pathApplicationId = getApplicationIdFromPathname(url.pathname)
+  const pathnameCode = pathApplicationId || getProjectIdFromPathname(url.pathname)
   if (pathnameCode !== payload.applicationCode) {
     clearBootstrapQuery(url, history)
     return { status: 'invalid', reason: 'application-code-mismatch' }
   }
 
-  if (getRouteQueryParam(url, APPLICATION_SCOPE_QUERY_KEY) !== payload.applicationId) {
+  const queryScope = getRouteQueryParam(url, APPLICATION_SCOPE_QUERY_KEY)
+  // 规范入口无需额外 Scope，但交接中的各个应用标识必须一致。旧入口仍须显式声明 Scope。
+  const storedScope = payload.projectStorage.scope
+  const pathMismatch = pathApplicationId && (pathApplicationId !== payload.applicationId
+    || (storedScope && storedScope !== pathApplicationId))
+  if (pathMismatch || (queryScope ?? pathApplicationId) !== payload.applicationId) {
     clearBootstrapQuery(url, history)
     return { status: 'invalid', reason: 'application-scope-mismatch' }
   }
@@ -325,7 +354,7 @@ export const createApplicationAccessDisplayUrl = (
 
   try {
     const origin = resolveTargetOrigin(domain, baseUrl)
-    return origin ? new URL(`/${encodeURIComponent(applicationCode)}`, origin).toString() : ''
+    return origin ? createApplicationCodeUrl(applicationCode, origin) : ''
   } catch {
     return ''
   }

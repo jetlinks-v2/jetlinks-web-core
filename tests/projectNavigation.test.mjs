@@ -34,6 +34,7 @@ function createLoader(stubs = {}, env = {}) {
 
 const runtimeStubs = {
   './project-storage': {}, './request-context': {}, './deployment': {},
+  './consts': { isSubApp: false },
   '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
 }
 
@@ -69,7 +70,7 @@ const menuTree = () => [{ path: '/a', name: 'a', children: [
   { path: '/b/users', name: 'users', children: [{ path: '/b/users/list', name: 'user-list' }] },
 ] }]
 
-function harness(t, { variant = 'project', menus = menuTree(), path = '/a/list/second' } = {}) {
+function harness(t, { variant = 'project', menus = menuTree(), path = '/a/list/second', narrow = vue.ref(false) } = {}) {
   const scope = vue.effectScope()
   t.after(() => { scope.stop(); delete globalThis.window })
   let globalAgentCalls = 0
@@ -80,7 +81,7 @@ function harness(t, { variant = 'project', menus = menuTree(), path = '/a/list/s
   const load = createLoader({
     ...runtimeStubs,
     'vue-router': { useRoute: () => route, useRouter: () => ({ push: target => { pushes.push(target); return Promise.resolve() } }) },
-    '@vueuse/core': { useWindowScroll: () => ({ y: vue.ref(0) }) },
+    '@vueuse/core': { useMediaQuery: () => narrow, useWindowScroll: () => ({ y: vue.ref(0) }) },
     pinia: { storeToRefs: vue.toRefs },
     '@jetlinks-web-core/hooks': { useResponsiveLayoutDimensions: () => ({ layoutConfig: vue.ref({}) }) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => store },
@@ -200,13 +201,52 @@ test('deep link opens ancestors only; repeated primary selection keeps page and 
 })
 
 test('query changes, equivalent menu refresh and width correction preserve manual collapse', async t => {
-  const { controller: c, route, store } = harness(t)
+  const narrow = vue.ref(true)
+  const { controller: c, route, store } = harness(t, { narrow })
+  c.state.collapsed = false
   c.handleOpenKeysChange([])
   route.query = { page: '2' }
   store.siderMenus = menuTree()
   c.state.collapsed = true
+  narrow.value = false
   await vue.nextTick()
   assert.deepEqual(c.state.openKeys, [])
+  assert.equal(c.state.collapsed, false)
+})
+
+test('mobile sidebar overlays the page and closes on navigation without resetting query state', async t => {
+  const narrow = vue.ref(true)
+  const { controller: c, route } = harness(t, { narrow })
+  assert.equal(c.config.value.fixSiderbar, false)
+  assert.equal(c.config.value.classNames['cloud-project--narrow'], true)
+  assert.equal(c.config.value.splitMenus, false)
+  assert.equal(c.config.value.topHeaderMenuRender(), null)
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  assert.deepEqual(c.layoutOpenKeys.value, [])
+  c.handleOpenKeysChange([])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  c.state.collapsed = false
+  assert.deepEqual(c.layoutOpenKeys.value, ['/a', '/a/list'])
+  assert.equal(c.logoWidth.value.width, '100%')
+  route.query = { draft: 'kept' }
+  await vue.nextTick()
+  assert.equal(c.state.collapsed, false)
+  route.path = '/a/list/first'
+  await vue.nextTick()
+  assert.equal(c.state.collapsed, true)
+  assert.deepEqual(c.layoutOpenKeys.value, [])
+  narrow.value = false
+  await vue.nextTick()
+  assert.equal(c.config.value.fixSiderbar, true)
+  assert.equal(c.state.collapsed, false)
+  assert.equal(c.logoWidth.value.width, `${c.config.value.siderWidth}px`)
+  assert.deepEqual(route.query, { draft: 'kept' })
+})
+
+test('narrow top navigation retains its existing layout', t => {
+  const { controller: c } = harness(t, { variant: 'tenant', narrow: vue.ref(true) })
+  assert.equal(c.config.value.fixSiderbar, true)
+  assert.equal(c.config.value.classNames['cloud-project--narrow'], false)
   assert.equal(c.state.collapsed, false)
 })
 
@@ -242,6 +282,41 @@ test('top navigation remains uncontrolled', t => {
 test('application primary menus have no expandable sidebar groups', t => {
   const { controller: c } = harness(t, { variant: 'application' })
   assert.deepEqual(c.state.openKeys, [])
+  assert.deepEqual(c.applicationSidebarMenus.value.map(menu => [menu.path, menu.children]), [
+    ['/a', undefined], ['/b', undefined],
+  ])
+  assert.equal(c.applicationSidebarActive.value, false)
+})
+
+test('opted-in application menu keeps authorized descendants and selects the deep link', async t => {
+  const menus = menuTree()
+  menus[0].meta = { applicationSidebar: true }
+  menus[0].children[0].children.shift()
+  const { controller: c, route, pushes } = harness(t, { variant: 'application', menus })
+  c.layoutModeOverride.value = 'side'
+  await vue.nextTick()
+
+  assert.deepEqual(c.applicationSidebarMenus.value[0], menus[0])
+  assert.equal(c.applicationSidebarMenus.value[1].children, undefined)
+  assert.equal(c.applicationSidebarActive.value, true)
+  assert.deepEqual(c.applicationSidebarSelectedKeys.value, ['/a/list/second'])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/list'])
+  c.handleOpenKeysChange(['/a'])
+  route.query = { page: '2' }
+  await vue.nextTick()
+  assert.deepEqual(c.state.openKeys, ['/a'])
+
+  c.handlePrimaryMenuClick({ key: '/a/groups/first' })
+  assert.deepEqual(pushes, ['/a/groups/first'])
+  route.path = '/a/groups/first'
+  await vue.nextTick()
+  assert.deepEqual(c.applicationSidebarSelectedKeys.value, ['/a/groups/first'])
+  assert.deepEqual(c.state.openKeys, ['/a', '/a/groups'])
+
+  route.path = '/b/users/list'
+  await vue.nextTick()
+  assert.equal(c.applicationSidebarActive.value, false)
+  assert.deepEqual(c.state.openKeys, [])
 })
 
 test('disabled and coming-soon children are skipped', t => {
@@ -255,6 +330,19 @@ test('disabled and coming-soon children are skipped', t => {
   c.handlePrimaryMenuClick({ key: '/b/disabled' })
   c.handlePrimaryMenuClick({ key: '/b/soon' })
   assert.deepEqual(pushes, ['/b/users/list'])
+})
+
+test('menu items and groups display the resolved menu title without another translation lookup', () => {
+  const load = createLoader({
+    '@jetlinks-web-core/locales': { global: { t: assert.fail } },
+  })
+  const { createLayoutMenuItemRenderer, renderPrimaryMenuGroup } = load(resolve(src, 'layout/utils/projectMenuRender.ts'))
+  const item = { path: '/project/overview', name: 'project/Overview', meta: { title: '概览' } }
+  const node = createLayoutMenuItemRenderer(() => {})({ item })
+  const link = node.children.default()
+  const anchor = link.children.default({ href: item.path })
+  assert.equal(anchor.children[0].children, '概览')
+  assert.equal(renderPrimaryMenuGroup({ item, children: [] }).children.title(), '概览')
 })
 
 test('renderer routes once and retains query, modified clicks, links and disabled badges', async () => {
@@ -289,4 +377,31 @@ test('renderer routes once and retains query, modified clicks, links and disable
   assert.equal(render({ item: { path: 'https://example.com' } }), undefined)
   assert.equal(render({ item: { path: '/a', meta: { target: '_blank' } } }), undefined)
   assert.equal(render({ item: { path: '/soon', meta: { menuBadge: { type: 'comingSoon' } } } }).props.disabled, true)
+})
+
+test('sidebar submenu items truncate long localized labels with ellipsis and expose full title', async () => {
+  const less = require('less')
+  const load = createLoader({
+    '@jetlinks-web-core/locales': { global: { t: assert.fail } },
+  })
+  const { createLayoutMenuItemRenderer } = load(resolve(src, 'layout/utils/projectMenuRender.ts'))
+  const item = { path: '/link/type', name: 'link/Type', meta: { title: 'ネットワークコンポーネント' } }
+  const node = createLayoutMenuItemRenderer(() => {})({ item })
+  assert.equal(node.props.title, 'ネットワークコンポーネント')
+
+  const { css } = await less.render(readFileSync(resolve(src, 'style/layout.less'), 'utf8'), {
+    filename: resolve(src, 'style/layout.less'),
+  })
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;[^}]*min-width:\s*0;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s+\.ant-pro-menu-item-title\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s+\.ant-menu-submenu-title\s*\{[^}]*padding-inline-end:\s*var\(--space-8\)\s*!important;/,
+  )
 })

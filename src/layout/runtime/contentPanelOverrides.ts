@@ -14,7 +14,10 @@ import type {
  *
  * 这里把声明挪到代码侧：模块在自己的 `index.ts` 里实现 `getContentPanelOverrides()`。
  */
-const overrides = new Map<string, ContentPanelOverride>()
+const overrides = new Map<string, ContentPanelOverride>([
+  ['project/Workbench', false],
+  ['/workbench', false],
+])
 
 let collected = false
 

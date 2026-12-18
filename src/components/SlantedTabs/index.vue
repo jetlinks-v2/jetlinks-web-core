@@ -1,5 +1,5 @@
 <template>
-  <div class="slanted-tabs" :class="{ 'is-mouse-only': !keyboard, 'slanted-tabs--small': size === 'small', 'slanted-tabs--flush': flush, 'slanted-tabs--fill': fill }" :aria-busy="state.loading || undefined">
+  <div class="slanted-tabs" :class="{ 'is-mouse-only': !keyboard, 'slanted-tabs--small': size === 'small', 'slanted-tabs--auto': size === 'auto', 'slanted-tabs--flush': flush, 'slanted-tabs--fill': fill }" :aria-busy="state.loading || undefined">
     <DefineTabLabel v-slot="{ option }">
       <slot name="tab" :option="option" :active="option.key === selectedKey">
         <AIcon v-if="option.icon" class="slanted-tabs__icon" :type="option.icon" aria-hidden="true" />
@@ -21,8 +21,7 @@
           @scroll="onScroll"
         >
           <div ref="listRef" class="slanted-tabs__list">
-            <div v-for="(option, index) in options" :key="option.key" class="slanted-tabs__item"
-              :style="{ '--tab-layer': option.key === selectedKey ? options.length + 1 : options.length - index }">
+            <div v-for="option in options" :key="option.key" class="slanted-tabs__item">
               <button
                 :id="tabId(option.key)"
                 type="button"
@@ -37,12 +36,9 @@
                 @mousedown="onTabMousedown"
                 @keydown="onKeydown($event, option.key)"
               >
-                <svg v-if="option.key === selectedKey" class="slanted-tabs__outline" viewBox="0 0 128 40" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                  <path :d="outlinePath(index === 0)" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" />
-                </svg>
                 <span class="slanted-tabs__label"><TabLabel :option="option" /></span>
               </button>
-            <span v-if="$slots['tab-extra']" class="slanted-tabs__extra"><slot name="tab-extra" :option="option" /></span>
+              <span v-if="$slots['tab-extra']" class="slanted-tabs__extra"><slot name="tab-extra" :option="option" /></span>
             </div>
           </div>
         </div>
@@ -140,7 +136,7 @@ interface SlantedTabsEmits {
 const props = defineProps({
   fill: { type: Boolean, default: false },
   flush: { type: Boolean, default: false },
-  size: { type: String as PropType<'default' | 'small'>, default: 'default' },
+  size: { type: String as PropType<'default' | 'small' | 'auto'>, default: 'default' },
   options: {
     type: Array as PropType<SlantedTabOption[]>,
     default: () => [],
@@ -164,16 +160,6 @@ const props = defineProps({
 })
 
 const emit = defineEmits<SlantedTabsEmits>()
-const outlinePaths = {
-  first: 'M0 40V8A8 8 0 0 1 8 0H113.44A8 8 0 0 1 121.28 6.43L128 40',
-  joined: 'M0 40L6.72 6.43A8 8 0 0 1 14.56 0H113.44A8 8 0 0 1 121.28 6.43L128 40',
-  flushFirst: 'M113.44 0A8 8 0 0 1 121.28 6.43L128 40',
-  flushJoined: 'M0 40L6.72 6.43A8 8 0 0 1 14.56 0M113.44 0A8 8 0 0 1 121.28 6.43L128 40',
-}
-function outlinePath(first: boolean) {
-  if (props.flush) return first ? outlinePaths.flushFirst : outlinePaths.flushJoined
-  return first ? outlinePaths.first : outlinePaths.joined
-}
 const { t } = useI18n()
 const [DefineTabLabel, TabLabel] = createReusableTemplate<{ option: SlantedTabOption }>()
 const { selectedKey, visitedKeys, select, onTabMousedown, onKeydown, tabId, panelId } = useSlantedTabs(props, emit)

@@ -65,6 +65,7 @@ export interface DomainAgentToolResult<T> {
   scope: {
     type: 'project'
     name?: string
+    subject?: { type: string; id: string }
   }
   timeRange?: DomainAgentTimeRange
   filters?: Record<string, unknown>
@@ -277,6 +278,14 @@ export interface DomainAgentTimeScopeDescriptions {
   endTime: string
 }
 
+const domainTimeBinding = {
+  rangeArgument: 'timeRange',
+  startArgument: 'startTime',
+  endArgument: 'endTime',
+  customValue: 'custom',
+  encoding: 'date-time',
+} as const
+
 /**
  * Defines one discriminated time scope for model-facing question-data tools.
  * The root constraint is serialized by the shared client-tool adapter, so owning modules never handle `_schema`.
@@ -288,6 +297,7 @@ export const createDomainAgentTimeScopeContract = (
   parameterSchema: AiClientToolParameterSchema
   inputAlternatives: ClientToolInputAlternative[]
   temporal: ClientToolTemporalAuthoring<Record<string, unknown>>
+  temporalArgumentBinding: typeof domainTimeBinding & { semantic: 'temporal' }
 } => ({
   inputs: [
     {
@@ -357,12 +367,9 @@ export const createDomainAgentTimeScopeContract = (
     },
   ],
   temporal: defineClientToolTemporalRange<Record<string, unknown>>({
-    rangeArgument: 'timeRange',
-    startArgument: 'startTime',
-    endArgument: 'endTime',
-    customValue: 'custom',
-    encoding: 'date-time',
+    ...domainTimeBinding, resolveArguments: bindDomainAgentTimeRange,
   }),
+  temporalArgumentBinding: { semantic: 'temporal', ...domainTimeBinding },
 })
 
 const domainAgentProperty = (
@@ -400,6 +407,13 @@ export const domainAgentResultValueType = (
       type: 'object',
       properties: [
         domainAgentProperty('type', domainAgentEnumValueType(['project']), true),
+        domainAgentProperty('subject', {
+          type: 'object',
+          properties: [
+            domainAgentProperty('type', { type: 'string' }, true),
+            domainAgentProperty('id', { type: 'string' }, true),
+          ],
+        }),
         domainAgentProperty('name', { type: 'string' }),
       ],
     }, true),
@@ -565,6 +579,16 @@ export const resolveDomainAgentTimeRange = (
   return { start, end, label }
 }
 
+/** Freeze only declared presets. Explicit user windows and older hosts keep their existing behavior. */
+export const bindDomainAgentTimeRange = (
+  args: Record<string, unknown>,
+  turnStartedAt?: number,
+) => {
+  if (!Number.isFinite(turnStartedAt) || !args.timeRange || args.timeRange === 'custom') return args
+  const { start, end } = resolveDomainAgentTimeRange(args, { now: turnStartedAt })
+  return { ...args, timeRange: 'custom', startTime: start, endTime: end }
+}
+
 export const resolveDomainAgentInteger = (
   value: unknown,
   options: { name: string; defaultValue: number; min: number; max: number },
@@ -649,6 +673,7 @@ export const createDomainAgentToolResult = <T>(
     /** Required whenever the compatibility `total` field is emitted. */
     cardinality?: DomainAgentCardinality
     scopeName?: string
+    subject?: DomainAgentToolResult<T>['scope']['subject']
     evidenceCoverage?: string
     supportsAbsenceClaim?: boolean
     /** Machine-verifiable fields; never inferred from the user-facing summary. */
@@ -660,6 +685,7 @@ export const createDomainAgentToolResult = <T>(
 ): DomainAgentToolResult<T> => {
   const {
     scopeName,
+    subject,
     status,
     truncated,
     requestSatisfied,
@@ -689,10 +715,11 @@ export const createDomainAgentToolResult = <T>(
       ? 'partial'
       : 'ok')
   const complete = resolvedStatus !== 'partial' && !truncated && !incompletePage
+  const covered = complete && !(resolvedStatus === 'empty' && supportsAbsenceClaim === false)
   const base: DomainAgentResultContext<T> = {
     ...result,
     status: resolvedStatus,
-    scope: { type: 'project', ...(scopeName ? { name: scopeName } : {}) },
+    scope: { type: 'project', ...(scopeName ? { name: scopeName } : {}), ...(subject ? { subject } : {}) },
     truncated: displayTruncated ?? truncated ?? false,
   }
   if (resolvedStatus === 'forbidden' || resolvedStatus === 'unavailable') {
@@ -711,8 +738,9 @@ export const createDomainAgentToolResult = <T>(
     complete,
     // Source coverage and presentation omission are separate evidence axes.
     truncated: displayTruncated ?? truncated ?? false,
-    requestSatisfied: requestSatisfied ?? complete,
-    exhaustive: exhaustive ?? complete,
+    // Completing an empty read does not prove absence when the source disclaims it.
+    requestSatisfied: requestSatisfied ?? covered,
+    exhaustive: exhaustive ?? covered,
     displayTruncated: displayTruncated ?? truncated ?? false,
     resultStatus: resolvedStatus,
     evidenceCoverage: evidenceCoverage || 'filtered-query',

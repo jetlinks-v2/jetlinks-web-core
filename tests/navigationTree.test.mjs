@@ -105,7 +105,7 @@ test('permanent search clears on Escape and then allows the drawer to handle it'
   assert.equal(event.prevented, 1)
 })
 
-test('public wrapper forwards native events, fields and slots, with metadata beside the name', async t => {
+test('public wrapper forwards native events, fields and slots, with a shared metadata and action cell', async t => {
   const previousElement = globalThis.Element
   let dragContent = { dataset: { nodeDraggable: 'false' }, getBoundingClientRect: () => ({ left: 120, top: 40, width: 160, height: 28 }) }
   class DragTarget { closest() { return { querySelector: () => dragContent } } }
@@ -126,7 +126,7 @@ test('public wrapper forwards native events, fields and slots, with metadata bes
   const received = [], state = reactive({ expandedKeys: [0], searchValue: '', selectedKeys: [0], 'aria-label': 'Directory' })
   const { renderer, root } = createComponentRenderer()
   const app = renderer.createApp({ setup: () => () => h(NavigationTree, {
-    ...state, searchable: true, draggable: true, treeData: data(), searchNodeKey: 0, class: 'caller-class', style: { height: '300px' },
+    ...state, density: 'compact', searchable: true, draggable: true, treeData: data(), searchNodeKey: 0, class: 'caller-class', style: { height: '300px' },
     onSelect: (...args) => received.push(['select', ...args]),
     onDrop: info => received.push(['drop', info]),
     'onUpdate:expandedKeys': keys => received.push(['expanded', keys]),
@@ -136,7 +136,8 @@ test('public wrapper forwards native events, fields and slots, with metadata bes
   const viewport = root.children[0]
   assert.match(viewport.props.class, /caller-class/)
   assert.equal(viewport.props.style.height, '300px')
-  assert.equal(inner.attrs.class, undefined)
+  assert.equal(inner.attrs.class, 'jet-tree jet-tree--compact')
+  assert.equal(inner.attrs.density, undefined)
   assert.equal(inner.attrs['aria-label'], 'Directory')
   assert.equal(inner.props.virtual, false)
   assert.equal(inner.props.prefixCls, 'navigation-tree-native', 'use native Tree geometry without global ant-tree overrides')
@@ -147,8 +148,13 @@ test('public wrapper forwards native events, fields and slots, with metadata bes
   state['aria-label'] = 'Renamed directory'; await nextTick()
   assert.equal(inner.attrs['aria-label'], 'Renamed directory')
   assert.deepEqual(inner.props.selectedKeys, [0])
-  assert.deepEqual(Object.keys(inner.slots).sort(), ['icon', 'title'])
-  assert.ok(walk(root, node => node.props.class === 'navigation-tree__main').some(node => textContent(node).includes('All7')))
+  assert.deepEqual(Object.keys(inner.slots).sort(), ['icon', 'switcherIcon', 'title'])
+  assert.ok(walk(root, node => node.props.class === 'navigation-tree__main').some(node => textContent(node).includes('All')))
+  const tail = walk(root, node => node.props.class === 'navigation-tree__tail')[0]
+  assert.equal(textContent(tail), '7Menu')
+  let stopped = false
+  tail.props.onClick({ stopPropagation: () => { stopped = true } })
+  assert.equal(stopped, true)
   received.length = 0
   const dragImages = []
   const dragEvent = { target: new DragTarget(), clientX: 160, clientY: 54, defaultPrevented: false, preventDefault() { this.defaultPrevented = true }, stopPropagation() {}, dataTransfer: { setDragImage: (...args) => dragImages.push(args) } }

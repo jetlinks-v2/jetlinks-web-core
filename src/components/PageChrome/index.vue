@@ -1,6 +1,6 @@
 <template>
   <Teleport :to="teleportTarget" :disabled="!isTargetReady">
-    <div class="page-chrome" :class="{ 'page-chrome--flush': flush }">
+    <div v-bind="$attrs" class="page-chrome" :class="{ 'page-chrome--flush': flush }">
       <slot />
     </div>
   </Teleport>
@@ -10,7 +10,7 @@
 import { computed, onMounted, shallowRef } from 'vue'
 import { usePageChromeTarget } from '@jetlinks-web-core/layout/hooks/usePageChromeTarget'
 
-defineOptions({ name: 'PageChrome' })
+defineOptions({ name: 'PageChrome', inheritAttrs: false })
 
 /**
  * 页面头部（返回按钮、卡片切换、页签等）容器：把内容送到布局壳层预留的
@@ -45,6 +45,10 @@ onMounted(() => {
 .page-chrome {
   min-width: 0;
   flex: 0 0 auto;
+
+  &:empty {
+    display: none;
+  }
 
   &--flush {
     /* 让选中页签覆盖正文面板的阴影，保持同色接缝连续。 */

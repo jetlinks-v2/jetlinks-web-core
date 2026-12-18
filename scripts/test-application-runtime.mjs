@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import 'vue-router'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -15,6 +16,7 @@ await mkdir(cacheRoot, { recursive: true })
 const outputRoot = await mkdtemp(path.join(cacheRoot, 'application-runtime-'))
 let bundleIndex = 0
 const source = name => path.join(root, 'src', name).replaceAll('\\', '/')
+const saasEntry = path.resolve(root, '../modules/saas-manager-ui/index.ts')
 const memoryStorage = () => {
   const values = new Map()
   return {
@@ -93,6 +95,7 @@ const fixtures = {
     export const setToken = token => localStorage.setItem('X-Access-Token', token)
     export const removeToken = () => {}
     export const encrypt = value => value
+    export const getModuleRoutesMap = () => ({})
     export const onlyMessage = (...args) => globalThis.__applicationRuntimeTest.messages.push(args)
     export const LocalStore = {
       get: key => localStorage.getItem(key),
@@ -145,12 +148,13 @@ const fixtures = {
     export { useAuthStore } from '${source('store/auth.ts')}'
     export { useBusinessApplicationStore } from '${source('store/businessApplication.ts')}'
     export { useMenuStore } from '${source('store/menu.ts')}'
+    export { handleSiderBreadcrumb } from '${source('store/menu.ts')}'
   `,
   '@jetlinks-web-core/router/globModules': `export const collectCoreRouteOverrides = () => globalThis.__applicationRuntimeTest.coreRouteOverrides; export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })`,
   '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
   'basic-routes': `
-    export { USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
-    export const Login = { path: '/login', name: 'Login', component: {} }
+    export { WORKBENCH_ROUTE, USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
+    export { LOGIN_ROUTE } from '${source('router/basic.ts')}'
     export const Forbidden = { path: '/403', name: 'Forbidden', component: {}, meta: { skipMenuFetch: true } }
   `,
   'vue-router': `export * from 'vue-router-real'; import { createMemoryHistory } from 'vue-router-real'; export const createWebHashHistory = createMemoryHistory; export const useRoute = () => globalThis.__applicationRuntimeTest.route;`,
@@ -163,7 +167,7 @@ const createState = () => ({
   route: { query: {}, params: {} },
   requests: [],
   messages: [],
-  user: { userInfo: { id: 'user' }, isAdmin: true, isSubAccount: false, init() {}, async getUserInfo() {} },
+  user: { userInfo: { id: 'user' }, isAdmin: true, isSubAccount: false, isCurrentSession: () => true, async resolvePlatformAdmin() { return false }, init() {}, async getUserInfo() {} },
   microApplication: { appList: ['loaded'], findAppById() {}, init() {} },
   system: {
     layout: { title: '项目' }, isSessionInitializedFor: () => true,
@@ -171,11 +175,11 @@ const createState = () => ({
   },
 })
 
-const bundle = async (environment, runtimeScope = 'project', subApp = false, coreRouteOverrides = []) => {
+const bundle = async (environment, runtimeScope = 'project', subApp = false, options = {}) => {
   globalThis.localStorage = memoryStorage()
   localStorage.setItem('X-Access-Token', 'test-token')
   globalThis.window = {
-    location: new URL(applicationUrl), sessionStorage: memoryStorage(),
+    location: new URL(options.url || applicationUrl), sessionStorage: memoryStorage(),
     addEventListener() {}, removeEventListener() {},
     __MICRO_APP_ENVIRONMENT__: subApp,
     microApp: { getGlobalData: () => ({ api: {} }) },
@@ -183,10 +187,27 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, cor
   globalThis.sessionStorage = window.sessionStorage
   globalThis.location = window.location
   globalThis.document = { title: '' }
-  globalThis.__applicationRuntimeTest = { ...createState(), coreRouteOverrides }
+  globalThis.__applicationRuntimeTest = { ...createState(), coreRouteOverrides: options.coreRouteOverrides ?? [] }
+  const boundaries = { ...fixtures }
+  boundaries['vue-router'] += 'export const useRouter = () => globalThis.__applicationRuntimeTest.router;'
+  if (options.saas) {
+    const moduleDiscovery = `
+      import saas from '${saasEntry}'
+      export const modules = () => ({ saas: { name: 'saas-manager-ui', default: saas } })
+    `
+    boundaries['@jetlinks-web-core/utils'] = fixtures['@jetlinks-web-core/utils']
+      .replace('export const modules = () => ({})', moduleDiscovery)
+    boundaries['@jetlinks-web-core/utils/modules'] = moduleDiscovery + '\nexport const getModulesMenu = () => [];'
+    boundaries['@jetlinks-web-core/router/globModules'] = `
+      import saas from '${saasEntry}'
+      export const collectCoreRouteOverrides = () => saas.getCoreRouteOverrides()
+      export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })
+    `
+  }
   const built = await build({
     stdin: {
       contents: `
+        export { default as router } from '${source('router/index.ts')}'
         export * as scope from '${source('utils/application-scope.ts')}'
         export * as runtime from '${source('utils/project-runtime.ts')}'
         export * as context from '${source('utils/request-context.ts')}'
@@ -194,14 +215,16 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, cor
         export { useBusinessApplicationStore } from '${source('store/businessApplication.ts')}'
         export { useMenuStore } from '${source('store/menu.ts')}'
         export { useAuthStore } from '${source('store/auth.ts')}'
+        export { useProjectRouter } from '${source('hooks/useProjectRouter.ts')}'
         export { useLoginSuccess } from '${source('views/login/hooks/useLoginSuccess.ts')}'
+        ${options.saas ? `export { useLoginSuccess as useSaasLoginSuccess } from '${path.dirname(saasEntry)}/views/login/hooks/useLoginSuccess.ts'` : ''}
         export { useReloginForm } from '${source('views/relogin/components/useReloginForm.ts')}'
         export { useUserStore as useSessionUserStore } from '${source('store/user.ts')}'
         export { DefaultApplicationEntryError } from '${source('router/default-entry.ts')}'
         export { useBasicLayoutVariant } from '${source('layout/hooks/useBasicLayoutVariant.ts')}'
         export { initAxios } from '${source('package.ts')}'
         export { prepareApplicationAccess } from '${source('utils/application-access.ts')}'
-        export { default as router } from '${source('router/index.ts')}'
+        export { resolveCoreRoutes } from '${source('router/coreRoutes.ts')}'
       `,
       resolveDir: root,
     },
@@ -217,15 +240,23 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, cor
     plugins: [{
       name: 'external-boundaries',
       setup(builder) {
+        // 生产 SaaS 路由和菜单保持真实，仅隔离样式、页面组件及 Vite 文件扫描。
+        builder.onLoad({ filter: /[/\\]saas-manager-ui[/\\]index\.ts$/ }, async args => ({
+          contents: (await readFile(args.path, 'utf8')).replace(/import\.meta\.glob\([^\n]+\)/g, '{}'),
+          loader: 'ts', resolveDir: path.dirname(args.path),
+        }))
         // Vite 的菜单资源发现属于模块扫描边界；保留生产语言解析及菜单生成逻辑。
-        builder.onLoad({ filter: /[/\\]menuLocale\.ts$/ }, async args => ({
-          contents: (await readFile(args.path, 'utf8')).replace(/import\.meta\.glob\([^\n]+\)/, '{}'),
+        builder.onLoad({ filter: /[/\\](menuLocale|modules)\.ts$/ }, async args => ({
+          contents: (await readFile(args.path, 'utf8')).replace(/import\.meta\.glob\([^\n]+\)/g, '{}'),
           loader: 'ts', resolveDir: path.dirname(args.path),
         }))
         builder.onResolve({ filter: /.*/ }, args => {
           const importer = args.importer.replaceAll('\\', '/')
           if (args.path === 'vue-router-real') return { path: 'vue-router', external: true }
           if (args.path.endsWith('.vue')) return { path: args.path, namespace: 'fixture' }
+          if (importer === saasEntry && (args.path === './register' || args.path.endsWith('.less'))) {
+            return { path: 'saas-ui-boundary', namespace: 'fixture' }
+          }
           let key = args.path
           if (key.startsWith('@/')) key = `@jetlinks-web-core/${key.slice(2)}`
           if (args.path === './menuLocale') key = '@jetlinks-web-core/utils/menuLocale'
@@ -233,11 +264,11 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, cor
           if (args.path === './application' && importer.includes('/store/')) key = '@jetlinks-web-core/store/application'
           if (args.path === './globModules' && importer.endsWith('/router/index.ts')) key = '@jetlinks-web-core/router/globModules'
           if (args.path === './basic' && importer.endsWith('/router/coreRoutes.ts')) key = 'basic-routes'
-          if (fixtures[key]) return { path: key, namespace: 'fixture' }
+          if (boundaries[key]) return { path: key, namespace: 'fixture' }
           if (key === '@jetlinks-web-core/router') return { path: source('router/index.ts') }
           if (key.startsWith('@jetlinks-web-core/')) return { path: source(`${key.slice('@jetlinks-web-core/'.length)}.ts`) }
         })
-        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: fixtures[args.path] || 'export default {}', resolveDir: root }))
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: boundaries[args.path] || 'export default {}', resolveDir: root }))
       },
     }],
   })
@@ -255,7 +286,7 @@ const reset = (api, url = applicationUrl) => {
   globalThis.location = window.location
   localStorage.clear()
   localStorage.setItem('X-Access-Token', 'test-token')
-  globalThis.__applicationRuntimeTest = createState()
+  globalThis.__applicationRuntimeTest = { ...createState(), router: api.router }
   api.initAxios()
   api.startup.resetRouteStartupState()
   setActivePinia(createPinia())
@@ -275,6 +306,111 @@ const withNavigationDeadline = async promise => {
 }
 
 try {
+  // 空服务端菜单仍应保留运营端默认导航，且不能向运行端传播默认入口。
+  const cloudRoot = 'http://localhost:9200/#/'
+  const cloudScenarios = [
+    { name: 'new account root', target: '/' },
+    { name: 'login', login: true, target: '/' },
+    { name: 'workbench direct', target: '/console/index' },
+    { name: 'application center', target: '/application', expected: '/application/module' },
+    { name: 'application home refresh', target: '/application/module', expected: '/application/module' },
+    { name: 'module category', target: '/application/module/agent', expected: '/application/module/agent' },
+    { name: 'module detail', target: '/application/module/detail/agent-a', expected: '/application/module/detail/agent-a' },
+    { name: 'ability detail', target: '/application/ability/scene-pack/scene-a', expected: '/application/ability/scene-pack/scene-a' },
+    { name: 'old no-menu URL', target: '/403?reason=no-menu', query: {} },
+    { name: 'old no-menu URL with business menus', target: '/403?reason=no-menu', menus: [menu], query: {} },
+    { name: 'old no-menu URL preserves remaining query', target: '/403?reason=no-menu&tab=gateways', query: { tab: 'gateways' } },
+    { name: 'old no-menu URL with menu request failure', target: '/403?reason=no-menu', menuResponse: { success: false, result: [] }, expected: '/403', initialized: false, query: {} },
+    { name: 'generic forbidden', target: '/403', expected: '/403', initialized: false },
+    { name: 'sub-account denied', target: '/console/index', subAccount: true, expected: '/403', initialized: false },
+    { name: 'signed out', target: '/console/index', signedOut: true, expected: '/login', initialized: false },
+    { name: 'business navigation', target: '/overview', menus: [menu], expected: '/overview' },
+    { name: 'duplicate workbench menu', target: '/', menus: [{ code: 'saas-console', url: '/console', name: '工作台' }] },
+  ]
+  // 共享 core 在纯运行端工作区也可独立运行；SaaS 装配回归仅在宿主模块存在时执行。
+  for (const scenario of existsSync(saasEntry) ? cloudScenarios : []) {
+    const api = await bundle('cloud', 'auto', false, { saas: true, url: cloudRoot })
+    reset(api, cloudRoot)
+    const state = globalThis.__applicationRuntimeTest
+    state.user.isAdmin = false
+    state.user.isSubAccount = Boolean(scenario.subAccount)
+    state.menus = scenario.menus || []
+    state.menuResponse = scenario.menuResponse
+    if (scenario.signedOut) localStorage.removeItem('X-Access-Token')
+    if (scenario.login) await api.useLoginSuccess().handleLoginSuccess('new-token')
+    await withNavigationDeadline(api.router.push(scenario.target))
+    const route = api.router.currentRoute.value
+    assert.equal(route.path, scenario.expected || '/console/index', scenario.name)
+    if (scenario.query) assert.deepEqual(route.query, scenario.query, scenario.name)
+    const store = api.useMenuStore()
+    if (scenario.initialized !== false) {
+      assert.equal(store.initialized, true, scenario.name)
+      assert.equal(store.defaultEntryPath, '/console/index', scenario.name)
+      assert.equal(store.hasNoAccessibleMenu, false, scenario.name)
+      assert.equal(api.runtime.isCloudTenantRuntime(), true, scenario.name)
+      assert.equal(store.siderMenus.filter(item => item.name === 'saas-console').length, 1, scenario.name)
+      assert.equal(store.siderMenus.filter(item => item.name === 'ApplicationCenter').length, 1, scenario.name)
+      assert.equal(api.router.resolve('/console/index').meta.security, 'authenticated', scenario.name)
+      assert.equal(api.router.resolve('/application/module/detail/agent-a').meta.security, 'authenticated', scenario.name)
+      assert.notEqual(api.router.resolve('/console/Detail/project-a').meta.security, 'authenticated', scenario.name)
+      assert.ok(state.requests.some(request => request.url === '/menu/user-own/tree'), scenario.name)
+      if (!scenario.menus?.length) {
+        assert.deepEqual(store.siderMenus.map(item => item.name), ['saas-console', 'ApplicationCenter'], scenario.name)
+        assert.equal(store.firstMenuPath, undefined, scenario.name)
+        assert.deepEqual(api.useAuthStore().permissions, {}, scenario.name)
+      }
+      store.init()
+      api.startup.resetRouteStartupState()
+      await withNavigationDeadline(api.router.replace(scenario.target))
+      assert.equal(api.router.currentRoute.value.path, scenario.expected || '/console/index', `${scenario.name}: reload`)
+    }
+    scenarios++
+  }
+
+  {
+    const api = await bundle('cloud', 'auto', false, { url: cloudRoot })
+    reset(api, cloudRoot)
+    globalThis.__applicationRuntimeTest.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.useMenuStore().defaultEntryPath, undefined, 'a cloud build without the SaaS route has no default entry')
+    assert.equal(api.router.currentRoute.value.path, '/403')
+    assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
+    const resolved = api.resolveCoreRoutes([
+      { path: '/redirect-only', name: 'redirect-only', redirect: '/account/center' },
+      { name: 'Account' },
+    ])
+    assert.equal(resolved.routes.find(route => route.name === 'redirect-only')?.redirect, '/account/center')
+    assert.equal(resolved.routes.some(route => route.name === 'Account'), false, 'name-only route removals retain their meaning')
+    scenarios++
+  }
+
+  const isolatedRuntimeEntries = [
+    ['cloud', 'auto', false, 'http://localhost:9200/project/#/'],
+    ['cloud', 'auto', false, applicationUrl],
+    ['cloud', 'auto', false, `http://localhost:9200/app/${applicationId}/#/`],
+    ['saas', 'project', false, 'http://localhost:9200/project/#/'],
+    ['saas', 'auto', false, 'http://localhost:9200/#/'],
+    ['', 'project', false, 'http://localhost:9200/#/'],
+    ['cloud', 'tenant', true, cloudRoot],
+  ]
+  for (const [environment, runtimeScope, subApp, url] of existsSync(saasEntry) ? isolatedRuntimeEntries : []) {
+    const api = await bundle(environment, runtimeScope, subApp, { saas: true, url })
+    reset(api, url)
+    const state = globalThis.__applicationRuntimeTest
+    state.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    const label = `${environment}/${runtimeScope}/${subApp}/${url}`
+    assert.equal(api.runtime.isCloudTenantRuntime(), false, label)
+    assert.equal(api.router.hasRoute('saas-console'), false, label)
+    assert.equal(api.router.hasRoute('ApplicationCenter'), false, label)
+    assert.equal(api.router.hasRoute('saas-tenant-root'), false, label)
+    assert.equal(api.useMenuStore().defaultEntryPath, undefined, label)
+    assert.equal(api.useMenuStore().hasNoAccessibleMenu, true, label)
+    assert.equal(api.router.currentRoute.value.path, '/403', label)
+    assert.equal(api.router.currentRoute.value.query.reason, 'no-menu', label)
+    scenarios++
+  }
+
   for (const [environment, runtimeScope] of [['', 'project'], ['saas', 'project'], ['saas', 'auto']]) {
     const api = await bundle(environment, runtimeScope)
     const { scope, runtime, context, startup } = api
@@ -317,6 +453,42 @@ try {
         }
       }
       scenarios++
+    }
+
+    // 应用授权结果只注册获准的配置叶子，并保留根菜单的侧栏声明。
+    reset(api)
+    {
+      const state = globalThis.__applicationRuntimeTest
+      const sections = ['points', 'routes', 'items', 'personnel']
+      const configuration = sections.map(section => ({
+        id: `config-${section}`, code: `patrol/config/${section}`, name: section,
+        owner: 'app', url: `/patrol/config/${section}`,
+      }))
+      state.asyncRoutes = Object.fromEntries(configuration.map(item => [item.code, async () => ({ default: { name: 'PatrolConfig' } })]))
+      const group = { id: 'config', code: 'patrol/config', name: '基础配置', owner: 'app', url: '/patrol/config' }
+      const patrol = {
+        id: 'patrol-application', code: 'patrol-application', name: '巡检', owner: 'app', url: '/patrol',
+        options: { meta: { applicationSidebar: true } },
+      }
+      const menuStore = api.useMenuStore()
+      for (const allowed of [configuration, [configuration[1]]]) {
+        state.menus = [{ ...patrol, children: [{ ...group, children: allowed }] }]
+        await menuStore.queryMenus(applicationId)
+        const root = menuStore.siderMenus.find(item => item.path === patrol.url)
+        assert.equal(root.meta.applicationSidebar, true)
+        assert.deepEqual(root.children[0].children.map(item => item.path).sort(), allowed.map(item => item.url).sort())
+        for (const item of configuration) {
+          assert.equal(menuStore.hasMenu(item.code), allowed.includes(item))
+          if (allowed.includes(item)) {
+            const leaf = api.router.resolve(item.url).matched.at(-1)
+            assert.equal(leaf.name, item.code)
+            assert.equal((await leaf.components.default()).default.name, 'PatrolConfig')
+          } else {
+            assert.equal(api.router.hasRoute(item.code), false)
+          }
+        }
+        scenarios++
+      }
     }
 
     // 裸应用入口必须先核验授权身份，不能在首个请求中把应用 ID 当作租户域名。
@@ -452,7 +624,8 @@ try {
     localStorage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'verify-key', token: 'verify-token' }))
     const assertEdgeHeaders = (headers, name) => {
       assert.equal(Object.keys(headers).some(key => ['x-tenant-domain', 'x-asset-scope'].includes(key.toLowerCase())), false, name)
-      assert.equal(headers['X-Access-Token'], environment ? 'saas-token' : 'test-token', name)
+      // /api 是保留入口，不能读取残留的 project_api。
+      assert.equal(headers['X-Access-Token'], environment && !window.location.pathname.startsWith('/api/') ? 'saas-token' : 'test-token', name)
       assert.equal(headers['x-verify-key'], 'verify-key', name)
       assert.equal(headers['x-verify-token'], 'verify-token', name)
     }
@@ -562,14 +735,23 @@ try {
     globalThis.__applicationRuntimeTest.menus = []
     assert.equal(await api.useBusinessApplicationStore().switchApplication('application-b'), true)
     const target = new URL(globalThis.__applicationRuntimeTest.assignedUrl)
-    assert.equal(target.pathname, '/application-b/')
+    assert.equal(target.pathname, environment ? '/app/application-b/' : '/')
+    assert.equal(target.hash, environment ? '#/' : '#/?applicationScope=application-b')
     assert.equal(globalThis.__applicationRuntimeTest.requests.at(-1).headers[scope.APPLICATION_SCOPE_HEADER], 'business_application:application-b')
     window.location = Object.assign(target, { assign: url => { globalThis.__applicationRuntimeTest.assignedUrl = url } })
     setActivePinia(createPinia())
     startup.resetRouteStartupState()
     await startup.bootstrapSession()
     assert.equal(api.useBusinessApplicationStore().currentApplication.id, 'application-b')
+    // 应用直登后即使父项目没有缓存，明确切回时仍使用当前已准入会话。
+    localStorage.removeItem('project_project')
     assert.equal(await api.useBusinessApplicationStore().switchApplication(scope.PROJECT_APPLICATION_SCOPE), true)
+    if (environment) {
+      const restored = JSON.parse(localStorage.getItem('project_project'))
+      assert.equal(restored.token, 'saas-token')
+      assert.equal(restored.domain, 'project')
+      assert.equal(restored.scope, undefined)
+    }
     const projectTarget = new URL(globalThis.__applicationRuntimeTest.assignedUrl, window.location.origin)
     assert.equal(projectTarget.pathname, environment ? '/project/' : '/')
     assert.equal(projectTarget.hash, '#/403?reason=no-menu')
@@ -626,7 +808,7 @@ try {
       state.menus = [{ ...menu, owner: onlyApplications ? 'app' : 'iot' }]
       assert.equal(await startup.bootstrapSession(), onlyApplications, name)
       if (onlyApplications) {
-        assert.equal(new URL(state.assignedUrl).pathname, `/${applicationId}/`, name)
+        assert.equal(new URL(state.assignedUrl).pathname, environment ? `/app/${applicationId}/` : '/', name)
         // Continue at the real application URL, preserving requests to verify every menu stayed in scope.
         window.location = new URL(state.assignedUrl)
         setActivePinia(createPinia())
@@ -647,7 +829,7 @@ try {
     {
       const state = prepareProject([applicationRole], [...apps].reverse())
       assert.equal(await startup.bootstrapSession(), true)
-      assert.equal(new URL(state.assignedUrl).pathname, '/application-b/')
+      assert.equal(new URL(state.assignedUrl).pathname, environment ? '/app/application-b/' : '/')
       assert.equal(state.requests.at(-1).headers[scope.APPLICATION_SCOPE_HEADER], 'business_application:application-b')
       scenarios++
     }
@@ -691,7 +873,7 @@ try {
       await api.useLoginSuccess().handleLoginSuccess('new-token')
       const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
       if (onlyApplications) {
-        assert.equal(new URL(state.assignedUrl).pathname, `/${applicationId}/`)
+        assert.equal(new URL(state.assignedUrl).pathname, environment ? `/app/${applicationId}/` : '/')
         assert.ok(menuRequests.every(request => request.headers[scope.APPLICATION_SCOPE_HEADER] === `business_application:${applicationId}`))
       } else {
         assert.equal(new URL(window.location.href, projectUrl).pathname, environment ? '/p_vdhvrs/' : '/')
@@ -700,6 +882,89 @@ try {
       assert.equal(state.requests.filter(request => request.url === '/authorize/me').length, 1)
       assert.equal(state.requests.find(request => request.url === '/authorize/me').headers['X-Access-Token'], 'new-token')
       scenarios++
+    }
+
+    // 直接打开应用不需要 query 或缓存，账号后缀只提供租户域，不能改变入口。
+    if (environment) {
+      for (const [username, domain, denied, owner] of [
+        ['yy@p_l9696y', 'p_l9696y'],
+        ['a@b@p_l9696y', 'p_l9696y'],
+        ['user@example.com', undefined],
+        ['yy@p_l9696y', 'p_l9696y', true],
+        ['yy@p_l9696y', 'p_l9696y', false, 'member'],
+        ['yy@p_l9696y', 'p_l9696y', false, 'other'],
+      ]) {
+        reset(api, `http://localhost:9100/app/${applicationId}/#/login`)
+        const state = globalThis.__applicationRuntimeTest
+        assert.equal(runtime.getProjectCodeFromLocation(), '')
+        assert.equal(runtime.getProjectIdFromLocation(), applicationId)
+        const { createProjectHref } = api.useProjectRouter()
+        assert.equal(createProjectHref('/overview'), `/app/${applicationId}/#/overview`)
+        assert.equal(createProjectHref('/overview', applicationId), `/app/${applicationId}/#/overview`)
+        assert.equal(createProjectHref('/overview', 'other-project'), '/other-project/#/overview')
+        assert.equal(scope.getApplicationScopeFromLocation(), applicationId)
+        assert.equal(runtime.isProjectRuntime(), true)
+        state.user.userInfo = { id: 'member' }
+        if (denied) {
+          state.applications = [{ id: 'other-app', name: '其他应用', projectId: 'project', templateId: 'template' }]
+        }
+        if (owner || denied) {
+          sessionStorage.setItem('saas-manager-ui:login-redirect-owner', owner || 'member')
+          state.route.query.redirect = '/overview?tab=1'
+        }
+        await api.useLoginSuccess().handleLoginSuccess('application-token', { username })
+        const storage = JSON.parse(localStorage.getItem(`project_${applicationId}`))
+        assert.equal(storage.domain, domain)
+        assert.equal(storage.scope, applicationId)
+        assert.equal(storage.token, 'application-token')
+        assert.equal(localStorage.getItem('project_p_l9696y'), null)
+        assert.equal(localStorage.getItem('project_example.com'), null)
+        assert.equal(state.requests[0].url, '/business-application/me')
+        assert.equal(state.requests[0].headers['X-Tenant-Domain'], domain)
+        assert.equal(state.requests[0].headers['X-Asset-Scope'], undefined)
+        assert.equal(state.requests.some(request => request.url === '/authorize/me'), false)
+        assert.equal(window.location.pathname, `/app/${applicationId}/`)
+        assert.equal(window.location.hash, denied ? '#/403' : owner === 'member' ? '#/overview?tab=1' : '#/')
+        assert.equal(sessionStorage.getItem('saas-manager-ui:login-redirect-owner'), null)
+        scenarios++
+      }
+
+      // 通过 /app/{id} 直接登录时，/business-application/me 返回空数组或系统辅助配置失败不拦截，继续请求目标应用菜单。
+      for (const [hasMenu, systemFailure] of [[true, false], [true, true], [false, false]]) {
+        const directUrl = `http://localhost:9100/app/${applicationId}/#/login`
+        const directApi = await bundle(environment, 'project', false, { url: directUrl })
+        reset(directApi, directUrl)
+        const state = globalThis.__applicationRuntimeTest
+        state.user.userInfo = { id: 'member' }
+        state.applications = []
+        state.menus = hasMenu ? [{ ...menu, owner: 'app' }] : []
+        if (systemFailure) {
+          state.system = {
+            ...state.system,
+            isSessionInitializedFor: () => false,
+            async queryVersion() { throw new Error('version unavailable') },
+          }
+        }
+        await directApi.useLoginSuccess().handleLoginSuccess('application-token', { username: 'yy@p_l9696y' })
+        assert.equal(window.location.pathname, `/app/${applicationId}/`)
+        assert.equal(window.location.hash, '#/')
+        const originalError = console.error
+        const loggedErrors = []
+        try {
+          if (systemFailure) console.error = (...args) => loggedErrors.push(args)
+          await withNavigationDeadline(directApi.router.push('/'))
+        } finally {
+          console.error = originalError
+        }
+        if (systemFailure) assert.ok(loggedErrors.length >= 1)
+        const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
+        assert.equal(menuRequests.length, 1)
+        assert.equal(menuRequests[0].headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+        assert.equal(menuRequests[0].data.terms[0]?.value, 'app')
+        assert.equal(directApi.router.currentRoute.value.path, hasMenu ? '/overview' : '/403')
+        assert.equal(directApi.router.currentRoute.value.query.reason, hasMenu ? undefined : 'no-menu')
+        scenarios++
+      }
     }
 
     // Explicit application links stay on that application after login, including username@project accounts.
@@ -712,8 +977,8 @@ try {
         localStorage.setItem('project_application-b', JSON.stringify({ token: 'previous-token', domain: 'p_vdhvrs', scope: 'application-b' }))
       }
       await api.useLoginSuccess().handleLoginSuccess('application-token', { username: 'testyy@p_vdhvrs' })
-      assert.equal(new URL(window.location.href).pathname, '/application-b/')
-      assert.equal(scope.getRouteQueryParam(window.location, 'applicationScope'), 'application-b')
+      assert.equal(new URL(window.location.href).pathname, environment ? '/app/application-b/' : '/')
+      assert.equal(scope.getRouteQueryParam(window.location, 'applicationScope'), environment ? null : 'application-b')
       assert.equal(state.requests.some(request => request.url === '/authorize/me' || request.url === '/menu/user-own/tree'), false)
       assert.equal(state.requests[0].headers['X-Access-Token'], 'application-token')
       scenarios++
@@ -843,6 +1108,117 @@ try {
     }
   }
 
+  const redirectKey = 'saas-manager-ui:login-redirect'
+  const ownerKey = redirectKey + '-owner'
+  // 运营端实际 Login 覆盖与菜单注册一起验证，冷启动扫码不能被其他标签页的账号误认领。
+  if (existsSync(saasEntry)) {
+    const api = await bundle('cloud', 'auto', false, { saas: true, url: cloudRoot })
+    reset(api, cloudRoot)
+    const state = globalThis.__applicationRuntimeTest
+    state.router = api.router
+    state.user = api.useSessionUserStore()
+    state.identity = { id: 'member', username: 'member' }
+    localStorage.removeItem('X-Access-Token')
+    localStorage.setItem('userId', 'another-tab')
+    const scan = '/device-asset/scan?t=scan-123'
+    await withNavigationDeadline(api.router.push(scan))
+    state.route = api.router.currentRoute.value
+    assert.equal(state.route.name, 'Login')
+    assert.equal(state.route.query.redirect, scan)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    await api.useSaasLoginSuccess().handleLoginSuccess('new-token')
+    assert.equal(window.location.hash, '#' + scan)
+    scenarios++
+  }
+
+  const projectRoot = 'http://localhost:9200/project/#/'
+  const loginFixture = async (target, onlyApplications = false) => {
+    const api = await bundle('saas', 'auto')
+    reset(api, projectRoot + target)
+    const state = globalThis.__applicationRuntimeTest
+    state.user = api.useSessionUserStore()
+    state.identity = { id: 'member', username: 'member', type: { id: 'subAccount' } }
+    state.dimensions = [{ type: 'role', options: onlyApplications ? { applicationId } : {} }]
+    state.menus = [{ ...menu, owner: onlyApplications ? 'app' : 'iot' }]
+    localStorage.setItem('project_project', JSON.stringify({ token: 'project-token', domain: 'project' }))
+    return { api, state }
+  }
+
+  for (const scenario of [
+    { reason: 'logout', owner: 'member' },
+    { owner: 'previous' },
+    { owner: 'member', restore: true },
+    { owner: 'member', restore: true, target: '/missing', fallback: true },
+    { owner: 'previous', onlyApplications: true },
+    { reason: 'logout', onlyApplications: true },
+    { owner: 'previous', options: { username: 'member@other' }, expected: '/other/' },
+    { owner: 'member', options: { username: 'member@project' }, restore: true },
+    { owner: 'member', options: { redirectTo: '/#/callback' }, expected: '/' },
+    { owner: 'member', callback: '/callback?', expected: '/callback' },
+  ]) {
+    const { api, state } = await loginFixture('login', scenario.onlyApplications)
+    const redirect = scenario.target || '/account/center?tab=all'
+    state.route.query = { redirect, reason: scenario.reason }
+    if (scenario.callback) state.route.params.query = scenario.callback
+    sessionStorage.setItem(redirectKey, redirect)
+    sessionStorage.setItem(ownerKey, scenario.owner)
+    if (scenario.reason) {
+      localStorage.removeItem('X-Access-Token')
+      api.scope.setApplicationScope('old-app')
+      await api.router.push({ path: '/login', query: state.route.query })
+      assert.equal(api.router.currentRoute.value.query.applicationScope, undefined)
+      assert.equal(api.scope.getApplicationScopeFromLocation(), undefined)
+    }
+    await api.useLoginSuccess().handleLoginSuccess('new-token', scenario.options)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    if (scenario.onlyApplications) {
+      assert.equal(new URL(state.assignedUrl).pathname, `/app/${applicationId}/`)
+    } else {
+      assert.equal(window.location.pathname, scenario.expected || '/project/')
+      if (!scenario.expected) {
+        assert.equal(window.location.hash, scenario.restore ? '#' + redirect : '#/')
+        await withNavigationDeadline(api.router.push(window.location.hash.slice(1)))
+        assert.equal(api.router.currentRoute.value.path, scenario.restore && !scenario.fallback ? '/account/center' : '/workbench')
+        await api.router.push('/missing?manual=1')
+        assert.equal(api.router.currentRoute.value.name, 'error')
+      }
+    }
+    scenarios++
+  }
+
+  for (const scenario of [
+    { owner: 'previous', target: 'account/center', expected: '/workbench' },
+    { owner: 'previous', target: 'old', onlyApplications: true },
+    { owner: 'previous', target: 'old', onlyApplications: true, staleScope: true },
+    { target: '', onlyApplications: true, staleScope: true, rootHandoff: true },
+    { owner: 'member', target: 'account/center', expected: '/account/center' },
+    { owner: 'member', target: 'overview', expected: '/overview' },
+    { owner: 'member', target: 'init-home', expected: '/workbench', denied: true },
+    { target: 'invalid', expected: '/workbench' },
+    { target: 'invalid', noMenu: true, expected: '/403' },
+    { target: 'invalid', direct: true, expected: '/invalid' },
+  ]) {
+    const target = scenario.target + (scenario.direct ? '' : scenario.rootHandoff ? '?pCode=project&token=new' : '?tab=1&loginRedirect=1&pCode=project&token=new')
+    const { api, state } = await loginFixture(target, scenario.onlyApplications)
+    if (scenario.staleScope) api.scope.setApplicationScope('old-app')
+    if (scenario.owner) sessionStorage.setItem(ownerKey, scenario.owner)
+    if (scenario.noMenu) state.menus = []
+    await withNavigationDeadline(api.router.push('/' + target))
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    if (scenario.onlyApplications) {
+      assert.equal(new URL(state.assignedUrl).pathname, `/app/${applicationId}/`)
+    } else {
+      const route = api.router.currentRoute.value
+      assert.equal(route.path, scenario.expected)
+      assert.equal(route.query.loginRedirect, undefined)
+      if (scenario.noMenu) assert.equal(route.query.reason, 'no-menu')
+      if (scenario.direct) assert.equal(route.name, 'error')
+      if (scenario.owner === 'member' && !scenario.denied) assert.equal(route.query.tab, '1')
+    }
+    scenarios++
+  }
+
   // Real user store, route guard, and login/relogin flows; only the HTTP and UI boundaries are fixtures.
   {
     const api = await bundle('', 'tenant')
@@ -942,7 +1318,7 @@ try {
     state.dimensions = [{ type: 'role', options: { applicationId } }]
     localStorage.setItem('project_p_vdhvrs', JSON.stringify({ token: 'project-token', domain: 'p_vdhvrs' }))
     await api.router.push('/overview')
-    assert.equal(new URL(state.assignedUrl).pathname, `/${applicationId}/`)
+    assert.equal(new URL(state.assignedUrl).pathname, `/app/${applicationId}/`)
     assert.equal(api.router.currentRoute.value.path, '/')
     assert.ok(state.requests.filter(request => request.url === '/menu/user-own/tree').every(request => request.data.terms[0]?.value === 'app'))
     scenarios++
@@ -964,10 +1340,10 @@ try {
   }
 
   {
-    const api = await bundle('saas', 'tenant', false, [
+    const api = await bundle('saas', 'tenant', false, { coreRouteOverrides: [
       { name: 'saas-tenant-root', path: '/', redirect: '/console/index', meta: { skipMenuFetch: true, security: 'authenticated' } },
       { name: 'saas-console/index', path: '/console/index', component: {}, meta: { security: 'authenticated' } },
-    ])
+    ] })
     reset(api, 'http://localhost:9100/#/')
     const state = globalThis.__applicationRuntimeTest
     state.user.isAdmin = false
@@ -1027,7 +1403,9 @@ try {
         const api = await bundle(environment, runtimeScope)
         const page = scenario.login ? 'login' : ''
         reset(api, application
-          ? `http://localhost:9200/${applicationId}/#/${page}?applicationScope=${applicationId}`
+          ? environment
+            ? `http://localhost:9200/app/${applicationId}/#/${page}`
+            : `http://localhost:9200/#/${page}?applicationScope=${applicationId}`
           : `http://localhost:9200/project/#/${page}`)
         const state = globalThis.__applicationRuntimeTest
         state.user.isAdmin = false
@@ -1047,8 +1425,10 @@ try {
           if (name === 'queryMenus') after(result => queryResults.push(result))
         })
         if (scenario.login) await api.useLoginSuccess().handleLoginSuccess('new-token')
-        const expected = scenario.expected || '/403'
         const home = scenario.home || scenario.expected
+        // 2.21 项目根跳工作台，应用根沿用首个业务菜单。显式深链不走默认首页。
+        const rootPath = home ? (application ? home : '/workbench') : '/403'
+        const expected = scenario.target && home ? scenario.expected : rootPath
         const label = `${environment || 'private'}/${runtimeScope}/${application ? 'application' : 'project'}: ${scenario.name}`
         const originalHref = window.location.href
         await withNavigationDeadline(api.router.push(scenario.target || '/'))
@@ -1061,12 +1441,12 @@ try {
         assert.ok(menuRequests.length, label)
         assert.ok(menuRequests.every(request => request.data.terms[0]?.value === (application ? 'app' : 'iot')
           && request.headers[api.scope.APPLICATION_SCOPE_HEADER] === (application ? `business_application:${applicationId}` : undefined)), label)
-        if (application) assert.equal(api.router.currentRoute.value.query.applicationScope, applicationId, label)
+        if (application) assert.equal(api.router.currentRoute.value.query.applicationScope, environment ? undefined : applicationId, label)
         if (!state.menus.length) assert.deepEqual(api.useAuthStore().permissions, {}, label)
         store.init()
         api.startup.resetRouteStartupState()
         await withNavigationDeadline(api.router.replace('/'))
-        assert.equal(api.router.currentRoute.value.path, home || '/403', `${label}: reload menus`)
+        assert.equal(api.router.currentRoute.value.path, rootPath, `${label}: reload menus`)
         assert.equal(queryResults.at(-1).firstMenuPath, home, label)
         scenarios++
       }

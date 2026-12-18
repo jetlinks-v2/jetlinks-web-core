@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="shellRootRef"
     :class="[
       'basic-layout-page',
       `basic-layout-page--${variant}`,
@@ -27,18 +28,18 @@
       @backClick="goBack"
     >
       <template #menuHeaderRender>
-        <div class="project-layout__brand" :style="layoutMode === 'top' ? undefined : logoWidth">
-          <RouterLink
-            class="project-layout__brand-main"
-            :to="brandHomePath"
-            :aria-label="layout.title"
-            :title="layout.title"
-          >
+        <div
+          ref="headerBrand"
+          class="project-layout__brand"
+          :style="variant === 'project' || layoutMode === 'top' ? undefined : logoWidth"
+        >
+          <AppQuickSwitcher v-if="variant === 'project'" />
+          <RouterLink v-else class="project-layout__brand-main" :to="brandHomePath" :aria-label="layout.title" :title="layout.title">
             <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
           </RouterLink>
           <a-button
-            v-if="narrow"
+            v-if="narrow && (variant !== 'project' || projectHasSider)"
             class="project-layout__brand-collapse"
             type="text"
             :aria-label="$t(state.collapsed ? 'components.LayoutSidebarUser.expand' : 'components.LayoutSidebarUser.collapse')"
@@ -72,7 +73,7 @@
         <RegistryComponent pageCode="layout" code="layout" @click="onClick" />
       </template>
       <template #rightContentRender>
-        <div class="right-content">
+        <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
             <RouterLink
               v-if="variant === 'tenant'"
@@ -82,7 +83,7 @@
               <AIcon type="AppstoreOutlined" aria-hidden="true" />
               <span>{{ $t('Error404.backToWorkbench') }}</span>
             </RouterLink>
-            <MenuSource />
+            <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
               <Language key="Language" />
@@ -112,6 +113,7 @@
         class="project-layout__content"
         :class="{
           'project-layout__content--settings': settingsActive,
+          'project-layout__content--frameless': isProjectWorkspaceHome,
           'project-layout__content--panel': routeContentPanel.enabled,
           'project-layout__content--grouped-page-navigation': visibleSecondaryGrouped && secondaryTabPosition === 'left',
         }"
@@ -137,11 +139,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watchEffect, type PropType, type VNode } from 'vue'
-import { RouterLink, type RouteRecordRaw } from 'vue-router'
+import { computed, ref, toRef, watchEffect, type PropType, type VNode } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { useElementSize } from '@vueuse/core'
+import type { RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
+import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
 import {
   AiChat,
+  AppQuickSwitcher,
   BusinessApplicationSwitcher,
   Language,
   LayoutSidebarUser,
@@ -152,11 +159,16 @@ import ProjectSecondaryMenu from '../components/ProjectSecondaryMenu.vue'
 import RouteContentSurface from '../components/RouteContentSurface/index.vue'
 import { useBasicLayoutControllerContext } from '../hooks/basicLayoutContext'
 import { useRouteContentPanel } from '../hooks/useRouteContentPanel'
+import { useShellMenuSlider } from '../hooks/useShellMenuSlider'
 import { createLayoutMenuItemRenderer } from '../utils/projectMenuRender'
 import type { BasicLayoutVariant } from '../runtime/layoutVariant'
 import MenuSource from '../components/MenuSearch.vue'
 
 defineOptions({ name: 'BasicLayoutShell' })
+
+const shellRootRef = ref<HTMLElement>()
+const headerBrand = ref<HTMLElement>()
+const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
 
 type LayoutMenuRouteRecord = RouteRecordRaw & {
   key?: string
@@ -220,7 +232,9 @@ const {
   secondaryTabPosition,
   selectVisibleSecondaryItem,
   showMenuSearch,
+  isProjectWorkspaceHome,
   narrow,
+  projectHasSider,
   state,
   settingsActive,
   settingsVisible,
@@ -229,6 +243,26 @@ const {
   visibleSecondaryGrouped,
   visibleSecondarySelectedKey,
 } = controller
+
+const route = useRoute()
+const { locale } = useI18n()
+const menuAppStore = useMenuAppStore()
+
+useShellMenuSlider(shellRootRef, {
+  collapsed: toRef(state, 'collapsed'),
+  deps: () => [
+    route.fullPath,
+    layoutSelectedKeys.value.join('|'),
+    layoutOpenKeys.value?.join('|'),
+    locale.value,
+  ],
+  snapDeps: () => [
+    isProjectWorkspaceHome.value,
+    projectHasSider.value,
+    menuAppStore.activeApp?.code,
+    layoutMode.value,
+  ],
+})
 </script>
 
 <style scoped lang="less" src="./BasicLayoutShell.less"></style>

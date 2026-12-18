@@ -3,6 +3,7 @@
     :open="open"
     :width="drawerWidth"
     :content-wrapper-style="wrapperStyle"
+    :root-class-name="fullscreen ? 'jl-drawer--fullscreen' : undefined"
     placement="right"
     :body-style="{ padding: 0, background: 'var(--bg)' }"
     :header-style="{ display: 'none' }"
@@ -148,7 +149,7 @@ function onFormSubmit(e: Event) {
   align-items: center;
   gap: var(--space-3);
   padding: 0.9375rem 1rem;
-	background: linear-gradient(118deg, #fff, #fff 43%, #9bbfff);
+  background: var(--shell-surface-solid);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -215,6 +216,7 @@ function onFormSubmit(e: Event) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .drawer-foot {
   display: flex;

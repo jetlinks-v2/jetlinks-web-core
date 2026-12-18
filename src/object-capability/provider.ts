@@ -15,7 +15,7 @@ const actionPolicy: OperationDefinition['policy'] = {
 }
 interface ObjectBindingConfig { object?: VariableObjectSpec }
 
-async function targets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
+export async function resolveObjectTargets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
   const spec = (config as ObjectBindingConfig | undefined)?.object
   const current = context.attributes?.object as ObjectReference | undefined
   if (!spec) {
@@ -36,15 +36,36 @@ async function targets(config: unknown, context: CapabilityContext, signal?: Abo
 }
 
 function source(member: ObjectMember): DataSourceDefinition {
+  const valueSchema = member.schema ? { ...member.schema, title: member.name } : undefined
   return {
     id: objectCapabilityId(member.ref), kind: 'data-source', version: 1, name: member.name,
     description: member.description, owner, modes: objectDataAccess(member)?.history ? ['snapshot', 'page'] : ['snapshot'], facets: { objectMember: member.ref },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        values: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              object: {
+                type: 'object',
+                properties: { type: { type: 'string' }, id: { type: 'string' }, name: { type: 'string' } }
+              },
+              ...(valueSchema ? { value: valueSchema } : {})
+            }
+          }
+        },
+        limited: { type: 'boolean' },
+        ...(valueSchema ? { value: valueSchema } : {})
+      }
+    },
     querySchema: member.ref.kind === 'query' && (member.metadata as ObjectFunctionMetadata).inputs?.length ? inputSchema(member) : undefined,
     create: config => ({
       query<T>(request: DataSourceRequest, context: RuntimeContext) {
         return defer(async () => {
           const api = objectCapabilitiesApi(context)
-          const resolved = await targets(config, context, request.signal)
+          const resolved = await resolveObjectTargets(config, context, request.signal)
           const values: ObjectCapabilityValue['values'] = []
           // Resolution is bounded at the original relation service. Sequential reads retain source backpressure.
           for (const object of resolved.objects) {
@@ -75,7 +96,13 @@ function source(member: ObjectMember): DataSourceDefinition {
             } : actual.metadata
             values.push({ object, value, metadata })
           }
-          return { data: { values, limited: resolved.limited } as T }
+          return {
+            data: {
+              values,
+              limited: resolved.limited,
+              ...(!request.query?.dataMode && values.length === 1 && !resolved.limited ? { value: values[0].value } : {})
+            } as T
+          }
         })
       },
     }),
@@ -98,7 +125,7 @@ function operation(member: ObjectMember): OperationDefinition {
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
-        const result = await targets(config, context, request.signal)
+        const result = await resolveObjectTargets(config, context, request.signal)
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
         if (object.type !== member.ref.type) throw new Error('所选操作不适用于当前对象')

@@ -1,43 +1,24 @@
 import type { Component } from 'vue'
+import type { AgentPagePointDeclaration } from './agent-page-point'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
-import type { DataCapabilityProviderManifest } from '../data-capability/types'
 import type { ContentPanelOverrides } from './content-panel'
 import type { AgentConversationProviderManifest } from '../layout/components/AiChat/agentConversationContracts'
 import type { AssetDimensionFilter } from '../components/AssetOwnershipCondition/types'
-import type { ObjectPresentation } from './object-presentation'
 import type { AssetRelationBinding } from '../utils/asset-relation-binding'
 import type { ObjectRelationMaintainer } from './object-relation'
+import type { ObjectCatalogEntry } from '../api/relation-objects'
+import type { ModuleResourceRecord } from './module-resource'
+export type { ModuleResource, ModuleResourceRecord, ModuleResourceType, KnownModuleResourceType, GetResourceType, RegisterOptions } from './module-resource'
 
-export type ModuleResourceRecord<T = unknown> = Record<string, T>
-
-export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectRelationMaintainers'
-export type ModuleResourceType = KnownModuleResourceType | (string & {})
-
-export interface ModuleResource {
-  moduleId: string
-  apis?: ModuleResourceRecord
-  components?: ModuleResourceRecord<Component>
-  hooks?: ModuleResourceRecord
-  stores?: ModuleResourceRecord
-  utils?: ModuleResourceRecord
-  routes?: ModuleResourceRecord
-  dataCapabilityProviders?: DataCapabilityProviderManifest
+declare module './module-resource' {
+ interface ModuleResource {
+  /** 目录提供方负责来源说明、授权读取及导航；宿主仅按 providerId 选择。 */
+  catalogFieldHelp?: ModuleResourceRecord<Component<{ entry: ObjectCatalogEntry }>>
   agentConversationProviders?: AgentConversationProviderManifest
   assetDimensionFilters?: ModuleResourceRecord<AssetDimensionFilter>
   assetRelationBindings?: ModuleResourceRecord<AssetRelationBinding[]>
-  objectPresentations?: ModuleResourceRecord<ObjectPresentation>
   objectRelationMaintainers?: ModuleResourceRecord<ObjectRelationMaintainer>
-  [resourceType: string]: ModuleResourceRecord | string | undefined
-}
-
-export type GetResourceType<T extends ModuleResourceType> =
-  Extract<ModuleResource[T], ModuleResourceRecord> extends never
-    ? ModuleResourceRecord
-    : Extract<ModuleResource[T], ModuleResourceRecord>
-
-export interface RegisterOptions {
-  override?: boolean
-  allowPartialFailure?: boolean
+ }
 }
 
 export type ModuleRouteOverride = RouteRecordRaw & {
@@ -52,6 +33,8 @@ export type ModuleConfig = {
 }
 
 export interface ModuleDefinition {
+  /** 声明模块的 AI 页面功能点，由宿主增量同步；调用时读取当前语言文案。 */
+  getAgentPagePoints?: () => AgentPagePointDeclaration[]
   priority?: number
   filter?: boolean
   register?: () => void
@@ -111,11 +94,60 @@ export type MenuButton = {
   [key: string]: unknown
 }
 
+export interface MenuAppI18nMap {
+  zh_CN?: string
+  zh?: string
+  'zh-CN'?: string
+  en_US?: string
+  en?: string
+  'en-US'?: string
+  ja_JP?: string
+  ja?: string
+  'ja-JP'?: string
+  [locale: string]: string | undefined
+}
+
+export interface MenuAppCategoryOption {
+  /** 分类唯一编码 */
+  code: string
+  /** 默认分类名称 */
+  name?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 分类国际化文案 */
+  i18nMessages?: MenuAppI18nMap
+}
+
+export interface MenuAppOption {
+  /** 应用唯一标识；为空或缺失时归入默认应用 */
+  code: string
+  /** 应用默认名称 */
+  name?: string
+  /** 应用描述 */
+  describe?: string
+  /** 图标名称（AIcon/iconfont）或 Logo 图片 URL */
+  icon?: string
+  /** 主题色（Hex），用于圆角渐变图标 */
+  color?: string
+  /** 排序值，越小越靠前 */
+  sortIndex?: number
+  /** 单个分类（编码或对象） */
+  category?: string | MenuAppCategoryOption
+  /** 多个分类 */
+  categories?: Array<string | MenuAppCategoryOption>
+  /** 应用名称与描述的多语言文案 */
+  i18nMessages?: {
+    name?: MenuAppI18nMap
+    describe?: MenuAppI18nMap
+  }
+}
+
 export type MenuItemOptions = Record<string, unknown> & {
   routeName?: string
   routeTarget?: string
   show?: boolean
   meta?: RouteMeta
+  app?: MenuAppOption
 }
 
 export interface MenuItem {

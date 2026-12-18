@@ -219,7 +219,7 @@ watch(() => props.collapseOnDrag, enabled => { if (!enabled) dragPreview.value =
 
 <style scoped>
 .splitter { --splitter-edge-shadow:color-mix(in srgb,var(--ink,var(--jet-theme-text)) 16%,transparent); position:relative; display:grid; width:100%; height:100%; min-width:0; min-height:0; overflow:hidden; }
-.splitter__pane { min-width:0; min-height:0; overflow:auto; }
+.splitter__pane { min-width:0; min-height:0; overflow:auto; isolation:isolate; }
 .splitter__pane--start { grid-area:1 / 1 / 2 / 2; }
 .splitter__pane--end { grid-area:1 / 3 / 2 / 4; }
 .splitter--vertical > .splitter__pane--end { grid-area:3 / 1 / 4 / 2; }

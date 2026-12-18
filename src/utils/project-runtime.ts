@@ -1,18 +1,25 @@
 import {
   createProjectPathRuntimeHref,
+  getApplicationIdFromLocation,
+  getProjectIdFromLocation,
+  normalizeBasePath,
   getProjectCodeFromLocation as getProjectCodeFromPathnameLocation,
   normalizeProjectHashPath,
 } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled } from './project-storage'
 import { isPrivateDeployment } from './deployment'
-import { edgeDefaultUrl, isSubApp } from './consts'
-import { resolveApplicationRuntimeEntry } from './application-scope'
+import { edgeDefaultUrl, isCloud, isSubApp } from './consts'
+import { createApplicationRuntimeHref, resolveApplicationRuntimeEntry } from './application-scope'
 
 export {
+  getApplicationIdFromLocation,
+  getApplicationIdFromPathname,
   getProjectCodeFromPathname,
   getProjectIdFromLocation,
   getProjectIdFromPathname,
 } from './project-path'
+
+export { createApplicationRuntimeHref }
 
 export type ProjectRuntimeScope = 'auto' | 'tenant' | 'project'
 export type RuntimeScope = ProjectRuntimeScope
@@ -30,7 +37,7 @@ const getProjectContext = () => {
         return undefined
     }
 
-    const projectId = getProjectCodeFromPathnameLocation()
+    const projectId = getProjectIdFromLocation()
     if (!projectId) {
         return undefined
     }
@@ -51,12 +58,6 @@ const normalizeProjectCode = (value: unknown) => {
   return decodeURIComponent(value).trim()
 }
 
-const normalizeBasePath = (value: unknown) => {
-  const basePath = typeof value === 'string' ? value.trim() : ''
-  if (!basePath || basePath === './') return '/'
-  return `/${basePath.replace(/^\/+|\/+$/g, '')}/`.replace(/\/+/g, '/')
-}
-
 export const getProjectRuntimeConfig = (): ProjectRuntimeConfig => {
   const scope = normalizeRuntimeScope(import.meta.env.VITE_APP_RUNTIME_SCOPE)
   const fixedProject = scope === 'project'
@@ -67,9 +68,9 @@ export const getProjectRuntimeConfig = (): ProjectRuntimeConfig => {
   if (fixedProject && isPrivateDeployment()) {
     // 私有化安装目录不能作为项目编码。
     projectCode = configuredCode
-  } else if (scope !== 'tenant' && !window.location.pathname.includes(edgeDefaultUrl)) {
+  } else if (!getApplicationIdFromLocation() && scope !== 'tenant' && !window.location.pathname.includes(edgeDefaultUrl)) {
     // 边缘代理与项目共用构建；首次打开代理页时 terminal 可能尚未写入。
-    projectCode = configuredCode || getProjectCodeFromPathnameLocation()
+    projectCode = getProjectCodeFromPathnameLocation() || configuredCode
   }
 
   return {
@@ -85,8 +86,13 @@ export const getProjectCodeFromLocation = () => getProjectRuntimeConfig().projec
 
 export const isProjectRuntime = () => {
   const { fixedProject, projectCode } = getProjectRuntimeConfig()
-  return (fixedProject && isPrivateDeployment()) || !!projectCode
+  return (fixedProject && isPrivateDeployment()) || !!projectCode || !!getApplicationIdFromLocation()
 }
+
+/** 默认租户导航仅属于云运营端主入口，不扩散到项目、应用或嵌入式运行态。 */
+export const isCloudTenantRuntime = (): boolean => (
+  isCloud && !isProjectRuntime() && !isSubApp
+)
 
 export const normalizeProjectRuntimePath = (path = '') => {
   const nextPath = normalizeProjectHashPath(path)
@@ -109,6 +115,14 @@ export const createProjectRuntimeHref = (projectCode: string, path = '/') => {
   }
 
   return createProjectPathRuntimeHref(projectCode, hashPath)
+}
+
+// 当前页派生的链接沿用应用身份，显式切回项目仍走 createProjectRuntimeHref。
+export const createCurrentRuntimeHref = (path = '/') => {
+  const entry = getApplicationRuntimeEntry()
+  return entry.type === 'application'
+    ? createApplicationRuntimeHref(entry.applicationId, path)
+    : createProjectRuntimeHref(getProjectCodeFromLocation() || getProjectIdFromLocation(), path)
 }
 
 export const redirectLegacyProjectHash = (hash = window.location.hash) => {

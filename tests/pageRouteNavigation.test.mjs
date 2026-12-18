@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { transformSync } from 'esbuild'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import * as Vue from 'vue'
-import { createRouter, createMemoryHistory, RouterView, useRoute, useRouter } from 'vue-router'
+import { createRouter, createMemoryHistory, RouterView, useRoute, useRouter, viewDepthKey } from 'vue-router'
 
 const element = (type, text = '') => ({ type, text, children: [], parent: null })
 const detach = child => {
@@ -31,7 +31,11 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
   const script = compileScript(parse(sfc).descriptor, { id: 'navigation', inlineTemplate: true }).content
   const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
   const dependencies = {
-    vue: Vue,
+    // 内存渲染器没有 CSS 过渡，保留 out-in 的异步离场顺序。
+    vue: { ...Vue, Transition: (props, { slots }) => Vue.h(Vue.BaseTransition, {
+      ...props, onLeave: (_element, done) => queueMicrotask(done),
+    }, slots) },
+    'vue-router': { viewDepthKey },
     '../PageRouteSkeleton/index.vue': { __esModule: true, default: page('Loading') },
     '@jetlinks-web-core/store/route-loading': { useRouteLoadingStore: () => state },
   }
@@ -73,6 +77,10 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
       vue: Vue, 'vue-router': { useRoute, useRouter },
       'vue-i18n': { useI18n: () => ({ t: key => key }) },
       './organizations/useOrganizationContext': { useOrganizationContext: () => Vue.reactive({ activeId: 'org-a', activeOrganization: { id: 'org-a' } }) },
+      './console-home/ConsoleProjectLogo.vue': asDefault(page('')),
+      './console-home/ConsoleQrCode.vue': asDefault(page('')),
+      './console-home/useConsoleProjectBrand': { useConsoleProjectBrandStore: () => ({}) },
+      '../../composables/useAccountManagerConfig': { useAccountManagerConfig: () => ({}) },
       './useWorkspaceNavigation': { useWorkspaceNavigation: () => ({ searchEntries: Vue.ref([]) }) },
       '@jetlinks-web-core/store/menu': { useMenuStore: () => Vue.reactive({ siderMenus: [] }) },
       '@jetlinks-web-core/layout/components/AiChat/useGlobalHomeAgent': { useGlobalHomeAgent() {} },
@@ -100,7 +108,7 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
   const app = renderer.createApp({ setup: () => () => Vue.h(PageRouteView, { skeletonVariant: rootVariant }) })
   app.use(router)
   app.component('AIcon', page(''))
-  for (const name of ['AConfigProvider', 'AButton', 'AAutoComplete', 'AInput', 'ADropdown', 'AMenu', 'AFlex']) app.component(name, Vue.defineComponent({ setup: (_props, { slots }) => () => Vue.h('div', slots.default?.()) }))
+  for (const name of ['AConfigProvider', 'APopover', 'AButton', 'AAutoComplete', 'AInput', 'ADropdown', 'AMenu', 'AFlex']) app.component(name, Vue.defineComponent({ setup: (_props, { slots }) => () => Vue.h('div', slots.default?.()) }))
   await router.push('/console/index')
   app.mount(root)
   await flush()

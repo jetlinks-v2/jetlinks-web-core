@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CloudEmpty from '../CloudEmpty/index.vue'
 import { Form } from 'ant-design-vue'
 import { ArrowLeftOutlined, CheckOutlined, CloseCircleFilled, DownOutlined, EllipsisOutlined, RightOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons-vue'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
@@ -111,7 +112,7 @@ watch(open, value => { if (!value) scrollPositions.clear() })
                   </div>
                 </a-menu-item>
             </a-menu>
-            <a-empty v-if="!loading && !failed && !rows.length && !(canUseSelf && !keyword)" :description="t(keyword ? 'noMatch' : 'empty')" class="relation-selector__empty" />
+            <CloudEmpty v-if="!loading && !failed && !rows.length && !(canUseSelf && !keyword)" :description="t(keyword ? 'noMatch' : 'empty')" class="relation-selector__empty" />
           </div>
           <a-button v-if="canContinue && !loading && !failed" type="text" class="relation-selector__continue" @click="continueFromSaved">
             {{ t('continueFrom', { name: labels.at(-1) }) }} <RightOutlined />
