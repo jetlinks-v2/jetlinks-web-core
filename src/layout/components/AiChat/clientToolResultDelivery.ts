@@ -1328,16 +1328,21 @@ const mergeArtifactResult = <TPreview>(
   const displayedCount = sourcePreview?.displayedCount
   const returnedCount = recordSet?.returnedCount ?? displayedCount
   const modelSample = artifact.modelSample ?? sourcePreview?.modelSample
-  const materializedOutputBindings: AiClientToolOutputBinding[] = delivery.producedFile && delivery.fileRef
+  const carrier = delivery.producedFile && delivery.fileRef
+    ? {
+        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
+        ref: delivery.fileRef,
+        ...(delivery.path ? { path: delivery.path } : {}),
+      }
+    : bindableInlineSource ? { path: '$.data.presentationSource' } : undefined
+  const materializedOutputBindings: AiClientToolOutputBinding[] = carrier
     ? [{
         name: binding.name,
         ...(binding.type ? { type: binding.type } : {}),
         ...(binding.label ? { label: binding.label } : {}),
         ...(binding.audience ? { audience: binding.audience } : {}),
         ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
-        ref: delivery.fileRef,
-        ...(delivery.path ? { path: delivery.path } : {}),
+        ...carrier,
         ...(recordPath ? { recordPath } : {}),
         shape: binding.shape,
         mediaType: artifact.mimeType,
@@ -1349,32 +1354,11 @@ const mergeArtifactResult = <TPreview>(
         requestSatisfied,
         exhaustive,
         displayTruncated,
+        ...(artifact.requestedRange ? { requestedRange: artifact.requestedRange } : {}),
         ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
         ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
       }]
-    : bindableInlineSource
-      ? [{
-          name: binding.name,
-          ...(binding.type ? { type: binding.type } : {}),
-          ...(binding.label ? { label: binding.label } : {}),
-          ...(binding.audience ? { audience: binding.audience } : {}),
-          ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-          path: '$.data.presentationSource',
-          ...(recordPath ? { recordPath } : {}),
-          shape: binding.shape,
-          mediaType: artifact.mimeType,
-          ...(recordCount === undefined ? {} : { recordCount }),
-          ...(totalCount === undefined ? {} : { totalCount }),
-          ...(displayedCount === undefined ? {} : { displayedCount }),
-          complete,
-          truncated,
-          requestSatisfied,
-          exhaustive,
-          displayTruncated,
-          ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
-          ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
-        }]
-      : []
+    : []
   // Materialized presentation is an additional carrier; preserve producer-authored invocation bindings first.
   const existingBindingNames = new Set<string>()
   const existingOutputBindings = normalizeAiClientToolOutputBindings([

@@ -5014,7 +5014,9 @@ test('structured producer keeps one canonical binding through artifact materiali
     preferredInputShapes: [shape],
     deliveryPolicy: 'required' as const,
   }
+  const requestedRange = { start: 0, end: 3600000, zoneId: 'UTC' }
   const createCarrier = (modelSafeInline: boolean) => createAiClientToolArtifact({
+    requestedRange,
     content: JSON.stringify({ records: [{ id: 'one' }, { id: 'two' }] }),
     mimeType: mediaType,
     fileExtension: 'json',
@@ -5127,6 +5129,10 @@ test('structured producer keeps one canonical binding through artifact materiali
     truncated: value.truncated,
   })
   assert.deepEqual(logicalBinding(inline.outputBindings[0]), logicalBinding(file.outputBindings[0]))
+  for (const result of [inline, file]) {
+    assert.deepEqual(result.outputBindings[0].requestedRange, requestedRange)
+    assert.deepEqual(result.evidence.outputBindings[0].requestedRange, requestedRange)
+  }
   assert.match(inline.outputBindings[0].sourceDigest, /^sha256:[a-f0-9]{64}$/)
   assert.equal(file.outputBindings[0].sourceDigest, inline.outputBindings[0].sourceDigest)
   assert.deepEqual(logicalBinding(file.outputBindings[0]), {
@@ -5142,6 +5148,16 @@ test('structured producer keeps one canonical binding through artifact materiali
   })
   assert.equal(inline.outputBindings[0].path, '$.data.presentationSource')
   assert.ok(file.outputBindings[0].ref.startsWith('fs://'))
+
+  const original = { ...inline.outputBindings[0], requestedRange: { start: 20, end: 30 } }
+  const retained = await deliverAiClientToolResult({
+    data: createCarrier(true), evidence: { outputBindings: [original] },
+  }, {
+    call: { id: 'retained', toolName: producer.id, presentationCapabilities: [presentation] },
+    ...deliveryOptions,
+  }) as any
+  assert.equal(retained.outputBindings.length, 1)
+  assert.deepEqual(retained.outputBindings[0].requestedRange, original.requestedRange)
 
   const boundedPreview = await deliverAiClientToolResult({ data: createCarrier(false) }, {
     call: {
@@ -8246,10 +8262,14 @@ test('artifact delivery preserves bounded producer claims for inline and file ca
 test('large declared source siblings use the same backing path beside a separately requested artifact', async () => {
   const { result, output, logicalSource } = declaredLargeSourceFixture()
   const uploads: string[] = []
-  const delivered = await deliverAiClientToolResult({ ...result, data: createAiClientToolArtifact({
-    content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
-    bindingName: 'document', outputShape: 'anonymous.document',
-  }) }, {
+  const delivered = await deliverAiClientToolResult({
+    ...result,
+    evidence: { ...result.evidence, requestedRange: { start: 0, end: 999 } },
+    data: createAiClientToolArtifact({
+      content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
+      bindingName: 'document', outputShape: 'anonymous.document',
+    }),
+  }, {
     call: { id: 'mixed-source', toolName: 'anonymous_source', sessionFiles: {
       toUri: path => `fs://${path}`,
       upload: async (path, content) => { uploads.push(String(content)); return { ok: true, path } },
@@ -8260,6 +8280,10 @@ test('large declared source siblings use the same backing path beside a separate
     replyMaxJsonLength: 65536,
   }) as any
   assert.deepEqual(uploads, ['document body', JSON.stringify(logicalSource)])
+  assert.deepEqual(delivered.evidence.requestedRange, { start: 0, end: 999 })
+  assert.deepEqual(delivered.outputBindings.find((item: any) => item.name === 'rows').requestedRange,
+    result.outputBindings[0].requestedRange)
+  assert.equal(delivered.outputBindings.find((item: any) => item.name === 'document').requestedRange, undefined)
   assert.equal(delivered.outputBindings.length, 2)
   assert.equal(delivered.outputBindings.filter((binding: any) => binding.name === 'rows').length, 1)
   assert.equal(delivered.outputBindings.find((binding: any) => binding.name === 'rows').path, undefined)
