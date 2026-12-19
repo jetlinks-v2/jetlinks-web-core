@@ -493,7 +493,13 @@ export interface AgentConversationSessionState {
   error?: string;
 }
 
+export interface AgentConversationChatModel {
+  providerId: string;
+  modelId: string;
+}
+
 export interface AgentConversationInitResult {
+  chatModel?: AgentConversationChatModel;
   sessionId?: string;
   protocol?: Record<string, any>;
   commands?: AgentConversationCommand[];
