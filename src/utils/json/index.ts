@@ -1,5 +1,8 @@
 import { isSafeNumber, parse } from 'lossless-json'
 
+// 需要原样保留 JSON 数值类型的投影使用同一编解码器。
+export { parse as parseLosslessJson, stringify as stringifyLosslessJson } from 'lossless-json'
+
 /** 在 JSON 解析边界保留大整数及高精度小数，普通数值继续使用 Number。 */
 export const parseJsonWithPrecision = (text: string): unknown =>
   parse(text, undefined, value => isSafeNumber(value) ? Number(value) : value)

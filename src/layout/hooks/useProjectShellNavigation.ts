@@ -64,8 +64,14 @@ export interface ProjectSiderGroup {
   tabs: ProjectTopbarTab[]
 }
 
+export type ProjectTopbarBreadcrumb = { key: string; label: string } & (
+  | { current: true; tab?: never }
+  | { current: false; tab: ProjectTopbarTab }
+)
+
 export interface ProjectTopbarContext {
-  mode: 'tabs' | 'title'
+  mode: 'tabs' | 'title' | 'breadcrumb'
+  breadcrumbs?: ProjectTopbarBreadcrumb[]
   areaLabel: string
   title: string
   tabs: ProjectTopbarTab[]
@@ -73,6 +79,7 @@ export interface ProjectTopbarContext {
   isDetail: boolean
   detailTitle: string
   canGoBack: boolean
+  backLabel?: string
 }
 
 export interface UseProjectShellNavigationOptions {
@@ -91,6 +98,10 @@ interface IndexedNode {
   depth: number
   route: RouteRecordRaw
 }
+
+const bottomGroupKeys = new Set([
+  '/system', 'system', '/organization', '/org', 'organization', '/templates', '/template-center', 'template-center',
+])
 
 const isExternalPath = (path?: string, meta?: RouteMeta): boolean => (
   !!meta?.target || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(path || '')
@@ -272,7 +283,7 @@ const resolveActiveNode = (
 /**
  * 项目端 V6 壳层导航模型：
  * - 左侧全高侧栏承接工作台快捷入口 + 一/二级职能手风琴（单组互斥，单功能区自动降维）；
- * - 顶栏左侧胶囊承接当前功能区下的三级同级页签（单页功能区显示纯文本标题，详情页显示返回与对象尾标）；
+ * - 顶栏左侧承接当前功能区下的三级同级页签（单页功能区显示纯文本标题，详情页仅显示返回与归属面包屑）；
  * - 四级嵌套菜单自动交由内容区二级导航兜底。
  */
 export const useProjectShellNavigation = ({
@@ -289,11 +300,30 @@ export const useProjectShellNavigation = ({
   const normalizedRoutePath = computed(() => normalizeMenuKey(route.path))
   const normalizedWorkbenchPath = normalizeMenuKey(workbenchPath)
 
-  const hasWorkbenchInMenus = computed(() => (
-    siderGroups.value.some(group => (
-      group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath
-    ))
-  ))
+  const isWorkbenchGroup = (group: ProjectSiderGroup) => (
+    group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath
+  )
+  const hasWorkbenchInMenus = computed(() => siderGroups.value.some(isWorkbenchGroup))
+
+  // 仅对显示区域分区，共用完整菜单中的对象和顺序，路由匹配不受分区影响。
+  const sections = computed(() => {
+    const top: ProjectSiderGroup[] = []
+    const main: ProjectSiderGroup[] = []
+    const bottom: ProjectSiderGroup[] = []
+    for (const group of siderGroups.value) {
+      if (isWorkbenchGroup(group) || group.key === '/ai-search-hub' || group.name === 'ai-search-hub') {
+        top.push(group)
+      } else if (bottomGroupKeys.has(group.key) || bottomGroupKeys.has(group.name ?? '')) {
+        bottom.push(group)
+      } else {
+        main.push(group)
+      }
+    }
+    return { top, main, bottom }
+  })
+  const pinnedTopGroups = computed(() => sections.value.top)
+  const mainSiderGroups = computed(() => sections.value.main)
+  const pinnedBottomGroups = computed(() => sections.value.bottom)
 
   const isWorkbenchActive = computed(() => (
     normalizedRoutePath.value === normalizedWorkbenchPath
@@ -387,8 +417,24 @@ export const useProjectShellNavigation = ({
       ? routeTitle
       : ''
 
+    const breadcrumbs: ProjectTopbarBreadcrumb[] = []
+    if (isDetail) {
+      // 单行组仍有真实二级入口。由近及远去重，区域与列表共用入口时保留列表。
+      const owner = area ?? (group?.kind === 'single' ? group.areas[0] : undefined) ?? group
+      const current = detailTitle.trim() || fallbackTitle.trim()
+      for (const tab of [matchedTab, owner]) {
+        if (!tab?.entryPath || tab.disabled || tab.external) continue
+        const label = tab.label.trim()
+        if (!label || label === current || tab.entryPath === normalizedRoutePath.value) continue
+        if (breadcrumbs.some(item => item.label === label || item.tab?.entryPath === tab.entryPath)) continue
+        breadcrumbs.unshift({ key: tab.key, label, tab, current: false })
+      }
+      breadcrumbs.push({ key: normalizedRoutePath.value, label: current, current: true })
+    }
+
     return {
-      mode: tabs.length > 1 ? 'tabs' : 'title',
+      mode: isDetail ? 'breadcrumb' : tabs.length > 1 ? 'tabs' : 'title',
+      breadcrumbs: isDetail ? breadcrumbs : undefined,
       areaLabel: area?.label || group?.label || fallbackTitle,
       title: fallbackTitle,
       tabs,
@@ -469,6 +515,14 @@ export const useProjectShellNavigation = ({
   const navigateTab = (tab: ProjectTopbarTab) => {
     if (tab.disabled) return
     if (tab.key === activeTabKey.value && !topbarContext.value.isDetail) return
+    // 仅复用同一列表的上次筛选、分页和锚点，避免把详情参数带给其他入口。
+    if (topbarContext.value.isDetail && !tab.external) {
+      const previous = router.options?.history.state.back
+      if (typeof previous === 'string' && previous.split(/[?#]/, 1)[0] === tab.entryPath) {
+        void router.push(previous)
+        return
+      }
+    }
     navigateToTarget(tab.entryPath, {
       disabled: tab.disabled,
       external: tab.external,
@@ -478,6 +532,9 @@ export const useProjectShellNavigation = ({
 
   return {
     siderGroups,
+    pinnedTopGroups,
+    mainSiderGroups,
+    pinnedBottomGroups,
     hasWorkbenchInMenus,
     isWorkbenchActive,
     activeGroupKey,

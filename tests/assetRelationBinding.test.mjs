@@ -12,7 +12,6 @@ const calls = []
 let response = { status: 200 }
 const boundary = {
   '@jetlinks-web/core': { request: { post: async (...args) => { calls.push(args); return response } } },
-  '@jetlinks-web/vite/dist/dynamic-remote': { dynamicRemoteManager: {} },
   '@jetlinks-web-core/utils/consts': { isSubApp: false }
 }
 function load(filename) {

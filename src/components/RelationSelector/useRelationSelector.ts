@@ -52,7 +52,9 @@ export function useRelationSelector(
     ...savedSteps.value.map((_step, index) => labelAt(props.value!.objectType, savedSteps.value, index))] : [])
   const breadcrumbs = computed(() => origin.value ? [origin.value.label,
     ...prefix.value.map((_step, index) => labelAt(origin.value!.root.objectType, prefix.value, index))] : [])
+  const maxSteps = computed(() => props.options.maxSteps ?? Infinity)
   const invalid = computed(() => !!props.value && resolved.value && (!savedOrigin.value
+    || savedSteps.value.length > maxSteps.value
     || !acceptsRelationType(savedSteps.value.at(-1)?.objectType || props.value.objectType, props.options.targetTypes)
     || savedSteps.value.some((step, index) => !catalog.get(index ? savedSteps.value[index - 1].objectType : props.value!.objectType)
       ?.some(item => relationStepKey(relationInfoStep(item)) === relationStepKey(step)))))
@@ -60,17 +62,19 @@ export function useRelationSelector(
     && prefix.value.every((step, index) => savedSteps.value[index] && relationStepKey(step) === relationStepKey(savedSteps.value[index])))
   const selectedKey = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length + 1
     ? relationStepKey(savedSteps.value[prefix.value.length]) : undefined)
-  const canContinue = computed(() => !!props.value && !invalid.value && (selectedKey.value !== undefined
+  const canContinue = computed(() => !!props.value && savedSteps.value.length < maxSteps.value && !invalid.value && (selectedKey.value !== undefined
     || matchesSavedPrefix.value && savedSteps.value.length === 0 && prefix.value.length === 0))
   const canUseSelf = computed(() => !!origin.value && !prefix.value.length
     && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))
   const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === 0)
   const rows = computed(() => {
+    if (prefix.value.length >= maxSteps.value) return []
     const search = keyword.value.trim().toLocaleLowerCase(language.value)
     return (catalog.get(currentType.value || '') || []).map(info => ({
       key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
       more: !acceptsRelationType(info.targetType, props.options.targetTypes),
-    })).filter(row => !search || `${row.label} ${row.typeLabel}`.toLocaleLowerCase(language.value).includes(search))
+    })).filter(row => !row.more || prefix.value.length + 1 < maxSteps.value)
+      .filter(row => !search || `${row.label} ${row.typeLabel}`.toLocaleLowerCase(language.value).includes(search))
       .sort((left, right) => Number(left.more) - Number(right.more) || left.label.localeCompare(right.label, language.value))
   })
 

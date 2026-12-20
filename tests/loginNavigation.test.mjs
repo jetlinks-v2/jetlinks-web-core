@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import { transformSync } from 'esbuild'
 import axios from 'axios'
+import * as Rxjs from 'rxjs'
 import { isFunction, isObject } from 'lodash-es'
 import * as Vue from 'vue'
 import * as Pinia from 'pinia'
@@ -78,11 +79,13 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   let resets = 0
   let bootstraps = 0
   let routeLoadingFinishes = 0
+  const routeLoadingTargets = []
   const user = { userInfo: { id: 'user-1' }, isSubAccount: false }
+  const bulletinSource = { isSupported: async () => true }
   const menu = { initialized: true, hasRouteMenu: () => true }
   const environmentConfig = { VITE_APP_ENVIRONMENT: environment, VITE_APP_RUNTIME_SCOPE: scope, BASE_URL: base }
   const dependencies = {
-    vue: Vue, pinia: Pinia, axios, 'lodash-es': { isFunction, isObject },
+    vue: Vue, pinia: Pinia, axios, rxjs: Rxjs, 'lodash-es': { isFunction, isObject },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': {
       ...VueRouter,
@@ -107,7 +110,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/module-registry': {},
     '@jetlinks-web-core/utils/json/collector': {},
-    '@jetlinks-web-core/store/route-loading': { useRouteLoadingStore: () => ({ start() {}, finish() { routeLoadingFinishes++ }, finishNavigation() {}, reset() {} }) },
+    '@jetlinks-web-core/store/route-loading': { useRouteLoadingStore: () => ({ start(_meta, query, path) { routeLoadingTargets.push({ query: { ...query }, path }) }, finish() { routeLoadingFinishes++ }, finishNavigation() {}, reset() {} }) },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store': {
@@ -116,7 +119,9 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
       useApplication: () => ({ appList: [] }),
       useMenuStore: () => menu,
     },
-    '@jetlinks-web-core/layout/components/noticeListHandler': {},
+    '@jetlinks-web-core/layout/components/noticeListHandler': {
+      getNoticeDataSource: ([provider]) => provider === 'SystemBulletin' ? bulletinSource : undefined,
+    },
   }
   const cache = new Map()
   const stubs = {
@@ -126,6 +131,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
         routes: [
           { name: 'Login', path: '/login', component: {} },
           { name: 'Overview', path: '/overview', component: {} },
+          { name: 'AccountTest', path: '/account-test', component: {}, meta: { routeLoadingOnQueryChange: false } },
           { name: 'ShareAuthorize', path: '/share/authorize', component: {}, meta: { security: 'public', shareSession: true } },
           { name: 'PublicRelease', path: '/visualization/release/:releaseId?', component: {}, meta: { security: 'public', shareSession: true } },
           { name: 'ReleaseMenu', path: '/visualization/release-page/:releaseId', component: {} },
@@ -161,7 +167,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     return module.exports
   }
   const load = name => evaluate(resolve(root, 'src', name.endsWith('.ts') ? name : `${name}.ts`))
-  const utils = evaluate(join(dirname(require.resolve('@jetlinks-web/utils/package.json')), 'src/storage.ts'))
+  const utils = load('utils/shared/storage')
   dependencies['@jetlinks-web/utils'] = { ...utils, randomString: () => Math.random().toString(36), onlyMessage() {} }
   const core = evaluate(join(dirname(require.resolve('@jetlinks-web/core/package.json')), 'src/axios.ts'))
   const socketCalls = []
@@ -182,7 +188,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const client = core.getInstance()
   client.defaults.adapter = async config => success(config)
   return {
-    load, storage, window, client, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls,
+    load, storage, window, client, bulletinSource, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls, routeLoadingTargets,
     get resets() { return resets },
     get bootstraps() { return bootstraps },
     get routeLoadingFinishes() { return routeLoadingFinishes },
@@ -259,6 +265,17 @@ test('a late tenant 401 belonging to a previous token preserves the new account'
   assert.deepEqual(f.navigations, [])
 })
 
+test('route skeleton receives the destination and leaves opted-in same-page query changes mounted', async t => {
+  const f = fixture(t)
+  f.utils.setToken('account-fixture')
+  await f.router.push('/account-test?tab=PersonalToken')
+  await f.router.replace('/account-test?tab=Subscribe#settings')
+  assert.equal(f.router.currentRoute.value.fullPath, '/account-test?tab=Subscribe#settings')
+  assert.deepEqual(f.routeLoadingTargets, [{ query: { tab: 'PersonalToken' }, path: '/account-test' }])
+  await f.router.push('/overview?view=projects')
+  assert.deepEqual(f.routeLoadingTargets.at(-1), { query: { view: 'projects' }, path: '/overview' })
+})
+
 test('an account document commits the share URL then reloads without switching the live socket', async t => {
   const f = fixture(t)
   f.utils.setToken('account-fixture')
@@ -306,6 +323,36 @@ const bulletinTopic = {
   name: '系统公告',
   channels: [{ id: 'inside-mail', channelProvider: 'inside-mail' }],
 }
+
+test('未启用系统公告时，多次导航都不查通知渠道和订阅', async t => {
+  const f = fixture(t, { realStartup: true })
+  f.bulletinSource.isSupported = async () => false
+  const requests = []
+  f.client.defaults.adapter = async config => { requests.push(config.url); return success(config) }
+  f.utils.setToken('bulletin-token')
+  await f.router.push('/overview?navigation=1')
+  await f.router.push('/overview?navigation=2')
+  await delay(0)
+  assert.deepEqual(requests, [])
+})
+
+test('公告能力确认期间换号，不为旧会话请求通知渠道', async t => {
+  const f = fixture(t, { realStartup: true })
+  const pending = deferred()
+  f.bulletinSource.isSupported = () => pending.promise
+  const requests = []
+  f.client.defaults.adapter = async config => { requests.push(config.url); return success(config, []) }
+  f.utils.setToken('old-bulletin-token')
+  await f.router.push('/overview?account=old')
+  f.utils.setToken('new-bulletin-token')
+  f.user.userInfo = { id: 'user-2' }
+  pending.resolve(true)
+  await delay(0)
+  assert.deepEqual(requests, [])
+  await f.router.push('/overview?account=new')
+  await delay(0)
+  assert.deepEqual(requests, ['/notify/channel/all'])
+})
 
 for (const configured of [false, true]) {
   test(configured ? '已绑定系统公告的账号只查询，不重复保存' : '没有可用系统公告配置时不查询个人订阅', async t => {
@@ -705,7 +752,7 @@ test('a fixed private deployment retains its installation base path', t => {
 })
 
 test('project logout preserves the cloud session while login and every ALTCHA step exclude its credentials', async t => {
-  const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&redirect=%2Foverview&pCode=${projectCode}` })
+  const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&loginRedirect=1&applicationScope=old-app&redirect=%2Foverview&pCode=${projectCode}` })
   f.storage.setItem(tokenKey, 'old-root-token')
   f.utils.setToken('old-project-token')
   f.storage.setItem('project_unrelated', JSON.stringify({ token: 'other-project-token' }))
@@ -780,4 +827,147 @@ test('a platform logout still clears its own root token and persisted verificati
   assert.equal(f.storage.getItem(tokenKey), null)
   assert.equal(f.storage.getItem('jetlinks_verify_cache'), null)
   assert.equal(verifyStore.getCache(), null)
+})
+
+const redirectKey = 'saas-manager-ui:login-redirect'
+const ownerKey = redirectKey + '-owner'
+
+test('reset 的真实 HTTP 401 仍完成主动退出，清除上一账号的回跳和应用 Scope', async t => {
+  const f = fixture(t)
+  f.utils.setToken('expired')
+  const scope = f.load('utils/application-scope')
+  scope.setApplicationScope(scope.PROJECT_APPLICATION_SCOPE)
+  sessionStorage.setItem(redirectKey, '/overview')
+  sessionStorage.setItem(ownerKey, 'user-1')
+  sessionStorage.setItem('identity', 'previous')
+  f.client.defaults.adapter = async config => {
+    assert.equal(config.url, '/user-token/reset')
+    throw unauthorized(config)
+  }
+  assert.deepEqual(await f.api.logout(), { success: true })
+  // 即使退出调用方还没跳转，拦截器排队的 401 也必须按主动退出处理。
+  await delay(10)
+  assert.deepEqual(f.navigations, ['http://localhost:9201/#/login?reason=logout'])
+  for (const key of [redirectKey, ownerKey, 'identity']) assert.equal(sessionStorage.getItem(key), null)
+  assert.equal(scope.getApplicationScopeFromLocation(), undefined)
+})
+
+for (const oldScope of ['__jetlinks_project__', 'old-app']) {
+  test(`主动退出登录路由不继承 ${oldScope}，普通应用登录仍保留显式目标`, async t => {
+    const f = fixture(t)
+    const { LOGIN_ROUTE } = f.load('router/basic')
+    f.router.addRoute({ ...LOGIN_ROUTE, component: {} })
+    const scope = f.load('utils/application-scope')
+    f.setLocation(`http://localhost:9201/${projectCode}/#/overview?applicationScope=${oldScope}`)
+    sessionStorage.setItem(redirectKey, '/overview')
+    sessionStorage.setItem(ownerKey, 'user-1')
+    await f.router.push('/login?reason=logout&redirect=/overview')
+    assert.equal(f.router.currentRoute.value.query.applicationScope, undefined)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+    f.setLocation(`http://localhost:9201/${projectCode}/#/login?reason=logout`)
+    assert.equal(scope.getApplicationScopeFromLocation(), undefined)
+    f.setLocation('http://localhost:9201/app-b/#/login?applicationScope=app-b')
+    await f.router.push('/login?applicationScope=app-b')
+    assert.equal(f.router.currentRoute.value.query.applicationScope, 'app-b')
+  })
+}
+
+test('401 在重置前保存归属，登录守卫不能把原回跳改为新账号所有', async t => {
+  const f = fixture(t)
+  f.utils.setToken('expired')
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  await assert.rejects(f.client.get('/user/detail'))
+  await delay(10)
+  assert.equal(sessionStorage.getItem(ownerKey), 'user-1')
+  f.user.userInfo.id = 'other'
+  f.setLocation(f.navigations[0])
+  f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+  await f.router.push(f.window.location.hash.slice(1))
+  assert.equal(sessionStorage.getItem(ownerKey), 'user-1')
+  const { takeLoginRedirect } = f.load('views/login/utils/redirect')
+  assert.equal(takeLoginRedirect(f.router.currentRoute.value.query.redirect, { currentUserId: 'other' }), '')
+  assert.equal(sessionStorage.getItem(redirectKey), null)
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+})
+
+test('冷启动 401 从本地账号恢复归属，同账号可重登，主动退出优先于 URL 和缓存', async t => {
+  const f = fixture(t, { environment: 'cloud', href: 'http://localhost:9100/#/overview', coldStart: true })
+  f.user.userInfo = {}
+  f.utils.LocalStore.set('userId', 'saved')
+  f.utils.setToken('expired')
+  f.load('router/startup').bootstrapSession = () => f.client.get('/user/detail')
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  await f.router.push('/overview?tab=1')
+  const { takeLoginRedirect } = f.load('views/login/utils/redirect')
+  assert.equal(sessionStorage.getItem(ownerKey), 'saved')
+  assert.equal(takeLoginRedirect(f.router.currentRoute.value.query.redirect, { currentUserId: 'saved' }), '/overview?tab=1')
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+  sessionStorage.setItem(redirectKey, '/old')
+  assert.equal(takeLoginRedirect('/overview', { ignoreRedirect: true }), '')
+  assert.equal(takeLoginRedirect(), '')
+  assert.equal(takeLoginRedirect('/device-asset/scan?t=123'), '/device-asset/scan?t=123')
+})
+
+test('App 启动消费跨源登录参数，业务 query 保留，回跳标记不写入 localStorage', async t => {
+  const f = fixture(t, {
+    coldStart: true,
+    href: `http://localhost:9201/${projectCode}/#/overview?tab=all&token=new&loginRedirect=1`,
+  })
+  // 仅执行生产 App 的 URL 监听段，隔离主题、语言和页面渲染。
+  const app = readFileSync(resolve(root, 'src/App.vue'), 'utf8')
+  const source = app.slice(app.indexOf('const parseHashQuery'), app.indexOf('installEdgeImageProxy()'))
+  const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
+  const replacements = []
+  const route = { query: {}, hash: '', meta: {} }
+  const bindings = {
+    ...f.load('router/login-session'),
+    route, router: { resolve: f.router.resolve, replace: value => replacements.push(value) },
+    watch: (_source, callback) => callback(),
+    clearVerifyCache: f.packageApi.clearVerifyCache,
+    changingSessionDocument: { value: false }, isSubApp: false, setToken: f.utils.setToken,
+  }
+  const run = new Function(...Object.keys(bindings), code)
+  run(...Object.values(bindings))
+  assert.equal(f.utils.getToken(), 'new')
+  assert.equal(f.window.location.hash, '#/overview?tab=all')
+  assert.equal(f.storage.getItem('loginRedirect'), null)
+  route.query = { tab: 'all', loginRedirect: '1' }
+  run(...Object.values(bindings))
+  assert.deepEqual(replacements, [{ query: { tab: 'all' }, hash: '' }])
+  assert.equal(f.storage.getItem('loginRedirect'), null)
+})
+
+for (const fromCloud of [true, false]) {
+  test(`application logout keeps the selected application (cloud source: ${fromCloud})`, async t => {
+    const f = fixture(t, { href: 'http://localhost:9201/app/a/#/overview' })
+    if (fromCloud) f.storage.setItem('pFrom', 'http://localhost:9100')
+    f.storage.setItem(tokenKey, 'root-token')
+    f.storage.setItem('project_a', JSON.stringify({ domain: projectCode, scope: 'a', token: 'app-token' }))
+    f.navigation.jumpLogin({ reason: 'logout' })
+    await delay(5)
+    const target = fromCloud
+      ? 'http://localhost:9100/app/a/#/login?reason=logout&clearToken=true'
+      : 'http://localhost:9201/app/a/#/login?reason=logout'
+    assert.deepEqual(f.navigations, [target])
+    assert.equal(f.storage.getItem(tokenKey), 'root-token')
+    assert.deepEqual(JSON.parse(f.storage.getItem('project_a')), { domain: projectCode, scope: 'a' })
+
+    f.setLocation(target)
+    f.utils.setToken('old-destination-token')
+    f.storage.setItem('jetlinks_verify_cache', 'old-verification')
+    const login = f.load('router/login-session')
+    assert.equal(login.isProjectLoginEntry(), true)
+    assert.equal(login.consumeLogoutLoginEntry(f.packageApi.clearVerifyCache), true)
+    assert.equal(f.utils.getToken(), undefined)
+    assert.equal(f.storage.getItem(tokenKey), 'root-token')
+    assert.equal(f.storage.getItem('jetlinks_verify_cache'), null)
+  })
+}
+
+test('application session expiry preserves its pathname and deep link', async t => {
+  const f = fixture(t, { href: 'http://localhost:9201/app/a/#/overview?view=all' })
+  f.navigation.jumpLogin()
+  await delay(5)
+  assert.deepEqual(f.navigations, ['http://localhost:9201/app/a/#/login?redirect=%2Foverview%3Fview%3Dall'])
 })

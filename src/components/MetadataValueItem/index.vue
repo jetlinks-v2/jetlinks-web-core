@@ -82,7 +82,7 @@
 <script setup>
 import InputMonacoEditor from './InputMonacoEditor.vue'
 import dayjs from 'dayjs'
-import { FileStaticPath } from '@jetlinks-web-core/api/comm'
+import { FileStaticPath } from '@jetlinks-web-core/services/file-address'
 import { useI18n } from 'vue-i18n'
 import { computed, ref, watch } from 'vue'
 import { getUploadHeaders } from '../../utils/request-context'

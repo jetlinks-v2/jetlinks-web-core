@@ -23,7 +23,7 @@ export function createJessibucaInlineFlvSeiSource({
   const ptsBuffer = createPtsSyncBuffer();
 
   const handleSeiPayload = (payload: AiOverlayPayload) => {
-    if (hasValidPts(payload.pts)) {
+    if (hasValidPts(payload)) {
       ptsBuffer.push(payload);
     } else {
       // Fallback: emit directly when PTS is unavailable (current behavior).

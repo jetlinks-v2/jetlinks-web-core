@@ -61,7 +61,6 @@ export function useNotificationRecords(
   const typeFilterKey = computed(() => contentTypeFilter.value?.column || 'topicProvider')
   let disposed = false
   let requestVersion = 0
-  let incomingId = ''
 
   const providerGroups = computed(() => {
     const groups = new Map<string, { id: string; name: string; providers: string[] }>()
@@ -283,9 +282,8 @@ export function useNotificationRecords(
   }
 
   function acceptIncoming(record?: Record<string, any>) {
-    if (!record?.id || !record.topicProvider || !providerIds.value.includes(record.topicProvider) || incomingId === record.id) return
-    incomingId = record.id
-    view(record as NoticeRecord)
+    if (!record?.id || !record.topicProvider || !providerIds.value.includes(record.topicProvider)) return
+    if (!viewVisible.value || viewItem.value?.id !== record.id) view(record as NoticeRecord)
     if (user.messageInfo?.id === record.id) user.messageInfo = {}
     if (router.params.value?.row?.id === record.id) router.clear?.()
   }
@@ -312,7 +310,13 @@ export function useNotificationRecords(
   watch(locale, refresh)
   watch(() => user.messageInfo, acceptIncoming, { immediate: true })
   watch(() => router.params.value?.row, acceptIncoming, { immediate: true })
-  watch(() => user.userInfo?.id, refresh)
+  watch(() => user.userInfo?.id, userId => {
+    if (!userId) {
+      requestVersion++
+      return
+    }
+    refresh()
+  })
   useNoticeDataSourceChanges(() => providerIds.value, refresh)
   onUnmounted(() => { disposed = true; requestVersion++ })
 

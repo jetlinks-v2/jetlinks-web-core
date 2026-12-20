@@ -26,42 +26,37 @@ const emit = defineEmits<{
   (e: 'select', node: ParameterNode): void
 }>()
 
-// 树形数据转换
-interface TreeNode {
-  key: string
-  title: string
-  children?: TreeNode[]
-  isLeaf?: boolean
-  raw: ParameterNode
+type TreeKey = string | number
+const toTree = (items: ParameterNode[]): TreeNode[] => items.map(raw => ({
+  ...raw, raw, key: raw.id, children: raw.children?.length ? toTree(raw.children) : undefined
+}))
+interface TreeNode extends Omit<ParameterNode, 'children'> { key: string; raw: ParameterNode; children?: TreeNode[] }
+const nodes = computed(() => toTree(props.data ?? []))
+const selectedKeys = ref<TreeKey[]>([])
+const expandedKeys = ref<TreeKey[]>([])
+function findNode(rows: TreeNode[], key: TreeKey): ParameterNode | undefined {
+  for (const row of rows) {
+    if (row.id === key) return row.raw
+    const match = row.children && findNode(row.children, key)
+    if (match) return match
+  }
 }
-
-// 选中的节点
-const selectedKeys = ref<string[]>([])
-// 展开的节点
-const expandedKeys = ref<string[]>([])
-
-// 节点选择事件
-const onSelect = (keys: string[], info: any) => {
+function onSelect(keys: TreeKey[], info: { node: { key: TreeKey } }) {
   selectedKeys.value = keys
-  if (info.node) {
-    const node = info.node.raw as ParameterNode
+  const node = findNode(nodes.value, info.node.key)
+  if (node) {
     emit('update:modelValue', node.column)
     emit('select', node)
   }
 }
-
-// 节点展开事件
-const onExpand = (keys: string[]) => {
-  expandedKeys.value = keys
-}
-
+function onExpand(keys: TreeKey[]) { expandedKeys.value = keys }
 </script>
 
 <template>
   <div class="built-in-parameters">
     <a-tree
-      v-if="data.length > 0"
-      :tree-data="data"
+      v-if="nodes.length > 0"
+      :tree-data="nodes"
       :selected-keys="selectedKeys"
       :expanded-keys="expandedKeys"
       :field-names="{ key: 'id', title: 'name', children: 'children' }"

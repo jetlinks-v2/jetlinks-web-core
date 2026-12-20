@@ -22,6 +22,7 @@ export default {
         "fail": "操作に失敗しました"
       },
       "history": {
+        "loadFailed": "検索履歴を読み込めませんでした",
         "confirmDelete": "削除しますか？",
         "search": "検索"
       }

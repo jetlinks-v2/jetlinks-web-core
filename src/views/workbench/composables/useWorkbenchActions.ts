@@ -1,13 +1,15 @@
-import { computed, type Ref } from 'vue'
+import { computed, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
-import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
+import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 import { WORKBENCH_QUICK_LINKS, WORKBENCH_TARGETS } from '../constants'
 import {
   canNavigateWorkbenchTarget,
-  collectGrantedMenuCodes,
+  navigateWorkbenchAlarm,
   navigateWorkbenchDeviceDetail,
+  navigateWorkbenchSpace,
   navigateWorkbenchTarget,
 } from '../services/workbenchNavigation'
 import type {
@@ -17,11 +19,32 @@ import type {
   WorkbenchMenuTarget,
   WorkbenchNoticeItem,
   WorkbenchQuickLinkDefinition,
+  WorkbenchRecentVisitItem,
   WorkbenchSetupStepAction,
+  WorkbenchSpaceItem,
   WorkbenchStatusChip,
 } from '../types'
 
+interface RawRecentEntry {
+  id: string
+  title: string
+  description: string
+  icon: string
+  fullPath?: string
+  loadingTitle?: boolean
+  visit?: unknown
+}
+
+interface RecentHookResult {
+  rows: Ref<RawRecentEntry[]>
+  isStarting: Ref<boolean>
+  open: (entry: unknown) => void | Promise<void>
+}
+
+type UseSaasRecentHook = (variant?: 'private') => RecentHookResult
+
 export interface UseWorkbenchActionsOptions {
+  grantedMenuCodes: ComputedRef<ReadonlySet<string>>
   activeQuickLinkIds: Ref<string[]>
   showToast: (text: string, undo?: () => void) => void
   markSingleNoticeRead: (item: WorkbenchNoticeItem) => Promise<void>
@@ -32,26 +55,39 @@ export function useWorkbenchActions(options: UseWorkbenchActionsOptions) {
   const userStore = useUserStore()
   const menuStore = useMenuStore()
 
+  // 经 moduleRegistry 可选复用数据概览的最近访问能力，避免 core 静态导入业务模块。
+  const recentHook = moduleRegistry.getResourceItem<UseSaasRecentHook>(
+    'authentication-manager-ui',
+    'hooks',
+    'useSaasRecent',
+  )
+  const recentState = typeof recentHook === 'function'
+    ? recentHook(isPrivateDeployment() ? 'private' : undefined)
+    : null
+
+  const recentItems = computed<WorkbenchRecentVisitItem[]>(() => {
+    if (!recentState || recentState.isStarting.value) return []
+    return recentState.rows.value
+      .filter(row => Boolean(row.visit) && !row.loadingTitle)
+      .slice(0, 4)
+      .map(row => ({
+        id: row.id,
+        title: row.title,
+        description: row.description,
+        icon: row.icon || 'FileOutlined',
+        fullPath: row.fullPath,
+        raw: row,
+      }))
+  })
+
   const displayUserName = computed(() => (
     userStore.userInfo?.name || userStore.userInfo?.username || ''
   ))
 
-  const mobileQrSeed = computed(() => {
-    const projectCode = getProjectCodeFromLocation() || 'jetlinks'
-    return `${projectCode}:${userStore.userInfo?.id || userStore.userInfo?.username || 'user'}`
-  })
-
-  const grantedMenuCodes = computed(() => {
-    menuStore.menuResultCache
-    return collectGrantedMenuCodes()
-  })
-
   const permittedQuickLinks = computed(() => {
-    const codes = grantedMenuCodes.value
-    const matched = WORKBENCH_QUICK_LINKS.filter(item => (
-      item.id === 'inspection' || canNavigateWorkbenchTarget(item.target, codes)
-    ))
-    return matched.length ? matched : WORKBENCH_QUICK_LINKS
+    const codes = options.grantedMenuCodes.value
+    menuStore.menuResultCache
+    return WORKBENCH_QUICK_LINKS.filter(item => canNavigateWorkbenchTarget(item.target, codes))
   })
 
   const visibleQuickLinks = computed(() => {
@@ -66,10 +102,23 @@ export function useWorkbenchActions(options: UseWorkbenchActionsOptions) {
     return permittedQuickLinks.value.filter(item => !activeSet.has(item.id))
   })
 
-  const openTarget = (target: WorkbenchMenuTarget, extraQuery?: Record<string, string>) => {
-    if (!navigateWorkbenchTarget(target, extraQuery)) {
+  const openTarget = (
+    target: WorkbenchMenuTarget,
+    extraQuery?: Record<string, string>,
+    extraParams?: Record<string, unknown>,
+  ) => {
+    if (!navigateWorkbenchTarget(target, extraQuery, extraParams, options.grantedMenuCodes.value)) {
       options.showToast(t('projectWorkbench.toast.routeUnavailable'))
     }
+  }
+
+  const handleOpenDeviceTemplate = (templateId?: string) => {
+    openTarget(WORKBENCH_TARGETS.addDevice, templateId ? { templateId } : undefined)
+  }
+
+  const handleOpenSceneTemplate = (templateId?: string) => {
+    if (templateId) openTarget(WORKBENCH_TARGETS.addVisualScene, { templateId })
+    else openTarget(WORKBENCH_TARGETS.visualScene)
   }
 
   const handleChipClick = (chip: WorkbenchStatusChip) => {
@@ -81,65 +130,68 @@ export function useWorkbenchActions(options: UseWorkbenchActionsOptions) {
   }
 
   const handleOpenAlarm = (item: WorkbenchAlarmItem) => {
-    openTarget(WORKBENCH_TARGETS.alarmList, { id: item.id })
+    if (!navigateWorkbenchAlarm(item, options.grantedMenuCodes.value)) {
+      options.showToast(t('projectWorkbench.toast.routeUnavailable'))
+    }
+  }
+
+  const handleOpenSpace = (item?: WorkbenchSpaceItem) => {
+    if (!navigateWorkbenchSpace(item?.id, options.grantedMenuCodes.value)) {
+      options.showToast(t('projectWorkbench.toast.routeUnavailable'))
+    }
   }
 
   const handleOpenDeviceList = (filter: WorkbenchDeviceFilter) => {
     if (filter === 'online') openTarget(WORKBENCH_TARGETS.devicesOnline)
     else if (filter === 'offline') openTarget(WORKBENCH_TARGETS.devicesOffline)
+    else if (filter === 'notActive') openTarget(WORKBENCH_TARGETS.devicesNotActive)
     else openTarget(WORKBENCH_TARGETS.devices)
   }
 
   const handleOpenDeviceDetail = (device: WorkbenchDeviceItem) => {
-    if (!navigateWorkbenchDeviceDetail(device.id, device.isEdgeGateway)) {
+    if (!navigateWorkbenchDeviceDetail(device.id, device.isEdgeGateway, options.grantedMenuCodes.value)) {
       options.showToast(t('projectWorkbench.toast.routeUnavailable'))
     }
   }
 
   const handleSetupAction = (action: WorkbenchSetupStepAction) => {
-    if (action.target && navigateWorkbenchTarget(action.target)) return
-    if (action.staticNoticeKey) {
-      options.showToast(t(action.staticNoticeKey))
-      return
-    }
-    options.showToast(t('projectWorkbench.toast.routeUnavailable'))
+    openTarget(action.target)
   }
 
   const handleOpenNotice = async (item: WorkbenchNoticeItem) => {
     await options.markSingleNoticeRead(item)
-    openTarget(WORKBENCH_TARGETS.messageCenter)
+    openTarget(
+      WORKBENCH_TARGETS.messageCenter,
+      undefined,
+      item.raw ? { row: item.raw } : undefined,
+    )
   }
 
   const handleOpenQuickLink = (item: WorkbenchQuickLinkDefinition) => {
-    if (navigateWorkbenchTarget(item.target)) return
-    if (item.id === 'inspection') {
-      options.showToast(t('projectWorkbench.toast.staticInspectionEntry'))
-      return
-    }
-    options.showToast(t('projectWorkbench.toast.routeUnavailable'))
+    openTarget(item.target)
   }
 
-  const handleStaticPlanAction = (action: 'renew' | 'expand') => {
-    options.showToast(
-      action === 'renew'
-        ? t('projectWorkbench.toast.staticRenewHint')
-        : t('projectWorkbench.toast.staticExpandHint'),
-    )
+  const handleOpenRecent = (item: WorkbenchRecentVisitItem) => {
+    if (!recentState) return
+    void recentState.open(item.raw)
   }
 
   return {
     displayUserName,
-    mobileQrSeed,
+    recentItems,
     visibleQuickLinks,
     availableQuickLinks,
     openTarget,
     handleChipClick,
+    handleOpenDeviceTemplate,
+    handleOpenSceneTemplate,
     handleOpenAlarm,
+    handleOpenSpace,
     handleOpenDeviceList,
     handleOpenDeviceDetail,
     handleSetupAction,
     handleOpenNotice,
     handleOpenQuickLink,
-    handleStaticPlanAction,
+    handleOpenRecent,
   }
 }

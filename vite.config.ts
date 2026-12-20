@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { sharedUiAliases } from './configs/shared-ui'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import tailwindcss from '@tailwindcss/vite'
@@ -13,17 +14,16 @@ import {
   registerModulesAlias,
   copyFile,
   loadViteModulesPlugins,
-  buildTimePlugin
+  buildTimePlugin,
+  createLeanVueBuildSupport,
+  stripBuildSourcemapPlugin
 } from './configs/plugin'
-import { federation, sharpOptimize } from '@jetlinks-web/vite'
 import {
   getDefine,
-  getFederationSetting,
   getThemeConfigPath,
   v3Token,
   getModulesName,
   getProxyUrl,
-  federationSharedMap,
   getMergedEnv
 } from './vite.setting'
 import { moduleFilterPlugin } from './configs/plugin/moduleFilterPlugin'
@@ -43,17 +43,37 @@ export default defineConfig(async ({ mode, command }) => {
   const backendUrl = getProxyUrl()
 
   const envDefine = getDefine(env, mode, isDev, moduleName, publicPath)
+  const leanVueBuild = isDev ? null : createLeanVueBuildSupport()
 
   return {
     envDir,
     base: publicPath,
     resolve: {
-      alias: {
-        '@theme-config': themeConfigPath,
-        '@jetlinks-web-core': path.resolve(__dirname, 'src'),
-        '@': path.resolve(__dirname, 'src'),
-        ...registerModulesAlias()
-      }
+      dedupe: [
+        'vue',
+        'vue-router',
+        'pinia',
+        'vue-i18n',
+        'lodash-es',
+        'echarts',
+        'xgplayer',
+        'markdown-it',
+        'marked',
+        'ant-design-vue',
+        '@ant-design/icons-vue',
+        'dayjs',
+        'axios',
+        '@jetlinks-web/core'
+      ],
+      alias: [
+        ...sharedUiAliases(path.resolve(__dirname, 'src')),
+        ...Object.entries({
+          '@theme-config': themeConfigPath,
+          '@jetlinks-web-core': path.resolve(__dirname, 'src'),
+          '@': path.resolve(__dirname, 'src'),
+          ...registerModulesAlias()
+        }).map(([find, replacement]) => ({ find, replacement }))
+      ]
     },
     define: envDefine,
     build: {
@@ -61,28 +81,29 @@ export default defineConfig(async ({ mode, command }) => {
       assetsDir: 'assets',
       sourcemap: false,
       cssCodeSplit: false,
+      // 沿用 esbuild 压缩 CSS，避免 lightningcss 严格校验拦住历史模块里的 // 注释。
+      cssMinify: 'esbuild',
       emptyOutDir: true,
       manifest: true,
-        reportCompressedSize: false,
+      reportCompressedSize: false,
       chunkSizeWarningLimit: 2000,
       assetsInlineLimit: 1000,
-      rollupOptions: {
+      rolldownOptions: {
+        experimental: {
+          // 跳过未引用重导出桶文件（如大型图标/工具库）的冗余解析，减少模块图规模与内存占用。
+          lazyBarrel: true
+        },
         output: {
           entryFileNames: `assets/[name].${new Date().getTime()}.js`,
           chunkFileNames: `assets/[name].${new Date().getTime()}.js`,
           assetFileNames: (pre) => {
-            const fileType = pre.name.split('.')?.pop()
-            if (['png', 'svg', 'ico', 'jpg'].includes(fileType)) {
+            const assetName = pre.name || pre.names?.[0] || ''
+            const fileType = assetName.split('.').pop()
+            if (fileType && ['png', 'svg', 'ico', 'jpg'].includes(fileType)) {
               return `assets/[name].[ext]`
             }
             return `assets/[name].${new Date().getTime()}.[ext]`
-          },
-          // 如果是模块构建，提取特定的CSS chunks
-          ...(moduleName && {
-            input: `../modules/${moduleName}/register.ts`
-          }),
-          compact: true,
-          manualChunks: moduleName ? undefined : federationSharedMap
+          }
         }
       }
     },
@@ -90,7 +111,15 @@ export default defineConfig(async ({ mode, command }) => {
       dedupeWatchPlugin(),
       tailwindcss(),
       hasMenuPlugin(),
-      vue(),
+      vue({
+        ...(leanVueBuild ? { compiler: leanVueBuild.compiler } : {}),
+        template: {
+          compilerOptions: {
+            isCustomElement: (tag) => tag === 'altcha-widget',
+          },
+        },
+      }),
+      ...(leanVueBuild ? [leanVueBuild.cleanupPlugin] : []),
       svgLoader({
         defaultImport: 'url',
         svgoConfig: {
@@ -113,20 +142,20 @@ export default defineConfig(async ({ mode, command }) => {
       }),
       Components({
         resolvers: [VueAmapResolver()],
-        directoryAsNamespace: true
+        directoryAsNamespace: true,
+        dts: isDev
       }),
       AutoImport({
         imports: ['vue', 'vue-router'],
-        dts: 'src/auto-imports.d.ts',
+        dts: isDev ? 'src/auto-imports.d.ts' : false,
         resolvers: [VueAmapResolver()]
       }),
+      stripBuildSourcemapPlugin(),
       buildTimePlugin(),
       moduleFilterPlugin(moduleNames, excludedModules),
       // progress(),
       copyFile(moduleName),
-      ...loadViteModulesPlugins(),
-      federation(getFederationSetting(moduleName, envDir)),
-      // sharpOptimize()
+      ...loadViteModulesPlugins()
     ],
     server: {
       host: '0.0.0.0',
@@ -139,6 +168,7 @@ export default defineConfig(async ({ mode, command }) => {
       // },
       allowedHosts: [
         '.local-host.cn', // 允许的自定义域名
+        'assure-highly-pine-dictionaries.trycloudflare.com',
       ],
       proxy: {
         [env.VITE_APP_BASE_API]: {
@@ -152,6 +182,7 @@ export default defineConfig(async ({ mode, command }) => {
       }
     },
     css: {
+      preprocessorMaxWorkers: 2,
       preprocessorOptions: {
         less: {
           modifyVars: {
@@ -174,8 +205,10 @@ export default defineConfig(async ({ mode, command }) => {
     optimizeDeps: {
       entries: ['index.html'],
       include: ['pinia', 'vue-router', 'axios', 'lodash-es', '@vueuse/core', 'dayjs', 'md-editor-v3', 'dayjs/plugin/duration'],
-      esbuildOptions: {
-        define: envDefine
+      rolldownOptions: {
+        transform: {
+          define: envDefine
+        }
       }
     }
   }

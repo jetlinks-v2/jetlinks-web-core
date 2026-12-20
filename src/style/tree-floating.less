@@ -1,0 +1,179 @@
+// Ant Tree 与 NavigationTree 使用不同的 prefixCls，共享布局和连线。
+.tree-skin(@prefix) {
+  .@{prefix} {
+    --tree-row-height: 36px;
+    --tree-indent: var(--jet-tree-indent-size, 1.5rem);
+    --tree-gap: 2px;
+    --tree-branch-radius: 12px;
+    --tree-branch-width: calc(var(--tree-indent) / 2 + 2px);
+    --tree-leaf-switcher-width: calc(var(--tree-indent) / 4);
+    background: transparent;
+    color: var(--shell-ink-2);
+
+    &.jet-tree--compact {
+      --tree-row-height: 32px;
+      --tree-branch-radius: 10px;
+      --tree-branch-width: calc(var(--tree-indent) / 2 + 1px);
+    }
+
+    // 隐藏测量行只需正确的缩进宽度。
+    .@{prefix}-indent-unit { width: var(--tree-indent); }
+
+    .@{prefix}-treenode:not([aria-hidden="true"]) {
+      align-items: center;
+      padding: 0 0 var(--tree-gap);
+
+      > .@{prefix}-checkbox { margin-block-start: 0; }
+
+      > .@{prefix}-node-content-wrapper {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        min-height: var(--tree-row-height);
+        padding-inline: var(--space-2);
+        border-radius: 10px;
+        font-size: 13px;
+        transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+
+        > .@{prefix}-title {
+          min-width: 0;
+          flex: 1;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+      }
+
+      &:not(.@{prefix}-treenode-disabled) {
+        &:hover > .@{prefix}-node-content-wrapper {
+          color: var(--shell-ink-1);
+          background: var(--shell-surface-hover);
+        }
+
+        > .@{prefix}-node-content-wrapper.@{prefix}-node-selected {
+          color: var(--shell-ink-1);
+          font-weight: 600;
+          background: var(--shell-tree-selected-bg, #eff0f1);
+        }
+      }
+    }
+
+    // DirectoryTree 自带整行蓝色伪元素，选中底色统一交给内容节点。
+    &.@{prefix}-directory .@{prefix}-treenode {
+      &::before { content: none; }
+      &-selected > .@{prefix}-switcher { color: var(--shell-ink-2); }
+    }
+
+    .@{prefix}-switcher {
+      display: inline-flex;
+      align-self: stretch;
+      align-items: center;
+      justify-content: center;
+      width: var(--tree-indent);
+      color: var(--shell-ink-muted);
+
+      // 包装组件通过插槽处理箭头，原生树只替换内置图标。
+      @built-in: ~":is(.anticon-plus-square, .anticon-minus-square, .anticon-caret-down):is(.@{prefix}-switcher-icon, .@{prefix}-switcher-line-icon)";
+      &:not(.@{prefix}-switcher-noop):not(.jet-tree *) > @{built-in} > svg {
+        display: none;
+      }
+
+      .jet-tree-arrow,
+      &:not(.@{prefix}-switcher-noop):not(.jet-tree *) > @{built-in} {
+        display: grid;
+        place-items: center;
+        width: 12px;
+        height: 12px;
+        transition: transform var(--duration-fast) var(--ease-out);
+        @media (prefers-reduced-motion: reduce) { transition: none; }
+
+        &::before {
+          content: '';
+          display: block;
+          width: 7px;
+          height: 7px;
+          border-top: 1.5px solid currentColor;
+          border-right: 1.5px solid currentColor;
+          transform: translateX(-1px) rotate(45deg);
+        }
+      }
+
+      &_open .jet-tree-arrow,
+      &_open:not(.jet-tree *) > @{built-in} {
+        transform: rotate(90deg);
+      }
+    }
+  }
+
+  .@{prefix}.@{prefix}-show-line {
+    // 每格对应一个祖先，竖线对齐该祖先的父级箭头，顶层没有父线。
+    .@{prefix}-indent {
+      display: flex;
+      position: relative;
+      --tree-branch-x: calc(100% - var(--tree-indent) / 2);
+    }
+
+    // 嵌套无图标叶子收敛空白 switcher 占位，使叶子内容与分支箭头对齐且弯钩底部长度一致。
+    .@{prefix}-indent:not(:empty) ~ .@{prefix}-switcher-noop:has(> .@{prefix}-switcher-leaf-line) {
+      width: var(--tree-leaf-switcher-width);
+    }
+
+    .@{prefix}-switcher-leaf-line {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      --tree-branch-x: calc(var(--tree-indent) / -2);
+    }
+
+    .@{prefix}-indent-unit::before,
+    .@{prefix}-switcher-leaf-line::before,
+    .@{prefix}-switcher-leaf-line::after { content: none; }
+
+    .@{prefix}-indent-unit:not(:first-child):not(.@{prefix}-indent-unit-end)::before,
+    .@{prefix}-switcher_open::after {
+      content: '';
+      position: absolute;
+      inset: 0 auto calc(-1 * var(--tree-gap)) -50%;
+      border: 0;
+      border-left: 1px solid var(--shell-border);
+      pointer-events: none;
+    }
+
+    .@{prefix}-switcher_open::after {
+      top: calc(50% + 12px);
+      left: 50%;
+    }
+
+    // 无图标叶子使用 leaf-line，分支及带图标的叶子从缩进区末端弯折。
+    .@{prefix}-indent:not(:empty) ~ .@{prefix}-switcher .@{prefix}-switcher-leaf-line,
+    .@{prefix}-indent:not(:empty):not(:has(~ .@{prefix}-switcher .@{prefix}-switcher-leaf-line)) {
+      &::before,
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0 auto calc(-1 * var(--tree-gap)) var(--tree-branch-x);
+        margin: 0;
+        border: 0;
+        border-left: 1px solid var(--shell-border);
+        pointer-events: none;
+      }
+
+      &::after {
+        box-sizing: border-box;
+        width: var(--tree-branch-width);
+        height: 50%;
+        border-bottom: 1px solid var(--shell-border);
+        border-bottom-left-radius: var(--tree-branch-radius);
+      }
+    }
+
+    // 虚拟列表末行可能仍有兄弟，以 Ant 数据标志为准。
+    .@{prefix}-treenode-leaf-last {
+      > .@{prefix}-indent::before,
+      .@{prefix}-switcher-leaf-line::before { display: none; }
+    }
+  }
+}
+
+.tree-skin(ant-tree);
+.tree-skin(navigation-tree-native);

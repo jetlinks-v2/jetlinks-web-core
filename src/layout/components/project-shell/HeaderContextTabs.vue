@@ -1,17 +1,29 @@
 <template>
   <div ref="hostRef" class="header-context-tabs">
-    <a-tooltip v-if="context.canGoBack" :title="$t('projectShell.back')">
+    <a-tooltip v-if="context.canGoBack" :title="context.backLabel || $t('projectShell.back')">
       <button
         type="button"
         class="header-context-tabs__back"
-        :aria-label="$t('projectShell.back')"
+        :aria-label="context.backLabel || $t('projectShell.back')"
         @click="emit('back')"
       >
         <AIcon type="ArrowLeftOutlined" aria-hidden="true" />
       </button>
     </a-tooltip>
 
-    <template v-if="context.mode === 'tabs' && context.tabs.length > 1">
+    <nav v-if="context.mode === 'breadcrumb' && context.breadcrumbs?.length" class="header-context-breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li v-for="(item, index) in context.breadcrumbs" :key="item.key">
+          <span v-if="index" class="header-context-breadcrumb__separator" aria-hidden="true">/</span>
+          <span v-if="item.current" aria-current="page" :title="item.label">{{ item.label }}</span>
+          <button v-else type="button" :title="item.label" @click="emit('select', item.tab)">
+            {{ item.label }}
+          </button>
+        </li>
+      </ol>
+    </nav>
+
+    <template v-else-if="context.mode === 'tabs' && context.tabs.length > 1">
       <div
         ref="measureRef"
         class="header-context-tabs__measure"
@@ -21,6 +33,7 @@
           v-for="tab in context.tabs"
           :key="tab.key"
           :data-tab-measure-key="tab.key"
+          :class="{ 'is-active': tab.key === context.activeTabKey }"
           class="header-context-tabs__item"
         >
           <span class="header-context-tabs__label">{{ tab.label }}</span>
@@ -61,6 +74,7 @@
 
         <a-dropdown
           v-if="hasOverflow"
+          v-model:open="moreOpen"
           placement="bottomRight"
           :trigger="['hover', 'click']"
           overlay-class-name="header-context-tabs-overflow-overlay"
@@ -69,13 +83,15 @@
             type="button"
             class="header-context-tabs__more"
             :aria-label="$t('projectShell.moreTabs')"
+            :aria-expanded="moreOpen"
+            aria-haspopup="menu"
           >
             <span>{{ $t('projectShell.moreTabs') }}</span>
             <span class="header-context-tabs__more-count">{{ overflowTabs.length }}</span>
             <AIcon type="DownOutlined" class="header-context-tabs__more-caret" aria-hidden="true" />
           </button>
           <template #overlay>
-            <a-menu class="header-context-tabs__overflow-menu">
+            <a-menu class="header-context-tabs__overflow-menu" @click="moreOpen = false">
               <a-menu-item
                 v-for="tab in overflowTabs"
                 :key="tab.key"
@@ -96,13 +112,6 @@
     <h1 v-else-if="context.title" class="header-context-tabs__title" :title="context.title">
       {{ context.title }}
     </h1>
-
-    <div v-if="context.isDetail && context.detailTitle" class="header-context-tabs__detail">
-      <span class="header-context-tabs__detail-sep" aria-hidden="true">›</span>
-      <a-tooltip :title="context.detailTitle">
-        <span class="header-context-tabs__detail-text">{{ context.detailTitle }}</span>
-      </a-tooltip>
-    </div>
   </div>
 </template>
 
@@ -130,19 +139,17 @@ const hostRef = ref<HTMLElement>()
 const measureRef = ref<HTMLElement>()
 const capsuleRef = ref<HTMLElement>()
 
-const tabsRef = computed(() => props.context.tabs)
+const tabsRef = computed(() => props.context.mode === 'tabs' ? props.context.tabs : [])
 const activeKeyRef = computed(() => props.context.activeTabKey)
-const reserveWidth = computed(() => (
-  (props.context.canGoBack ? 44 : 0)
-  + (props.context.isDetail && props.context.detailTitle ? 160 : 0)
-))
+const reserveWidth = computed(() => props.context.canGoBack ? 44 : 0)
 
-const { visibleTabs, overflowTabs, hasOverflow } = useHeaderContextTabs(
+const { visibleTabs, overflowTabs, hasOverflow, hostWidth, moreOpen } = useHeaderContextTabs(
   hostRef,
   measureRef,
   tabsRef,
   activeKeyRef,
   reserveWidth,
+  { gap: 28, padding: 0, moreWidth: 84 },
 )
 
 const {
@@ -154,6 +161,7 @@ const {
     props.context.activeTabKey,
     visibleTabs.value.map(item => item.key).join('|'),
     locale.value,
+    hostWidth.value,
   ],
 })
 </script>

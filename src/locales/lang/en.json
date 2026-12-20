@@ -1803,6 +1803,19 @@
   "MetadataValueItem.index.6754398-2": "Please select",
   "MetadataValueItem.index.6754398-3": "Enter array",
   "MetadataValueItem.index.6754398-4": "Enter object",
+  "FullCalendar.index.397640-0": "Last month",
+  "FullCalendar.index.397640-1": "Today",
+  "FullCalendar.index.397640-2": "Next month",
+  "FullCalendar.index.397640-3": "Calendar maintenance",
+  "FullCalendar.index.397640-4": "Click to confirm and complete the calendar maintenance",
+  "FullCalendar.index.397640-5": "Confirm",
+  "FullCalendar.index.397640-6": "Click to select the end date of the template",
+  "FullCalendar.index.397640-7": "Click to select the start date of the template",
+  "FullCalendar.index.397640-8": "This date exceeds the configurable tag limit",
+  "FullCalendar.index.397640-9": "Operation successful",
+  "FullCalendar.index.397640-10": "End time must be later than start time",
+  "BatchImport.template": "Import template",
+  "BatchImport.failed": "Import failed. Upload the file again.",
   "BatchImport.index.250528-1": "Batch Import",
   "BatchImport.index.250528-2": "Uploading files",
   "BatchImport.index.250528-3": "Click to upload a file",
@@ -3124,42 +3137,33 @@
       "hideBlock": "Hide \"{name}\""
     },
     "blocks": {
-      "activity": "Activity",
+      "activity": "Alarm Trend",
       "setup": "Getting Started",
       "quickLinks": "Quick Links",
-      "mobile": "Mobile App"
+      "templateStart": "Template Center",
+      "space": "Spaces"
     },
     "hero": {
-      "freshProgress": "Newly provisioned · Getting started {done} / {total}",
       "setupProgress": "Getting started {done} / {total}",
-      "pendingAlarmsWithSevere": "{pending} pending alarms · {severe} critical",
       "pendingAlarms": "{pending} pending alarms",
       "noPendingAlarms": "No pending alarms",
       "offlineDevices": "{count} devices offline",
-      "allDevicesOnline": "All devices online"
-    },
-    "ask": {
-      "placeholder": "Ask AI Assistant: query data, configure project, or handle alarms",
-      "ariaLabel": "Ask AI Assistant",
-      "send": "Send"
-    },
-    "ai": {
-      "drawerTitle": "AI Assistant",
-      "unavailable": "AI Assistant module is unavailable or not authorized"
+      "allDevicesOnline": "All devices online",
+      "pendingAlarmsWithHighest": "{pending} pending alarms · {level}: {count}",
+      "devicesNoOffline": "No offline · {online} online / {notActive} inactive"
     },
     "alarm": {
       "title": "Alarms",
-      "addConfig": "Add alarm rule",
       "configAction": "Alarm rules",
       "freshEmptyTitle": "No alarm rules configured",
-      "freshEmptyDesc": "Configure alarm rules to track offline devices, threshold alerts, and anomalies here.",
-      "emptyTitle": "No alarms",
+      "freshEmptyDesc": "Set up alarm rules to review and handle alarms here.",
       "pending": "Pending",
-      "severe": "Critical",
       "general": "Normal",
       "recent30d": "Last 30 days",
       "allClearTitle": "No pending alarms",
-      "allClearDesc": "{count} handled in the last 30 days"
+      "allClearDesc": "{count} handled in the last 30 days",
+      "highestLevelFallback": "Top Level",
+      "configUnknown": "Could not check alarm configuration"
     },
     "space": {
       "title": "Spaces",
@@ -3172,8 +3176,9 @@
       "childCount": "{count} sub-spaces",
       "descendantCount": "{count} descendants",
       "viewAll": "View all {count}",
-      "guideDesc": "Communities, buildings, units, floors, and rooms are organized as spaces so devices, alarms, and tasks map to exact locations.",
-      "treeCaption": "Spaces form a tree",
+      "emptyTitle": "No spaces yet",
+      "guideDesc": "Spaces link devices, alarms and work orders to their locations.",
+      "treeCaption": "Example space hierarchy",
       "treeDemo": {
         "community": "Star River",
         "communityTag": "Community",
@@ -3191,12 +3196,13 @@
       "title": "Devices",
       "addAction": "Connect device",
       "emptyTitle": "No devices connected",
-      "emptyDesc": "Connect gateways, sensors, or cameras to monitor online status and recent reports here.",
+      "emptyDesc": "Connect a device to see its status and latest activity.",
       "filterAria": "Filter by device status",
       "tabs": {
         "all": "All",
         "online": "Online",
-        "offline": "Offline"
+        "offline": "Offline",
+        "notActive": "Inactive"
       },
       "emptyOnline": "No online devices",
       "emptyOffline": "No offline devices",
@@ -3205,7 +3211,7 @@
         "product": "Product",
         "space": "Space",
         "status": "Status",
-        "lastReport": "Last reported"
+        "lastReport": "Last activity"
       },
       "status": {
         "online": "Online",
@@ -3213,21 +3219,21 @@
         "notActive": "Inactive"
       },
       "unboundSpace": "Unassigned",
-      "neverReported": "Never reported",
-      "viewAll": "View all {count} devices"
+      "neverReported": "No record",
+      "viewAll": "View all {count} devices",
+      "emptyNotActive": "No inactive devices",
+      "health": {
+        "watch": "{count} watch",
+        "noData": "{count} no data",
+        "watchHint": "Devices marked for observation. Only the count is available.",
+        "noDataHint": "Devices without status data. Only the count is available."
+      }
     },
     "activity": {
-      "title": "Activity",
+      "title": "Alarm Trend",
       "range30d": "Last 30 days",
-      "kindAria": "Activity type",
-      "emptyTitle": "No activity yet",
-      "emptyDesc": "Daily alarm and work order trends will appear here once devices are active.",
-      "tabs": {
-        "alarm": "Alarms",
-        "workOrder": "Work orders"
-      },
-      "workOrderEmptyTitle": "No work order data",
-      "workOrderEmptyDesc": "Daily work order creation trends will appear here once enabled.",
+      "emptyTitle": "No alarm records",
+      "emptyDesc": "Daily new alarm counts over the last 30 days will appear here once alarms occur.",
       "alarmSummary": "alarms · {today} today",
       "chartAria": "Daily new alarms over the last 30 days",
       "axisStart": "30 days ago",
@@ -3235,49 +3241,58 @@
     },
     "setup": {
       "title": "Getting Started",
-      "allDoneTitle": "Project setup complete",
-      "allDoneDesc": "You can expand the steps anytime to revisit configuration pages.",
+      "allDoneTitle": "Your setup checklist is complete",
+      "allDoneDesc": "Progress includes the steps available to you and your own completion marks.",
       "viewSteps": "View steps",
       "collapseSteps": "Collapse",
-      "markDone": "Complete",
+      "markDone": "Mark complete",
       "markUndone": "Mark incomplete",
       "steps": {
         "space": {
-          "title": "Set up spaces",
-          "desc": "Organize sites, buildings, floors, and rooms into a space tree so devices and alerts map to physical locations.",
+          "title": "Create spaces & bind devices",
+          "desc": "Build your space tree and complete at least one device binding so alarms map to the right location.",
           "actionPrimary": "Open Space Management"
         },
         "people": {
-          "title": "Add members & roles",
-          "desc": "Create accounts for operators and assign roles so alarms and tasks can be delegated cleanly.",
+          "title": "Add members & assign roles",
+          "desc": "Invite team members beyond the built-in admin account and assign their roles and permissions.",
           "actionUsers": "Add members",
           "actionRoles": "Configure roles"
         },
         "device": {
-          "title": "Connect devices",
-          "desc": "Onboard gateways, sensors, and cameras to track real-time connectivity and telemetry.",
+          "title": "Connect devices or video",
+          "desc": "Connect sensors, gateways, or cameras to monitor connectivity and configure alarms.",
           "actionDevice": "Connect device",
-          "actionProduct": "Products"
+          "actionProduct": "Products",
+          "actionVideo": "Connect Video"
         },
         "alarm": {
-          "title": "Configure alarms & notifications",
-          "desc": "Define alarm conditions and notification channels so critical issues reach the right people.",
+          "title": "Configure alarms",
+          "desc": "Create an IoT alarm rule or visual alarm task. Set up notification channels if needed.",
           "actionConfig": "Alarm rules",
           "actionChannel": "Notification channels"
         },
-        "inspect": {
-          "title": "Schedule inspections",
-          "desc": "Create recurring inspection plans to automatically dispatch field checks to on-duty staff.",
-          "actionPlan": "New inspection plan",
-          "actionTemplate": "Inspection templates"
+        "application": {
+          "title": "Create & deliver applications",
+          "desc": "Create a project application, then open its detail page to bind devices, users, and roles.",
+          "actionCreate": "Create App",
+          "actionManage": "Manage Apps"
         }
-      }
+      },
+      "statusUnknown": "Unverified",
+      "unknownHint": "Unable to verify this step automatically right now. Open the target page to check manually."
     },
     "notices": {
       "title": "Notifications",
-      "markAllRead": "Mark all read",
+      "markAllRead": "Mark group read",
       "emptyTitle": "No unread notifications",
-      "defaultCategory": "System notice"
+      "defaultCategory": "System notice",
+      "announcementCategory": "Announcement",
+      "tabsAria": "Notification categories",
+      "tabs": {
+        "general": "System & Notices",
+        "alarm": "Alarms"
+      }
     },
     "quickLinks": {
       "title": "Quick Links",
@@ -3301,23 +3316,17 @@
         "roles": "Roles",
         "overview": "Overview",
         "messages": "Message Center",
-        "account": "Account Center"
-      }
+        "account": "Account Center",
+        "applications": "Applications",
+        "visualScene": "Scene Packs"
+      },
+      "recentSection": "Continue Configuring"
     },
     "usage": {
       "title": "Usage",
       "emptyTitle": "No quota data",
       "unlimited": "Unlimited",
-      "staticPlanHint": "Subscription & quotas",
-      "renew": "Renew",
-      "expand": "Expand"
-    },
-    "mobile": {
-      "title": "Mobile App",
-      "qrAria": "Mobile app QR code",
-      "appName": "JetLinks App",
-      "desc": "Scan to sign in and handle alarms, work orders, and inspections on the go.",
-      "stores": "App Store · Android Market"
+      "manageAction": "View & Expand"
     },
     "customize": {
       "title": "Customize Workbench",
@@ -3332,14 +3341,35 @@
     },
     "toast": {
       "blockHidden": "Hidden \"{name}\". Restore anytime in Customize Workbench.",
-      "stepDone": "Completed \"{name}\"",
-      "routeUnavailable": "This page is unavailable or not authorized for your account",
-      "staticInspectionEntry": "Inspection entry is currently a static preview",
-      "staticRenewHint": "Renewal entry is currently static preview only",
-      "staticExpandHint": "Expansion entry is currently static preview only"
+      "stepDone": "Marked “{name}” as complete",
+      "routeUnavailable": "This page is unavailable or not authorized for your account"
+    },
+    "templateStart": {
+      "title": "Template Center",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "deviceLibrary": "Device Library",
+      "scenePack": "Scene Packs",
+      "addScene": "Add",
+      "moreAlgorithms": "{count} algorithms",
+      "moreLabel": "More in Template Center",
+      "summaryDevice": "{count} devices",
+      "summaryScene": "{count} scenes",
+      "scrollPrev": "Scroll left",
+      "scrollNext": "Scroll right",
+      "more": {
+        "visualization": "Visualization Templates",
+        "ruleInstance": "Rule Chains",
+        "alarmRule": "Alarm Rules",
+        "algorithmCenter": "Algorithm Hub",
+        "application": "App Templates"
+      },
+      "addNamedScene": "Add scene pack “{name}”",
+      "loadFailed": "Some templates could not be loaded"
     }
   },
   "projectShell": {
+    "aiAssistant": "AI Assistant",
     "navAriaLabel": "Main navigation",
     "topbarNavAriaLabel": "Page tabs",
     "back": "Back",
@@ -3350,5 +3380,24 @@
     "emptyMenus": "No accessible menus",
     "searchPlaceholder": "Search menu",
     "recentVisits": "Recent"
-  }
+  },
+  "Error.backHome": "Back Home",
+  "ProjectExpansion.contactTitle": "Contact support",
+  "ProjectExpansion.officialContact": "Official contact information",
+  "Error404.description": "This page does not exist or is currently unavailable",
+  "Error404.backToWorkbench": "Back to Workbench",
+  "Error404.backToHome": "Back to Home",
+  "Error404.goBack": "Go Back",
+  "BatchImport.index.fileQuotaExceeded": "Upload failed because the file storage quota was exceeded",
+  "BatchImport.index.requestFailed": "Import failed. Please try again later.",
+  "comm.api.serverError": "Service temporarily unavailable. Please try again later.",
+  "comm.api.notFound": "Requested resource was not found",
+  "comm.api.forbidden": "You do not have permission for this action",
+  "comm.api.requestFailed": "Request failed. Please try again later.",
+  "error.resource_not_found": "Requested resource was not found or is not ready yet",
+  "components.ConditionFilter.summary.count": "… {count} condition | … {count} conditions",
+  "applicationEntry.loading": "Opening application…",
+  "applicationEntry.failed": "Unable to open application",
+  "applicationEntry.invalidTarget": "The application address is invalid. Open the authorization link again.",
+  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator."
 }

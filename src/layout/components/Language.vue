@@ -2,6 +2,7 @@
   <a-popover
     v-model:open="open"
     placement="bottomRight"
+    :arrow="false"
     trigger="click"
     :overlay-inner-style="{ padding: 'var(--space-1)' }"
   >

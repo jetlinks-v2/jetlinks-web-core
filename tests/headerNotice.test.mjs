@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
 const stubs = {
   'vue-i18n': 'import {ref} from "vue";const locale=ref("zh");export const useI18n=()=>({t:key=>key,locale})',
-  'vue-router': 'export const useRoute=()=>globalThis.__notice.route',
+  'vue-router': 'export const useRoute=()=>globalThis.__notice.route;export const useRouter=()=>({hasRoute:name=>name==="account/message"&&globalThis.__notice.hasMessageRoute===true})',
   'ant-design-vue': 'export const Button={},notification={open:value=>globalThis.__notice.tips.push(value),close:()=>{}}',
   '@jetlinks-web-core/hooks': 'export const useWebSocket=options=>{globalThis.__notice.onMessage=options.onMessage;return {send:(...args)=>globalThis.__notice.subscriptions.push(args)}}',
   '@jetlinks-web-core/store/user': 'export const useUserStore=()=>globalThis.__notice.user',
@@ -162,6 +162,21 @@ test('failed mark-read is handled without navigating as though it succeeded', as
   assert.deepEqual(state.navigations, [])
 })
 
+test('realtime notices open the SaaS message route and update the current message page', async t => {
+  const {state} = fixture(t, {hasMessageRoute: true})
+  await setImmediate()
+  const notice = {id: 'notice', topicProvider: 'a', topicName: 'Alarm', message: 'Test'}
+  await state.onMessage({payload: notice})
+  await state.tips.at(-1).onClick()
+  assert.deepEqual(state.navigations, [['account/message', {params: {row: notice}}]])
+  state.route.path = '/account/message'
+  const nextNotice = {...notice, id: 'next'}
+  await state.onMessage({payload: nextNotice})
+  await state.tips.at(-1).onClick()
+  assert.equal(state.navigations.length, 1)
+  assert.deepEqual(state.user.messageInfo, nextNotice)
+})
+
 
 test('opening the dropdown and receiving a notification refresh its list as well as the badge', async t => {
   const {state, model} = fixture(t)
@@ -298,6 +313,24 @@ test('registered details keep their handler and a failed read never falls throug
   assert.deepEqual(state.navigations, [])
 })
 
+test('the SaaS message route receives the category and record from both shell pages', async t => {
+  const {state, model} = fixture(t, {
+    hasMessageRoute: true,
+    route: reactive({path: '/account/center'}),
+  }, listProps())
+  model.activeKey.value = 'announcement'
+  const record = {id: 'bulletin-1', topicProvider: 'bulletin'}
+  await model.selectNotice(record)
+  assert.deepEqual(state.navigations, [['account/message', {params: {
+    other: {tabKey: 'announcement'}, row: record,
+  }}]])
+  state.route.path = '/account/message'
+  model.openMessageCenter()
+  assert.equal(state.navigations.length, 1)
+  assert.equal(state.user.tabKey, undefined)
+  assert.equal(state.user.other.tabKey, 'announcement')
+})
+
 test('announcement dropdown queries effective unread records without appending registered read history', async t => {
   let historyQueries = 0
   const queries = []
@@ -359,4 +392,78 @@ test('filtering an optional announcement retains ordinary notifications and thei
   assert.equal(model.total.value, 3)
   assert.ok(counted.length > 0)
   assert.ok(counted.every(params => !JSON.stringify(params).includes('bulletin')))
+})
+
+test('clearing user session on logout resets header notice state without issuing notice requests', async t => {
+  let channelCalls = 0
+  let typeCalls = 0
+  let countCalls = 0
+  const user = reactive({
+    userInfo: { id: 'user-1' },
+    alarmUpdateCount: 1,
+    unreadNoticeCount: 0,
+    other: {},
+    updateAlarm() { this.alarmUpdateCount++ },
+  })
+  const { model } = fixture(t, {
+    user,
+    channels: async () => { channelCalls++; return channelResult },
+    types: async () => { typeCalls++; return { result: [] } },
+    count: async () => { countCalls++; return { result: { count: 42 } } },
+  })
+  await setImmediate()
+  assert.equal(channelCalls, 1)
+  assert.equal(typeCalls, 1)
+  assert.equal(countCalls, 1)
+  assert.equal(model.total.value, 42)
+  model.visible.value = true
+  await setImmediate()
+  const countBeforeLogout = countCalls
+
+  // 模拟退出登录时 resetSessionStores -> useUserStore().init()
+  user.userInfo = {}
+  user.alarmUpdateCount = 0
+  user.unreadNoticeCount = 0
+  await setImmediate()
+
+  assert.equal(channelCalls, 1, '退出清空会话后不应再次请求 /notify/channel/all')
+  assert.equal(typeCalls, 1, '退出清空会话后不应再次请求 /notifications/providers')
+  assert.equal(countCalls, countBeforeLogout, '退出重置 alarmUpdateCount 不应再次请求未读统计')
+  assert.deepEqual(model.tabs.value, [])
+  assert.equal(model.total.value, 0)
+  assert.equal(model.visible.value, false)
+
+  // 同文档重新登录后恢复正常查询
+  user.userInfo = { id: 'user-2' }
+  await setImmediate()
+  assert.equal(channelCalls, 2)
+  assert.equal(typeCalls, 2)
+  assert.equal(countCalls, countBeforeLogout + 1)
+})
+
+test('clearing user session on logout clears notice dropdown list without querying', async t => {
+  let listCalls = 0
+  const user = reactive({
+    userInfo: { id: 'user-1' },
+    alarmUpdateCount: 0,
+    unreadNoticeCount: 0,
+    other: {},
+    updateAlarm() { this.alarmUpdateCount++ },
+  })
+  const { model } = fixture(t, {
+    user,
+    list: async () => { listCalls++; return { result: [{ id: 'n-1', topicProvider: 'security' }] } },
+  }, listProps())
+  await setImmediate()
+  assert.equal(listCalls, 1)
+  assert.equal(model.list.value.length, 1)
+
+  user.userInfo = {}
+  await setImmediate()
+  assert.equal(listCalls, 1, '退出清空会话后下拉列表不应再次查询')
+  assert.deepEqual(model.list.value, [])
+
+  user.userInfo = { id: 'user-2' }
+  await setImmediate()
+  assert.equal(listCalls, 2)
 })

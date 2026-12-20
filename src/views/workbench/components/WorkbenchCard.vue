@@ -16,8 +16,8 @@
       </button>
       <span v-else class="wb2-card__title">{{ header.title }}</span>
 
-      <span v-if="header.count !== undefined && header.count > 0" class="wb2-card__count">
-        {{ formatCount(header.count) }}
+      <span v-if="countText" class="wb2-card__count">
+        {{ countText }}
       </span>
 
       <div class="wb2-card__right">
@@ -42,12 +42,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { AIcon } from '@jetlinks-web/components'
 
 export interface WorkbenchCardHeaderConfig {
   icon: string
   title: string
-  count?: number
+  count?: number | string
   clickable?: boolean
   hideable?: boolean
   hideLabel?: string
@@ -56,7 +57,7 @@ export interface WorkbenchCardHeaderConfig {
 
 defineOptions({ name: 'WorkbenchCard' })
 
-defineProps<{
+const props = defineProps<{
   header: WorkbenchCardHeaderConfig
 }>()
 
@@ -65,5 +66,10 @@ const emit = defineEmits<{
   hide: []
 }>()
 
-const formatCount = (value: number): string => Math.round(value).toLocaleString('en-US')
+const countText = computed(() => {
+  const value = props.header.count
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' && value > 0) return Math.round(value).toLocaleString('en-US')
+  return ''
+})
 </script>

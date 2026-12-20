@@ -1,7 +1,8 @@
 import type { ConditionOptions, ExtensionCondition } from './schema'
+import type { BusinessTypeSemantics } from '../object-capability/businessTypes'
 
 export const membership = 'business-type-membership'
-export interface TypeOption { id: string; name: string; objectTypes?: string[]; classificationScheme?: string }
+export interface TypeOption extends BusinessTypeSemantics { id: string; name: string }
 export interface Selection { kind: string; values: string[]; match?: 'any' | 'all' }
 const keysWithin = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key))
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim()

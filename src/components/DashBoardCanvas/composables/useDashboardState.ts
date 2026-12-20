@@ -16,6 +16,7 @@ interface DashboardStateOptions {
   layoutEditable: () => boolean
   storageKey?: () => string | undefined
   legacyStorageKeys?: () => readonly string[] | undefined
+  appendMissingLayoutIds?: () => readonly string[] | undefined
 }
 
 /** One state per canvas. Neither input configuration nor catalog defaults are mutated. */
@@ -30,10 +31,24 @@ export function useDashboardState(options: DashboardStateOptions) {
       if (saved) {
         const activeIds = new Set(next.components.map(c => c.id))
         const savedIds = new Set(saved.map(item => item.i))
-        if (saved.some(item => !activeIds.has(item.i)) || next.components.some(c => !savedIds.has(c.id))) {
+        const missing = next.components.filter(widget => !savedIds.has(widget.id))
+        const appendable = new Set(options.appendMissingLayoutIds?.())
+        if (saved.some(item => !activeIds.has(item.i)) || missing.some(widget => !appendable.has(widget.id))) {
           localStorage.removeItem(key)
         } else {
-          next.components = applyGridLayout(next.components, saved, getGridSettings(next.canvas).columns)
+          const columns = getGridSettings(next.canvas).columns
+          next.components = applyGridLayout(next.components, saved, columns)
+          if (missing.length) {
+            // Stable additions must not collide with, or replace, the user's saved coordinates.
+            let bottom = toGridLayout(next.components.filter(widget => savedIds.has(widget.id)), columns)
+              .reduce((y, item) => Math.max(y, item.y + item.h), 0)
+            next.components = next.components.map(widget => {
+              if (savedIds.has(widget.id) || widget.visible === false) return widget
+              const gridItem = normalizeGridItem({ ...widget.componentProps.gridItem, y: bottom }, columns)
+              bottom += gridItem.h
+              return { ...widget, componentProps: { ...widget.componentProps, gridItem } }
+            })
+          }
         }
       }
     } catch { /* 存储不可用时沿用调用方默认布局。 */ }

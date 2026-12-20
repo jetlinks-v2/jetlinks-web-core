@@ -12,21 +12,21 @@ const src = fileURLToPath(new URL('../src/', import.meta.url))
 const require = createRequire(import.meta.url)
 
 // 运行实际 TS 模块；仅隔离浏览器环境、后台服务和与导航无关的布局扩展。
-function createLoader(stubs = {}) {
+function createLoader(stubs = {}, env = {}) {
   const cache = new Map()
   const load = filename => {
     if (cache.has(filename)) return cache.get(filename)
     const exports = {}
     cache.set(filename, exports)
-    const code = ts.transpileModule(readFileSync(filename, 'utf8').replaceAll('import.meta.env', '({})'), {
+    const code = ts.transpileModule(readFileSync(filename, 'utf8').replaceAll('import.meta.env', 'env'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText
-    new Function('require', 'exports', code)(id => {
+    new Function('require', 'exports', 'env', code)(id => {
       if (Object.hasOwn(stubs, id)) return stubs[id]
       if (!id.startsWith('.') && !id.startsWith('@jetlinks-web-core/')) return require(id)
       const base = id.startsWith('.') ? resolve(dirname(filename), id) : resolve(src, id.slice('@jetlinks-web-core/'.length))
       return load(existsSync(`${base}.ts`) ? `${base}.ts` : resolve(base, 'index.ts'))
-    }, exports)
+    }, exports, env)
     return exports
   }
   return load
@@ -37,6 +37,30 @@ const runtimeStubs = {
   './consts': { isSubApp: false },
   '@jetlinks-web-core/locales': { default: { global: { t: key => key } }, __esModule: true },
 }
+
+test('project expansion contact is available only to SaaS project owners and managers', t => {
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const userInfo = vue.reactive({ type: { id: 'projectOwner' } })
+  const runtime = vue.ref(false)
+  const load = createLoader({
+    'vue-router': { useRoute: () => ({ path: '/system/project-usage' }) },
+    '../store/user': { useUserStore: () => ({ userInfo }) },
+    '../utils/consts': { isSaaS: true },
+    '../utils/project-runtime': { getProjectCodeFromLocation: () => 'project', isApplicationRuntime: () => runtime.value },
+  })
+  const { useProjectExpansionContact } = load(resolve(src, 'hooks/useProjectExpansionContact.ts'))
+  const { canExpand } = scope.run(useProjectExpansionContact)
+  assert.equal(canExpand.value, true)
+  userInfo.type.id = 'projectManager'
+  assert.equal(canExpand.value, true)
+  userInfo.type.id = 'projectMember'
+  assert.equal(canExpand.value, false)
+  userInfo.type.id = 'projectOwner'
+  runtime.value = true
+  assert.equal(canExpand.value, false)
+})
+
 const menuTree = () => [{ path: '/a', name: 'a', children: [
   { path: '/a/list', name: 'list', children: [
     { path: '/a/list/first', name: 'first' }, { path: '/a/list/second', name: 'second' },
@@ -353,4 +377,31 @@ test('renderer routes once and retains query, modified clicks, links and disable
   assert.equal(render({ item: { path: 'https://example.com' } }), undefined)
   assert.equal(render({ item: { path: '/a', meta: { target: '_blank' } } }), undefined)
   assert.equal(render({ item: { path: '/soon', meta: { menuBadge: { type: 'comingSoon' } } } }).props.disabled, true)
+})
+
+test('sidebar submenu items truncate long localized labels with ellipsis and expose full title', async () => {
+  const less = require('less')
+  const load = createLoader({
+    '@jetlinks-web-core/locales': { global: { t: assert.fail } },
+  })
+  const { createLayoutMenuItemRenderer } = load(resolve(src, 'layout/utils/projectMenuRender.ts'))
+  const item = { path: '/link/type', name: 'link/Type', meta: { title: 'ネットワークコンポーネント' } }
+  const node = createLayoutMenuItemRenderer(() => {})({ item })
+  assert.equal(node.props.title, 'ネットワークコンポーネント')
+
+  const { css } = await less.render(readFileSync(resolve(src, 'style/layout.less'), 'utf8'), {
+    filename: resolve(src, 'style/layout.less'),
+  })
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;[^}]*min-width:\s*0;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s*>\s*\.ant-menu-submenu\s*>\s*\.ant-menu-sub\s*>\s*\.ant-menu-item\s+a\s+\.ant-pro-menu-item-title\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/,
+  )
+  assert.match(
+    css,
+    /\.ant-pro-basicLayout\.cloud-project\.ant-pro-basicLayout-mix:not\(\.cloud-project--collapsed\)\s+\.ant-menu-inline\s+\.ant-menu-submenu-title\s*\{[^}]*padding-inline-end:\s*var\(--space-8\)\s*!important;/,
+  )
 })

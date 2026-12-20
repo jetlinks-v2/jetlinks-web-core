@@ -1,7 +1,12 @@
+import { WORKBENCH_DEFAULT_HIDDEN_BLOCKS } from '../constants'
+import { shouldShowWorkbenchUsage } from './workbenchAccess'
 import type {
   WorkbenchActivityBucket,
   WorkbenchActivitySummary,
+  WorkbenchGuideStatus,
   WorkbenchHideableBlockKey,
+  WorkbenchMarketplaceDeviceItem,
+  WorkbenchMarketplaceSceneItem,
   WorkbenchPersistedPreferences,
   WorkbenchQuotaItem,
   WorkbenchSetupStepKey,
@@ -9,8 +14,22 @@ import type {
   WorkbenchSpaceSummary,
 } from '../types'
 
-const VALID_HIDEABLE_KEYS = new Set<WorkbenchHideableBlockKey>(['act', 'setup', 'quick', 'mobile'])
-const VALID_STEP_KEYS = new Set<WorkbenchSetupStepKey>(['space', 'people', 'device', 'alarm', 'inspect'])
+export { shouldShowWorkbenchUsage }
+
+const VALID_HIDEABLE_KEYS = new Set<WorkbenchHideableBlockKey>([
+  'templateStart',
+  'space',
+  'act',
+  'setup',
+  'quick',
+])
+const VALID_STEP_KEYS = new Set<WorkbenchSetupStepKey>([
+  'space',
+  'device',
+  'alarm',
+  'people',
+  'application',
+])
 
 export const createDefaultPreferences = (): WorkbenchPersistedPreferences => ({
   version: 1,
@@ -19,6 +38,7 @@ export const createDefaultPreferences = (): WorkbenchPersistedPreferences => ({
   completedSteps: {},
 })
 
+/** 解析个人偏好；保留显式布尔值以便默认隐藏区块（如活动趋势）被开启后可持久化。 */
 export const parseWorkbenchPreferences = (raw: unknown): WorkbenchPersistedPreferences => {
   let payload: unknown = raw
   if (typeof payload === 'string') {
@@ -38,8 +58,8 @@ export const parseWorkbenchPreferences = (raw: unknown): WorkbenchPersistedPrefe
   const hiddenBlocks: Partial<Record<WorkbenchHideableBlockKey, boolean>> = {}
   if (record.hiddenBlocks && typeof record.hiddenBlocks === 'object' && !Array.isArray(record.hiddenBlocks)) {
     for (const [key, value] of Object.entries(record.hiddenBlocks as Record<string, unknown>)) {
-      if (VALID_HIDEABLE_KEYS.has(key as WorkbenchHideableBlockKey) && value === true) {
-        hiddenBlocks[key as WorkbenchHideableBlockKey] = true
+      if (VALID_HIDEABLE_KEYS.has(key as WorkbenchHideableBlockKey) && typeof value === 'boolean') {
+        hiddenBlocks[key as WorkbenchHideableBlockKey] = value
       }
     }
   }
@@ -74,6 +94,81 @@ export const serializeWorkbenchPreferences = (prefs: WorkbenchPersistedPreferenc
   })
 )
 
+/** 结合用户显式配置与默认显隐表判断区块是否可见。 */
+export const isWorkbenchBlockVisible = (
+  hiddenBlocks: Partial<Record<WorkbenchHideableBlockKey, boolean>>,
+  key: WorkbenchHideableBlockKey,
+  defaultHidden: Readonly<Partial<Record<WorkbenchHideableBlockKey, boolean>>> = WORKBENCH_DEFAULT_HIDDEN_BLOCKS,
+): boolean => {
+  const explicit = hiddenBlocks[key]
+  if (typeof explicit === 'boolean') return !explicit
+  return !defaultHidden[key]
+}
+
+/** 将可空计数转换为引导四态；查询失败或无权限保留 unknown，不等同于未完成。 */
+export const countToGuideStatus = (
+  value: number | null | undefined,
+  loading: boolean,
+): WorkbenchGuideStatus => {
+  if (loading) return 'loading'
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'unknown'
+  return value > 0 ? 'complete' : 'incomplete'
+}
+
+/** 合并多来源引导状态（如物联 + 视联、物联告警 + 视觉告警）：任一完成即完成，全部明确未完成才未完成。 */
+export const mergeGuideStepStatus = (
+  sources: readonly WorkbenchGuideStatus[],
+): WorkbenchGuideStatus => {
+  if (!sources.length) return 'unknown'
+  if (sources.some(status => status === 'complete')) return 'complete'
+  if (sources.some(status => status === 'loading')) return 'loading'
+  if (sources.every(status => status === 'incomplete')) return 'incomplete'
+  return 'unknown'
+}
+
+/** 合成引导步骤最终状态：个人手动勾选不覆盖真实 loading/unknown 错误态。 */
+export const resolveGuideStepFinalStatus = (
+  autoStatus: WorkbenchGuideStatus,
+  manualCompleted?: boolean,
+): WorkbenchGuideStatus => {
+  if (autoStatus === 'loading' || autoStatus === 'unknown') return autoStatus
+  if (typeof manualCompleted === 'boolean') return manualCompleted ? 'complete' : 'incomplete'
+  return autoStatus
+}
+
+export interface NoticeProviderDescriptor {
+  provider: string
+  typeId?: string
+  isAnnouncement?: boolean
+}
+
+const isAlarmProviderDescriptor = (item: NoticeProviderDescriptor): boolean => {
+  if (item.isAnnouncement) return false
+  const typeId = (item.typeId || '').trim().toLowerCase()
+  const provider = item.provider.trim().toLowerCase()
+  return typeId === 'alarm'
+    || provider === 'alarm'
+    || provider.startsWith('alarm-')
+    || provider.startsWith('alarm_')
+    || provider.endsWith('-alarm')
+    || provider.endsWith('_alarm')
+}
+
+/** 基于 provider 注册元数据区分「系统与公告」与「告警通知」，不按正文文本正则过滤。 */
+export const classifyNoticeProviders = (
+  providers: readonly NoticeProviderDescriptor[],
+): { general: string[]; alarm: string[] } => {
+  const general = new Set<string>()
+  const alarm = new Set<string>()
+  for (const item of providers) {
+    const id = item.provider.trim()
+    if (!id) continue
+    if (isAlarmProviderDescriptor(item)) alarm.add(id)
+    else general.add(id)
+  }
+  return { general: [...general], alarm: [...alarm] }
+}
+
 export interface RawSpaceNode {
   id?: string
   name?: string
@@ -81,6 +176,15 @@ export interface RawSpaceNode {
   spaceTypeName?: string
   type?: string
   children?: RawSpaceNode[]
+}
+
+const collectNodeIds = (nodes: readonly RawSpaceNode[], result: Set<string>): void => {
+  for (const node of nodes) {
+    if (node?.id) result.add(String(node.id))
+    if (Array.isArray(node?.children) && node.children.length) {
+      collectNodeIds(node.children, result)
+    }
+  }
 }
 
 const countDescendants = (node: RawSpaceNode): number => {
@@ -98,7 +202,7 @@ const countLeaves = (nodes: readonly RawSpaceNode[]): number => {
   return leaves
 }
 
-/** 汇总空间树的核心指标与顶层空间列表（最多展示前 4 个）。 */
+/** 汇总空间树的核心指标、全部去重节点 ID 与顶层空间列表。 */
 export const summarizeSpaceTree = (
   tree: readonly RawSpaceNode[],
   fallbackTypeLabel: string,
@@ -114,6 +218,9 @@ export const summarizeSpaceTree = (
       descendantCount: countDescendants(node),
     }
   })
+
+  const idSet = new Set<string>()
+  collectNodeIds(validRoots, idSet)
 
   const total = validRoots.reduce((sum, node) => sum + 1 + countDescendants(node), 0)
   const childBranchCount = items.reduce((sum, item) => sum + item.childCount, 0)
@@ -131,6 +238,7 @@ export const summarizeSpaceTree = (
     childBranchCount,
     leafCount,
     primaryTypeLabel,
+    allSpaceIds: [...idSet],
     items,
   }
 }
@@ -191,32 +299,6 @@ export const selectTopQuotaItems = (
   }
 }
 
-/** 仅在非私有化、项目运行态（非独立应用壳）且存在有效项目编码时展示「使用情况」。 */
-export const shouldShowWorkbenchUsage = (context: {
-  isPrivate: boolean
-  isProjectRuntime: boolean
-  isApplicationRuntime: boolean
-  projectCode: string
-}): boolean => (
-  !context.isPrivate
-  && context.isProjectRuntime
-  && !context.isApplicationRuntime
-  && context.projectCode.trim().length > 0
-)
-
-/** 根据真实业务计数判定项目是否处于「刚开通（空项目）」阶段。 */
-export const isWorkbenchFreshProject = (counts: {
-  deviceTotal: number
-  spaceTotal: number
-  alarmTotal: number
-  alarmConfigCount: number
-}): boolean => (
-  counts.deviceTotal <= 0
-  && counts.spaceTotal <= 0
-  && counts.alarmTotal <= 0
-  && counts.alarmConfigCount <= 0
-)
-
 export interface RelativeTimeLabels {
   justNow: string
   minutesAgo: (n: number) => string
@@ -251,31 +333,127 @@ export const formatShortMonthDayTime = (timestamp: number | undefined): string =
   return `${mm}-${dd} ${hh}:${mi}`
 }
 
-/** 生成确定性的静态 21×21 手机端演示二维码矩阵（纯前端无外链依赖）。 */
-export const buildStaticQrCells = (seedText: string, size = 21): Array<{ x: number; y: number }> => {
-  let hash = 2166136261
-  for (let i = 0; i < seedText.length; i += 1) {
-    hash ^= seedText.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-  let state = hash >>> 0
-  const nextRand = () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
+/** 校验用户列表是否存在除当前/内置 admin 外且已分配角色的成员。 */
+export const evaluatePeopleGuideStatus = (
+  rows: ReadonlyArray<{ id?: string; username?: string; roleList?: unknown; roles?: unknown }>,
+  total: number,
+  currentUserId?: string,
+): WorkbenchGuideStatus => {
+  if (!Number.isFinite(total) || total < 0) return 'unknown'
+  if (total <= 1) return 'incomplete'
 
-  const cells: Array<{ x: number; y: number }> = []
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const inFinder = (x < 8 && y < 8)
-        || (x > size - 9 && y < 8)
-        || (x < 8 && y > size - 9)
-      if (!inFinder && nextRand() < 0.47) {
-        cells.push({ x, y })
-      }
+  let hasOtherUser = false
+  let sawRoleField = false
+  for (const row of rows) {
+    const isBuiltInAdmin = row.username === 'admin'
+    const isCurrent = Boolean(currentUserId && row.id && row.id === currentUserId)
+    if (isBuiltInAdmin || isCurrent) continue
+    hasOtherUser = true
+    const roles = Array.isArray(row.roleList)
+      ? row.roleList
+      : Array.isArray(row.roles)
+        ? row.roles
+        : undefined
+    if (roles !== undefined) {
+      sawRoleField = true
+      if (roles.length > 0) return 'complete'
     }
   }
-  return cells
+
+  if (!hasOtherUser) return total > 2 ? 'unknown' : 'incomplete'
+  return sawRoleField ? 'incomplete' : 'unknown'
+}
+
+const asRecord = (value: unknown): Record<string, unknown> | null => (
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+)
+
+const firstNonEmptyText = (...values: unknown[]): string => {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return ''
+}
+
+const resolveMarketplaceI18nText = (
+  messages: unknown,
+  field: string,
+  locale: string,
+  fallback: string,
+): string => {
+  const root = asRecord(messages)
+  const bucket = root ? asRecord(root[field]) : null
+  if (!bucket) return fallback
+  const normalized = locale.trim().replace('_', '-')
+  const base = normalized.includes('-') ? normalized.split('-')[0] : ''
+  return firstNonEmptyText(normalized ? bucket[normalized] : undefined, base ? bucket[base] : undefined) || fallback
+}
+
+const unwrapMarketplaceEntry = (
+  row: unknown,
+): { resource: Record<string, unknown>; version: Record<string, unknown> | null } | null => {
+  const rec = asRecord(row)
+  if (!rec) return null
+  const resource = asRecord(rec.resource) ?? asRecord(rec.capability) ?? asRecord(rec.data) ?? rec
+  const version = asRecord(rec.version) ?? asRecord(resource.version)
+  if (rec.available === false || resource.available === false || version?.available === false) return null
+  return { resource, version }
+}
+
+/** 将能力市场设备库响应行映射为工作台卡片项（兼容 resource/capability 包装与 i18nMessages）。 */
+export const mapMarketplaceDeviceRows = (
+  rows: readonly unknown[],
+  locale = '',
+): WorkbenchMarketplaceDeviceItem[] => {
+  const seen = new Set<string>()
+  const items: WorkbenchMarketplaceDeviceItem[] = []
+  for (const row of rows) {
+    const entry = unwrapMarketplaceEntry(row)
+    if (!entry) continue
+    const { resource } = entry
+    const id = firstNonEmptyText(resource.id)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const fallbackName = firstNonEmptyText(resource.name, resource.code, id)
+    const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
+    const icon = firstNonEmptyText(resource.icon) || undefined
+    items.push({ id, name, ...(icon ? { icon } : {}) })
+  }
+  return items
+}
+
+/** 将能力市场视觉场景包响应行映射为工作台卡片项，提取 AiModel 依赖算法名。 */
+export const mapMarketplaceSceneRows = (
+  rows: readonly unknown[],
+  locale = '',
+): WorkbenchMarketplaceSceneItem[] => {
+  const seen = new Set<string>()
+  const items: WorkbenchMarketplaceSceneItem[] = []
+  for (const row of rows) {
+    const entry = unwrapMarketplaceEntry(row)
+    if (!entry) continue
+    const { resource, version } = entry
+    const id = firstNonEmptyText(resource.id)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const fallbackName = firstNonEmptyText(resource.name, resource.code, id)
+    const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
+    const deps = Array.isArray(version?.dependencyDetails) ? version.dependencyDetails : []
+    const algorithms: string[] = []
+    const algSeen = new Set<string>()
+    for (const dep of deps) {
+      const depRec = asRecord(dep)
+      if (!depRec || depRec.provider !== 'AiModel') continue
+      const depFallback = firstNonEmptyText(depRec.name)
+      const algName = resolveMarketplaceI18nText(depRec.i18nMessages, 'name', locale, depFallback)
+      if (algName && !algSeen.has(algName)) {
+        algSeen.add(algName)
+        algorithms.push(algName)
+      }
+    }
+    items.push({ id, name, algorithms })
+  }
+  return items
 }

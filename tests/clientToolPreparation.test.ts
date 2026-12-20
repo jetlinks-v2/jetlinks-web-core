@@ -642,6 +642,7 @@ test('client tool help exposes a bounded catalog and continuable single-tool pag
 
   try {
     const helpDefinition = runtime.clientTools.find(tool => tool.id === 'client_tool_help') as any
+    assert.equal(helpDefinition.expands.displayInternal, true)
     assert.deepEqual(
       helpDefinition.inputs.map((input: Record<string, unknown>) => input.name),
       ['toolName', 'section', 'query', 'offset', 'limit'],

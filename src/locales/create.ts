@@ -2,8 +2,11 @@ import type {Locale} from 'vue-i18n'
 import {createI18n} from 'vue-i18n'
 import {langKey} from '@jetlinks-web-core/utils/consts'
 import { builtInLanguage } from './translation/languages'
+import { consumeEntryLanguage } from './entryLanguage'
 
 export const createRuntimeI18n = (allModules: Record<string, any>) => {
+  consumeEntryLanguage()
+
   function loadLocalesMapFromDir(regexp: RegExp, modules: Record<string, any>) {
     const localesRaw: Record<Locale, Record<string, () => Promise<unknown>>> = {};
     for (const path in modules) {

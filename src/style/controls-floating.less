@@ -15,14 +15,33 @@
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out),
-    transform var(--duration-press) var(--ease-out);
+    scale var(--duration-press) var(--ease-out);
+
+  &.ant-btn-sm:not(.ant-btn-circle),
+  &.ant-btn-lg:not(.ant-btn-circle) {
+    border-radius: var(--shell-radius-control);
+  }
 
   &:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
     padding-inline: var(--space-4);
   }
 
   &.ant-btn-sm:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
-    padding-inline: var(--space-3);
+    padding-inline: var(--shell-action-padding, var(--space-3));
+  }
+
+  /* 紧凑行操作显式启用，避免改变概览、链接和表单内嵌触发器的尺寸。 */
+  &.ant-btn-sm.shell-compact-action {
+    --shell-action-padding: 10px;
+    height: 28px;
+    font-size: 12px;
+    border-radius: var(--r-pill, 999px);
+
+    &.ant-btn-icon-only {
+      width: 28px;
+      padding: 0;
+      font-size: 14px;
+    }
   }
 
   &.ant-btn-lg:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
@@ -198,15 +217,21 @@
     border-radius: var(--shell-radius-row);
   }
 
+  /* 使用独立 scale 属性，避免覆盖定位类按钮自身的 transform（如 translateY(-50%)）导致按下位移跳动 */
   &:not(:disabled):not(.ant-btn-link):active {
-    transform: scale(var(--press-scale-btn));
+    scale: var(--press-scale-btn);
   }
+}
+
+/* 表单字段与组合控件外角一起收紧，工具栏与独立筛选器保持胶囊。 */
+.ant-form {
+  --shell-field-radius: var(--shell-radius-inner, 0.75rem);
 }
 
 /* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
 input.ant-input,
 .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -246,7 +271,7 @@ input.ant-input,
 
 .ant-input-number,
 .ant-input-number-affix-wrapper {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   overflow: hidden;
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -285,7 +310,7 @@ input.ant-input,
 
 .ant-select-single:not(.ant-select-customize-input) {
   .ant-select-selector {
-    border-radius: var(--shell-radius-control) !important;
+    border-radius: var(--shell-field-radius, var(--shell-radius-control)) !important;
     padding-inline: var(--space-3) !important;
     transition:
       background-color var(--duration-fast) var(--ease-out),
@@ -316,7 +341,7 @@ input.ant-input,
 }
 
 .ant-picker {
-  border-radius: var(--shell-radius-control);
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
   padding-inline: var(--space-3);
   transition:
     background-color var(--duration-fast) var(--ease-out),
@@ -416,8 +441,8 @@ textarea.ant-input,
 /* 4. 组合输入与紧凑按钮组（外端胶囊、拼接内缝保持平直） */
 .ant-input-group-wrapper .ant-input-wrapper {
   > .ant-input-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -427,8 +452,8 @@ textarea.ant-input,
   > .ant-input-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -453,15 +478,15 @@ textarea.ant-input,
   .ant-input-search-button {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
   }
 }
 
 .ant-input-number-group-wrapper .ant-input-number-wrapper {
   > .ant-input-number-group-addon:first-child {
-    border-start-start-radius: var(--shell-radius-control);
-    border-end-start-radius: var(--shell-radius-control);
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     background: var(--shell-control-bg);
@@ -471,8 +496,8 @@ textarea.ant-input,
   > .ant-input-number-group-addon:last-child {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-radius-control);
-    border-end-end-radius: var(--shell-radius-control);
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
     background: var(--shell-control-bg);
     border-color: transparent;
   }
@@ -570,36 +595,93 @@ textarea.ant-input,
   }
 }
 
+// 同时覆盖 Ant 的尺寸修饰符，保留 block、滑块位移及移动端增高能力。
 .ant-segmented {
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--shell-control-bg);
-  padding: var(--space-1);
+  --jet-segmented-control-height: 2rem;
 
-  .ant-segmented-item,
-  .ant-segmented-thumb {
-    border-radius: var(--r-pill);
+  &.ant-segmented-sm {
+    --jet-segmented-control-height: 1.5rem;
+    .ant-segmented-item-label { font-size: 0.75rem; }
   }
-
-  .ant-segmented-item {
-    color: var(--shell-ink-2);
-    transition: color var(--duration-fast) var(--ease-out);
-  }
-
-  .ant-segmented-item-selected {
-    background: var(--shell-surface-solid);
-    color: var(--shell-ink-1);
-    font-weight: 500;
-    box-shadow:var(--shadow-shell-tab-active);
-  }
+  &.ant-segmented-lg { --jet-segmented-control-height: 2.5rem; }
 
   &,
   &.ant-segmented-sm,
   &.ant-segmented-lg {
-    .ant-segmented-item-label {
-      min-height: calc(var(--jet-segmented-control-height) - var(--space-2));
-      line-height: calc(var(--jet-segmented-control-height) - var(--space-2));
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--shell-control-bg);
+    padding: var(--space-1);
+
+    .ant-segmented-item,
+    .ant-segmented-thumb {
+      border-radius: var(--r-pill);
     }
+
+    .ant-segmented-item-label {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: calc(var(--jet-segmented-control-height) - 2 * var(--space-1));
+      line-height: 1.25;
+    }
+  }
+
+  .ant-segmented-group {
+    isolation: isolate;
+  }
+
+  .ant-segmented-item-icon { display: inline-flex; }
+
+  // 层叠顺序固定在 .ant-segmented-group 内：悬停伪元素(0) < 白色滑块(1) < 文案层(2)。
+  // 不能给 .ant-segmented-item 建立独立层叠上下文，否则未选中项的 ::after 会盖在移动中的白色滑块上方产生重影。
+  .ant-segmented-item {
+    color: var(--shell-ink-2);
+    transition: color var(--duration-fast) var(--ease-out);
+
+    &:has(.ant-segmented-item-input:focus-visible) {
+      outline: 2px solid var(--shell-input-focus-border);
+      outline-offset: 1px;
+    }
+
+    &::after {
+      z-index: 0;
+    }
+  }
+
+  // 悬停层保持半透明且在滑块移动期间让位于白色滑块。
+  &:not(.ant-segmented-disabled) .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled) {
+    color: var(--shell-ink-1);
+
+    &::after {
+      background-color: rgb(31 35 41 / 0.06);
+      background-color: color-mix(in srgb, var(--shell-ink-1) 6%, transparent);
+    }
+  }
+
+  &:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after {
+    background-color: transparent;
+  }
+
+  .ant-segmented-thumb {
+    z-index: 1;
+  }
+
+  .ant-segmented-thumb,
+  .ant-segmented-item-selected {
+    background: var(--shell-surface-solid);
+    color: var(--shell-ink-1);
+    font-weight: 500;
+    box-shadow: var(--shadow-shell-tab-active);
+  }
+
+  &.ant-segmented-disabled .ant-segmented-item,
+  .ant-segmented-item.ant-segmented-item-disabled {
+    color: var(--shell-btn-disabled-ink);
+    cursor: not-allowed;
   }
 }
 
@@ -633,6 +715,16 @@ textarea.ant-input,
 }
 
 .ant-pagination {
+  font-variant-numeric: tabular-nums;
+
+  .ant-pagination-item > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    line-height: 1;
+  }
+
   .ant-pagination-item,
   .ant-pagination-prev .ant-pagination-item-link,
   .ant-pagination-next .ant-pagination-item-link {
@@ -652,17 +744,59 @@ textarea.ant-input,
   }
 }
 
-/* 下拉面板圆角与控件语言保持协调 */
 input.ant-input::placeholder,
 textarea.ant-input::placeholder,
-.ant-input-number-input::placeholder,
-.ant-picker-input > input::placeholder,
-.ant-select-selection-placeholder {
+.ant-input-affix-wrapper > input.ant-input::placeholder,
+.ant-input-number input.ant-input-number-input::placeholder,
+div.ant-picker .ant-picker-input > input::placeholder,
+.ant-select:not(.ant-select-disabled) .ant-select-selector .ant-select-selection-placeholder {
   color: var(--shell-ink-muted);
 }
 
+// Ant 4.2.6 在异步挂载时可能漏绑滚轮。虚拟列表已有原生 scroll 同步，
+// 仅在有虚拟滚动条时开放浏览器滚动，正常绑定时仍由 Ant 阻止默认行为。
+.ant-tree.jet-tree .ant-tree-list-holder:has(+ .ant-tree-list-scrollbar),
+.ant-select-dropdown .rc-virtual-list-holder:has(+ .rc-virtual-list-scrollbar) {
+  overflow-y: auto !important;
+  scrollbar-width: none;
+}
+
+/* 浮层只修饰内容面板，定位和虚拟列表尺寸交给 Ant。 */
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container,
-.ant-dropdown .ant-dropdown-menu {
-  border-radius: var(--shell-radius-inner);
+.ant-dropdown .ant-dropdown-menu,
+.ant-dropdown-menu-submenu-popup .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  border-radius: 1rem;
+  box-shadow: var(--shadow-shell-menu);
+}
+
+.ant-dropdown-menu .ant-dropdown-menu-item,
+.ant-dropdown-menu .ant-dropdown-menu-submenu-title,
+.ant-select-dropdown .ant-select-item,
+.ant-picker-dropdown .ant-picker-time-panel-cell-inner {
+  border-radius: 0.625rem;
+}
+
+/* 更多面板内缩 4px，操作行与外层 1rem 圆角同心。 */
+.table-actions-popover .table-actions__item--more {
+  border-radius: 0.75rem;
+
+  /* 仅操作行绘制背景，覆盖上方高优先级的文本和图标按钮规则，保留焦点轮廓。 */
+  .ant-btn:is(.ant-btn-text, .ant-btn-link) {
+    background-color: transparent !important;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+.ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-select-dropdown .rc-virtual-list-holder,
+.ant-select-dropdown .ant-select-tree-list-holder,
+.ant-picker-dropdown .ant-picker-time-panel-column,
+.ant-popover .ant-popover-inner-content {
+  overscroll-behavior: contain;
 }

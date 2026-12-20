@@ -20,7 +20,7 @@ export {
 } from './clientToolDefinition'
 
 /** Shared materialized-output helpers are re-exported so business tools never import runtime internals. */
-export { createAiClientToolArtifact } from './clientToolResultDelivery'
+export { createAiClientToolArtifact, createAiClientToolRecordStream } from './clientToolResultDelivery'
 export { toAiClientToolSessionDefinition } from './clientToolRouting'
 
 export type { AiClientToolArtifact } from './clientToolResultDelivery'

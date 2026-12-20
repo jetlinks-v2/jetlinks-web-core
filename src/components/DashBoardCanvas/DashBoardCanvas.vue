@@ -91,6 +91,8 @@ const props = withDefaults(defineProps<{
   storageKey?: string
   /** Explicit legacy layout keys, ordered by migration priority. */
   legacyStorageKeys?: readonly string[]
+  /** New default widgets that may be appended below a saved layout without resetting it. */
+  appendMissingLayoutIds?: readonly string[]
   /** Business component isEdit; independent from permission to rearrange a live dashboard. */
   previewMode?: boolean
   /** Embedded canvases let the surrounding page own vertical scrolling. */
@@ -101,7 +103,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: DashboardValue] }>()
 const { t } = useI18n()
 const state = useDashboardState({ value: () => props.modelValue, catalog: () => props.catalog,
   editable: () => props.editable, layoutEditable: () => props.layoutEditable,
-  storageKey: () => props.storageKey, legacyStorageKeys: () => props.legacyStorageKeys, onChange: value => emit('update:modelValue', value) })
+  storageKey: () => props.storageKey, legacyStorageKeys: () => props.legacyStorageKeys,
+  appendMissingLayoutIds: () => props.appendMissingLayoutIds, onChange: value => emit('update:modelValue', value) })
 type DrawerMode = 'components' | 'component-config' | 'canvas-config'
 const drawerVisible = ref(false)
 const drawerMode = ref<DrawerMode>('components')

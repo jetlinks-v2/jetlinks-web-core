@@ -1,8 +1,12 @@
 import type { RouteRecordRaw } from 'vue-router'
+import { LocalStore } from '@jetlinks-web/utils'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { setApplicationScope } from '@jetlinks-web-core/utils/application-scope'
 import { RouteSecurityLevel } from './types'
 import { isActiveLogoutLoginReason } from './login-navigation'
 import {
   clearLoginTransientState,
+  getLoginRedirectOwner,
   rememberLoginRedirect,
 } from '@jetlinks-web-core/views/login/utils/redirect'
 
@@ -67,16 +71,15 @@ export const LOGIN_ROUTE: RouteRecordRaw = {
   beforeEnter: (to, from) => {
     if (isActiveLogoutLoginReason(to.query.reason)) {
       clearLoginTransientState()
+      setApplicationScope()
       return
     }
 
     const { pathname } = window.location
     const cleanPath = pathname.replace(/\/+$/, '')
-    if (cleanPath && cleanPath !== '/') {
-      rememberLoginRedirect(`${cleanPath}/#${from.fullPath}`)
-    } else {
-      rememberLoginRedirect(from.fullPath)
-    }
+    // 失效跳转已重置 Store，不能用另一标签页的账号覆盖原归属。
+    const owner = getLoginRedirectOwner() || useUserStore().userInfo?.id || LocalStore.get('userId')
+    rememberLoginRedirect(cleanPath ? `${cleanPath}/#${from.fullPath}` : from.fullPath, owner)
   },
   meta: {
     title: '登录页',
@@ -131,6 +134,19 @@ export const INIT_HOME: RouteRecordRaw = {
   meta: {
     title: '初始化',
     security: RouteSecurityLevel.SUPER_ADMIN
+  }
+}
+
+export const APPLICATION_ENTRY_ROUTE: RouteRecordRaw = {
+  path: '/application-entry',
+  name: 'ApplicationEntry',
+  component: () => import('@jetlinks-web-core/views/application-entry/index.vue'),
+  meta: {
+    title: 'applicationEntry.loading',
+    security: RouteSecurityLevel.AUTHENTICATED,
+    preserveLoginRedirect: true,
+    skipMenuFetch: true,
+    hideInMenu: true
   }
 }
 
@@ -208,6 +224,16 @@ export const Demo: RouteRecordRaw = {
   ],
   meta: {
     title: 'Demo'
+  }
+}
+
+export const NOT_FOUND_ROUTE: RouteRecordRaw = {
+  path: '/:pathMatch(.*)*',
+  name: 'error',
+  component: () => import('@jetlinks-web-core/views/Error/404.vue'),
+  meta: {
+    title: '404',
+    hideInMenu: true
   }
 }
 //

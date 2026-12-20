@@ -1,5 +1,23 @@
 import type { RelationInfo, RelationSelectorOrigin, RelationStep, VariableObjectSpec } from './types'
 
+/** ObjectSelectionSpec.MAX_STEPS。仅约束使用有界对象选择的调用方。 */
+export const OBJECT_SELECTION_MAX_STEPS = 4
+
+/** 同时供已保存配置的解码和预览使用，拒绝空段、损坏的方向与超限路径。 */
+export function selectionTargetType(related: unknown): string | undefined {
+  let target: string | undefined
+  for (let step = related, depth = 0; step !== undefined; depth++) {
+    if (depth >= OBJECT_SELECTION_MAX_STEPS || !step || typeof step !== 'object' || Array.isArray(step)) return
+    const { relation, objectType, options, next } = step as Record<string, unknown>
+    if (typeof relation !== 'string' || !relation.trim() || typeof objectType !== 'string' || !objectType.trim()) return
+    if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)
+      || ('reverse' in options && typeof options.reverse !== 'boolean'))) return
+    target = objectType
+    step = next
+  }
+  return target
+}
+
 /** 编辑副本保留原 options，不将显示名、图标或样例对象写进执行配置。 */
 export function relationSteps(value?: VariableObjectSpec): RelationStep[] {
   const steps: RelationStep[] = []

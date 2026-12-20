@@ -16,6 +16,7 @@
         </slot>
       </template>
       <slot v-if="showEmptyCreate" />
+      <slot v-else name="search-action" />
     </a-empty>
   </div>
 </template>
@@ -26,7 +27,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEmptyCreateState } from '../../hooks/useEmptyCreateState'
 import type { EmptyCreateSearch } from '../../hooks/useEmptyCreateState'
-import emptyImg from '@jetlinks-web-core/assets/components/empty.svg'
 import bigEmptyImg from '@jetlinks-web-core/assets/components/big-empty.svg'
 
 defineOptions({ name: 'CloudEmpty' })
@@ -73,12 +73,6 @@ const { hasSearch, showEmptyCreate } = useEmptyCreateState(() => props.search)
 const resolvedDescription = computed(() => hasSearch.value
   ? t('components.CloudEmpty.searchEmpty', { name: props.searchName })
   : props.description || defaultDescription.value)
-
-const emptyImage = computed(() => props.type === 'page' ? bigEmptyImg : emptyImg)
-
-const defaultImageStyle = computed(() => ({
-  height: props.type === 'page' ? '180px' : '60px'
-}))
 
 const mergedImageStyle = computed(() => ({
   ...(props.type === 'compact' ? { height: '64px' } : {}),

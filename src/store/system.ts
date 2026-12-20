@@ -20,7 +20,7 @@ import {
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
 import {
   getProjectCodeFromLocation,
-  getProjectCodeFromPathname,
+  getProjectIdFromLocation,
   isApplicationRuntime,
   isProjectRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
@@ -79,7 +79,7 @@ const resolveLayoutTitle = (frontTitle: unknown) => {
 
   // 应用路径使用应用 ID；固定 project scope 的项目 code 不能用于读取应用名称。
   const runtimeCode = applicationRuntime
-    ? getProjectCodeFromPathname()
+    ? getProjectIdFromLocation()
     : getProjectCodeFromLocation()
   const runtimeStorage = getProjectStorage(runtimeCode)
   const runtimeName = applicationRuntime

@@ -18,7 +18,7 @@ import { jumpLogin } from  '@jetlinks-web-core/router'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { useApplication, useMenuStore } from '@jetlinks-web-core/store'
 import { nextTick } from 'vue'
-import { LayoutType } from '@jetlinks-web/components/es/ProLayout/defaultSettings'
+import { LayoutType } from '@jetlinks-web-core/components/base/ProLayout/defaultSettings'
 import { normalizeApplicationBaseUrl } from '@jetlinks-web-core/utils/application-scope'
 
 defineOptions({ name: 'IframePage' })

@@ -1,3 +1,11 @@
+import { isPrivateDeployment } from './deployment'
+import {
+  createApplicationPathRuntimeHref,
+  getApplicationIdFromPathname,
+  normalizeBasePath,
+  normalizeProjectHashPath,
+} from './project-path'
+
 export const APPLICATION_SCOPE_HEADER = 'X-Asset-Scope'
 export const APPLICATION_SCOPE_QUERY_KEY = 'applicationScope'
 export const PROJECT_APPLICATION_SCOPE = '__jetlinks_project__'
@@ -161,7 +169,7 @@ export const createApplicationCodeUrl = (
   const code = normalizeApplicationScope(applicationCode).replace(/^\/+|\/+$/g, '')
   if (!code) return ''
 
-  return new URL(`/${encodeURIComponent(code)}`, baseUrl).toString()
+  return new URL(`/app/${encodeURIComponent(code)}/`, baseUrl).toString()
 }
 
 export const resolveApplicationAccessUrl = (
@@ -204,6 +212,9 @@ export const getApplicationScopeFromLocation = (
     return scope || undefined
   }
 
+  const applicationId = getApplicationIdFromPathname(location.pathname || '')
+  if (applicationId) return applicationId
+
   if (location.pathname !== undefined
     && storage.getItem(APPLICATION_SCOPE_ENTRY_KEY) !== location.pathname) return undefined
   return normalizeApplicationScope(storage.getItem(APPLICATION_SCOPE_STORAGE_KEY)) || undefined
@@ -217,6 +228,8 @@ export const resolveApplicationRuntimeEntry = (
   location: RouteQueryLocation = window.location,
   storage: ApplicationScopeStorage = window.sessionStorage,
 ): ApplicationRuntimeEntry => {
+  const applicationId = getApplicationIdFromPathname(location.pathname || '')
+  if (!subApp && applicationId) return { type: 'application', applicationId }
   if (subApp || !projectRuntime) return { type: projectRuntime ? 'project' : 'tenant' }
 
   const queryScope = getRouteQueryParam(location, APPLICATION_SCOPE_QUERY_KEY)
@@ -253,7 +266,14 @@ export const applyApplicationScopeHeaders = (
   const scopeKeys = Object.keys(headers).filter(key => key.toLowerCase() === APPLICATION_SCOPE_HEADER.toLowerCase())
   const explicitHeader = scopeKeys.map(key => headers[key]).find(value => typeof value === 'string' && value.trim())
   scopeKeys.forEach(key => delete headers[key])
-  if (applicationScope === false || projectContext === false || isProjectApplicationScope(applicationScope)) return
+  if (applicationScope === false || isProjectApplicationScope(applicationScope)) return
+  if (projectContext === false) {
+    // 关闭项目上下文时仅保留调用方显式指定的非应用范围。
+    if (typeof explicitHeader === 'string' && /^(?!business_application:)[a-z][a-z0-9_-]*:.+/.test(explicitHeader)) {
+      headers[APPLICATION_SCOPE_HEADER] = explicitHeader
+    }
+    return
+  }
 
   if (applicationScope) {
     headers[APPLICATION_SCOPE_HEADER] = getApplicationScopeHeader(applicationScope)
@@ -299,6 +319,19 @@ export const setApplicationScope = (
   }
   storage.removeItem(APPLICATION_SCOPE_STORAGE_KEY)
   storage.removeItem(APPLICATION_SCOPE_ENTRY_KEY)
+}
+
+/** 私有化安装目录固定，只有此时需要通过 hash 查询参数携带应用身份。 */
+export const createApplicationRuntimeHref = (applicationId: string, path = '/') => {
+  if (!isPrivateDeployment()) return createApplicationPathRuntimeHref(applicationId, path)
+
+  const base = normalizeBasePath(import.meta.env.BASE_URL)
+  const normalized = normalizeProjectHashPath(path)
+  const queryIndex = normalized.indexOf('?')
+  const route = queryIndex < 0 ? normalized : normalized.slice(0, queryIndex)
+  const query = new URLSearchParams(queryIndex < 0 ? '' : normalized.slice(queryIndex + 1))
+  query.set(APPLICATION_SCOPE_QUERY_KEY, applicationId)
+  return `${base}#${route}?${query}`
 }
 
 export const createApplicationScopeUrl = (

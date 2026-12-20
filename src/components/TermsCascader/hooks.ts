@@ -38,7 +38,7 @@ export const useColumnOptions = () => {
   return inject(ColumnOptionsKey, [])
 }
 
-export const useValueOptionsContext = (data) => {
+export const useValueOptionsContext = (data: unknown) => {
   provide(ValueOptionsKey, data)
 }
 

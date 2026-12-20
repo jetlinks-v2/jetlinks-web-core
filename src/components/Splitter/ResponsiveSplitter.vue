@@ -128,7 +128,7 @@ defineExpose({ toggle, close, collapsed: visibleCollapsed, compact, startId })
 .responsive-splitter__layout { grid-area:1/1/2/2; min-width:0; }
 .is-compact:not(.is-vertical) > .responsive-splitter__layout { grid-column:2; }
 .is-compact.is-vertical > .responsive-splitter__layout { grid-row:2; }
-.responsive-splitter__edge { grid-area:1/1/2/2; }
+.responsive-splitter.is-compact > .responsive-splitter__edge { grid-area:1/1/2/2; }
 .responsive-splitter__target,.responsive-splitter__content { height:100%; min-height:0; overflow:auto; }
 .responsive-splitter__dialog { display:flex; flex-direction:column; height:100%; min-height:0; }
 .responsive-splitter__dialog > .responsive-splitter__target { flex:1; }

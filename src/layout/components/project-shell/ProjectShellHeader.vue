@@ -26,14 +26,12 @@
       </div>
     </div>
 
-    <div class="project-shell-header__right right-content">
+    <div v-if="!shell.hideHeaderRight" class="project-shell-header__right right-content">
       <RegistryComponent pageCode="layout" code="headerRight">
-        <template v-if="!shell.hideHeaderRight">
-          <Resource v-if="shell.showResources" key="resource" />
-          <Language key="Language" />
-          <Notice key="notice" />
-        </template>
-        <LayoutSidebarUser key="user" :collapsed="shell.collapsed" />
+        <ProjectHeaderAiAction key="aiAssistant" />
+        <Resource v-if="shell.showResources" key="resource" />
+        <Language key="Language" />
+        <Notice key="notice" />
       </RegistryComponent>
     </div>
   </header>
@@ -44,10 +42,10 @@ import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
 import RegistryComponent from '../../../components/RegisterComponents'
 import Language from '../Language.vue'
-import LayoutSidebarUser from '../LayoutSidebarUser.vue'
 import Notice from '../Notice.vue'
 import Resource from '../Resource.vue'
 import HeaderContextTabs from './HeaderContextTabs.vue'
+import ProjectHeaderAiAction from './ProjectHeaderAiAction.vue'
 import type { ProjectTopbarContext, ProjectTopbarTab } from '../../hooks/useProjectShellNavigation'
 
 export interface ProjectShellHeaderState {

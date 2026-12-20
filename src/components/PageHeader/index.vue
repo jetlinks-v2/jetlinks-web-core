@@ -3,7 +3,7 @@
     <div class="cloud-page-header__content">
       <div class="cloud-page-header__left">
         <AButton
-          v-if="showBack"
+          v-if="showBack && !delegatedToShell"
           type="text"
           class="cloud-page-header__back"
           @click="handleBack"
@@ -42,10 +42,12 @@
 <script setup lang="ts">
 import { getCurrentInstance, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
+import { useShellBackDelegation } from '../../layout/hooks/useShellBack'
+
 /**
  * 跨模块页面标题栏：保留返回事件优先、路由回退兜底的既有交互契约。
  */
-defineProps({
+const props = defineProps({
   title: {
     type: String,
     required: true
@@ -61,7 +63,7 @@ defineProps({
   variant: { type: String as PropType<'default' | 'plain'>, default: 'default' },
 })
 
-const emit = defineEmits(['back'])
+const emit = defineEmits<{ back: [] }>()
 
 defineOptions({
   name: 'CloudPageHeader',
@@ -72,16 +74,17 @@ const router = useRouter()
 const instance = getCurrentInstance()
 
 const handleBack = () => {
-    // 事件名转成 on + 首字母大写的形式
-    // my-event → onMyEvent
-    // customEvent → onCustomEvent
-    const hasListener = !!instance?.vnode?.props?.onBack
-  if (hasListener) {
-      emit('back')
+  if (instance?.vnode.props?.onBack) {
+    emit('back')
   } else {
     router.back()
   }
 }
+
+const delegatedToShell = useShellBackDelegation({
+  enabled: () => props.showBack,
+  onBack: handleBack,
+})
 </script>
 
 <style scoped lang="less">
