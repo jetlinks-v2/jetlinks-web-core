@@ -59,6 +59,6 @@ test('terminal server error preserves already received values',async t=>{
 })
 
 test('HTTP error exposes the server explanation without treating it as point data',async t=>{
-  setup(t,async()=>new Response('{"status":500,"message":"该点位仅订阅，无法主动读取"}\n',{status:500,headers}))
-  await assert.rejects(lastValueFrom(module.exports.postRuntimeNdJson('/read',[])),/仅订阅/)
+  setup(t,async()=>new Response('{"status":500,"code":"POINT_READ","message":"该点位仅订阅，无法主动读取"}\n',{status:500,headers}))
+  await assert.rejects(lastValueFrom(module.exports.postRuntimeNdJson('/read',[])),{message:/仅订阅/,status:500,code:'POINT_READ'})
 })
