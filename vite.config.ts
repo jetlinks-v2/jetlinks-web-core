@@ -10,6 +10,7 @@ import svgLoader from 'vite-svg-loader'
 import monacoEditorPlugin from './configs/plugin/monaco-editor'
 import progress from 'vite-plugin-progress'
 import * as path from 'path'
+import { readFile } from 'node:fs/promises'
 import {
   registerModulesAlias,
   copyFile,
@@ -30,6 +31,9 @@ import { moduleFilterPlugin } from './configs/plugin/moduleFilterPlugin'
 import { hasMenuPlugin } from './configs/plugin/has-menu'
 import { configureProxyLifecycle } from './configs/proxy'
 import { dedupeWatchPlugin } from './configs/plugin/dedupe-watch'
+
+const searchHistoryFiles = /[/\\]@jetlinks-web[/\\]components[/\\]es[/\\]Search[/\\]Advanced[/\\](Save)?History\.js$/
+const updateSearchPopover = (source: string) => source.replace('onVisibleChange: visibleChange', 'onOpenChange: visibleChange')
 
 export default defineConfig(async ({ mode, command }) => {
   const envDir = path.resolve(__dirname, '..')
@@ -108,6 +112,12 @@ export default defineConfig(async ({ mode, command }) => {
       }
     },
     plugins: [
+      {
+        name: 'jetlinks-search-popover',
+        transform(source, id) {
+          if (searchHistoryFiles.test(id)) return updateSearchPopover(source)
+        }
+      },
       dedupeWatchPlugin(),
       tailwindcss(),
       hasMenuPlugin(),
@@ -206,6 +216,14 @@ export default defineConfig(async ({ mode, command }) => {
       entries: ['index.html'],
       include: ['pinia', 'vue-router', 'axios', 'lodash-es', '@vueuse/core', 'dayjs', 'md-editor-v3', 'dayjs/plugin/duration'],
       rolldownOptions: {
+        plugins: [{
+          name: 'jetlinks-search-popover',
+          async load(id) {
+            if (searchHistoryFiles.test(id)) {
+              return updateSearchPopover(await readFile(id, 'utf8'))
+            }
+          }
+        }],
         transform: {
           define: envDefine
         }
