@@ -21,8 +21,8 @@
             </div>
             <div class="model-actions" @click.stop>
               <button v-if="state.sortable" class="model-drag" :class="{'row-drag':state.editable}" :disabled="!state.editable || state.filtering" :aria-label="t('ThingModelEditor.drag')" @keydown="!state.filtering && emit('move',$event)"><AIcon type="HolderOutlined" /></button>
-              <a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" :trigger="['click']"><a-button class="model-more" type="text" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown>
-              <a-tooltip :title="t(editing&&expanded?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')"><a-button :ref="editing?undefined:setConfigure" class="model-configure" type="text" :aria-label="t(editing&&expanded?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')" :aria-expanded="expanded" :aria-controls="surface?.element?.id" @click="toggleDetails($event)"><template #icon><AIcon :type="editing&&expanded?'UpOutlined':state.editable?'SettingOutlined':'EyeOutlined'" /></template></a-button></a-tooltip>
+              <a-dropdown v-if="!context.readonly && (state.editable || context.canAdd)" :trigger="['click']"><a-button class="model-more shell-compact-action" type="default" size="small" :aria-label="t('ThingModelEditor.more')"><template #icon><AIcon type="MoreOutlined" /></template></a-button><template #overlay><a-menu><a-menu-item v-if="context.canAdd" @click="emit('copy')">{{ t('ThingModelEditor.copy') }}</a-menu-item><a-menu-item v-if="state.editable" danger @click="emit('remove')">{{ t('ThingModelEditor.remove') }}</a-menu-item></a-menu></template></a-dropdown>
+              <a-tooltip :title="t(editing&&expanded?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')"><a-button :ref="editing?undefined:setConfigure" class="model-configure shell-compact-action" type="default" size="small" :aria-label="t(editing&&expanded?'ThingModelEditor.collapse':state.editable?'ThingModelEditor.configure':'ThingModelEditor.details')" :aria-expanded="expanded" :aria-controls="surface?.element?.id" @click="toggleDetails($event)"><template #icon><AIcon :type="editing&&expanded?'UpOutlined':state.editable?'SettingOutlined':'EyeOutlined'" /></template></a-button></a-tooltip>
             </div>
           </header>
           <div v-if="context.kind==='properties' || context.kind==='tags'" class="model-facts">
@@ -54,13 +54,12 @@
       <div class="model-panel">
         <p v-if="!state.editable" class="model-readonly-note">{{ context.isInherited?.(state.item) ? context.inheritedHint || t('Metadata.common.inheritedHint') : t('ThingModelEditor.definitionReadonly') }}</p>
         <slot /><slot v-if="detailsVisited" name="extension-settings" :actions-target="extensionActions" :identifier-editing="identifierEditing" />
-        <MetadataSemantics v-if="detailsVisited" :record="state.item" :kind="context.kind" :readonly="!state.editable" />
         <div v-if="detailsVisited && (state.editable || description)" class="model-description model-description-editor">
           <AIcon type="FileTextOutlined" aria-hidden="true" />
           <I18nTextEditable v-if="state.editable" mode="form" v-model:value="state.item.description" v-model:i18n-messages="state.item.expands.i18nMessages" field="description" :label="t('Base.columns.448718-29')" textarea :text-style="{'--input-editable-height':'28px'}" :placeholder="t('ThingModelEditor.addDescription')" :i18n-max-length="200" />
           <p v-else>{{ description }}</p>
         </div>
-        <footer v-if="detailsVisited" class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><div class="model-panel-actions"><slot name="actions" /><div ref="extensionActions" class="model-extension-actions" /><a-button type="text" @click="closeDetails()">{{ t('ThingModelEditor.collapse') }}</a-button></div></footer>
+        <footer v-if="detailsVisited" class="model-panel-footer"><span v-if="state.editable && state.dirty">{{ t('ThingModelEditor.unsaved') }}</span><div class="model-panel-actions"><slot name="actions" /><div ref="extensionActions" class="model-extension-actions" /><a-button type="default" size="small" class="shell-compact-action" @click="closeDetails()">{{ t('ThingModelEditor.collapse') }}</a-button></div></footer>
       </div>
       </div>
     </InlineEditSurface>
@@ -68,7 +67,6 @@
   </article>
 </template>
 <script setup lang="ts">
-import MetadataSemantics from '../Semantics.vue'
 import { computed, nextTick, provide, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.vue'
@@ -186,7 +184,6 @@ useEditorDismiss({
 .model-actions :deep(.ant-btn) {width:28px;height:28px;flex:none;padding:0}
 .model-actions :deep(.anticon),.model-panel-footer :deep(.ant-btn .anticon) {font-size:14px}
 .model-configure[aria-expanded="true"] {color:var(--ink-2,#595959)}
-@media (hover:hover) {.model-item:not(.is-active):not(:hover):not(:focus-within) .model-more {visibility:hidden}}
 .model-facts {display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;min-width:0;margin-top:4px}
 .model-kind-properties .model-facts {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .model-type {flex:1 1 200px;min-width:0}

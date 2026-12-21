@@ -79,6 +79,33 @@ test('read-only relation content and event records preserve provenance and requi
   assert.match(textContent(view.root), /Night plan/); assert.doesNotMatch(textContent(view.root), /North zone/)
 })
 
+test('relation links and extension navigation respect the same host restrictions', async t => {
+  const env = environment(), opened = [], state = vue.reactive({ preview: true, active: true, interactive: true })
+  const Link = env.load('components/ObjectOverview/ObjectLinkView.vue').default
+  const { useObjectPresentationContext } = env.load('object-capability/useObjectPresentationContext.ts')
+  const link = { relationId: 'assigned', related: { type: 'plan', id: 'P1' } }
+  const extension = vue.defineComponent({ emits: ['open'], setup: (_, { emit }) =>
+    () => vue.h('button', { onClick: () => emit('open', link.related) }) })
+  env.modules.set('plans', { moduleId: 'plans', objectPresentations: { assigned: { typeId: 'device', fields: [],
+    links: [{ relation: { objectType: 'device', id: 'assigned', targetType: 'plan' }, component: extension }] } } })
+  const Page = vue.defineComponent({ setup() {
+    useObjectPresentationContext(() => ({ object: { type: 'device', id: 'D1' }, preview: state.preview, active: state.active }))
+    return () => vue.h(Link, { link, interactive: state.interactive, onOpen: value => opened.push(value) })
+  } })
+  const { root } = mount(t, () => vue.h(Page))
+  const click = type => walk(root, node => node.type === type)[0].props.onClick()
+  await flush()
+  click('a-button'); click('button')
+  state.preview = false; state.active = false; await flush()
+  click('a-button'); click('button')
+  state.active = true; state.interactive = false; await flush()
+  click('button')
+  assert.deepEqual(opened, [])
+  state.interactive = true; await flush()
+  click('a-button'); click('button')
+  assert.deepEqual(opened, [link.related, link.related])
+})
+
 test('section extensions share restrictive host context and related objects keep their own category', async t => {
   const env = environment(), seen = [], preview = vue.ref(true), opened = [], invoked = []
   const Body = env.load('components/ObjectOverview/ObjectSectionBody.vue').default

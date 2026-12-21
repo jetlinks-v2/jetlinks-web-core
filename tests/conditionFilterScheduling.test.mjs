@@ -98,7 +98,7 @@ const mountFilter = (initialProps = {}, storage = new Map()) => {
   const instance = app._instance.subTree.component
   let stopped = false
   return {
-    props, changes, models, timers, state: instance.setupState, api: instance.exposed,
+    props, changes, models, timers, state: vue.proxyRefs(instance.setupState.editor), api: instance.exposed,
     drain: () => { const tasks = [...timers.values()]; timers.clear(); tasks.forEach(task => task.fn()) },
     stop: () => {
       if (stopped) return
@@ -1220,4 +1220,21 @@ test('set rows render the existing scalar editor with its field props and never 
     assert.deepEqual(controls.map(control => control.props.value), ['001', 'a b', '0'])
     assert.ok(controls.every(control => control.type === 'a-input'))
   } finally { app.unmount() }
+})
+
+test('a stale option result cannot replace the new field context with the same column key', async () => {
+  let finish
+  const pending = new Promise(resolve => { finish = resolve })
+  const original = { dataIndex: 'org', title: '组织', search: { type: 'select', options: () => pending } }
+  const next = { dataIndex: 'org', title: '新组织', search: { type: 'select', options: [{ value: 1, label: '新名称' }] } }
+  const view = mountFilter({ fields: [original] })
+  try {
+    const load = view.state.createOptionsLoader(original)
+    view.props.fields = [next]
+    await vue.nextTick()
+    await view.state.createOptionsLoader(next)
+    finish([{ value: 1, label: '旧名称' }])
+    await load
+    assert.equal(view.state.getOptionLabel(next, 1), '新名称')
+  } finally { view.stop() }
 })

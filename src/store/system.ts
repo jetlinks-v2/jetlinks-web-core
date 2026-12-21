@@ -20,7 +20,7 @@ import {
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
 import {
   getProjectCodeFromLocation,
-  getProjectCodeFromPathname,
+  getProjectIdFromLocation,
   isApplicationRuntime,
   isProjectRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
@@ -70,24 +70,30 @@ export const toLayoutMode = (value: unknown): LayoutMode | undefined => (
 )
 
 const resolveLayoutTitle = (frontTitle: unknown) => {
-  const fallbackTitle = typeof frontTitle === 'string' ? frontTitle : ''
+  const rawFrontTitle = typeof frontTitle === 'string' ? frontTitle : ''
+  const normalizedFrontTitle = rawFrontTitle.trim()
   const applicationRuntime = isApplicationRuntime()
   const applicationName = applicationRuntime ? useBusinessApplicationContext().currentApplication?.name : undefined
   if (applicationName) return applicationName
-  if (!applicationRuntime && !isProjectRuntime()) return fallbackTitle
+  if (!applicationRuntime && !isProjectRuntime()) return rawFrontTitle
 
   // 应用路径使用应用 ID；固定 project scope 的项目 code 不能用于读取应用名称。
   const runtimeCode = applicationRuntime
-    ? getProjectCodeFromPathname()
+    ? getProjectIdFromLocation()
     : getProjectCodeFromLocation()
   const runtimeStorage = getProjectStorage(runtimeCode)
   const runtimeName = applicationRuntime
     ? runtimeStorage?.name
     : runtimeStorage?.projectName || runtimeStorage?.name
-  // 运行上下文名称不能被接口回退出的 front.title 覆盖。
-  return typeof runtimeName === 'string' && runtimeName.trim()
-    ? runtimeName.trim()
-    : fallbackTitle
+  const cachedTitle = typeof runtimeName === 'string' ? runtimeName.trim() : ''
+
+  if (applicationRuntime) {
+    // 业务应用上下文未就绪时沿用应用缓存名称，再回退接口标题。
+    return cachedTitle || normalizedFrontTitle
+  }
+
+  // 项目运行态优先使用 /system/config/scopes 返回的 front.title，浏览器本地缓存仅作为兜底。
+  return normalizedFrontTitle || cachedTitle
 }
 
 interface LayoutType {

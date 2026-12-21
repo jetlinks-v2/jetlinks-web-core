@@ -125,6 +125,7 @@ import { resolveAiClientToolBindingPath } from '../src/layout/components/AiChat/
 import {
   createAiClientToolArtifact,
   createAiClientToolArrayRecordSource,
+  type AiClientToolResultOutputDefinition,
   createAiClientToolRecordStream,
   deliverAiClientToolResult,
 } from '../src/layout/components/AiChat/clientToolResultDelivery'
@@ -132,6 +133,7 @@ import { createAiClientToolRecordFactCollector } from '../src/layout/components/
 import {
   AI_CLIENT_TOOL_EVIDENCE_CONTRACT,
   type AiClientToolClaim,
+  type AiClientToolOutputBinding,
   normalizeAiClientToolOutputBindings,
   normalizeAiClientToolOutputFields,
   normalizeAiClientToolOrdering,
@@ -2472,6 +2474,24 @@ test('catalog argument and root temporal wire fail closed without suppressing va
     assert.deepEqual(sibling.expands['x-ai-routing'], siblingRouting)
   }
 
+  for (const explicitOnly of [false, true]) {
+    const tool = defineClientTool<Args>({
+      id: 'anonymous_selector',
+      description: { text: 'Read an optional source', capabilities: ['generic.catalog.read'] },
+      inputs: [{ id: 'entityRef', valueType: 'string' }],
+      consumes: [{ name: 'catalog-value', type: 'structured-data', mediaType: 'application/json',
+        shape: 'catalog.value', required: false, sourcePolicy: 'EITHER',
+        bindArgument: defineClientToolStringArgumentBinding<Args>('entityRef', { explicitOnly }) }],
+      effect: { kind: 'READ' },
+      output: clientToolOutput.detail({ name: 'result', shape: 'catalog.detail' }),
+      execute: () => clientToolResult.success({}),
+    })
+    const wire = toAiClientToolSessionDefinition(tool) as any
+    assert.deepEqual(wire.expands['x-explicit-resource-arguments'], explicitOnly ? ['entityRef'] : undefined)
+    assert.deepEqual(wire.expands['x-ai-routing'].consumerPorts[0].argumentBinding,
+      { argument: 'entityRef', valueCardinality: 'exactly-one', encoding: 'single-string' })
+  }
+
   const invalidContextAuthoring = [{
     id: 'anonymous_context_source_missing',
     sourcePolicy: 'CONTEXT' as const,
@@ -3653,6 +3673,22 @@ test('typed claims fail closed when multiple outputs do not identify a binding',
   const prepared = await tool.execute({}, {}, { id: 'multi', toolName: tool.id }) as any
   assert.deepEqual(prepared.evidence.claims.map((claim: any) => claim.id), ['bound'])
   assert.equal(prepared.evidence.claims[0].binding, 'first-output')
+})
+
+test('inline partial pages drop only the same visible array and preserve independent candidates', async () => {
+  const rows = [{ code: 'x' }]
+  const summary = { rows, candidates: [...rows], nextPage: 2 }
+  const tool = defineClientTool({
+    id: 'anonymous_page',
+    description: { text: 'List results', capabilities: ['test.page'] },
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({ name: 'page', shape: 'tabular.records' }),
+    execute: () => clientToolResult.partial(rows, { summary }),
+  })
+  const result = await tool.execute({}, {}, { id: 'page', toolName: tool.id }) as any
+  assert.deepEqual(result.summary, { candidates: rows, nextPage: 2 })
+  assert.deepEqual(result.__clientToolOutputs.output0, rows)
+  assert.equal(summary.rows, rows)
 })
 
 test('typed partial results retain bounded evidence facts without becoming complete', async () => {
@@ -4978,7 +5014,9 @@ test('structured producer keeps one canonical binding through artifact materiali
     preferredInputShapes: [shape],
     deliveryPolicy: 'required' as const,
   }
+  const requestedRange = { start: 0, end: 3600000, zoneId: 'UTC' }
   const createCarrier = (modelSafeInline: boolean) => createAiClientToolArtifact({
+    requestedRange,
     content: JSON.stringify({ records: [{ id: 'one' }, { id: 'two' }] }),
     mimeType: mediaType,
     fileExtension: 'json',
@@ -5091,6 +5129,10 @@ test('structured producer keeps one canonical binding through artifact materiali
     truncated: value.truncated,
   })
   assert.deepEqual(logicalBinding(inline.outputBindings[0]), logicalBinding(file.outputBindings[0]))
+  for (const result of [inline, file]) {
+    assert.deepEqual(result.outputBindings[0].requestedRange, requestedRange)
+    assert.deepEqual(result.evidence.outputBindings[0].requestedRange, requestedRange)
+  }
   assert.match(inline.outputBindings[0].sourceDigest, /^sha256:[a-f0-9]{64}$/)
   assert.equal(file.outputBindings[0].sourceDigest, inline.outputBindings[0].sourceDigest)
   assert.deepEqual(logicalBinding(file.outputBindings[0]), {
@@ -5106,6 +5148,16 @@ test('structured producer keeps one canonical binding through artifact materiali
   })
   assert.equal(inline.outputBindings[0].path, '$.data.presentationSource')
   assert.ok(file.outputBindings[0].ref.startsWith('fs://'))
+
+  const original = { ...inline.outputBindings[0], requestedRange: { start: 20, end: 30 } }
+  const retained = await deliverAiClientToolResult({
+    data: createCarrier(true), evidence: { outputBindings: [original] },
+  }, {
+    call: { id: 'retained', toolName: producer.id, presentationCapabilities: [presentation] },
+    ...deliveryOptions,
+  }) as any
+  assert.equal(retained.outputBindings.length, 1)
+  assert.deepEqual(retained.outputBindings[0].requestedRange, original.requestedRange)
 
   const boundedPreview = await deliverAiClientToolResult({ data: createCarrier(false) }, {
     call: {
@@ -7046,6 +7098,28 @@ test('semantic fact profiles cap fields and category cardinality', () => {
   assert.equal(empty.facts, undefined)
 })
 
+test('a private file source does not expose rows when storage is unavailable or rejects the upload', async () => {
+  for (const sessionFiles of [undefined, {
+    toUri: (path: string) => 'fs://' + path,
+    upload: async (path: string) => ({ ok: false, path }),
+  }]) {
+    const stream = createAiClientToolRecordStream({
+      source: createAiClientToolArrayRecordSource([{ payload: 'private-row' }]),
+      schema: { type: 'object' }, bindingName: 'records', outputShape: 'tabular.records',
+      limits: { previewLimit: 0 },
+    })
+    const result = await deliverAiClientToolResult(stream, {
+      call: { id: 'private-export', toolName: 'read', sessionFiles },
+      outputs: [{ name: 'records', shape: 'tabular.records', type: 'structured-data',
+        audience: 'reusable-source', mediaType: 'application/x-ndjson', delivery: 'auto' }],
+    }) as any
+    assert.equal(result.complete, false)
+    assert.deepEqual(result.data.sample, [])
+    assert.equal(JSON.stringify(result).includes('private-row'), false)
+    assert.equal(result.outputBindings, undefined)
+  }
+})
+
 test('file failure degrades to the retained sample with truthful returnedCount', async () => {
   const records = Array.from({ length: 5 }, (_, index) => ({ index }))
   const removals: Array<{ path: string; ignoreMissing?: boolean }> = []
@@ -7069,7 +7143,7 @@ test('file failure degrades to the retained sample with truthful returnedCount',
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as {
@@ -7110,7 +7184,7 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
     bindingName: 'records',
     outputShape: 'tabular.records',
   }) as { evidence: { outputBindings: Array<{ name: string; ref?: string; path?: string }> } }
@@ -7126,6 +7200,90 @@ test('file success and inline delivery expose equivalent logical bindings', asyn
   assert.equal(inlineResult.evidence.outputBindings[0]?.name, 'records')
   assert.equal(inlineResult.evidence.outputBindings[0]?.path, '$.data.sample')
   assert.equal(inlineResult.evidence.complete, true)
+})
+
+test('auto record streams stay inline under the budget and write one file only past it', async () => {
+  const small = [{ index: 1 }, { index: 2 }]
+  let smallUploads = 0
+  const smallResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(small),
+    schema: { type: 'object', properties: { index: { type: 'number', 'x-ai-role': 'number' } } },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-small',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          smallUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as { evidence: { complete: boolean; outputBindings: Array<{ ref?: string; path?: string }> } }
+  assert.equal(smallUploads, 0)
+  assert.equal(smallResult.evidence.complete, true)
+  assert.equal(smallResult.evidence.outputBindings[0]?.path, '$.data.sample')
+  assert.equal(smallResult.evidence.outputBindings[0]?.ref, undefined)
+
+  const records = Array.from({ length: 80 }, (_, index) => ({ index, value: 'x'.repeat(2048) }))
+  let largeUploads = 0
+  const largeResult = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: {
+      id: 'call-auto-large',
+      toolName: 'records_read',
+      sessionFiles: {
+        toUri: path => `fs://${path}`,
+        upload: async path => {
+          largeUploads += 1
+          return { ok: true, path }
+        },
+        remove: async path => ({ ok: true, path }),
+      },
+    },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    evidence: { recordCount: number; complete: boolean; truncated: boolean; outputBindings: Array<{ ref?: string }> }
+  }
+  assert.equal(largeUploads, 1)
+  assert.equal(largeResult.evidence.recordCount, 80)
+  assert.equal(largeResult.evidence.complete, true)
+  assert.equal(largeResult.evidence.truncated, false)
+  assert.ok(largeResult.evidence.outputBindings[0]?.ref?.startsWith('fs://'))
+
+  const unavailable = await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(records),
+    schema: { type: 'object' },
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }), {
+    call: { id: 'call-auto-large-no-files', toolName: 'records_read' },
+    resultDelivery: 'auto',
+    bindingName: 'records',
+    outputShape: 'tabular.records',
+  }) as {
+    data: { sample: unknown[]; producedFile: boolean; fileUnavailable: boolean }
+    evidence: { truncated: boolean; limitReason: string; complete: boolean }
+  }
+  assert.equal(unavailable.data.producedFile, false)
+  assert.equal(unavailable.data.fileUnavailable, true)
+  assert.ok(unavailable.data.sample.length > 0)
+  assert.equal(unavailable.evidence.truncated, true)
+  assert.equal(unavailable.evidence.limitReason, 'bytes')
+  assert.equal(unavailable.evidence.complete, false)
 })
 
 test('record streams share one audience policy and exact NDJSON digest across inline and file carriers', async () => {
@@ -7145,6 +7303,8 @@ test('record streams share one audience policy and exact NDJSON digest across in
     schema: { type: 'object', properties: { id: { type: 'string', 'x-ai-role': 'identifier' } } },
     bindingName: 'records',
     outputShape: shape,
+    recordPath: '$',
+    fields: [{ name: 'id', type: 'string', role: 'identifier' }],
   })
   const output = (audience: 'model-evidence' | 'client-presentation' | 'reusable-source') => [{
     name: 'records', type: 'structured-data' as const, shape, mediaType, audience, delivery: 'auto' as const,
@@ -7263,6 +7423,10 @@ test('record streams share one audience policy and exact NDJSON digest across in
   assert.equal(reusableFile.data.delivery, 'session-file')
   assert.equal(reusableFile.evidence.complete, true)
   assert.equal(reusableFile.outputBindings[0].sourceDigest, expectedDigest)
+  for (const delivered of [requiredInline, reusableFile]) {
+    assert.equal(delivered.outputBindings[0].recordPath, '$')
+    assert.equal(delivered.outputBindings[0].fields[0].role, 'identifier')
+  }
 })
 
 test('empty record streams keep evidence separate from required carrier admission', async () => {
@@ -7481,7 +7645,7 @@ test('record and cancellation limits stay partial or abort without unbounded con
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; truncated: boolean; limitReason: string } }
   assert.equal(limited.evidence.recordCount, 2)
   assert.equal(limited.evidence.truncated, true)
@@ -7528,7 +7692,7 @@ test('in-flight cancellation performs one idempotent compensation delete', async
         },
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   })
   await started
   controller.abort()
@@ -7582,7 +7746,7 @@ test('record streams expose bounded sample and row-size failures structurally', 
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as { evidence: { recordCount: number; limitReason: string; truncated: boolean } }
   assert.equal(oversized.evidence.recordCount, 0)
   assert.equal(oversized.evidence.limitReason, 'rowBytes')
@@ -7597,8 +7761,8 @@ test('record streams distinguish file unavailability and byte limits without los
     call: { id: 'call-file-unavailable', toolName: 'records_read' },
     resultDelivery: 'auto',
   }) as any
-  assert.equal(unavailable.data.fileUnavailable, true)
-  assert.equal(unavailable.data.fileErrorCode, 'CLIENT_TOOL_FILE_UNAVAILABLE')
+  assert.equal(unavailable.data.fileUnavailable, false)
+  assert.equal(unavailable.data.delivery, 'inline-sample')
   assert.equal(unavailable.data.sample.length, 1)
   assert.equal(unavailable.evidence.complete, true)
 
@@ -7617,7 +7781,7 @@ test('record streams distinguish file unavailability and byte limits without los
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(byteLimited.evidence.recordCount, 1)
   assert.equal(byteLimited.evidence.limitReason, 'bytes')
@@ -7639,7 +7803,7 @@ test('materialization URI failures degrade to a complete bounded inline result',
         remove: async path => ({ ok: true, path }),
       },
     },
-    resultDelivery: 'auto',
+    resultDelivery: 'file',
   }) as any
   assert.equal(result.data.fileErrorCode, 'CLIENT_TOOL_FILE_WRITE_FAILED')
   assert.equal(result.data.sample.length, 2)
@@ -7884,6 +8048,37 @@ test('explicit source backing preserves true truncated coverage and continuation
   }
 })
 
+test('only an exact declared reusable inline value gains a digest without file or HTTPS support', async () => {
+  const value = JSON.stringify({ axes: ['東京', 'north'] })
+  const descriptor = { name: 'filter', type: 'structured-data', shape: 'filter-state',
+    mediaType: 'application/json', audience: 'reusable-source', delivery: 'inline' } as const
+  const source = { ...descriptor, path: '$.snapshot', complete: true, truncated: false }
+  const deliver = (bindings: AiClientToolOutputBinding[] = [source], outputs: AiClientToolResultOutputDefinition[] = [descriptor]) =>
+    deliverAiClientToolResult({ snapshot: value, outputBindings: bindings, evidence: { outputBindings: bindings } }, {
+      call: { id: 'read', toolName: 'read' }, outputs,
+    }) as Promise<any>
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+  try {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined })
+    const delivered = await deliver()
+    const expected = 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    assert.equal(delivered.outputBindings[0].sourceDigest, expected)
+    assert.deepEqual(delivered.outputBindings, delivered.evidence.outputBindings)
+    assert.equal(delivered.outputBindings[0].path, source.path)
+    assert.equal(delivered.snapshot, value)
+    const wrong = 'sha256:' + '0'.repeat(64)
+    assert.equal((await deliver([{ ...source, sourceDigest: wrong }])).outputBindings[0].sourceDigest, wrong)
+    for (const response of [
+      await deliver([source, source]), await deliver([source], [descriptor, descriptor]),
+      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, path: '$.missing' }]),
+      await deliver([source], [{ ...descriptor, shape: 'other' }]),
+    ]) assert.equal(response.outputBindings[0].sourceDigest, undefined)
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, 'crypto', crypto)
+    else Reflect.deleteProperty(globalThis, 'crypto')
+  }
+})
+
 test('source backing remains unavailable for inline, ambiguous, untyped and guard-disabled outputs', async () => {
   const { result, binding, output } = declaredLargeSourceFixture()
   let uploads = 0
@@ -8067,10 +8262,14 @@ test('artifact delivery preserves bounded producer claims for inline and file ca
 test('large declared source siblings use the same backing path beside a separately requested artifact', async () => {
   const { result, output, logicalSource } = declaredLargeSourceFixture()
   const uploads: string[] = []
-  const delivered = await deliverAiClientToolResult({ ...result, data: createAiClientToolArtifact({
-    content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
-    bindingName: 'document', outputShape: 'anonymous.document',
-  }) }, {
+  const delivered = await deliverAiClientToolResult({
+    ...result,
+    evidence: { ...result.evidence, requestedRange: { start: 0, end: 999 } },
+    data: createAiClientToolArtifact({
+      content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
+      bindingName: 'document', outputShape: 'anonymous.document',
+    }),
+  }, {
     call: { id: 'mixed-source', toolName: 'anonymous_source', sessionFiles: {
       toUri: path => `fs://${path}`,
       upload: async (path, content) => { uploads.push(String(content)); return { ok: true, path } },
@@ -8081,6 +8280,10 @@ test('large declared source siblings use the same backing path beside a separate
     replyMaxJsonLength: 65536,
   }) as any
   assert.deepEqual(uploads, ['document body', JSON.stringify(logicalSource)])
+  assert.deepEqual(delivered.evidence.requestedRange, { start: 0, end: 999 })
+  assert.deepEqual(delivered.outputBindings.find((item: any) => item.name === 'rows').requestedRange,
+    result.outputBindings[0].requestedRange)
+  assert.equal(delivered.outputBindings.find((item: any) => item.name === 'document').requestedRange, undefined)
   assert.equal(delivered.outputBindings.length, 2)
   assert.equal(delivered.outputBindings.filter((binding: any) => binding.name === 'rows').length, 1)
   assert.equal(delivered.outputBindings.find((binding: any) => binding.name === 'rows').path, undefined)

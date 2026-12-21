@@ -24,6 +24,11 @@ export const logout = async () => {
     complete(response.success === true)
     return response
   } catch (error) {
+    // 注销时服务端会话已经结束，不能让并发 401 恢复退出前页面。
+    if ((error as { response?: { status?: number } } | null)?.response?.status === 401) {
+      complete(true)
+      return { success: true }
+    }
     complete(false)
     throw error
   }
@@ -141,7 +146,7 @@ export interface IdentityConfirmParams extends IdentityResponseResult {
  * 获取登录方式
  */
 export const getIdentityProviders = () =>
-  userIdentityRequest.get<IdentityProvider[]>(`/providers`, {}, loginRequestConfig)
+  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, loginRequestConfig)
 
 /**
  * 验证邮箱或者手机号等

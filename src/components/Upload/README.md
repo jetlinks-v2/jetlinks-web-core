@@ -1,14 +1,18 @@
 # Upload 使用说明
 
-文件与图片上传组件族：FileUpload、ProUpload、ImageUpload、UploadCropper。
+文件列表用 FileUpload，单图用 ImageUpload。ProUpload 保留旧 modelValue 协议。独立 Cropper 与图片弹层共用 [useCropUpload](useCropUpload.ts)，关闭或卸载后不接收迟到结果。各入口的类型和示例见 [API](API.md)。
 
-`FileUpload` 从 `@jetlinks-web-core/components` 根入口具名导入，实际实现为 `Upload/File/index.vue`，不全局注册；`ProUpload` 与 `ImageUpload` 沿用原全局注册，属于图片上传能力。
+`FileUpload` 从 `@jetlinks-web-core/components` 根入口具名导入，实际实现为 `Upload/File/index.vue`，不全局注册。`ProUpload` 与 `ImageUpload` 可具名导入，也保留原全局名。
 
 #### 请求进度与取消
 
 `createUploadCustomRequest({ url?, name?, idleTimeout? })` 沿用统一请求上下文和 multipart 字段，转发真实 `onUploadProgress`（`loaded / total / percent`），返回 `{ abort() }`。未设置 `idleTimeout` 时保留普通请求的总超时；长上传可按毫秒设置空闲期限，只有发送字节增加才续期，相同计数不能延长等待。空闲失败使用本地化 `UPLOAD_IDLE`，主动取消不再触发迟到的成功或失败回调。发送完成只表示文件传输完成，业务检查和正式生效由业务流程分别确认。
 
 `FileUpload` 的 `publicAccess` 默认关闭；只有显式设为 `true` 时才发送 `options=publicAccess`。该设置只影响本次新上传文件，不修改已有文件的访问选项。
+
+#### 巡检与工单图片上传
+
+`useImageEvidenceUpload.ts` 为巡检任务和工单表单提供图片列表、上传和移除。支持 PNG、JPEG、WebP，单张最多 5 MiB。仅向表单回传上传成功的地址，`busy` 按增减量通知调用方，在上传中或仍有失败项时阻止提交。移除失败项、取消请求和关闭表单会释放对应计数。
 
 #### 回显文件下载
 

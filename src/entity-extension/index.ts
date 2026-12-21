@@ -1,3 +1,5 @@
 export * from './schema'
 export { useExtensionSchemaEditor } from './useExtensionSchemaEditor'
 export { default as FieldRendererSelect } from './FieldRendererSelect.vue'
+export * from './conditions'
+export { default as ExtensionConditionSelect } from './ExtensionConditionSelect.vue'

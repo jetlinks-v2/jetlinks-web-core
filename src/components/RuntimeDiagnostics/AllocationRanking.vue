@@ -2,7 +2,7 @@
   <section class="allocation-ranking" :aria-label="t('runtimeDiagnostics.recordedAllocations')">
     <div class="allocation-toolbar">
       <div class="allocation-heading"><strong>{{ t('runtimeDiagnostics.recordedAllocations') }}</strong><a-tooltip :title="t('runtimeDiagnostics.allocationHint')"><InfoCircleOutlined tabindex="0" :aria-label="t('runtimeDiagnostics.allocationHint')" /></a-tooltip><span v-if="ranking.classCount" class="allocation-total">{{ t('runtimeDiagnostics.allocationTotal', { bytes: formatAllocationBytes(ranking.totalBytes), count: ranking.classCount.toLocaleString() }) }}</span></div>
-      <a-input-search v-if="ranking.classCount" :value="search" size="small" allow-clear :placeholder="t('runtimeDiagnostics.allocationSearch')" :aria-label="t('runtimeDiagnostics.allocationSearch')" @update:value="value => emit('update:search', value)" />
+      <a-input-search v-if="ranking.classCount" :value="search" size="small" allow-clear :placeholder="t('runtimeDiagnostics.allocationSearch')" :aria-label="t('runtimeDiagnostics.allocationSearch')" @update:value="emit('update:search', $event)" />
     </div>
     <ol v-if="ranking.rows.length" class="allocation-list">
       <li v-for="item in ranking.rows" :key="item.className" class="allocation-row">

@@ -8,6 +8,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 /**
  * ResponsiveGrid —— CLAUDE.md §8.2 响应式栅格规范的实体化
  *

@@ -10,14 +10,18 @@ import { objectValuePresentation } from '../../object-capability/presentations'
 import { booleanValue, childValueContext, dateValue, enumValueText, fieldPresentation, fieldRole, isBooleanCollection, isValueRecord, numericValueTypes, otherValueFields, presentationAttention, presentationValue, summaryValueFields, valueFields, valueSemantics, valueTableColumns, valueFieldName, VALUE_BATCH_SIZE, VALUE_PREVIEW_SIZE } from '../../object-capability/valueDisplay'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
 import { formatCompactNumber } from '../../utils/numberFormat'
+import { provideObjectValueRenderer } from './recursiveRenderer'
 import ObjectValueFields from './ObjectValueFields.vue'
 import ObjectFileValue from './ObjectFileValue.vue'
+import ObjectGeoPointValue from './ObjectGeoPointValue.vue'
+import { geoPointValue } from '../../object-capability/geoPointValue'
 import { isFileValueType } from '../../object-capability/fileValue'
 import ObjectBooleanMatrix from './ObjectBooleanMatrix.vue'
 import ObjectLinkView from './ObjectLinkView.vue'
 import { objectLinks } from '../../object-capability/participation'
 import { getPresentationIcon } from '../IconValue/objectMemberIcons'
 
+provideObjectValueRenderer()
 const props = withDefaults(defineProps<{ value?: unknown; metadata?: ObjectValueType; context?: ObjectValueContext; state?: ObjectMemberState['status']; compact?: boolean; emptyText?: string; defaultExpanded?: boolean }>(), { defaultExpanded: undefined })
 const links = computed(() => objectLinks(props.value).filter(link => link.role || link.context))
 defineEmits<{ retry: []; open: [object: import('../../object-capability/types').ObjectReference] }>()
@@ -35,6 +39,7 @@ const renderer = useObjectFieldRenderer(() => props.metadata, () => props.contex
 const { context, renderContext, presentations: registry, definition: presentation } = renderer
 const failed = ref(false)
 const displayValue = computed(() => presentationValue(props.value, props.metadata))
+const geoPoint = computed(() => props.metadata?.type === 'geoPoint' ? geoPointValue(displayValue.value) : undefined)
 onErrorCaptured(() => { if (presentation.value && !failed.value) { failed.value = true; return false } })
 watch([presentation, () => props.value], () => { failed.value = false })
 const collection = computed(() => !sensitive.value && Array.isArray(props.value) ? props.value : undefined)
@@ -97,6 +102,7 @@ const text = computed(() => {
   <span v-if="state === 'loading'" class="object-value__muted" role="status"><a-spin size="small" /> {{ t('loading') }}</span>
   <span v-else-if="state === 'failed'" class="object-value__muted" role="status">{{ t('loadFailed') }} <a-button type="link" size="small" @click="$emit('retry')">{{ t('retry') }}</a-button></span>
   <FieldRendererDisplay v-else-if="value != null && !sensitive && presentation?.display && !failed" :definition="presentation" :value="displayValue" :context="renderContext" @failed="failed = true" @open="!context.preview && $emit('open', $event)" />
+  <ObjectGeoPointValue v-else-if="geoPoint" :value="displayValue" />
   <ObjectFileValue v-else-if="isFileValueType(metadata)" :value="value" />
   <div v-else-if="collection || record" class="object-value__structure" :class="{ 'is-expanded': expanded, 'object-value__structure--wide': expanded && !booleanMatrix && !compactArray }">
   <ObjectValueFields v-if="primaryFields.length" :fields="primaryFields" :value="value as Record<string, unknown>" :metadata="metadata" :context="context" @open="$emit('open', $event)" />

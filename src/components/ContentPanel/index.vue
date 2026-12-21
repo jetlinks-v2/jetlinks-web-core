@@ -113,8 +113,12 @@ const showHeader = computed(() => (
 
 .content-panel__header {
 	margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .content-panel__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-bottom: 0;
   color: var(--ink-1);
   font-size: 18px;

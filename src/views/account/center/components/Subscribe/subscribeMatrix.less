@@ -14,11 +14,25 @@
 }
 
 .notification-settings__card {
+  min-width: 0;
+  max-width: 100%;
   background: var(--ant-color-bg-container, #ffffff);
   border: 1px solid var(--ant-color-border-secondary, #f0f0f0);
   border-radius: var(--border-radius-base, 8px);
   overflow: hidden;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+
+  :deep(.ant-spin-nested-loading),
+  :deep(.ant-spin-container),
+  :deep(.jtable-body),
+  :deep(.ant-table-wrapper) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :deep(.ant-table-content) {
+    overflow-x: auto !important;
+  }
 }
 
 .notification-settings__table :deep(.ant-table) {

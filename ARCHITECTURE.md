@@ -28,6 +28,10 @@ Metric templates, configuration, source discovery, results, history, aggregation
 - 只在私有化形态下存在的入口必须在 core 内部自行门控，例如 `src/views/relogin/`（会话失效后的就地重登录弹窗）只服务私有化部署，开关点是 `src/package.ts` 里对 `settings.isCreateTokenRefresh` 的最终赋值，见下节。
 - SaaS 通过 `createHiddenBasisFormFields()`（`modules/saas-runtime-ui/index.ts`）隐藏的「基础配置」字段代表该能力在 SaaS 不开放，典型是 `RECORD_NUMBER`、`BACKGROUND`、`ICO`、`BASE_PATH`。注意隐藏只作用于表单 UI：`useBasisForm` 的 `submit()` 提交的是整个表单模型，被隐藏字段的值仍会写回后端，因此不能假设被隐藏字段在后端为空。
 
+### SaaS 项目扩容联系
+
+运行端用量页和项目首页复用 `src/components/ProjectSupportPopover.vue`，在扩容按钮旁展示服务支持二维码及 JetLinks 官方联系入口。`src/hooks/useProjectExpansionContact.ts` 限制入口仅对 SaaS 项目的所有者和管理员可见。
+
 ## 会话失效处理与重登录弹窗
 
 入口链路：
@@ -36,7 +40,9 @@ Metric templates, configuration, source discovery, results, history, aggregation
 2. `@jetlinks-web/core` 的 axios service 在两个地方处理失效：请求发出前若「无 token 且该 URL 不在 `filter_url`」会调 `tokenExpiration()`；响应 401 时先调 `tokenExpiration()`，再按 `this.options.isCreateTokenRefresh` 决定是否进入 `createTokenRefreshHandler()`。
 3. `createTokenRefreshHandler()` 会 `await handleReconnect()`，成功则用新 token 重放原请求，失败则把排队请求一起 reject。
 4. `handleReconnect` 绑的是 `src/package.ts` 的 `_handleReconnect`，它 `createApp(Relogin).mount()` 并调用 `open()`，也就是重登录弹窗。
-5. `tokenExpiration` 在「无 token」或「未开启刷新」时执行 `clearVerifyCache()` + `jumpLogin()`；`jumpLogin()`（`src/router/index.ts`）会 `resetSessionStores()`、`removeToken()`，带 `reason=session-expired` 跳登录页，公开路由上直接 return 以避免回环。
+5. 云运营端首次打开受保护页面时，由 `src/router/index.ts` 的导航守卫接管当前账号的 HTTP 401。用户信息或菜单加载期间确认会话失效后，守卫清理会话并以 `to.fullPath` 作为 `redirect` 进入登录页。其他请求错误继续沿用各自的路由处理。页面已打开后的会话失效仍通过 `jumpLogin()` 协调跳转。
+
+在 `ui/` 运行 `node --test jetlinks-web-core/tests/{loginNavigation,loginEntry,relogin}.test.mjs`，62 项通过。生产构建及 Chrome 模拟接口验证通过：直接访问 `/#/console/index?tab=gateways`，用户信息或菜单分别返回 401 时只进入一次登录页，登录后恢复原标签；普通 403 保留会话。全量 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 仍有 577 条既有诊断，与改动前逐项一致。线上响应状态待部署后核实。
 
 约束与坑：
 
@@ -100,6 +106,7 @@ Important details:
 - `getSortModules()` eagerly scans `../../../modules/*/index.ts` and sorts by `default.priority`.
 - A module is skipped when it has no default export or `default.filter === true`.
 - `getModulesMenu()` scans `../../../modules/*/baseMenu.ts` and resolves each default export as a function, array, or single menu object.
+- During initialization, `src/views/init-home/data/index.ts` merges sibling menus by effective `owner` and `code`. Roots default to `OWNER_KEY` (`iot`), and children inherit their parent's owner unless explicitly set. After permission filtering, `Menu/index.vue` submits each root owner separately.
 - `registerModule()` calls each active module's `default.register?.()`.
 
 ## Routing And Menus

@@ -1,6 +1,5 @@
 import type { Component } from 'vue'
-import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
-import type { ObjectContentEntry } from '../components/ObjectOverview/ObjectContentGroup.vue'
+import type { ObjectContentEntry, ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
 
 /** Stable source bindings, independent of translated labels and instance values. */
 export interface ObjectSectionRelation {
@@ -74,7 +73,15 @@ export interface ObjectPresentationField {
   open?: (object: { id: string; [key: string]: unknown }) => void
 }
 
+export interface ObjectGoalNavigation {
+  label?: string
+  open?: (owner: ObjectReference, key: string) => void | Promise<void>
+  create?: () => void | Promise<void>
+}
+
 export interface ObjectPresentation {
+  /** Optional source-specific navigation, no rule module or business routing in the object host. */
+  goals?: (target: ObjectReference) => ObjectGoalNavigation | Promise<ObjectGoalNavigation>
   /** '*' contributes source-wide member and section presentations, not an object type. */
   typeId: string
   /** Selected category only; neither identity nor authorization. */

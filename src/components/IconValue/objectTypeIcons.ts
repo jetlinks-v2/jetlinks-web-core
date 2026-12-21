@@ -1,6 +1,7 @@
 /** Default semantic glyphs. Instance images, device categories and action/status icons stay separate. */
 export const objectTypeIcons: Readonly<Record<string, string>> = Object.freeze({
   device: 'HddOutlined',
+  mediaChannel: 'VideoCameraOutlined',
   product: 'CodeSandboxOutlined',
   deviceGroup: 'GroupOutlined',
   space: 'EnvironmentOutlined',

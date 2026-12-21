@@ -247,7 +247,7 @@ export class DefaultDataCapabilityRegistry implements DataCapabilityRegistry {
 
   private async ensureModuleRegistrySubscription(): Promise<void> {
     if (this.moduleRegistryUnsubscribe) return
-    const { moduleRegistry } = await import('@jetlinks-web-core/utils/module-registry')
+    const { moduleRegistry } = await import('../../utils/module-registry-state')
     if (this.moduleRegistryUnsubscribe) return
     this.moduleRegistryUnsubscribe = moduleRegistry.onChange(() => {
       this.requestModuleProviderReconcile(true).catch((error) => {
@@ -257,7 +257,7 @@ export class DefaultDataCapabilityRegistry implements DataCapabilityRegistry {
   }
 
   private async runModuleProviderReconcileLoop(): Promise<void> {
-    const { moduleRegistry } = await import('@jetlinks-web-core/utils/module-registry')
+    const { moduleRegistry } = await import('../../utils/module-registry-state')
     do {
       this.moduleProviderReconcileDirty = false
       await this.reconcileModuleProviderSnapshot(moduleRegistry.getAllModules())

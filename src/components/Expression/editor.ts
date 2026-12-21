@@ -2,7 +2,28 @@ import type { ExpressionNode, ExpressionFunction } from './types'
 
 export type ExpressionPath = (string | number)[]
 export interface ExpressionValueMeaning { schema?:Record<string,unknown>; unit?:string }
-export interface ExpressionReference extends ExpressionValueMeaning { id:string; path:string[]; label:string; displayLabel?:string; icon?:string; description?:string;group?:string }
+export interface ExpressionReference extends ExpressionValueMeaning { id:string; path:string[]; label:string; displayLabel?:string; sourceLabel?:string; icon?:string; description?:string;group?:string }
+
+/** 简称与来源由宿主声明；同名身份使用完整标签，不拆解业务文案猜测路径。 */
+export function expressionReferenceLabels(references:ExpressionReference[]):Map<string,string> {
+  const identities=new Map<string,Set<string>>()
+  const names=references.map(reference=>{
+    const key=JSON.stringify([reference.id,...reference.path])
+    const name=reference.displayLabel ? [reference.sourceLabel,reference.displayLabel].filter(Boolean).join(' · ') : reference.label
+    if(!identities.has(name))identities.set(name,new Set())
+    identities.get(name)!.add(key)
+    return {key,name,reference}
+  })
+  const labels=new Map<string,string>(),used=new Set<string>()
+  for(const {key,name,reference} of names) {
+    if(labels.has(key))continue
+    const base=identities.get(name)!.size === 1 ? name : reference.label
+    let label=base,index=1
+    while(used.has(label))label=`${base} · ${++index}`
+    used.add(label);labels.set(key,label)
+  }
+  return labels
+}
 export interface ExpressionResultLabel { value:string|number|boolean; label:string }
 export interface ExpressionEditorContext { references:ExpressionReference[]; functions:ExpressionFunction[]; resultLabels?:ExpressionResultLabel[]; resultTypes?:import('./validation').ExpressionValueType[]; disabled?:boolean }
 export { expressionNodeType,normalizeExpressionType } from './validation'
@@ -40,6 +61,7 @@ export function expressionValueChoiceLookup(root:ExpressionNode,context:Expressi
     const identity=key(node),list=occurrences.get(identity) || []
     list.push(node);occurrences.set(identity,list)
     if(node.type === 'binary') {if(['eq','ne'].includes(node.operator)){accept(node.left,choices(node.right));accept(node.right,choices(node.left))}visit(node.left);visit(node.right)}
+    else if(node.type === 'object')Object.values(node.entries).forEach(visit)
     else if(node.type === 'unary')visit(node.operand)
     else if(node.type === 'logical')node.operands.forEach(visit)
     else if(node.type === 'conditional'){visit(node.condition);visit(node.whenTrue);visit(node.whenFalse)}
@@ -60,6 +82,7 @@ export function validEnumLiterals(root:ExpressionNode,context:ExpressionEditorCo
   const visit=(node:ExpressionNode):boolean=>{
     if(node.type === 'literal') {const items=choices(node);return node.valueType === 'null' || !items || items.some(item=>String(item.node.value) === String(node.value) && (item.node.valueType === 'string') === (node.valueType === 'string'))}
     if(node.type === 'reference')return true
+    if(node.type === 'object')return Object.values(node.entries).every(visit)
     if(node.type === 'unary')return visit(node.operand)
     if(node.type === 'binary')return visit(node.left) && visit(node.right)
     if(node.type === 'logical')return node.operands.every(visit)

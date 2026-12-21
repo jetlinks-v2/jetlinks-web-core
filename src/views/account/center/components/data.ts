@@ -18,6 +18,18 @@ const systemNotice = () => [
                     i18n.global.t('components.data.091431-4'),
             },
             {
+                provider: 'alarm-device-relieve',
+                name: i18n.global.t('components.data.091431-20'),
+            },
+            {
+                provider: 'aiComplianceAlarm',
+                name: i18n.global.t('components.data.091431-21'),
+            },
+            {
+                provider: 'aiSecurityAlarm',
+                name: i18n.global.t('components.data.091431-22'),
+            },
+            {
                 provider: 'alarm-org',
                 name: i18n.global.t('components.data.091431-5'),
                 description:

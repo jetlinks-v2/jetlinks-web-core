@@ -1,8 +1,11 @@
 import { defineStore } from 'pinia'
+import { getMe_api } from '@jetlinks-web-core/api/auth'
 import { detail } from '@jetlinks-web-core/api/system/user'
 import { tabList } from "@jetlinks-web-core/views/account/center/data";
-import { LocalStore } from '@jetlinks-web/utils'
+import { getToken, LocalStore } from '@jetlinks-web/utils'
+import { onScopeDispose } from 'vue'
 import { pick } from 'lodash-es'
+import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource } from './platformAdmin'
 
 export interface UserInfo {
   id: string;
@@ -28,10 +31,7 @@ export interface UserInfo {
     text: string;
     value: string;
   };
-  register: {
-    text: string;
-    value: string;
-  };
+  register?: RegistrationSource;
   loginInfo: {
     loginTime?: number;
     loginIp?: string;
@@ -40,10 +40,26 @@ export interface UserInfo {
 }
 
 export const useUserStore = defineStore('user', () => {
+  let sessionVersion = 0
+  let sessionToken = getToken()
+  const isCurrentSession = () => sessionToken === getToken()
+  if (typeof window !== 'undefined') {
+    const synchronizeSession = () => {
+      if (!isCurrentSession()) window.location.reload()
+    }
+    window.addEventListener('storage', synchronizeSession)
+    onScopeDispose(() => window.removeEventListener('storage', synchronizeSession))
+  }
   const userInfo = ref<Partial<UserInfo>>({})
   // 仅内置 admin 账号；isAdmin 还包含项目管理员和项目所有者。
   const isSuperAdmin = ref(false)
   const isAdmin = ref(false)
+  const isPlatformAdmin = ref(false)
+  let platformAdminQuery: Promise<boolean> | undefined
+  const clearPlatformAdmin = () => {
+    platformAdminQuery = undefined
+    isPlatformAdmin.value = false
+  }
   const isApplicationUser = ref(false)
   const isSubAccount = computed(() => userInfo.value?.type?.id === 'subAccount')
   const accountTypeName = computed(() => isSubAccount.value ? '子账号' : '主账号')
@@ -59,15 +75,52 @@ export const useUserStore = defineStore('user', () => {
    * @param data
    */
   const setUserInfo = (data: Partial<UserInfo>) => {
+    const token = getToken()
+    if (!data.id || token !== sessionToken || data.id !== userInfo.value.id
+      || data.username !== userInfo.value.username || isSelfRegistered(data.register)) {
+      clearPlatformAdmin()
+    }
+    sessionToken = token
     userInfo.value = data
     isSuperAdmin.value = data.username === 'admin'
+  }
+
+  const resolvePlatformAdmin = (): Promise<boolean> => {
+    const token = getToken()
+    const userId = userInfo.value.id
+    if (!token || token !== sessionToken || !userId || isSelfRegistered(userInfo.value.register)) {
+      clearPlatformAdmin()
+      return Promise.resolve(false)
+    }
+    if (platformAdminQuery) return platformAdminQuery
+
+    isPlatformAdmin.value = false
+    const pending: Promise<boolean> = getMe_api({ applicationScope: false, hiddenError: true })
+      .catch(() => undefined)
+      .then(response => {
+        if (platformAdminQuery !== pending || token !== getToken()) return false
+        if (response?.result?.user?.id && response.result.user.id !== userId) {
+          platformAdminQuery = undefined
+          return false
+        }
+        const result = response?.success ? platformAdminFromDimensions(response.result?.dimensions) : undefined
+        if (result === undefined) platformAdminQuery = undefined
+        isPlatformAdmin.value = result ?? isSuperAdmin.value
+        return isPlatformAdmin.value
+      })
+    platformAdminQuery = pending
+    return pending
   }
 
   /**
    * 获取用户信息
    */
   const getUserInfo = async () => {
+    const token = getToken()
+    if (token !== sessionToken) clearPlatformAdmin()
+    const version = sessionVersion
     const resp = await detail()
+    if (token !== getToken() || version !== sessionVersion) return
     if (resp.success) {
       const userInfo = pick(resp.result, ['id', 'username', 'name', 'avatar'])
       setUserInfo(resp.result)
@@ -82,6 +135,7 @@ export const useUserStore = defineStore('user', () => {
   }
 
   const init = () => {
+    sessionVersion++
     setUserInfo({})
     isAdmin.value = false
     isApplicationUser.value = false
@@ -103,6 +157,9 @@ export const useUserStore = defineStore('user', () => {
     unreadNoticeCount,
     isSuperAdmin,
     isAdmin,
+    isPlatformAdmin,
+    isCurrentSession,
+    resolvePlatformAdmin,
     isApplicationUser,
     isSubAccount,
     accountTypeName,

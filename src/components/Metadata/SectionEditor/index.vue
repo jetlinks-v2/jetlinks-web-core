@@ -8,12 +8,9 @@
       <template v-if="$slots['more-options']" #more-options><slot name="more-options" /></template>
     </ThingModelToolbar>
     <a-alert v-if="incoming" type="warning" show-icon :message="t('ThingModelEditor.externalChange')"><template #action><a-button size="small" @click="discard">{{ t('ThingModelEditor.reload') }}</a-button></template></a-alert>
-    <div v-if="!rows.length && !groups.length" class="model-empty">
-      <AIcon :type="emptyIcon" /><h3>{{ t(`ThingModelEditor.empty.${context.kind}.title`) }}</h3>
-      <p>{{ t(`ThingModelEditor.empty.${context.kind}.body`) }}</p><p class="model-empty-note">{{ t(`ThingModelEditor.empty.${context.kind}.note`) }}</p>
+    <CloudEmpty v-if="!rows.length && !groups.length" :heading="t(`ThingModelEditor.empty.${context.kind}.title`)" :description="t(`ThingModelEditor.empty.${context.kind}.body`)">
       <a-button v-if="context.canAdd && !context.readonly" type="primary" @click="add()">{{ t(`ThingModelEditor.add.${context.kind}`) }}</a-button>
-      <p v-else>{{ t('ThingModelEditor.readonlyEmpty') }}</p>
-    </div>
+    </CloudEmpty>
     <div v-if="rows.length || groups.length" class="model-list">
     <VueDraggable v-model="groups" :disabled="!sortable || filtering" draggable=".model-group" handle=".group-drag" filter=".is-inherited-group" ghost-class="model-group-ghost" chosen-class="model-group-chosen" :prevent-on-filter="false" :animation="160" @start="startGroupDrag" @end="finishDrag">
       <section v-for="group in groups" v-show="!filtering || group.items.some(item=>matchedRows.has(item))" :key="group.id" class="model-group" :class="{'is-inherited-group':group.inherited}">
@@ -44,6 +41,7 @@ import { refDebounced } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Modal, ConfigProvider } from 'ant-design-vue'
 import { VueDraggable } from 'vue-draggable-plus'
+import CloudEmpty from '../../CloudEmpty/index.vue'
 import ThingModelGroup from './ThingModelGroup.vue'
 import ThingModelRow from './ThingModelRow.vue'
 import ThingModelToolbar from './ThingModelToolbar.vue'
@@ -134,15 +132,6 @@ watch(() => [props.context.scope, props.context.kind], () => { search.value = ''
 watch(active, key => {
   if (key && rows.value.some(item => keyFor(item) === key && !matchedRows.value.has(item))) search.value = ''
 })
-const emptyIcon = computed(
-  () =>
-    ({
-      properties: 'DashboardOutlined',
-      functions: 'ThunderboltOutlined',
-      events: 'BellOutlined',
-      tags: 'TagsOutlined',
-    }[props.context.kind])
-)
 function startDrag(event: {item: HTMLElement}) {
   dragging.value = 'item'
   close()
@@ -223,11 +212,6 @@ defineExpose({ validate, accept, discard, close, replace: editor.replace, dirty:
 
 .model-source-control {display:flex;align-items:center;gap:8px;min-width:0}.model-source-control > :first-child {flex:1;min-width:0}
 .model-drop {grid-column:1 / -1;padding:8px 12px;color:var(--ink-3,#8c8c8c);text-align:center;font-size:12px}
-.model-empty { padding:48px 16px; text-align:center; max-width:600px; margin:auto; }
-.model-empty > :first-child { font-size:28px; color:var(--jet-theme-primary,#1677ff); }
-.model-empty h3 { margin:16px 0 8px; }
-.model-empty p { line-height:1.8; }
-.model-empty-note { color:var(--ink-3,#8c8c8c); }
 
 
 

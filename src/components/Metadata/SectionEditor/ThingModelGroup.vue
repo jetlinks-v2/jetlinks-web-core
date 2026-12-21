@@ -11,8 +11,8 @@
       <template #extra>
         <div class="model-group-actions" @click.stop @keypress.stop>
           <button v-if="state.sortable" class="group-drag group-secondary" :disabled="group.inherited || state.filtering" :aria-label="t('ThingModelEditor.dragGroup')" @keydown="!state.filtering && emit('move',$event)"><AIcon type="HolderOutlined" /></button>
-          <a-button v-if="context.canAdd && !context.readonly" class="group-add" type="text" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="emit('add')"><template #icon><AIcon type="PlusOutlined" /></template><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
-          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && state.editable" class="group-secondary" type="text" :aria-label="t('ThingModelEditor.removeGroup')" @click="emit('remove')"><template #icon><AIcon type="DeleteOutlined" /></template></a-button>
+          <a-button v-if="context.canAdd && !context.readonly" class="group-add shell-compact-action" type="default" size="small" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="emit('add')"><template #icon><AIcon type="PlusOutlined" /></template><span>{{ t(`ThingModelEditor.add.${context.kind}`) }}</span></a-button>
+          <a-button v-if="!context.readonly && !group.inherited && !group.implicit && state.editable" class="group-secondary shell-compact-action" type="default" size="small" :aria-label="t('ThingModelEditor.removeGroup')" @click="emit('remove')"><template #icon><AIcon type="DeleteOutlined" /></template></a-button>
         </div>
       </template>
       <slot />
@@ -39,10 +39,8 @@ watch(()=>props.state.editRequest,async request=>{if(request){await nextTick();h
 .model-group-name {min-width:0;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-group-count {flex:none;color:var(--ink-3,#8c8c8c);font-size:12px;white-space:nowrap}
 .model-group-actions {display:flex;align-items:center;gap:2px}
-.model-group-actions :deep(.ant-btn) {height:28px;padding-inline:8px;font-size:14px}
-.model-group-actions :deep(.ant-btn-icon-only) {width:28px;padding:0}
 .group-drag {flex:none;width:28px;height:28px;padding:0;border:0;background:none;color:var(--ink-3,#8c8c8c);cursor:grab;touch-action:none}
 .group-drag:disabled {visibility:hidden}
-@media (hover:hover) and (pointer:fine){.model-group-collapse:not(:hover):not(:focus-within) .group-secondary:not(:disabled) {opacity:0}}
+@media (hover:hover) and (pointer:fine){.model-group-collapse:not(:hover):not(:focus-within) .group-drag:not(:disabled) {opacity:0}}
 @container thing-model (max-width:640px){.model-group-heading {gap:4px}.group-add > span:last-child {display:none}}
 </style>

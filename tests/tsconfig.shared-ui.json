@@ -1,0 +1,52 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsxImportSource": "vue",
+    "moduleResolution": "Bundler",
+    "types": [
+      "vue/jsx",
+      "ant-design-vue/typings/global",
+      "vite/client",
+      "node"
+    ],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "noEmit": true,
+    "paths": {
+      "@jetlinks-web-core/*": [
+        "./src/*"
+      ],
+      "@jetlinks-web/hooks": [
+        "./src/hooks/shared/compat.ts"
+      ],
+      "@jetlinks-web/utils": [
+        "./src/utils/shared/index.ts"
+      ],
+      "@jetlinks-web/components": [
+        "./src/components/base.ts"
+      ],
+      "@jetlinks-web/components/es/*": [
+        "./src/components/base/*"
+      ],
+      "@jetlinks-web/utils/src/storage": [
+        "./src/utils/shared/storage.ts"
+      ]
+    },
+    "noUnusedLocals": true
+  },
+  "include": [
+    "../src/components/base/**/*.vue",
+    "../src/components/base/**/*.tsx",
+    "../src/components/base/**/*.ts",
+    "../src/hooks/shared/**/*.ts",
+    "../src/utils/shared/**/*.ts",
+    "../configs/shared-ui.ts",
+    "../src/layout/hooks/useProjectProLayoutContext.ts",
+    "../src/components/CorePagination/index.vue",
+    "./sharedUiFixture.ts",
+    "../src/hooks/useRequest.ts"
+  ]
+}

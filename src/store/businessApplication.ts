@@ -1,6 +1,6 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { useBusinessApplicationContext, type BusinessApplicationEntry } from './businessApplicationContext'
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
 import i18n from '@jetlinks-web-core/locales'
 import {
@@ -10,17 +10,25 @@ import {
 import { preflightBusinessApplicationMenus } from '@jetlinks-web-core/api/system/menu'
 import {
   ApplicationEntryUnavailableError,
-  APPLICATION_SCOPE_QUERY_KEY,
-  getRouteQueryParam,
-  isBusinessApplicationEndpointMissing,
+  hasBusinessApplicationStatus,
   isProjectApplicationScope,
-  normalizeBusinessApplications,
+  parseBusinessApplications,
   PROJECT_APPLICATION_SCOPE,
   setApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
 import { prepareApplicationAccess } from '@jetlinks-web-core/utils/application-access'
-import { createProjectRuntimeHref, getApplicationRuntimeEntry, getProjectCodeFromLocation, getProjectCodeFromPathname, isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
-import { getProjectStorage, isProjectStorageEnabled } from '@jetlinks-web-core/utils/project-storage'
+import {
+  createApplicationRuntimeHref,
+  createProjectRuntimeHref,
+  getApplicationIdFromLocation,
+  getApplicationRuntimeEntry,
+  getLegacyApplicationPathCode,
+  getProjectCodeFromLocation,
+  getProjectIdFromLocation,
+  isCurrentProjectEntry,
+  isProjectRuntime,
+} from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
 import { useMenuStore } from './menu'
 import { FORBIDDEN_PATH, NO_MENU_REASON } from '@jetlinks-web-core/router/forbidden'
@@ -33,7 +41,8 @@ type EnterApplicationOptions = {
   fallbackPath?: string
   force?: boolean
   silent?: boolean
-    accessUrl?: string
+  accessUrl?: string
+  isCurrent?: () => boolean
 }
 
 const normalizeText = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -44,7 +53,7 @@ const isProjectEntry = (application?: BusinessApplicationEntry) => (
 
 const getCurrentProjectContext = (projectCodeHint?: string, applicationId = getApplicationRuntimeEntry().applicationId) => {
   const locationCode = normalizeText(projectCodeHint) || getProjectCodeFromLocation()
-    || (isProjectStorageEnabled() ? getProjectCodeFromPathname() : '')
+    || (isProjectStorageEnabled() ? getProjectIdFromLocation() : '')
   const locationStorage = getProjectStorage(locationCode)
   const domain = normalizeText(locationStorage?.domain)
   // 没有父项目会话的应用入口不能把应用 ID 生成为“项目”切换项。
@@ -118,6 +127,11 @@ export const useBusinessApplicationStore = defineStore('business-application', (
   const switching = ref(false)
   const initialized = ref(false)
   const scopeSupported = ref(true)
+  // 启动时同步绑定 URL 或会话中的目标，菜单请求无需等切换器。名单确认拒绝后撤销该目标。
+  const menuApplicationId = ref<string>()
+  // 后台名单请求可能晚于退出或换号，重置时取消请求，同时隔离已进入回调队列的结果。
+  let session = new AbortController()
+  onScopeDispose(() => session.abort())
   let initializePromise: Promise<BusinessApplicationEntry | undefined> | undefined
   let refreshPromise: Promise<BusinessApplicationEntry | undefined> | undefined
 
@@ -125,41 +139,65 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     projectCodeHint?: string,
     preferredApplicationId?: string,
   ) => {
-    // 裸应用链接没有 Scope 参数或预先复制的会话，先用授权应用列表核验路径身份。
-    const pathnameCode = getProjectCodeFromPathname()
-    const resolvePathEntry = !preferredApplicationId && !!pathnameCode
-      && getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY) === null
-    const response = await getMyBusinessApplications(resolvePathEntry ? { tenantDomain: false } : {}).catch((err: unknown) => {
-      if (isBusinessApplicationEndpointMissing(err)) return err
-      throw err
-    })
-
-    if (isBusinessApplicationEndpointMissing(response)) {
-      if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId)) {
-        throw new ApplicationEntryUnavailableError()
+    // 只在第一次加载时辨认旧单段链接，刷新切换器不能改变已加载的入口。
+    const pathnameCode = preferredApplicationId || initialized.value ? '' : getLegacyApplicationPathCode()
+    const source = new URL(window.location.href)
+    const { signal } = session
+    const entryId = getApplicationRuntimeEntry().applicationId
+    const isCurrent = () => !signal.aborted && source.pathname === window.location.pathname
+      && getApplicationRuntimeEntry().applicationId === entryId
+    let result: BusinessApplicationEntity[] | undefined
+    try {
+      const response = await getMyBusinessApplications({
+        signal,
+        ...(pathnameCode ? { tenantDomain: false } : {}),
+      })
+      result = parseBusinessApplications<BusinessApplicationEntity>(response)
+      if (!result) throw response ?? new Error('Business application list unavailable')
+    } catch (error) {
+      if (!isCurrent()) return
+      // 401 交由会话失效流程处理。主动刷新失败保留已加载的应用与菜单上下文。
+      if (hasBusinessApplicationStatus(error, 401)) {
+        menuApplicationId.value = undefined
+        throw error
       }
-      // 兼容未部署业务应用能力的 SaaS 后端，继续走普通菜单加载。
-      applications.value = []
-      currentApplication.value = undefined
+      if (initialized.value) throw error
+      // 查询失败不能判定用户无权访问，也不能把应用入口降为项目入口或自动切换应用。
       scopeSupported.value = false
-      setApplicationScope()
       initialized.value = true
       return undefined
     }
 
-    const result = normalizeBusinessApplications<BusinessApplicationEntity>(response)
-    const pathApplicationId = resolvePathEntry ? result.find(item => item.id === pathnameCode)?.id : undefined
+    if (!isCurrent()) return
+    const pathApplicationId = pathnameCode && isCurrentProjectEntry(source)
+      ? result.find(item => item.id === pathnameCode)?.id : undefined
+    if (pathApplicationId && useMenuStore().requestedScope === false) {
+      // 项目菜单已开始加载，不能就地更改后续请求的 Scope。用规范入口重新加载原业务路径。
+      const path = source.hash.slice(1)
+      initialized.value = true
+      window.location.assign(createApplicationRuntimeHref(pathApplicationId, path.startsWith('/login') ? '/' : path))
+      return
+    }
     const entries = withProjectEntry(result, projectCodeHint, preferredApplicationId || pathApplicationId)
-    // 普通项目入口默认保留项目菜单；子账号登录会显式调用 enterFirstApplication 进入首个业务应用。
+    // 项目入口先保留项目菜单，默认应用由运行端根据角色决定。
     const selected = selectInitialApplication(entries, preferredApplicationId || pathApplicationId)
-    if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId) && !selected) {
+    const allowDirectApplicationFallback = Boolean(
+      preferredApplicationId
+      && preferredApplicationId === getApplicationIdFromLocation()
+      && result.length === 0,
+    )
+    if (preferredApplicationId && !isProjectApplicationScope(preferredApplicationId) && !selected && !allowDirectApplicationFallback) {
+      menuApplicationId.value = undefined
+      initialized.value = true
       throw new ApplicationEntryUnavailableError()
     }
 
     applications.value = entries
     currentApplication.value = selected
     scopeSupported.value = true
-    setApplicationScope(selected?.id)
+    menuApplicationId.value = selected?.runtimeType === 'application' ? selected.id
+      : allowDirectApplicationFallback ? preferredApplicationId : undefined
+    setApplicationScope(selected?.id || menuApplicationId.value)
     initialized.value = true
     return selected
   }
@@ -168,30 +206,34 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     if (initialized.value) return Promise.resolve(currentApplication.value)
     if (initializePromise) return initializePromise
 
+    const { signal } = session
+    menuApplicationId.value = getApplicationRuntimeEntry().applicationId
     loading.value = true
-    initializePromise = loadApplications(projectCodeHint, getApplicationRuntimeEntry().applicationId)
-
-    return initializePromise.finally(() => {
+    initializePromise = loadApplications(projectCodeHint, menuApplicationId.value).finally(() => {
+      if (signal.aborted) return
       loading.value = false
       initializePromise = undefined
     })
+    return initializePromise
   }
 
   const refreshApplications = (projectCodeHint?: string) => {
     if (refreshPromise) return refreshPromise
 
     // Header 快捷入口与项目应用管理共享此状态；重拉时保留当前作用域，避免刷新列表改变菜单上下文。
+    const { signal } = session
     refreshPromise = (async () => {
       if (initializePromise) await initializePromise
+      if (signal.aborted) return
       loading.value = true
       const preferredApplicationId = currentApplication.value?.id || getApplicationRuntimeEntry().applicationId
       return loadApplications(projectCodeHint, preferredApplicationId)
-    })()
-
-    return refreshPromise.finally(() => {
+    })().finally(() => {
+      if (signal.aborted) return
       loading.value = false
       refreshPromise = undefined
     })
+    return refreshPromise
   }
 
   const enterProject = async (
@@ -205,6 +247,15 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       || getCurrentProjectContext(options.currentProjectCode).projectCode
     const path = result.firstMenuPath || `${FORBIDDEN_PATH}?reason=${NO_MENU_REASON}`
 
+    // 直登应用时可能没有父项目会话。只在用户明确切回项目后交接当前凭证。
+    const source = getProjectStorage(getProjectIdFromLocation())
+    if (source?.token && source.domain === projectCode) {
+      setProjectStorage(projectCode, {
+        ...source,
+        scope: undefined,
+        name: source.projectName || projectEntry.name,
+      })
+    }
     currentApplication.value = projectEntry
     setApplicationScope()
     window.location.assign(createProjectRuntimeHref(projectCode, path))
@@ -218,6 +269,7 @@ export const useBusinessApplicationStore = defineStore('business-application', (
   ) => {
     // 请求失败时保留当前应用；成功但无菜单时仍进入目标应用，由目标入口确认并显示无菜单提示。
     await preflightBusinessApplicationMenus(nextApplication.id)
+    if (options.isCurrent && !options.isCurrent()) return false
 
     const customDomain = typeof nextApplication.configuration?.customDomain === 'string'
       ? nextApplication.configuration.customDomain
@@ -274,15 +326,27 @@ export const useBusinessApplicationStore = defineStore('business-application', (
   const enterFirstApplication = async (options: EnterApplicationOptions = {}) => {
     if (switching.value) return false
 
+    const { signal } = session
+    const isCurrent = () => !signal.aborted && (!options.isCurrent || options.isCurrent())
+    // 仅应用角色可在首屏后收到名单。等待期间不显示切换遮罩，重复守卫只执行一次跳转。
+    if (!initialized.value) {
+      try {
+        await initialize(options.currentProjectCode)
+      } catch {
+        // 登录失效及明确拒绝由入口处理，不能继续尝试其他应用。
+        return false
+      }
+    }
+    if (!isCurrent() || switching.value) return false
+    const firstApplication = applications.value.find(item => !isProjectEntry(item))
+    if (!firstApplication) return false
+
     switching.value = true
     try {
-      await initialize(options.currentProjectCode)
-      const firstApplication = applications.value.find(item => !isProjectEntry(item))
-      if (!firstApplication) return false
-
       return await enterApplication(firstApplication, {
         ...options,
         force: true,
+        isCurrent,
       })
     } catch (error) {
       if (!options.silent) {
@@ -293,17 +357,20 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       console.error('[Business Application] Failed to enter first application:', error)
       return false
     } finally {
-      switching.value = false
+      if (!signal.aborted) switching.value = false
     }
   }
 
   const init = () => {
+    session.abort()
+    session = new AbortController()
     applications.value = []
     currentApplication.value = undefined
     loading.value = false
     switching.value = false
     initialized.value = false
     scopeSupported.value = true
+    menuApplicationId.value = undefined
     initializePromise = undefined
     refreshPromise = undefined
   }
@@ -315,6 +382,7 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     switching,
     initialized,
     scopeSupported,
+    menuApplicationId,
     initialize,
     refreshApplications,
     switchApplication,

@@ -2,6 +2,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { LocalStore } from '@jetlinks-web/utils'
 import { useRequest } from '@jetlinks-web/hooks'
 import { bindInfoWithoutProjectContext } from '@jetlinks-web-core/api/login'
+import { getApplicationSsoLoginUrl } from '@jetlinks-web-core/utils/application-sso'
 import { toDefaultLoginSuccessHref } from '../utils/redirect'
 
 export interface SsoBinding {
@@ -53,7 +54,7 @@ export const useSsoLogin = () => {
     window.removeEventListener('storage', handleCredentialStorage)
     window.addEventListener('storage', handleCredentialStorage)
     ssoPopupPending.value = true
-    window.open(`${BASE_API_PATH}/application/sso/${item.id}/login`)
+    window.open(getApplicationSsoLoginUrl(BASE_API_PATH, item.id))
   }
 
   const ensureLoaded = () => {

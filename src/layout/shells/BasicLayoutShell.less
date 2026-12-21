@@ -1,3 +1,50 @@
+.project-layout__brand-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+
+  &--collapsed {
+    justify-content: center;
+  }
+
+  &:focus-visible {
+    border-radius: var(--r-1);
+    outline: var(--jet-theme-stroke-width) solid var(--primary-color);
+  }
+}
+
+.project-layout__back-workbench {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-8);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--ink-1);
+  font-size: var(--fs-12);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+
+  &:hover {
+    background: var(--bg-hover);
+    border-color: var(--line-strong);
+  }
+
+  &:active {
+    transform: scale(var(--press-scale-btn));
+  }
+}
+
 .right-content {
   display: flex;
   height: var(--chrome-header-height);
@@ -26,7 +73,7 @@
  */
 .project-layout__content--panel {
   display: flex;
-  min-height: calc(100vh - var(--chrome-header-height));
+  min-height: calc(100vh - var(--chrome-header-height) - var(--space-5));
   flex-direction: column;
 }
 
@@ -44,7 +91,7 @@
 .project-layout__content.project-layout__content--grouped-page-navigation {
   display: flex;
   min-width: 0;
-  min-height: calc(100vh - var(--chrome-header-height));
+  min-height: calc(100vh - var(--chrome-header-height) - var(--space-5));
   flex-direction: row;
   align-items: stretch;
 
@@ -54,6 +101,7 @@
     flex: 0 0 var(--project-secondary-menu-width, var(--layout-project-menu-width, var(--sidebar-w)));
     padding: var(--space-4);
     border: 0;
+    border-right: var(--jet-theme-stroke-width) solid var(--shell-border);
     background: transparent;
   }
 
@@ -77,33 +125,36 @@
 
   :deep(.project-secondary-menu .ant-tabs-tab) {
     width: 100%;
-    min-height: var(--layout-menu-item-height);
-    margin: 0 0 var(--layout-menu-item-gap) !important;
+    min-height: var(--shell-sider-item-height);
+    margin: 0 0 var(--space-1) !important;
     padding: 0 var(--space-4);
-    color: var(--layout-menu-item-color);
-    border: var(--jet-theme-stroke-width) solid transparent;
-    border-radius: var(--layout-menu-item-radius);
+    color: var(--shell-ink-2);
+    border: 0;
+    border-radius: var(--r-pill);
     background: transparent;
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
   }
-  :deep(.project-secondary-menu .ant-tabs-tab:hover) { color: var(--ink-1); background: var(--bg-hover); }
+  :deep(.project-secondary-menu .ant-tabs-tab:hover) { color: var(--shell-ink-1); background: var(--shell-surface-hover); }
   :deep(.project-secondary-menu .ant-tabs-tab-active) {
-    color: var(--layout-menu-item-active-color);
-    border-color: var(--layout-menu-item-active-border);
-    background: var(--bg);
-    box-shadow: var(--shadow-2);
+    color: var(--shell-active-ink);
+    background: var(--shell-active-bg);
+    box-shadow:var(--shadow-shell-active);
   }
   :deep(.project-secondary-menu .ant-tabs-tab-btn) {
     display: flex; width: 100%; min-width: 0; align-items: center;
     gap: var(--space-2); color: inherit;
   }
   :deep(.project-secondary-menu .ant-tabs-tab-active .ant-tabs-tab-btn) {
-    color: var(--layout-menu-item-active-color);
-    font-weight: var(--layout-menu-item-active-font-weight);
+    color: var(--shell-active-ink);
+    font-weight: 600;
   }
   :deep(.project-secondary-menu .ant-tabs-tab .anticon) {
-    margin: 0; color: var(--layout-menu-item-muted-color); font-size: var(--layout-menu-item-icon-size);
+    margin: 0; color: var(--shell-ink-muted); font-size: var(--layout-menu-item-icon-size);
   }
-  :deep(.project-secondary-menu .ant-tabs-tab-active .anticon) { color: var(--layout-menu-item-active-color); }
+  :deep(.project-secondary-menu .ant-tabs-tab-active .anticon) { color: var(--shell-active-ink); }
 
   // 租户个人中心的面板由业务路由提供，跨过组件 scoped 边界，仅拉平贴合头部下的直属面板。
   > .project-layout__route-content:has(> .route-content-surface__chrome > .page-chrome--flush) > :deep(.content-panel) {
@@ -143,6 +194,7 @@
 
 :deep(.basic-layout-menu-placeholder__content) {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
@@ -151,6 +203,9 @@
 :deep(.basic-layout-menu-placeholder__title) {
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :deep(.basic-layout-menu-placeholder.ant-menu-item-disabled) {
@@ -172,4 +227,12 @@
   color: var(--jet-theme-primary);
   font-size: var(--fs-12);
   line-height: 1;
+}
+
+:deep(.ant-layout-sider .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item:not(.ant-menu-item-selected) a) {
+  color: var(--ink-1) !important;
+}
+
+:deep(.ant-layout-sider .ant-menu-inline > .ant-menu-submenu > .ant-menu-sub > .ant-menu-item:not(.ant-menu-item-selected) a .anticon) {
+  color: var(--ink-2) !important;
 }

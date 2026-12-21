@@ -12,6 +12,7 @@ export interface FieldRenderContext {
   preview?: boolean
   readonly?: boolean
   mode?: 'current' | 'history' | 'aggregate' | 'query'
+  application?: { id: string; businessTypeId: string; modelRevision: number }
 }
 
 export interface FieldDisplayProps {

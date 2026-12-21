@@ -245,7 +245,7 @@ const isTianaiCaptcha = computed(() => captchaConfig.value?.type === 'tianai')
 const isAltchaCaptcha = computed(() => captchaConfig.value?.type === 'altcha')
 const captchaModalWidth = computed(() =>
   isAltchaCaptcha.value
-    ? 'min(360px, calc(100vw - 48px))'
+    ? 'fit-content'
     : isTianaiCaptcha.value
     ? `min(${modalWidth.value}px, calc(100vw - 32px))`
     : captchaConfig.value?.type === 'image'
@@ -675,7 +675,7 @@ onUnmounted(() => {
 }
 .captcha-verification-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
 }
@@ -689,14 +689,17 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
+  min-width: 3rem;
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
+  white-space: nowrap;
 }
 .captcha-verification-panel__icon :deep(.anticon) {
   font-size: var(--fs-24);
 }
 .captcha-verification-panel__content {
   width: 100%;
+  min-width: 0;
 }
 .captcha-verification-panel :deep(.altcha-captcha) {
   --altcha-border-width: 0;
@@ -706,6 +709,13 @@ onUnmounted(() => {
   --altcha-checkbox-size: 24px;
   font-size: var(--fs-14);
 }
+.captcha-verification-panel :deep(.altcha-checkbox-wrap label) {
+  white-space: nowrap;
+}
+:global(.altcha-verification-modal .ant-modal) {
+  min-width: min(22.5rem, calc(100vw - 3rem));
+  max-width: calc(100vw - 3rem);
+}
 :global(.altcha-verification-modal .ant-modal-content) {
   background: var(--bg-2);
   border: 1px solid var(--line);
@@ -713,6 +723,12 @@ onUnmounted(() => {
 }
 :global(.altcha-verification-modal .ant-modal-body) {
   padding: 0 !important;
+}
+@media (max-width: 30rem) {
+  .captcha-verification-panel__icon,
+  .captcha-verification-panel :deep(.altcha-checkbox-wrap label) {
+    white-space: normal;
+  }
 }
 :global(.image-captcha-modal .ant-modal-content .ant-modal-footer) {
   margin-top: 0;

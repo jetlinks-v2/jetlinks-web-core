@@ -93,13 +93,8 @@
       class="object-array-input__editor"
     >
       <strong>{{ t('rowNumber', { index: editing + 1 }) }}</strong>
-      <ObjectInputValue
-        :field="editorField"
-        :context="childValueContext(context, editing)"
-        :model-value="draft"
-        @update:model-value="updateDraft"
-        @validation="validation('row', $event)"
-      />
+      <slot name="editor" :field="editorField" :context="childValueContext(context, editing)"
+        :value="draft" :update="updateDraft" :validate="validateRow" />
       <div class="object-array-input__actions">
         <Button
           type="text"
@@ -130,7 +125,6 @@
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Table } from 'ant-design-vue'
-import ObjectInputValue from './ObjectInputValue.vue'
 import ObjectDataView from './ObjectDataView.vue'
 import { objectOverviewMessages } from './messages'
 import { childValueContext } from '../../object-capability/valueDisplay'
@@ -139,6 +133,7 @@ import { useObjectInputValidation } from '../../object-capability/useObjectInput
 import type { ObjectPropertyMetadata, ObjectValueContext } from '../../object-capability/types'
 const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown[]]; validation: [error: string | undefined] }>()
+const validateRow = (error?: string) => validation('row', error)
 const { error, validation } = useObjectInputValidation(message => emit('validation', message))
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const {

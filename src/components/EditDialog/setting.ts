@@ -33,7 +33,7 @@ export const getComponentItem = (itemType: string, _components: any): any => {
             return _components
         }
     } else if (itemType in componentsType) {
-        return componentsType[itemType]
+        return componentsType[itemType as keyof typeof componentsType]
     } else {
         return Input
     }

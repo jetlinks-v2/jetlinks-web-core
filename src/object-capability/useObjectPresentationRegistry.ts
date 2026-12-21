@@ -1,6 +1,6 @@
 import { computed, inject, onScopeDispose, provide, ref, type ComputedRef, type InjectionKey } from 'vue'
 import type { ObjectPresentation } from '../types/object-presentation'
-import { moduleRegistry } from '../utils/module-registry'
+import { moduleRegistry } from '../utils/module-registry-state'
 import { objectPresentationRegistry } from './presentations'
 import { useObjectPresentationContext } from './useObjectPresentationContext'
 interface RegistryScope { registry: ComputedRef<Map<string, ObjectPresentation>>; entries: ComputedRef<ObjectPresentation[]>; businessType: ComputedRef<string | undefined>; context: ReturnType<typeof useObjectPresentationContext> }

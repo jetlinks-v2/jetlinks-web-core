@@ -9,6 +9,7 @@ import ObjectContentGroup, { type ObjectContentEntry } from './ObjectContentGrou
 import ObjectReadingView from './ObjectReadingView.vue'
 import ObjectOperationDialog from './ObjectOperationDialog.vue'
 import ObjectCapabilityPicker from './ObjectCapabilityPicker.vue'
+import ObjectGoalEntry from './ObjectGoalEntry.vue'
 import ObjectDataTools from './ObjectDataTools.vue'
 import { objectOverviewMessages } from './messages'
 import { useObjectDashboardLayout } from '../../object-capability/useObjectDashboardLayout'
@@ -129,8 +130,9 @@ watch(() => JSON.stringify([props.object?.type, props.object?.id, props.active, 
         <a-button v-if="view.currentId.value" :disabled="!view.loaded.value || view.busy.value || !view.name.value.trim()" @click="view.save(true)">{{ t('saveAs') }}</a-button>
         <a-button :disabled="view.busy.value" @click="view.cancel">{{ t('cancel') }}</a-button>
       </a-space>
-      <a-space v-else :size="4">
+      <a-space v-else wrap :size="4">
         <a-button v-if="businessPage" type="text" @click="openBusinessPage"><ExportOutlined />{{ t('openBusinessPage') }}</a-button>
+        <ObjectGoalEntry v-if="object" :object="object" :disabled="!active" @open="$emit('open', $event)" />
         <ObjectDataTools v-model:interval="refreshInterval" :members="capability.members.value" :disabled="!active || !ready" :runtime="capability.getRuntime" />
         <slot name="actions" />
         <a-tooltip :title="t('retry')"><a-button type="text" :disabled="loading || view.busy.value" :aria-label="t('retry')" @click="refresh"><ReloadOutlined /></a-button></a-tooltip>

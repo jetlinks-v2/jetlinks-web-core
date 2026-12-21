@@ -1,8 +1,9 @@
 import type { ExpressionNode, ExpressionFunction } from './types'
 import type { ExpressionEditorContext } from './editor'
+import { expressionReferenceLabels } from './editor'
 
 export interface ExpressionSpan { from:number; to:number; node:ExpressionNode; text:string }
-export interface ExpressionToken { from:number; to:number; text:string; label:string; kind:'reference'|'function'|'keyword'|'operator'|'literal'; node:ExpressionNode; path:(string|number)[]; title?:string; meaning?:string; branch?:'condition'|'whenTrue'|'whenFalse' }
+export interface ExpressionToken { from:number; to:number; text:string; label:string; kind:'reference'|'function'|'keyword'|'operator'|'literal'; node:ExpressionNode; path:(string|number)[]; title?:string; meaning?:string; unavailable?:boolean; branch?:'condition'|'whenTrue'|'whenFalse' }
 export interface ExpressionDocument { text:string; tokens:ExpressionToken[]; spans:ExpressionSpan[]; references:Map<string,Extract<ExpressionNode,{type:'reference'}>>; functions:Map<string,string> }
 export type ExpressionTranslate=(key:string,params?:Record<string,unknown>)=>string
 export const expressionSigns:Record<string,string>={add:'+',subtract:'−',multiply:'×',divide:'÷',mod:'%',eq:'=',ne:'≠',gt:'>',ge:'≥',lt:'<',le:'≤'}
@@ -39,12 +40,7 @@ export function projectExpressionTokens(document:ExpressionDocument,root:Express
 export function expressionDocument(root:ExpressionNode,context:ExpressionEditorContext,t:ExpressionTranslate):ExpressionDocument {
   const document:ExpressionDocument={text:'',tokens:[],spans:[],references:new Map(),functions:new Map()}
   const aliases=new Map<string,string>(),used=new Set<string>(),functionAliases=new Map<string,string>()
-  const names=new Map<string,Set<string>>()
-  for(const reference of context.references) {
-    const name=reference.displayLabel || reference.label || reference.id
-    if(!names.has(name))names.set(name,new Set())
-    names.get(name)!.add(referenceKey(reference))
-  }
+  const displayLabels=expressionReferenceLabels(context.references)
   for (const reference of context.references) {
     const key=referenceKey(reference)
     if (aliases.has(key)) continue
@@ -65,7 +61,9 @@ export function expressionDocument(root:ExpressionNode,context:ExpressionEditorC
   context.functions.forEach(item=>reserveFunction(item.id,item.name))
   function append(text:string) {document.text+=text}
   function token(text:string,label:string,kind:ExpressionToken['kind'],node:ExpressionNode,path:(string|number)[],title?:string,branch?:ExpressionToken['branch']) {
-    const from=document.text.length;append(text);document.tokens.push({from,to:document.text.length,text,label,kind,node,path,title,branch})
+    const from=document.text.length;append(text)
+    const entry:ExpressionToken={from,to:document.text.length,text,label,kind,node,path,title,branch}
+    document.tokens.push(entry);return entry
   }
   function priority(node:ExpressionNode):number {
     return node.type === 'conditional' ? 1 : node.type === 'logical' ? node.operator === 'or' ? 2 : 3
@@ -79,6 +77,9 @@ export function expressionDocument(root:ExpressionNode,context:ExpressionEditorC
       render(value,[...path,key],indent,parent)
     }
     switch(node.type) {
+      case 'object': {
+        append('({');Object.entries(node.entries).forEach(([key,value],index)=>{if(index)append(', ');append(`${JSON.stringify(key)}: `);render(value,[...path,'entries',key],depth)});append('})');break
+      }
       case 'literal': {
         const text=node.valueType === 'string' ? JSON.stringify(node.value) : node.valueType === 'null' ? 'null' : String(node.value)
         token(text,text,'literal',node,path);break
@@ -86,12 +87,20 @@ export function expressionDocument(root:ExpressionNode,context:ExpressionEditorC
       case 'reference': {
         const key=referenceKey(node)
         let alias=aliases.get(key)
-        if (!alias) {alias=node.path.length ? `${node.id} / ${node.path.join(' / ')}` : node.id;while(document.references.has(alias)) alias+=' ·';document.references.set(alias,node);aliases.set(key,alias)}
+        if (!alias) {
+          const parent=context.references.reduce<ExpressionEditorContext['references'][number]|undefined>((best,item)=>
+            item.id === node.id && item.path.length < node.path.length && item.path.every((part,index)=>part === node.path[index]) && (!best || item.path.length > best.path.length) ? item : best,undefined)
+          const base=[parent?.sourceLabel || parent?.label,t('referenceUnavailable')].filter(Boolean).join(' · ')
+          alias=base;let index=1
+          while(document.references.has(alias))alias=`${base} · ${++index}`
+          document.references.set(alias,node);aliases.set(key,alias)
+        }
         const reference=context.references.find(item=>referenceKey(item) === key)
         // 简称仅改变显示；重名使用完整来源，复制与补全仍使用无歧义别名。
-        const short=reference?.displayLabel
-        const label=short && names.get(short)?.size === 1 ? short : alias
-        token(`[${JSON.stringify(alias)}]`,label,'reference',node,path,[reference?.label,reference?.unit,reference?.description].filter(Boolean).join(' · '));break
+        const label=displayLabels.get(key) || alias
+        const entry=token(`[${JSON.stringify(alias)}]`,label,'reference',node,path,reference ? [reference.label,reference.unit,reference.description].filter(Boolean).join(' · ') : t('referenceUnavailableHint'))
+        if(!reference)entry.unavailable=true
+        break
       }
       case 'unary': token({positive:'+',negate:'-',not:'!'}[node.operator],{positive:'+',negate:'-',not:'!'}[node.operator],'operator',node,path);append('(');child(node.operand,'operand');append(')');break
       case 'binary': child(node.left,'left',level);append(' ');token(sourceSigns[node.operator] || node.operator,sourceSigns[node.operator] || node.operator,'operator',node,path);append(' ');child(node.right,'right',level+1);break
@@ -114,7 +123,9 @@ export function expressionDocument(root:ExpressionNode,context:ExpressionEditorC
 
 /** 补全项与文档引用共用别名表，复制到同一模板也不依赖节点下标。 */
 export function expressionCompletions(document:ExpressionDocument,functions:ExpressionFunction[],t:ExpressionTranslate):Array<{label:string;apply:string;type:string;detail?:string}> {
-  const references=new Map(Array.from(document.references,([label,node])=>[referenceKey(node),label]))
+  const unavailable=new Set(document.tokens.flatMap(token=>token.unavailable && token.node.type === 'reference' ? [referenceKey(token.node)] : []))
+  const references=new Map<string,string>()
+  for(const [label,node] of document.references)if(!unavailable.has(referenceKey(node)))references.set(referenceKey(node),label)
   const calls=new Map(Array.from(document.functions,([alias,id])=>[id,alias]))
   return [...Array.from(references.values(),label=>({label,apply:`[${JSON.stringify(label)}]`,type:'variable'})),
     ...Array.from(calls,([id,alias])=>{const fn=functions.find(item=>item.id === id);return {label:fn?.name || id,apply:`${alias}()`,type:'function',detail:fn?.description}}),

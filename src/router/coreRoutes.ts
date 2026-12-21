@@ -19,7 +19,7 @@ export function resolveCoreRoutes(
   const overrideLogs: string[] = []
 
   for (const override of overrides) {
-    if (override.component) {
+    if (override.component || override.components || (override.path && (override.redirect || override.children?.length))) {
       if (shouldApplyOverride(override, context)) {
         registry.set(override.name, override)
         overrideLogs.push(`  - ${String(override.name)}: ${override.description || 'module override'}`)

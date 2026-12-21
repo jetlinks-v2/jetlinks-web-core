@@ -1,18 +1,22 @@
 <template>
   <div
     class="cloud-empty"
-    :class="`cloud-empty--${type}`"
+    :class="[`cloud-empty--${type}`, { 'cloud-empty--headed': heading }]"
     :style="style"
   >
     <a-empty
-      :description="!hasSearch && $slots.description ? undefined : resolvedDescription"
+      :description="!hasSearch && (heading || $slots.description) ? undefined : resolvedDescription"
       :image="bigEmptyImg"
       :image-style="mergedImageStyle"
     >
-      <template v-if="!hasSearch && $slots.description" #description>
-        <slot name="description" />
+      <template v-if="!hasSearch && (heading || $slots.description)" #description>
+        <div v-if="heading" class="cloud-empty__heading">{{ heading }}</div>
+        <slot name="description">
+          <p v-if="description" class="cloud-empty__body">{{ description }}</p>
+        </slot>
       </template>
       <slot v-if="showEmptyCreate" />
+      <slot v-else name="search-action" />
     </a-empty>
   </div>
 </template>
@@ -23,17 +27,20 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEmptyCreateState } from '../../hooks/useEmptyCreateState'
 import type { EmptyCreateSearch } from '../../hooks/useEmptyCreateState'
-import emptyImg from '@jetlinks-web-core/assets/components/empty.svg'
 import bigEmptyImg from '@jetlinks-web-core/assets/components/big-empty.svg'
 
 defineOptions({ name: 'CloudEmpty' })
 
-type CloudEmptyType = 'default' | 'page'
+type CloudEmptyType = 'default' | 'page' | 'compact'
 
 const props = defineProps({
   type: {
     type: String as PropType<CloudEmptyType>,
     default: 'default'
+  },
+  heading: {
+    type: String,
+    default: ''
   },
   description: {
     type: String,
@@ -67,13 +74,8 @@ const resolvedDescription = computed(() => hasSearch.value
   ? t('components.CloudEmpty.searchEmpty', { name: props.searchName })
   : props.description || defaultDescription.value)
 
-const emptyImage = computed(() => props.type === 'page' ? bigEmptyImg : emptyImg)
-
-const defaultImageStyle = computed(() => ({
-  height: props.type === 'page' ? '180px' : '60px'
-}))
-
 const mergedImageStyle = computed(() => ({
+  ...(props.type === 'compact' ? { height: '64px' } : {}),
   ...props.imageStyle
 }))
 </script>
@@ -84,8 +86,26 @@ const mergedImageStyle = computed(() => ({
   text-align: center;
 }
 
+.cloud-empty--headed.cloud-empty--default {
+  padding-block: var(--space-8, 32px);
+}
+
 .cloud-empty--page {
   padding: var(--space-10) 0;
+}
+
+.cloud-empty__heading {
+  color: var(--jet-theme-text, #1f1f1f);
+  font-size: var(--fs-16, 16px);
+  font-weight: 600;
+}
+
+.cloud-empty__body {
+  max-inline-size: 36rem;
+  margin: var(--space-2, 8px) auto 0;
+  color: var(--jet-theme-text-secondary, #595959);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 :deep(.ant-empty-image img) {

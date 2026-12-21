@@ -6,6 +6,11 @@ import { registerMixin } from '@vuemap/vue-amap';
 import { defineComponent, PropType } from 'vue';
 import type { PathSimplifier, PathDataItemType, PathNavigator } from './types';
 
+// parentInstance 是 vue-amap 的 registerMixin 在当前组件实例上提供的运行时字段。
+function parentMap(instance: object) {
+    return (instance as { parentInstance?: { $amapComponent?: unknown } }).parentInstance?.$amapComponent
+}
+
 export default defineComponent({
     name: 'PathSimplifier',
     mixins: [registerMixin],
@@ -33,7 +38,7 @@ export default defineComponent({
                 getHoverTitle: (_pathData: any) => {
                     return _pathData.name;
                 },
-                map: this.parentInstance?.$amapComponent
+                map: parentMap(this)
             });
 
             this.PathNavigatorRef?.destroy();
@@ -90,7 +95,7 @@ export default defineComponent({
         pathData: {
             handler(newVal) {
                 if (
-                    this.parentInstance.$amapComponent &&
+                    parentMap(this) &&
                     newVal?.[0]?.path &&
                     newVal?.[0]?.path.length >= 2
                 ) {

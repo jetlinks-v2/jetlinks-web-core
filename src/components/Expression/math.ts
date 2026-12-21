@@ -1,9 +1,18 @@
 import type { ExpressionNode } from './types'
 import type { ExpressionEditorContext } from './editor'
-import { enumChoices,expressionValueChoiceLookup } from './editor'
-import { expressionDocument, referenceKey, type ExpressionTranslate } from './document'
+import { enumChoices,expressionValueChoiceLookup,expressionReferenceLabels } from './editor'
+import { expressionDocument, referenceKey, type ExpressionDocument, type ExpressionTranslate } from './document'
 import { parseExpressionDocument } from './parse'
 import { canSubstituteNumbers, documentParts, recordedReadings, outcomeText, type ExpressionFact } from './presentation'
+
+/** 旧引用占用独立宏位，保留可替换的位置，不混入宿主的候选目录。 */
+function mathReferenceIndexes(document:ExpressionDocument,context:ExpressionEditorContext) {
+  const indexes=new Map<string,number>()
+  context.references.forEach((item,index)=>{const key=referenceKey(item);if(!indexes.has(key))indexes.set(key,index)})
+  let next=context.references.length
+  for(const node of document.references.values()) {const key=referenceKey(node);if(!indexes.has(key))indexes.set(key,next++)}
+  return indexes
+}
 
 export function mathEnumChoices(context:ExpressionEditorContext) {
   return context.references.flatMap(ref=>enumChoices(ref.schema) || []).map((item,index)=>({...item,macro:`JLenum${mathReferenceMacro(index).slice(2)}`}))
@@ -29,14 +38,16 @@ export function expressionMath(root:ExpressionNode,context:ExpressionEditorConte
     return `\\htmlData{expression-inspect=${index}}{${value}}`
   }
   const references=new Map<string,string>()
+  const displayLabels=expressionReferenceLabels(context.references)
+  const indexes=mathReferenceIndexes(document,context)
   for(const [name,node] of document.references) {
-    const index=context.references.findIndex(item=>referenceKey(item) === referenceKey(node))
-    if(index < 0)throw new Error('unknownReference')
+    const index=indexes.get(referenceKey(node))!
     const macro=mathReferenceMacro(index),reference=context.references[index]
-    const short=reference.displayLabel
-    const display=short && context.references.filter(item=>(item.displayLabel || item.label) === short).length === 1 ? short : name
+    const display=displayLabels.get(referenceKey(node)) || name
+    const content=reference?.sourceLabel && reference.displayLabel && display === `${reference.sourceLabel} · ${reference.displayLabel}`
+      ? `\\class{expression-math-reference-source}{\\scriptsize ${label(reference.sourceLabel)}}\\;${label(reference.displayLabel)}` : label(display)
     references.set(referenceKey(node),macro)
-    macros[macro]={def:`\\htmlData{expression-reference-index=${index}}{\\class{expression-math-reference${node.id === 'params' ? ' is-parameter' : ''}}{${label(display)}}}`,expand:false,captureSelection:true}
+    macros[macro]={def:`\\htmlData{expression-reference-index=${index}}{\\class{expression-math-reference${node.id === 'params' ? ' is-parameter' : ''}${!reference ? ' is-unavailable' : ''}}{${content}}}`,expand:false,captureSelection:true}
   }
   macros.JLotherwise={def:`\\class{expression-math-default}{${label(t('otherwise'))}}`,expand:false,captureSelection:true}
   for(const [macro,key] of Object.entries({JLand:'and',JLor:'or',JLnot:'not'}))macros[macro]={def:`\\mathbin{\\class{expression-math-logic}{${label(t(key))}}}`,expand:false,captureSelection:true}
@@ -55,6 +66,7 @@ export function expressionMath(root:ExpressionNode,context:ExpressionEditorConte
     const fact=factAt(path)
     let value:string
     switch(node.type) {
+      case 'object': value=label(document.spans.find(span=>span.node === node)?.text || '');break
       case 'literal': {
         value=node.valueType === 'null' ? result ? '\\JLemptyResult' : '\\JLemptyValue' : node.valueType === 'boolean' ? node.value ? '\\JLtrue' : '\\JLfalse' : node.valueType === 'string' ? `\\class{expression-math-constant is-text}{${label(JSON.stringify(node.value))}}` : String(node.value)
         const choice=valueChoices(node)?.find(item=>String(item.node.value) === String(node.value) && (item.node.valueType === 'string') === (node.valueType === 'string'))
@@ -68,7 +80,7 @@ export function expressionMath(root:ExpressionNode,context:ExpressionEditorConte
         value=`\\${references.get(referenceKey(node))}`
         const reference=context.references.find(item=>referenceKey(item) === referenceKey(node))
         if(substitute && fact?.state === 'available' && fact.text)value=`\\class{expression-math-reference is-recorded${node.id === 'params' ? ' is-parameter' : ''}}{${label(fact.text)}}`
-        value=inspect(value,[reference?.label || node.id,reference?.description,reference?.unit,facts.size ? fact?.state === 'skipped' ? t('notUsed') : fact?.state === 'available' ? fact.text : t('valueNotRecorded') : undefined].filter(Boolean).join('\n'),referenceKey(node))
+        value=inspect(value,[reference?.label || t('referenceUnavailableHint'),reference?.description,reference?.unit,facts.size ? fact?.state === 'skipped' ? t('notUsed') : fact?.state === 'available' ? fact.text : t('valueNotRecorded') : undefined].filter(Boolean).join('\n'),referenceKey(node))
         break
       }
       case 'unary': value=`${{positive:'+',negate:'-',not:'\\JLnot '}[node.operator]}\\left(${child(node.operand,'operand')}\\right)`;break
@@ -162,7 +174,8 @@ export function createMathParser(root:ExpressionNode,context:ExpressionEditorCon
   const document=expressionDocument(root,context,t)
   const enumValues=new Map(mathEnumChoices(context).map(item=>[item.macro,item.node]))
   const aliases=new Map(Array.from(document.references,([alias,node])=>[referenceKey(node),alias]))
-  const references=new Map(context.references.map((item,index)=>[mathReferenceMacro(index),aliases.get(referenceKey(item))]))
+  const indexes=mathReferenceIndexes(document,context)
+  const references=new Map(Array.from(aliases,([key,alias])=>[mathReferenceMacro(indexes.get(key)!),alias]))
   return (latex:string):ExpressionNode=>{
   if(latex.length > 16000)throw new Error('expressionTooLong')
   let at=0

@@ -51,7 +51,12 @@ function update(id: string, value: unknown) {
     :model-value="modelValue"
     @update:model-value="emit('update:modelValue', $event)"
     @validation="validation('items', $event)"
-  />
+  >
+    <template #editor="row">
+      <ObjectInputValue :field="row.field" :context="row.context" :model-value="row.value"
+        @update:model-value="row.update" @validation="row.validate" />
+    </template>
+  </ObjectArrayInput>
   <div
     v-else-if="field.valueType.type === 'object' && field.valueType.properties?.length"
     class="object-input-fields"

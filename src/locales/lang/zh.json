@@ -1,4 +1,12 @@
 {
+  "components.ConditionFilter.duration.value": "持续时长",
+  "components.ConditionFilter.duration.end": "持续时长上限",
+  "components.ConditionFilter.duration.unit": "时长单位",
+  "components.ConditionFilter.duration.units.day": "天",
+  "components.ConditionFilter.duration.units.hour": "小时",
+  "components.ConditionFilter.duration.units.minute": "分钟",
+  "components.ConditionFilter.duration.units.second": "秒",
+  "components.ConditionFilter.duration.units.millisecond": "毫秒",
   "MetadataValueItem.true": "是",
   "MetadataValueItem.false": "否",
   "MetadataSemantics.contextProperty": "上下文引用字段",
@@ -14,7 +22,46 @@
     "failed": "对象暂时无法读取",
     "retry": "重试"
   },
-  "MetadataSemantics": {"title":"语义","semanticId":"概念标识","semanticTypes":"语义分类","semanticRole":"字段角色","valueKind":"值性质","functionKind":"执行类别","observedAt":"采样时间字段","quality":"质量字段","samplePath":"填写原记录中对应字段的路径；未声明时保持未知。","unset":"未声明","query":"只读查询","action":"执行动作","model":"数据与操作","source":"能力来源","memberKind":"成员类别","noMembers":"此来源未声明模型成员","types":{"resource":"资源","record":"记录","observation":"观测","result":"结果","event":"事件"},"sections":{"properties":"属性","query":"查询","action":"动作","events":"事件","functions":"其他功能"},"cancel":"取消","valueKinds":{"observed":"实测值","calculated":"计算值","forecast":"预测值","nominal":"额定值","setpoint":"设定值"}},
+  "MetadataSemantics": {
+    "title": "语义",
+    "semanticId": "概念标识",
+    "semanticTypes": "语义分类",
+    "semanticRole": "字段角色",
+    "valueKind": "值性质",
+    "functionKind": "执行类别",
+    "observedAt": "采样时间字段",
+    "quality": "质量字段",
+    "samplePath": "填写原记录中对应字段的路径；未声明时保持未知。",
+    "unset": "未声明",
+    "query": "只读查询",
+    "action": "执行动作",
+    "model": "数据与操作",
+    "source": "能力来源",
+    "memberKind": "成员类别",
+    "noMembers": "此来源未声明模型成员",
+    "types": {
+      "resource": "资源",
+      "record": "记录",
+      "observation": "观测",
+      "result": "结果",
+      "event": "事件"
+    },
+    "sections": {
+      "properties": "属性",
+      "query": "查询",
+      "action": "动作",
+      "events": "事件",
+      "functions": "其他功能"
+    },
+    "cancel": "取消",
+    "valueKinds": {
+      "observed": "实测值",
+      "calculated": "计算值",
+      "forecast": "预测值",
+      "nominal": "额定值",
+      "setpoint": "设定值"
+    }
+  },
   "components.ConditionFilter.fieldHelp": "查看说明",
   "components.SearchFilter.multiValue.item": "第 {index} 个值",
   "components.SearchFilter.multiValue.remove": "删除第 {index} 个值",
@@ -821,6 +868,8 @@
   "dashboardCanvas.swapPlacement": "切换停靠位置",
   "dashboardCanvas.close": "关闭",
   "ProjectGeneralAgent.subjectName": "项目 {0}",
+  "ProjectGeneralAgent.system.subjectName": "当前系统",
+  "ProjectGeneralAgent.system.scopePrompt": "当前会话仅处理本系统中当前账号已授权的菜单和模块能力，业务数据范围以现有接口权限为准。",
   "ProjectGeneralAgent.bubbleTooltip": "打开智能助手",
   "ProjectGeneralAgent.prompt.currentPage": "当前页面可以做什么？",
   "ProjectGeneralAgent.prompt.deviceEntry": "帮我找到设备管理入口",
@@ -1754,6 +1803,19 @@
   "MetadataValueItem.index.6754398-2": "请选择",
   "MetadataValueItem.index.6754398-3": "请输入数组",
   "MetadataValueItem.index.6754398-4": "请输入对象",
+  "FullCalendar.index.397640-0": "上月",
+  "FullCalendar.index.397640-1": "今天",
+  "FullCalendar.index.397640-2": "下月",
+  "FullCalendar.index.397640-3": "日历维护",
+  "FullCalendar.index.397640-4": "点击确认完成本次日历维护",
+  "FullCalendar.index.397640-5": "确认",
+  "FullCalendar.index.397640-6": "点击选中模板结束日期",
+  "FullCalendar.index.397640-7": "点击选中模板开始日期",
+  "FullCalendar.index.397640-8": "该日期已超出可配置标签上限",
+  "FullCalendar.index.397640-9": "操作成功",
+  "FullCalendar.index.397640-10": "结束时间必须大于开始时间",
+  "BatchImport.template": "导入模板",
+  "BatchImport.failed": "导入失败，请重新上传文件",
   "BatchImport.index.250528-1": "批量导入",
   "BatchImport.index.250528-2": "上传文件",
   "BatchImport.index.250528-3": "点击上传文件",
@@ -2568,7 +2630,7 @@
   "PlatformSettings.refreshFailed": "配置已保存，刷新失败。可重试刷新，无需再次保存。",
   "PlatformSettings.saveFailed": "保存失败，草稿已保留，请重试",
   "PlatformSettings.waitUpload": "请完成图片裁剪或上传后再提交",
-  "PlatformSettings.initHint": "依次完成基础配置、菜单、角色和初始化数据，最后统一提交。",
+  "PlatformSettings.initHint": "依次完成基础配置、菜单和初始化数据，最后统一提交。",
   "PlatformSettings.initFailed": "「{step}」未完成，后续步骤已停止。请检查后重试。",
   "PlatformSettings.initialize": "确认并初始化",
   "PlatformSettings.initialization": "完成初始化",
@@ -2978,5 +3040,366 @@
   "Base.columns.448718-43": "文件",
   "Base.columns.448718-44": "密码",
   "Base.columns.448718-45": "地理位置",
-  "PersonalCenter.notificationTelegram": "Telegram"
+  "PersonalCenter.notificationTelegram": "Telegram",
+  "PlatformSettings.initHintWithoutData": "依次完成基础配置和菜单，最后统一提交。",
+  "InitMenu.owner.iot": "基础菜单",
+  "InitMenu.owner.app": "应用菜单",
+  "InitMenu.column.code": "编码",
+  "InitMenu.column.name": "名称",
+  "InitMenu.column.url": "路径",
+  "InitMenu.column.sortIndex": "排序",
+  "InitMenu.loadFailed": "菜单加载失败，请重试",
+  "components.data.091431-20": "设备告警解除",
+  "components.data.091431-21": "合规告警",
+  "components.data.091431-22": "安全告警",
+  "projectHeader": {
+    "nav": {
+      "ariaLabel": "工作台导航",
+      "workbench": "工作台",
+      "overview": "数据概览"
+    },
+    "appLauncher": {
+      "ariaLabel": "全部应用",
+      "switchApp": "切换应用",
+      "searchPlaceholder": "搜索应用名称、分类或标签",
+      "filterByTag": "按标签筛选应用",
+      "favorites": "收藏",
+      "all": "全部",
+      "current": "当前",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "tagsLabel": "分类/标签",
+      "newTag": "新建标签",
+      "newTagPlaceholder": "标签名称",
+      "tagName": "标签名称",
+      "tagNameRequired": "请填写标签名称",
+      "tagNameDuplicate": "已存在「{name}」",
+      "tagDeleted": "已删除标签「{name}」",
+      "undo": "撤销",
+      "cancel": "取消",
+      "save": "保存",
+      "done": "完成",
+      "pickApps": "选择应用",
+      "rename": "重命名",
+      "delete": "删除",
+      "appCount": "{count} 个应用",
+      "selectedCount": "已选 {count} 个应用",
+      "emptySearch": "没有找到与「{keyword}」相关的应用",
+      "emptyFavorites": "暂无收藏的应用",
+      "emptyFavoritesHint": "点击应用右上角的星标收藏",
+      "emptyCategory": "该分类下暂无应用",
+      "emptyCustomTagHint": "点击「选择应用」添加"
+    }
+  },
+  "projectMenuApp": {
+    "default": {
+      "name": "默认应用",
+      "describe": "未归类业务与系统功能菜单"
+    },
+    "apps": {
+      "device-ops": "设备运维",
+      "store-ops": "门店运营",
+      "resources": "资源",
+      "video": "视频",
+      "alarm": "告警",
+      "inspection": "巡检",
+      "ai": "AI",
+      "rule-engine": "规则引擎",
+      "ops": "运维",
+      "open-integration": "开放与集成",
+      "algorithm": "算法",
+      "system": "系统设置"
+    },
+    "categories": {
+      "daily": "日常业务",
+      "monitoring": "监控与处置",
+      "resources": "资源与运行",
+      "ai": "智能与分析",
+      "config": "配置与构建",
+      "general": "默认分类"
+    }
+  },
+  "projectWorkbench": {
+    "greeting": {
+      "earlyMorning": "早上好",
+      "morning": "上午好",
+      "noon": "中午好",
+      "afternoon": "下午好",
+      "evening": "晚上好",
+      "withName": "{period}，{name}"
+    },
+    "common": {
+      "undo": "撤销",
+      "close": "关闭",
+      "retry": "重试",
+      "loadFailed": "数据加载失败，请稍后重试",
+      "loadFailedTitle": "加载失败",
+      "hideBlock": "隐藏「{name}」"
+    },
+    "blocks": {
+      "activity": "告警趋势",
+      "setup": "开始使用",
+      "quickLinks": "快速链接",
+      "templateStart": "模板中心",
+      "space": "空间"
+    },
+    "hero": {
+      "setupProgress": "开始使用 {done} / {total}",
+      "pendingAlarms": "{pending} 条待处理告警",
+      "noPendingAlarms": "无待处理告警",
+      "offlineDevices": "{count} 台设备离线",
+      "allDevicesOnline": "设备都在线",
+      "pendingAlarmsWithHighest": "{pending} 条待处理告警 · {level} {count} 条",
+      "devicesNoOffline": "无离线 · 在线 {online} / 未启用 {notActive}"
+    },
+    "alarm": {
+      "title": "告警",
+      "configAction": "告警配置",
+      "freshEmptyTitle": "未配置告警",
+      "freshEmptyDesc": "设置告警规则后，可在这里查看和处理异常。",
+      "pending": "待处理",
+      "general": "一般",
+      "recent30d": "近 30 天",
+      "allClearTitle": "没有待处理的告警",
+      "allClearDesc": "近 30 天已处理 {count} 条",
+      "highestLevelFallback": "最高级",
+      "configUnknown": "暂时无法确认告警配置"
+    },
+    "space": {
+      "title": "空间",
+      "createAction": "新建空间",
+      "manageAction": "空间管理",
+      "defaultType": "空间",
+      "topNodes": "顶层空间",
+      "subNodes": "下级节点",
+      "totalNodes": "空间总数",
+      "childCount": "{count} 个下级",
+      "descendantCount": "含 {count} 个子空间",
+      "viewAll": "全部 {count} 个",
+      "emptyTitle": "暂无空间",
+      "guideDesc": "空间用于标记设备位置，方便定位告警和工单。",
+      "treeCaption": "空间层级示例",
+      "treeDemo": {
+        "community": "星河湾",
+        "communityTag": "小区",
+        "building": "1 栋",
+        "buildingTag": "建筑",
+        "unit": "2 单元",
+        "unitTag": "单元",
+        "floor": "12 层",
+        "floorTag": "楼层",
+        "room": "1201",
+        "roomTag": "房屋"
+      }
+    },
+    "device": {
+      "title": "设备",
+      "addAction": "接入设备",
+      "emptyTitle": "未接入设备",
+      "emptyDesc": "接入设备后，可在这里查看在线状态和最近活动时间。",
+      "filterAria": "设备状态筛选",
+      "tabs": {
+        "all": "全部",
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "emptyOnline": "没有在线的设备",
+      "emptyOffline": "没有离线的设备",
+      "columns": {
+        "name": "设备名称",
+        "product": "产品",
+        "space": "所在空间",
+        "status": "状态",
+        "lastReport": "最近活动"
+      },
+      "status": {
+        "online": "在线",
+        "offline": "离线",
+        "notActive": "未启用"
+      },
+      "unboundSpace": "未绑定空间",
+      "neverReported": "暂无记录",
+      "viewAll": "查看全部 {count} 台",
+      "emptyNotActive": "没有未启用的设备",
+      "health": {
+        "watch": "观察 {count} 台",
+        "noData": "无数据 {count} 台",
+        "watchHint": "设备状态汇总中标为观察的设备，目前仅提供数量。",
+        "noDataHint": "设备状态汇总中暂无数据的设备，目前仅提供数量。"
+      }
+    },
+    "activity": {
+      "title": "告警趋势",
+      "range30d": "近 30 天",
+      "emptyTitle": "暂无告警记录",
+      "emptyDesc": "产生告警后，近 30 天每日新增告警趋势将在此展示",
+      "alarmSummary": "条告警 · 今天 {today} 条",
+      "chartAria": "近 30 天每天新产生的告警",
+      "axisStart": "30 天前",
+      "axisToday": "今天"
+    },
+    "setup": {
+      "title": "开始使用",
+      "allDoneTitle": "你的引导步骤已完成",
+      "allDoneDesc": "进度仅包含你可操作的步骤和个人标记。",
+      "viewSteps": "查看步骤",
+      "collapseSteps": "收起",
+      "markDone": "标记完成",
+      "markUndone": "标为未完成",
+      "steps": {
+        "space": {
+          "title": "建立空间并绑定设备",
+          "desc": "创建小区、楼栋、楼层、房间等空间树，并至少完成 1 条设备绑定，告警与业务才能准确归属位置。",
+          "actionPrimary": "前往空间管理"
+        },
+        "people": {
+          "title": "添加人员并分配角色",
+          "desc": "邀请除内置管理员外的成员账号，并为其分配角色与权限，完成分工协作。",
+          "actionUsers": "添加人员",
+          "actionRoles": "设置角色"
+        },
+        "device": {
+          "title": "接入设备或视频",
+          "desc": "接入传感器、网关或视频设备，接入后可在此查看在线状态并配置后续告警。",
+          "actionDevice": "接入设备",
+          "actionProduct": "产品列表",
+          "actionVideo": "接入视频"
+        },
+        "alarm": {
+          "title": "配置告警",
+          "desc": "创建物联告警规则或视觉告警任务。需要提醒时，可另行设置通知渠道。",
+          "actionConfig": "告警配置",
+          "actionChannel": "通知渠道"
+        },
+        "application": {
+          "title": "创建并交付业务应用",
+          "desc": "按业务场景创建应用；创建完成后请前往应用详情绑定设备、成员与角色权限。",
+          "actionCreate": "创建应用",
+          "actionManage": "应用管理"
+        }
+      },
+      "statusUnknown": "待确认",
+      "unknownHint": "当前无法自动校验该步骤状态（可能缺少接口数据或查询异常），请直接进入对应页面核对。"
+    },
+    "notices": {
+      "title": "通知",
+      "markAllRead": "本组标为已读",
+      "emptyTitle": "没有未读通知",
+      "defaultCategory": "系统通知",
+      "announcementCategory": "系统公告",
+      "tabsAria": "通知分类",
+      "tabs": {
+        "general": "系统与公告",
+        "alarm": "告警通知"
+      }
+    },
+    "quickLinks": {
+      "title": "快速链接",
+      "edit": "编辑",
+      "done": "完成",
+      "remove": "移除",
+      "removeAria": "移除「{name}」",
+      "empty": "未添加",
+      "addSection": "添加",
+      "items": {
+        "space": "空间管理",
+        "devices": "设备列表",
+        "alarmConfig": "告警配置",
+        "inspection": "巡检计划",
+        "users": "人员",
+        "notify": "消息通知",
+        "products": "产品列表",
+        "video": "视频列表",
+        "alarmList": "告警列表",
+        "scene": "场景联动",
+        "roles": "角色权限",
+        "overview": "数据概览",
+        "messages": "消息中心",
+        "account": "个人中心",
+        "applications": "应用管理",
+        "visualScene": "视觉场景包"
+      },
+      "recentSection": "继续上次配置"
+    },
+    "usage": {
+      "title": "使用情况",
+      "emptyTitle": "暂无配额数据",
+      "unlimited": "不限",
+      "manageAction": "查看与扩容"
+    },
+    "customize": {
+      "title": "自定义工作台",
+      "hiddenCount": "已隐藏 {count} 块",
+      "toggleAria": "显示「{name}」"
+    },
+    "time": {
+      "justNow": "刚刚",
+      "minutesAgo": "{n} 分钟前",
+      "hoursAgo": "{n} 小时前",
+      "daysAgo": "{n} 天前"
+    },
+    "toast": {
+      "blockHidden": "已隐藏「{name}」，在 自定义工作台 中可恢复",
+      "stepDone": "已将「{name}」标记为完成",
+      "routeUnavailable": "当前账号暂无该页面访问权限或模块未启用"
+    },
+    "templateStart": {
+      "title": "模板中心",
+      "expand": "展开",
+      "collapse": "收起",
+      "deviceLibrary": "设备库",
+      "scenePack": "场景包",
+      "addScene": "添加",
+      "moreAlgorithms": "等 {count} 个算法",
+      "moreLabel": "模板中心还有",
+      "summaryDevice": "设备库 {count}",
+      "summaryScene": "场景包 {count}",
+      "scrollPrev": "向左滚动",
+      "scrollNext": "向右滚动",
+      "more": {
+        "visualization": "可视化模板",
+        "ruleInstance": "规则链",
+        "alarmRule": "告警规则",
+        "algorithmCenter": "算法仓",
+        "application": "应用模板"
+      },
+      "addNamedScene": "添加场景包「{name}」",
+      "loadFailed": "部分模板未能加载"
+    }
+  },
+  "projectShell": {
+    "aiAssistant": "AI 助手",
+    "navAriaLabel": "主导航",
+    "topbarNavAriaLabel": "页面切换",
+    "back": "返回",
+    "moreTabs": "更多",
+    "openMenu": "展开菜单",
+    "collapseSider": "收起侧栏",
+    "expandSider": "展开侧栏",
+    "emptyMenus": "暂无可访问菜单",
+    "searchPlaceholder": "搜索菜单",
+    "recentVisits": "最近访问"
+  },
+  "Error.backHome": "返回首页",
+  "ProjectExpansion.contactTitle": "联系客服",
+  "ProjectExpansion.officialContact": "官方联系方式",
+  "Error404.description": "当前页面不存在或暂未开放访问权限",
+  "Error404.backToWorkbench": "返回工作台",
+  "Error404.backToHome": "返回首页",
+  "Error404.goBack": "返回上一页",
+  "BatchImport.index.fileQuotaExceeded": "文件容量已达上限，上传失败",
+  "BatchImport.index.requestFailed": "导入失败，请稍后重试",
+  "comm.api.serverError": "服务暂时不可用，请稍后重试",
+  "comm.api.notFound": "请求的资源不存在",
+  "comm.api.forbidden": "当前账号暂无该操作权限",
+  "comm.api.requestFailed": "请求处理失败，请稍后重试",
+  "error.resource_not_found": "请求的资源不存在或暂未就绪",
+  "PlatformSettings.clear": "清除配置",
+  "PlatformSettings.clearMapConfirm": "确认清除全部高德地图配置？",
+  "components.ConditionFilter.summary.count": "… 等 {count} 项条件",
+  "applicationEntry.loading": "正在进入应用…",
+  "applicationEntry.failed": "无法进入应用",
+  "applicationEntry.invalidTarget": "应用访问地址无效，请重新打开授权地址。",
+  "applicationEntry.unavailable": "当前服务未提供应用接入信息，请联系管理员。"
 }

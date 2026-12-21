@@ -111,6 +111,9 @@ export const composeHomeAgentParameters = ({
       subjectType,
       subjectId,
       subjectName,
+      objectSubject: subjectType === HOME_AGENT_SUBJECT_TYPE
+        ? { currentUser: true } : { type: subjectType, id: subjectId },
+      'builtinToolGroup.objects.enabled': true,
       conversationTitle,
       currentView: context.currentView,
       currentRoute: context.currentRoute,
@@ -118,7 +121,10 @@ export const composeHomeAgentParameters = ({
       clientToolsVersion: runtime.clientToolsVersion,
       clientToolHandler: runtime.handleClientToolCall,
       clientToolsName: runtime.clientToolsName,
-      clientToolsDescription: runtime.clientToolsDescription,
+      // Home already carries the evidence contract in its system prompt. Standalone runtimes keep their copy.
+      clientToolsDescription: runtime.clientToolsDescription?.endsWith(AI_CLIENT_TOOL_EVIDENCE_NARRATIVE_CONTRACT)
+        ? runtime.clientToolsDescription.slice(0, -AI_CLIENT_TOOL_EVIDENCE_NARRATIVE_CONTRACT.length).trimEnd()
+        : runtime.clientToolsDescription,
       workflowGuides: getProviderWorkflowGuides(context, providers),
       markdownLinkHandler,
       ...(options.onConversationMessage ? { onConversationMessage: options.onConversationMessage } : {}),

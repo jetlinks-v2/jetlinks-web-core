@@ -98,7 +98,9 @@ const fixture = (t, { privateDeployment = true } = {}) => {
       crateAxios: settings => service.initialize(settings),
       getInstance: () => service.getInstance(), ndJson: { create() {} },
     },
-    '@jetlinks-web-core/router': router, 'ant-design-vue': { notification: { error() {} } },
+    '@jetlinks-web-core/router': router,
+    '@jetlinks-web-core/router/login-session': { isProjectLoginEntry: () => false },
+    'ant-design-vue': { notification: { error() {} } },
     '@jetlinks-web-core/utils/consts': { isSubApp: false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
     '@jetlinks-web-core/views/verify/index.vue': {}, '@jetlinks-web-core/store/pinia': pinia,
@@ -108,9 +110,18 @@ const fixture = (t, { privateDeployment = true } = {}) => {
     '@jetlinks-web-core/utils/project-storage': { isProjectStorageEnabled: () => false },
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/application-scope': { applyApplicationScopeHeaders() {} },
-    '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({}) },
+    '@jetlinks-web-core/utils/project-runtime': { getApplicationRuntimeEntry: () => ({}), isCloudTenantRuntime: () => !privateDeployment },
     '@micro-zoe/micro-app': {}, '@jetlinks-web-core/utils/module-registry': {},
+    '@jetlinks-web-core/utils/websocket-subscriptions': { dispatchSocketSubscriptionError: () => false },
     '@jetlinks-web-core/store/verify': { useVerifyStore: () => ({ clearCache: () => { clears++ } }) },
+    '@jetlinks-web-core/utils/api-error-handler': {
+      clearVerifyCacheState: () => { clears++ },
+      getVerifyHeadersCache: () => null,
+      handleVerifyAndRetry: () => Promise.reject(new Error('unexpected verify')),
+      isSilentErrorRequest: () => false,
+      isVerifyCanceledError: () => false,
+      resolveApiErrorDescription: (description) => String(description || ''),
+    },
   })
   const { openRelogin } = load(sources.relogin, {
     vue: { createApp: component => renderer.createApp(component) }, axios,
@@ -274,4 +285,13 @@ test('SaaS retains direct login navigation on 401', async t => {
   await assert.rejects(f.client.get('/user/detail'), error => error.response.status === 401)
   assert.equal(f.opens, 0)
   assert.equal(f.jumps, 1)
+})
+
+test('private logout 401 reaches the logout API without opening a relogin dialog', async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  const result = observe(f.client.get('/user-token/reset'))
+  await setImmediate()
+  assert.equal(f.opens, 0)
+  assert.equal((await result).error.response.status, 401)
 })

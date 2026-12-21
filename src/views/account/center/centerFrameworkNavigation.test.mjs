@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { createRenderer, h, reactive, ref, nextTick } from 'vue'
+import { parse, compileScript } from 'vue/compiler-sfc'
 
 const require = createRequire(import.meta.url)
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const registrationPath = fileURLToPath(new URL('../../../layout/hooks/useProjectSecondaryMenu.ts', import.meta.url))
 const key = '__centerFrameworkFixture'
 const stubs = {
+  '@jetlinks-web-core/layout/FullPage.vue': "import {h} from 'vue';export default {setup(_, {slots}){ctx.fullPageMounts++;return ()=>h('div',slots.default?.())}}",
+  '@jetlinks-web-core/layout/components/ProjectSecondaryMenu.vue': 'export default {setup(){ctx.menuMounts++;return ()=>null}}',
+  '@jetlinks-web-core/components/PageChrome/index.vue': "import {h} from 'vue';export default {setup(_, {slots}){ctx.chromeMounts++;return ()=>h('div',slots.default?.())}}",
+  '@jetlinks-web-core/components/SlantedTabs': 'export default {setup(){ctx.tabsMounts++;return ()=>null}}',
+  './useStationMessage': "export const useStationMessage=()=>({tabs:[{key:'notify'}],tabOptions:[{key:'notify',label:'通知'}]})",
   'vue-router': 'export const useRoute=()=>ctx.route;export const useRouter=()=>ctx.router',
   '@jetlinks-web/hooks': 'export const useRouterParams=()=>({params:ctx.params})',
   '@jetlinks-web-core/store/user': 'export const useUserStore=()=>ctx.user',
@@ -23,24 +30,51 @@ const stubs = {
 }
 const bundle = await build({
   stdin: {
-    contents: "export {useCenter} from './useCenter';export {provideProjectSecondaryMenu,useOptionalProjectSecondaryMenu} from '@jetlinks-web-core/layout/hooks/useProjectSecondaryMenu';",
+    contents: "export {default as Center} from './index.vue';export {useCenter} from './useCenter';export {provideProjectSecondaryMenu,useOptionalProjectSecondaryMenu} from '@jetlinks-web-core/layout/hooks/useProjectSecondaryMenu';",
     resolveDir: directory, loader: 'ts',
   },
   bundle: true, write: false, platform: 'node', format: 'cjs', external: ['vue'],
   plugins: [{ name: 'framework-boundaries', setup(builder) {
     builder.onResolve({ filter: /^@jetlinks-web-core\/layout\/hooks\/useProjectSecondaryMenu$/ }, () => ({ path: registrationPath }))
     builder.onResolve({ filter: /^(?:@jetlinks-web|vue-router)/ }, ({ path }) => stubs[path] ? { path, namespace: 'fixture' } : undefined)
+    builder.onResolve({ filter: /^\.\/useStationMessage$/ }, ({ path }) => ({ path, namespace: 'fixture' }))
+    builder.onResolve({ filter: /^\.\/components\/StationMessage\/index\.vue$/ }, () => ({ path: fileURLToPath(new URL('./components/StationMessage/index.vue', import.meta.url)) }))
+    builder.onResolve({ filter: /^\.\/components\/.*\.vue$/ }, () => ({ path: 'page', namespace: 'fixture' }))
+    builder.onLoad({ filter: /^page$/, namespace: 'fixture' }, () => ({ contents: 'module.exports = {render(){return null}}' }))
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: 'const ctx=globalThis.'+key+';\n'+stubs[path] }))
+    builder.onLoad({ filter: /\.vue$/ }, ({ path }) => {
+      const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: path })
+      assert.deepEqual(errors, [])
+      const script = compileScript(descriptor, { id: path, inlineTemplate: true }).content
+      const contents = path.endsWith('/StationMessage/index.vue') ? script.replace('export default ', 'module.exports = ') : script
+      return { contents, loader: 'ts' }
+    })
   }}],
 })
+const node = () => ({ children: [], parent: null })
+const detach = target => {
+  if (!target.parent) return
+  target.parent.children.splice(target.parent.children.indexOf(target), 1)
+  target.parent = null
+}
 const renderer = createRenderer({
-  createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
-  insert() {}, remove() {}, setText() {}, setElementText() {}, patchProp() {},
-  parentNode: () => null, nextSibling: () => null,
+  createElement: node, createText: node, createComment: node,
+  insert(target, parent, anchor = null) {
+    detach(target)
+    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, target)
+    target.parent = parent
+  },
+  remove: detach, setText() {}, setElementText() {}, patchProp() {},
+  parentNode: target => target.parent,
+  nextSibling: target => target?.parent?.children[target.parent.children.indexOf(target) + 1] || null,
 })
 const flush = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
 async function mount(t, options = {}) {
   const ctx = {
+    menuMounts: 0,
+    fullPageMounts: 0,
+    chromeMounts: 0,
+    tabsMounts: 0,
     route: reactive({ name: 'account/center', path: '/account/center', query: options.query || {}, hash: '' }),
     params: ref(options.params || {}),
     user: reactive({ userInfo: { name: '测试', username: 'test' }, tabKey: 'BindThirdAccount', other: { tabKey: '' }, messageInfo: {}, isApplicationUser: false, getUserInfo: async () => {} }),
@@ -50,7 +84,6 @@ async function mount(t, options = {}) {
   const mod = new Module(directory+'framework.cjs')
   mod.paths = require.resolve.paths('vue')
   mod._compile(bundle.outputFiles[0].text, directory+'framework.cjs')
-  delete globalThis[key]
   // 生产由自动导入提供；测试使用同一个路由边界。
   globalThis.useRoute = () => ctx.route
   globalThis.useRouter = () => ctx.router
@@ -63,14 +96,53 @@ async function mount(t, options = {}) {
     return () => h('div')
   } }
   const app = renderer.createApp({ setup() {
+    if (options.viewProps) return () => h(mod.exports.Center, options.viewProps)
     host = mod.exports.provideProjectSecondaryMenu()
     return () => visible.value ? h(Child) : h('span')
   } })
-  app.mount({})
-  t.after(() => { app.unmount(); delete globalThis.useRoute; delete globalThis.useRouter })
+  app.config.globalProperties.$t = value => value
+  app.component('j-page-container', {
+    props: { pure: Boolean },
+    setup(props, { slots }) {
+      ctx.pureContainer = props.pure
+      return () => h('div', slots.default?.())
+    },
+  })
+  for (const name of ['PageHeader', 'a-alert', 'a-button', 'a-spin', 'a-modal', 'CloudEmpty', 'AIcon', 'j-permission-button']) {
+    app.component(name, { render() { return null } })
+  }
+  app.mount(node())
+  t.after(() => { app.unmount(); delete globalThis[key]; delete globalThis.useRoute; delete globalThis.useRouter })
   await flush()
   return { ctx, host, center, visible }
 }
+test('运营端嵌入个人中心时四个页签均不挂载页内分组菜单', async t => {
+  const { ctx } = await mount(t, { query: { tab: 'BasicInfo' }, viewProps: { 'hide-navigation': '' } })
+  for (const tab of ['BasicInfo', 'PersonalToken', 'StationMessage', 'Subscribe']) {
+    ctx.route.query = { tab }
+    await flush()
+    assert.equal(ctx.user.tabKey, tab)
+    assert.equal(ctx.menuMounts, 0, tab)
+  }
+})
+test('直接打开共享个人中心且没有框架菜单时仍有页内导航', async t => {
+  const { ctx } = await mount(t, { query: { tab: 'BasicInfo' }, viewProps: {} })
+  assert.equal(ctx.menuMounts, 1)
+})
+test('嵌入的消息中心在内容中渲染页签，且不保留空标题栏或视口高度', async t => {
+  const { ctx } = await mount(t, { query: { tab: 'StationMessage' }, viewProps: { embedded: '', 'hide-navigation': '' } })
+  assert.equal(ctx.pureContainer, true)
+  assert.equal(ctx.fullPageMounts, 0)
+  assert.equal(ctx.chromeMounts, 0)
+  assert.equal(ctx.tabsMounts, 1)
+})
+test('独立的消息中心继续使用壳层页签与 FullPage', async t => {
+  const { ctx } = await mount(t, { query: { tab: 'StationMessage' }, viewProps: {} })
+  assert.equal(ctx.pureContainer, false)
+  assert.equal(ctx.fullPageMounts, 1)
+  assert.equal(ctx.chromeMounts, 1)
+  assert.equal(ctx.tabsMounts, 1)
+})
 test('个人中心注册两组菜单，框架点击与页面页签双向同步', async t => {
   const { ctx, host, center } = await mount(t, { params: { tabKey: 'PersonalToken' } })
   assert.equal(center.hasFrameworkNavigation, true)

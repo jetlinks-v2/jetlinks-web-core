@@ -1,4 +1,4 @@
-import { defer, map } from 'rxjs'
+import { concatMap, defer } from 'rxjs'
 import type { CapabilityContext, DataCapabilityProvider, DataSourceDefinition, DataSourceRequest, RuntimeContext, OperationDefinition, PreparedOperation } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
 import { getByPath } from '../data-capability/utils'
@@ -15,7 +15,7 @@ const actionPolicy: OperationDefinition['policy'] = {
 }
 interface ObjectBindingConfig { object?: VariableObjectSpec }
 
-async function targets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
+export async function resolveObjectTargets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
   const spec = (config as ObjectBindingConfig | undefined)?.object
   const current = context.attributes?.object as ObjectReference | undefined
   if (!spec) {
@@ -65,7 +65,7 @@ function source(member: ObjectMember): DataSourceDefinition {
       query<T>(request: DataSourceRequest, context: RuntimeContext) {
         return defer(async () => {
           const api = objectCapabilitiesApi(context)
-          const resolved = await targets(config, context, request.signal)
+          const resolved = await resolveObjectTargets(config, context, request.signal)
           const values: ObjectCapabilityValue['values'] = []
           // Resolution is bounded at the original relation service. Sequential reads retain source backpressure.
           for (const object of resolved.objects) {
@@ -125,7 +125,7 @@ function operation(member: ObjectMember): OperationDefinition {
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
-        const result = await targets(config, context, request.signal)
+        const result = await resolveObjectTargets(config, context, request.signal)
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
         if (object.type !== member.ref.type) throw new Error('所选操作不适用于当前对象')
@@ -135,7 +135,10 @@ function operation(member: ObjectMember): OperationDefinition {
       execute(prepared, context) {
         const object = (prepared.request.config as { target: ObjectReference }).target
         return defer(() => objectCapabilitiesApi(context).command(object, member.ref.providerId, member.ref.id,
-          prepared.request.input || {}, false, context.signal)).pipe(map(result => ({ type: 'result' as const, result })))
+          prepared.request.input || {}, false, context.signal)).pipe(
+            // 单次命令以成功响应为完成依据。异常和取消不会产生完成事件。
+            concatMap(result => [{ type: 'result' as const, result }, { type: 'completed' as const }])
+          )
       },
     }),
   }

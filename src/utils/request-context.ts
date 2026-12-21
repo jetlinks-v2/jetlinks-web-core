@@ -2,7 +2,7 @@ import { BASE_API, TOKEN_KEY } from '@jetlinks-web/constants'
 import { getToken } from '@jetlinks-web/utils'
 
 import { edgeDefaultUrl, isSubApp } from './consts'
-import { getProjectIdFromLocation } from './project-path'
+import { getProjectCodeFromPathname, getProjectIdFromLocation } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled, type ProjectStorageInfo } from './project-storage'
 import { getApplicationRuntimeEntry } from './project-runtime'
 import { APPLICATION_SCOPE_HEADER, applyApplicationScopeHeaders, type MenuApplicationScope } from './application-scope'
@@ -22,7 +22,7 @@ export const getRequestTenantDomain = (tenantDomain?: false): string | undefined
     return domain && domain !== entry.applicationId ? domain : undefined
   }
 
-  return domain || code || undefined
+  return domain || getProjectCodeFromPathname() || undefined
 }
 
 export const isFromCloud = () => (

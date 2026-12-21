@@ -35,6 +35,7 @@ export type AgentConversationProviderManifest = Record<string, AgentConversation
 
 export type AgentConversationMessageType =
   | 'user'
+  | 'user_supplement'
   | 'assistant'
   | 'tool_call'
   | 'tool_result'
@@ -250,6 +251,8 @@ export interface AgentConversationClientToolExecutionContext extends AiClientToo
 /** Session-scoped browser facts available to client tools, never model-supplied arguments. */
 export interface AgentConversationClientToolEnvironment {
   timeZone?: string;
+  /** Stable clock for relative ranges in one user turn, supplied by the conversation host. */
+  turnStartedAt?: number;
 }
 
 export interface AgentConversationReferenceSkill {
@@ -422,6 +425,13 @@ export interface AgentConversationMessage {
   inputOptionId?: string;
 }
 
+/** In-memory transcript and input handler. This conversation never creates a transport session. */
+export interface LocalAgentConversation {
+  messages: AgentConversationMessage[];
+  waiting: boolean;
+  send: (content: string) => boolean;
+}
+
 export interface AgentConversationMarkdownLinkPayload {
   href: string;
   text: string;
@@ -483,7 +493,13 @@ export interface AgentConversationSessionState {
   error?: string;
 }
 
+export interface AgentConversationChatModel {
+  providerId: string;
+  modelId: string;
+}
+
 export interface AgentConversationInitResult {
+  chatModel?: AgentConversationChatModel;
   sessionId?: string;
   protocol?: Record<string, any>;
   commands?: AgentConversationCommand[];

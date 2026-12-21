@@ -12,7 +12,7 @@
     <div class='cloud-detail-header__main'>
       <div class='cloud-detail-header__title-row'>
         <a-button
-          v-if='showBack'
+          v-if="showBack && !delegatedToShell"
           type='text'
           class='cloud-detail-header__back'
           :title='displayBackTitle'
@@ -60,7 +60,7 @@
             <div v-if="condensed || metaEditable" class="cloud-detail-header__facts-heading">
               <strong v-if="condensed">{{ metaTitle || metaLabel || $t('components.DetailHeader.moreInfo') }}</strong>
               <div class="cloud-detail-header__facts-actions">
-                <a-button v-if="metaEditable" type="text" size="small" class="cloud-detail-header__facts-edit" :disabled="metaEditDisabled" :title="$t('components.DetailHeader.editInfo')" :aria-label="$t('components.DetailHeader.editInfo')" @click="editMeta"><AIcon type="EditOutlined" aria-hidden="true" /></a-button>
+                <a-button v-if="metaEditable" type="text" size="small" class="cloud-detail-header__facts-edit" :disabled="metaEditDisabled" :title="$t('components.DetailHeader.editInfo')" :aria-label="$t('components.DetailHeader.editInfo')" @click="emit('editMeta')"><AIcon type="EditOutlined" aria-hidden="true" /></a-button>
                 <a-button v-if="condensed" type="text" size="small" :aria-label="$t('runtimeDiagnostics.closeDetails')" @click="closeFacts"><AIcon type="CloseOutlined" aria-hidden="true" /></a-button>
               </div>
             </div>
@@ -112,6 +112,7 @@ import { computed, getCurrentInstance, ref, nextTick, useId } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useShellBackDelegation } from '../../layout/hooks/useShellBack'
 import { detailMetaIcons, type DetailMetaKind } from '../DetailMetaItem/semantics'
 
 defineOptions({ name: 'CloudDetailHeader' })
@@ -169,9 +170,6 @@ const condensed = computed(() => identified.value && width.value > 0 && width.va
 const factsOpen = ref(false)
 const typeOpen = ref(false)
 const factsId = `detail-facts-${useId()}`
-function editMeta() {
-  emit('editMeta')
-}
 function closeFacts() {
   factsOpen.value = false
   void nextTick(() => root.value?.querySelector<HTMLElement>('.cloud-detail-header__facts-trigger')?.focus())
@@ -187,116 +185,14 @@ const handleBack = () => {
     router.back()
   }
 }
+const delegatedToShell = useShellBackDelegation({
+  enabled: () => props.showBack,
+  label: displayBackTitle,
+  onBack: handleBack,
+})
 </script>
 
-<style scoped lang='less'>
-.cloud-detail-header {
-  display: flex;
-  flex-wrap: wrap;
-  container: detail-header / inline-size;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 0.0625rem solid var(--bg);
-  border-radius: var(--r-6);
-  background: var(--bg-trans-8);
-  margin-bottom: 1rem;
-}
-.cloud-detail-header__layout,.cloud-detail-header__visual,.cloud-detail-header__identity-line { display:contents; }
-.cloud-detail-header__type { display:inline-flex; flex:none; align-items:center; justify-content:center; width:20px; height:24px; padding:0; border:0; border-radius:var(--r-2); background:transparent; color:var(--jet-theme-text-secondary); font-size:16px; cursor:help; }
-.cloud-detail-header__type:focus-visible { outline:2px solid var(--jet-theme-primary); outline-offset:2px; }
-
-.cloud-detail-header__main {
-  display: flex;
-  flex: 1 1 20rem;
-  flex-direction: column;
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.cloud-detail-header__title-row {
-  display: flex;
-  align-items: flex-start;
-  min-width: 0;
-  gap: var(--space-2);
-}
-
-.cloud-detail-header__back {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  color: var(--jet-theme-text);
-}
-
-.cloud-detail-header__icon {
-  flex: none;
-  align-self: center;
-}
-
-.cloud-detail-header__title-wrap {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.cloud-detail-header__title-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-width: 0;
-  gap: var(--space-2);
-}
-
-.cloud-detail-header__title {
-  flex-shrink: 1;
-  margin: 0;
-  overflow: hidden;
-  color: var(--jet-theme-text);
-  font-size: var(--fs-18);
-  font-weight: 650;
-  line-height: 2rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cloud-detail-header__title-extra {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.cloud-detail-header__description {
-  color: var(--jet-theme-text-secondary);
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
-
-.cloud-detail-header__info {
-  color: var(--jet-theme-text-secondary);
-  font-size: var(--fs-14);
-  line-height: 1.5;
-}
-
-.cloud-detail-header__actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-.cloud-detail-header__title-main { flex-wrap: wrap; }
-.cloud-detail-header__actions :deep(.ant-btn) { max-width: 100%; height: auto; min-height: 2rem; white-space: normal; overflow-wrap: anywhere; }
-.cloud-detail-header__actions :deep(.ant-space) { flex-wrap: wrap; max-width: 100%; }
-</style>
-
+<style scoped lang="less" src="./index.less"></style>
 <style scoped src="./summary.css"></style>
 <style scoped src="./compact.css"></style>
 <style scoped src="./identified.css"></style>

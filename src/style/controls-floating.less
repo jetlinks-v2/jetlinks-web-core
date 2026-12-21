@@ -1,0 +1,802 @@
+/*
+ * Soft Floating Island 现代扁平控件规范（按钮、图标按钮、输入框、选择器与筛选器）
+ * - 按钮去高饱和蓝与默认投影：主按钮采用深墨扁平胶囊，次按钮与独立图标按钮采用浅雾灰扁平填底
+ * - 单行输入与筛选控件采用柔雾浅灰扁平填底（常态无生硬边框、聚焦切白显克制墨色边界）
+ * - 多行/可扩展控件采用受控大圆角，组合控件保持外端胶囊、拼接内缝平直
+ */
+
+/* 1. 扁平化按钮体系 */
+.ant-btn {
+  border-radius: var(--shell-radius-control);
+  box-shadow:none;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    scale var(--duration-press) var(--ease-out);
+
+  &.ant-btn-sm:not(.ant-btn-circle),
+  &.ant-btn-lg:not(.ant-btn-circle) {
+    border-radius: var(--shell-radius-control);
+  }
+
+  &:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
+    padding-inline: var(--space-4);
+  }
+
+  &.ant-btn-sm:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
+    padding-inline: var(--shell-action-padding, var(--space-3));
+  }
+
+  /* 紧凑行操作显式启用，避免改变概览、链接和表单内嵌触发器的尺寸。 */
+  &.ant-btn-sm.shell-compact-action {
+    --shell-action-padding: 10px;
+    height: 28px;
+    font-size: 12px;
+    border-radius: var(--r-pill, 999px);
+
+    &.ant-btn-icon-only {
+      width: 28px;
+      padding: 0;
+      font-size: 14px;
+    }
+  }
+
+  &.ant-btn-lg:not(.ant-btn-icon-only):not(.ant-btn-circle):not(.ant-btn-link):not(.ant-btn-text):not(.router-detail-back) {
+    padding-inline: var(--space-5);
+  }
+
+  &.ant-btn-icon-only {
+    border-radius: var(--r-pill);
+    padding-inline: 0;
+  }
+
+  /* 主按钮：同源深墨扁平胶囊，零阴影 */
+  &.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+    background: var(--shell-btn-primary-bg);
+    border-color: transparent;
+    color: var(--shell-btn-primary-ink);
+    font-weight: 500;
+    box-shadow:none;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-btn-primary-hover);
+      border-color: transparent;
+      color: var(--shell-btn-primary-ink);
+    }
+
+    &:active {
+      background: var(--shell-btn-primary-active);
+      border-color: transparent;
+      color: var(--shell-btn-primary-ink);
+    }
+  }
+
+  /* 危险主按钮：扁平语义红，零阴影 */
+  &.ant-btn-primary.ant-btn-dangerous:not(.ant-btn-background-ghost):not(:disabled) {
+    background: var(--danger);
+    border-color: transparent;
+    color: var(--accent-ink);
+    font-weight: 500;
+    box-shadow:none;
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--danger) 88%, var(--ink-1));
+      border-color: transparent;
+      color: var(--accent-ink);
+    }
+
+    &:active {
+      background: color-mix(in srgb, var(--danger) 80%, var(--ink-1));
+      border-color: transparent;
+      color: var(--accent-ink);
+    }
+  }
+
+  /* 次按钮（Default）：浅雾灰蓝扁平填底，无边框无阴影 */
+  &.ant-btn-default:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled) {
+    background: var(--shell-control-bg);
+    border-color: transparent;
+    color: var(--shell-btn-default-ink);
+    box-shadow:none;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-control-hover);
+      border-color: transparent;
+      color: var(--shell-btn-default-ink);
+    }
+
+    &:active {
+      background: var(--shell-control-active);
+      border-color: transparent;
+      color: var(--shell-btn-default-ink);
+    }
+  }
+
+  /* 危险次按钮：扁平浅红填底 + 语义红字 */
+  &.ant-btn-default.ant-btn-dangerous:not(.ant-btn-background-ghost):not(:disabled) {
+    background: var(--shell-btn-danger-bg);
+    border-color: transparent;
+    color: var(--shell-btn-danger-ink);
+    box-shadow:none;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-btn-danger-hover);
+      border-color: transparent;
+      color: var(--shell-btn-danger-ink);
+    }
+
+    &:active {
+      background: color-mix(in srgb, var(--shell-btn-danger-ink) 20%, var(--shell-surface-solid));
+      border-color: transparent;
+      color: var(--shell-btn-danger-ink);
+    }
+  }
+
+  /* 虚线按钮：保持虚线新增语义，去阴影并融入柔和墨色 */
+  &.ant-btn-dashed:not(.ant-btn-dangerous):not(:disabled) {
+    background: transparent;
+    border-color: var(--shell-control-border-hover);
+    color: var(--shell-ink-1);
+    box-shadow:none;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-surface-hover);
+      border-color: var(--shell-ink-2);
+      color: var(--shell-ink-1);
+    }
+  }
+
+  /* 主/次按钮禁用态：统一柔和灰底 */
+  &.ant-btn-primary:disabled,
+  &.ant-btn-default:disabled {
+    background: var(--shell-btn-disabled-bg);
+    border-color: transparent;
+    color: var(--shell-btn-disabled-ink);
+    box-shadow:none;
+  }
+
+  /* 文本按钮：默认透明，悬停柔和填底 */
+  &.ant-btn-text:not(.ant-btn-dangerous):not(:disabled):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse) {
+    &:hover {
+      background: var(--shell-control-bg);
+      color: var(--shell-ink-1);
+    }
+
+    &:active {
+      background: var(--shell-control-hover);
+    }
+  }
+
+  /* 独立图标文本按钮（刷新、更多触发器、工具栏图标等）：自带柔和圆形底色，清晰传达按钮属性 */
+  &.ant-btn-text.ant-btn-icon-only:not(.ant-btn-dangerous):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):not(:disabled) {
+    background: var(--shell-control-bg);
+    color: var(--shell-btn-icon-ink);
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-control-hover);
+      color: var(--shell-btn-default-ink);
+    }
+
+    &:active {
+      background: var(--shell-control-active);
+      color: var(--shell-btn-default-ink);
+    }
+  }
+
+  &.ant-btn-text.ant-btn-icon-only.ant-btn-dangerous:not(:disabled) {
+    background: var(--shell-btn-danger-bg);
+    color: var(--shell-btn-danger-ink);
+
+    &:hover,
+    &:focus-visible {
+      background: var(--shell-btn-danger-hover);
+      color: var(--shell-btn-danger-ink);
+    }
+  }
+
+  &.ant-btn-text.ant-btn-icon-only:not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):disabled {
+    background: var(--shell-btn-disabled-bg);
+    color: var(--shell-btn-disabled-ink);
+  }
+
+  &.ant-btn-link {
+    border-radius: var(--r-2);
+    box-shadow:none;
+  }
+
+  &.ant-btn-text.ant-btn-block:not(.layout-sidebar-user__menu-item) {
+    border-radius: var(--shell-radius-row);
+  }
+
+  /* 使用独立 scale 属性，避免覆盖定位类按钮自身的 transform（如 translateY(-50%)）导致按下位移跳动 */
+  &:not(:disabled):not(.ant-btn-link):active {
+    scale: var(--press-scale-btn);
+  }
+}
+
+/* 表单字段与组合控件外角一起收紧，工具栏与独立筛选器保持胶囊。 */
+.ant-form {
+  --shell-field-radius: var(--shell-radius-inner, 0.75rem);
+}
+
+/* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
+input.ant-input,
+.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
+  padding-inline: var(--space-3);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+
+  &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+
+    &:hover {
+      background: var(--shell-input-hover-bg);
+      border-color: transparent;
+    }
+  }
+
+  &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+
+  &:is(.ant-input-disabled, .ant-input-affix-wrapper-disabled) {
+    background: var(--shell-btn-disabled-bg);
+    border-color: transparent;
+  }
+}
+
+.ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper) > input.ant-input {
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:none !important;
+}
+
+.ant-input-number,
+.ant-input-number-affix-wrapper {
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
+  overflow: hidden;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+
+  &:not(.ant-input-number-borderless):not(.ant-input-number-disabled):not(.ant-input-number-status-error):not(.ant-input-number-status-warning):not(.ant-input-number-focused) {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+
+    &:hover {
+      background: var(--shell-input-hover-bg);
+      border-color: transparent;
+    }
+  }
+
+  &:not(.ant-input-number-borderless):not(.ant-input-number-status-error):not(.ant-input-number-status-warning).ant-input-number-focused {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+
+  .ant-input-number-input {
+    padding-inline: var(--space-3);
+    background: transparent;
+  }
+}
+
+.ant-input-number-affix-wrapper > .ant-input-number {
+  border-radius: 0;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:none !important;
+}
+
+.ant-select-single:not(.ant-select-customize-input) {
+  .ant-select-selector {
+    border-radius: var(--shell-field-radius, var(--shell-radius-control)) !important;
+    padding-inline: var(--space-3) !important;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-disabled):not(.ant-select-status-error):not(.ant-select-status-warning):not(.ant-select-focused):not(.ant-select-open) .ant-select-selector {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-disabled):not(.ant-select-status-error):not(.ant-select-status-warning):not(.ant-select-focused):not(.ant-select-open):hover .ant-select-selector {
+    background: var(--shell-input-hover-bg);
+    border-color: transparent;
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-status-error):not(.ant-select-status-warning):is(.ant-select-focused, .ant-select-open) .ant-select-selector {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+
+  .ant-select-selection-search {
+    inset-inline-start: var(--space-3);
+  }
+}
+
+.ant-picker {
+  border-radius: var(--shell-field-radius, var(--shell-radius-control));
+  padding-inline: var(--space-3);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+
+  &:not(.ant-picker-borderless):not(.ant-picker-disabled):not(.ant-picker-status-error):not(.ant-picker-status-warning):not(.ant-picker-focused) {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+
+    &:hover {
+      background: var(--shell-input-hover-bg);
+      border-color: transparent;
+    }
+  }
+
+  &:not(.ant-picker-borderless):not(.ant-picker-status-error):not(.ant-picker-status-warning).ant-picker-focused {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+
+  .ant-picker-input > input {
+    background: transparent;
+  }
+}
+
+/* 3. 多行与可扩展输入控件（避免多行退化为椭圆） */
+textarea.ant-input,
+.ant-input-textarea-affix-wrapper {
+  border-radius: var(--shell-radius-textarea);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+
+  &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+
+    &:hover {
+      background: var(--shell-input-hover-bg);
+      border-color: transparent;
+    }
+  }
+
+  &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+}
+
+.ant-input-textarea-affix-wrapper > textarea.ant-input {
+  border-radius: inherit;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow:none !important;
+}
+
+.ant-select-multiple {
+  .ant-select-selector {
+    border-radius: var(--shell-radius-control-multi) !important;
+    padding-inline: var(--space-2) !important;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-disabled):not(.ant-select-status-error):not(.ant-select-status-warning):not(.ant-select-focused):not(.ant-select-open) .ant-select-selector {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    box-shadow:none;
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-disabled):not(.ant-select-status-error):not(.ant-select-status-warning):not(.ant-select-focused):not(.ant-select-open):hover .ant-select-selector {
+    background: var(--shell-input-hover-bg);
+    border-color: transparent;
+  }
+
+  &:not(.ant-select-borderless):not(.ant-select-status-error):not(.ant-select-status-warning):is(.ant-select-focused, .ant-select-open) .ant-select-selector {
+    background: var(--shell-input-focus-bg);
+    border-color: var(--shell-input-focus-border);
+    box-shadow:var(--shell-input-focus-ring);
+  }
+
+  .ant-select-selection-item {
+    border-radius: var(--r-pill);
+    background: var(--shell-surface-solid);
+    border-color: var(--shell-control-border);
+  }
+}
+
+/* 4. 组合输入与紧凑按钮组（外端胶囊、拼接内缝保持平直） */
+.ant-input-group-wrapper .ant-input-wrapper {
+  > .ant-input-group-addon:first-child {
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    background: var(--shell-control-bg);
+    border-color: transparent;
+  }
+
+  > .ant-input-group-addon:last-child {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    background: var(--shell-control-bg);
+    border-color: transparent;
+  }
+
+  > .ant-input:not(:first-child),
+  > .ant-input-affix-wrapper:not(:first-child) {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  > .ant-input:not(:last-child),
+  > .ant-input-affix-wrapper:not(:last-child) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+.ant-input-search > .ant-input-group > .ant-input-group-addon:last-child {
+  border: 0;
+  background: transparent;
+
+  .ant-input-search-button {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+  }
+}
+
+.ant-input-number-group-wrapper .ant-input-number-wrapper {
+  > .ant-input-number-group-addon:first-child {
+    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    background: var(--shell-control-bg);
+    border-color: transparent;
+  }
+
+  > .ant-input-number-group-addon:last-child {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    background: var(--shell-control-bg);
+    border-color: transparent;
+  }
+
+  > .ant-input-number:not(:first-child) {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  > .ant-input-number:not(:last-child) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+.ant-space-compact {
+  .ant-btn-compact-item:not(.ant-btn-compact-first-item),
+  .ant-input-compact-item:not(.ant-input-compact-first-item),
+  .ant-select-compact-item:not(.ant-select-compact-first-item) .ant-select-selector,
+  .ant-picker-compact-item:not(.ant-picker-compact-first-item) {
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+  }
+
+  .ant-btn-compact-item:not(.ant-btn-compact-last-item),
+  .ant-input-compact-item:not(.ant-input-compact-last-item),
+  .ant-select-compact-item:not(.ant-select-compact-last-item) .ant-select-selector,
+  .ant-picker-compact-item:not(.ant-picker-compact-last-item) {
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+  }
+}
+
+.ant-btn-group {
+  > .ant-btn:not(:first-child) {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  > .ant-btn:not(:last-child) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+/* 5. 条件筛选栏、分段切换器、单选按钮组与分页统一扁平化 */
+.condition-filter {
+  &:not(.condition-filter--expanded):not(.condition-filter--disabled) > .condition-filter__shell {
+    background: var(--shell-input-bg);
+    border-color: transparent;
+    border-radius: var(--shell-radius-control-multi);
+    padding-inline: var(--space-3);
+
+    &:hover {
+      background: var(--shell-input-hover-bg);
+      border-color: transparent;
+    }
+
+    &:focus-within {
+      background: var(--shell-input-focus-bg);
+      border-color: var(--shell-input-focus-border);
+      box-shadow:var(--shell-input-focus-ring);
+    }
+  }
+
+  .condition-filter__text-input::placeholder,
+  .condition-filter__placeholder {
+    color: var(--shell-ink-muted);
+  }
+
+  .condition-filter__chip {
+    border-radius: var(--r-pill);
+    background: var(--shell-surface-solid);
+    border-color: var(--shell-control-border);
+  }
+
+  .condition-filter__actions {
+    .condition-filter__action {
+      border-radius: var(--r-pill);
+    }
+
+    .condition-filter__action--search {
+      background: var(--shell-surface-solid);
+      color: var(--shell-btn-icon-ink);
+
+      &:hover:not(:disabled) {
+        background: var(--shell-btn-primary-bg);
+        color: var(--shell-btn-primary-ink);
+      }
+    }
+  }
+
+  .condition-filter__action-divider {
+    background: var(--shell-divider);
+  }
+}
+
+// 同时覆盖 Ant 的尺寸修饰符，保留 block、滑块位移及移动端增高能力。
+.ant-segmented {
+  --jet-segmented-control-height: 2rem;
+
+  &.ant-segmented-sm {
+    --jet-segmented-control-height: 1.5rem;
+    .ant-segmented-item-label { font-size: 0.75rem; }
+  }
+  &.ant-segmented-lg { --jet-segmented-control-height: 2.5rem; }
+
+  &,
+  &.ant-segmented-sm,
+  &.ant-segmented-lg {
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--shell-control-bg);
+    padding: var(--space-1);
+
+    .ant-segmented-item,
+    .ant-segmented-thumb {
+      border-radius: var(--r-pill);
+    }
+
+    .ant-segmented-item-label {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: calc(var(--jet-segmented-control-height) - 2 * var(--space-1));
+      line-height: 1.25;
+    }
+  }
+
+  .ant-segmented-group {
+    isolation: isolate;
+  }
+
+  .ant-segmented-item-icon { display: inline-flex; }
+
+  // 层叠顺序固定在 .ant-segmented-group 内：悬停伪元素(0) < 白色滑块(1) < 文案层(2)。
+  // 不能给 .ant-segmented-item 建立独立层叠上下文，否则未选中项的 ::after 会盖在移动中的白色滑块上方产生重影。
+  .ant-segmented-item {
+    color: var(--shell-ink-2);
+    transition: color var(--duration-fast) var(--ease-out);
+
+    &:has(.ant-segmented-item-input:focus-visible) {
+      outline: 2px solid var(--shell-input-focus-border);
+      outline-offset: 1px;
+    }
+
+    &::after {
+      z-index: 0;
+    }
+  }
+
+  // 悬停层保持半透明且在滑块移动期间让位于白色滑块。
+  &:not(.ant-segmented-disabled) .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled) {
+    color: var(--shell-ink-1);
+
+    &::after {
+      background-color: rgb(31 35 41 / 0.06);
+      background-color: color-mix(in srgb, var(--shell-ink-1) 6%, transparent);
+    }
+  }
+
+  &:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after {
+    background-color: transparent;
+  }
+
+  .ant-segmented-thumb {
+    z-index: 1;
+  }
+
+  .ant-segmented-thumb,
+  .ant-segmented-item-selected {
+    background: var(--shell-surface-solid);
+    color: var(--shell-ink-1);
+    font-weight: 500;
+    box-shadow: var(--shadow-shell-tab-active);
+  }
+
+  &.ant-segmented-disabled .ant-segmented-item,
+  .ant-segmented-item.ant-segmented-item-disabled {
+    color: var(--shell-btn-disabled-ink);
+    cursor: not-allowed;
+  }
+}
+
+.ant-radio-group {
+  > .ant-radio-button-wrapper:first-child {
+    border-start-start-radius: var(--shell-radius-control);
+    border-end-start-radius: var(--shell-radius-control);
+  }
+
+  > .ant-radio-button-wrapper:last-child {
+    border-start-end-radius: var(--shell-radius-control);
+    border-end-end-radius: var(--shell-radius-control);
+  }
+}
+
+.jtable-body .table-body-header-right-button .ant-radio-group {
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--shell-control-bg);
+  padding: var(--space-1);
+
+  .ant-radio-button-wrapper {
+    border-radius: var(--r-pill);
+    height: calc(var(--space-8) - var(--space-2));
+    line-height: calc(var(--space-8) - var(--space-2));
+  }
+
+  .ant-radio-button-wrapper-checked {
+    box-shadow:var(--shadow-shell-tab-active);
+  }
+}
+
+.ant-pagination {
+  font-variant-numeric: tabular-nums;
+
+  .ant-pagination-item > a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    line-height: 1;
+  }
+
+  .ant-pagination-item,
+  .ant-pagination-prev .ant-pagination-item-link,
+  .ant-pagination-next .ant-pagination-item-link {
+    border-radius: var(--r-pill);
+    border-color: transparent;
+    background: var(--shell-control-bg);
+  }
+
+  .ant-pagination-item-active {
+    background: var(--shell-btn-primary-bg);
+    border-color: transparent;
+
+    a,
+    &:hover a {
+      color: var(--shell-btn-primary-ink);
+    }
+  }
+}
+
+input.ant-input::placeholder,
+textarea.ant-input::placeholder,
+.ant-input-affix-wrapper > input.ant-input::placeholder,
+.ant-input-number input.ant-input-number-input::placeholder,
+div.ant-picker .ant-picker-input > input::placeholder,
+.ant-select:not(.ant-select-disabled) .ant-select-selector .ant-select-selection-placeholder {
+  color: var(--shell-ink-muted);
+}
+
+// Ant 4.2.6 在异步挂载时可能漏绑滚轮。虚拟列表已有原生 scroll 同步，
+// 仅在有虚拟滚动条时开放浏览器滚动，正常绑定时仍由 Ant 阻止默认行为。
+.ant-tree.jet-tree .ant-tree-list-holder:has(+ .ant-tree-list-scrollbar),
+.ant-select-dropdown .rc-virtual-list-holder:has(+ .rc-virtual-list-scrollbar) {
+  overflow-y: auto !important;
+  scrollbar-width: none;
+}
+
+/* 浮层只修饰内容面板，定位和虚拟列表尺寸交给 Ant。 */
+.ant-select-dropdown,
+.ant-picker-dropdown .ant-picker-panel-container,
+.ant-dropdown .ant-dropdown-menu,
+.ant-dropdown-menu-submenu-popup .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  border-radius: 1rem;
+  box-shadow: var(--shadow-shell-menu);
+}
+
+.ant-dropdown-menu .ant-dropdown-menu-item,
+.ant-dropdown-menu .ant-dropdown-menu-submenu-title,
+.ant-select-dropdown .ant-select-item,
+.ant-picker-dropdown .ant-picker-time-panel-cell-inner {
+  border-radius: 0.625rem;
+}
+
+/* 更多面板内缩 4px，操作行与外层 1rem 圆角同心。 */
+.table-actions-popover .table-actions__item--more {
+  border-radius: 0.75rem;
+
+  /* 仅操作行绘制背景，覆盖上方高优先级的文本和图标按钮规则，保留焦点轮廓。 */
+  .ant-btn:is(.ant-btn-text, .ant-btn-link) {
+    background-color: transparent !important;
+
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+.ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-select-dropdown .rc-virtual-list-holder,
+.ant-select-dropdown .ant-select-tree-list-holder,
+.ant-picker-dropdown .ant-picker-time-panel-column,
+.ant-popover .ant-popover-inner-content {
+  overscroll-behavior: contain;
+}

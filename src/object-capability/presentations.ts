@@ -7,7 +7,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[], busine
   entries = entries.filter(entry => !entry.businessTypes?.length || !!businessTypeId && entry.businessTypes.includes(businessTypeId))
   const result = new Map<string, ObjectPresentation>()
   for (const typeId of new Set(entries.map(entry => entry.typeId))) {
-    const owners = entries.filter(entry => entry.typeId === typeId && (!entry.businessTypes?.length || !!businessTypeId && entry.businessTypes.includes(businessTypeId)))
+    const owners = entries.filter(entry => entry.typeId === typeId)
     const unique = <T>(read: (entry: ObjectPresentation) => T[], key: string): T | undefined => {
       const scoped = owners.filter(entry => entry.businessTypes?.length).flatMap(read)
       const values = scoped.length ? scoped : owners.filter(entry => !entry.businessTypes?.length).flatMap(read)
@@ -34,6 +34,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[], busine
       directory: unique(entry => entry.directory ? [entry.directory] : [], 'directory'),
       detail: unique(entry => entry.detail ? [entry.detail] : [], 'detail'),
       record: unique(entry => entry.record ? [entry.record] : [], 'record'),
+      goals: unique(entry => entry.goals ? [entry.goals] : [], 'goals'),
       open: unique(entry => entry.open ? [entry.open] : [], 'open'),
       lineage: owners.some(entry => entry.lineage)
     }

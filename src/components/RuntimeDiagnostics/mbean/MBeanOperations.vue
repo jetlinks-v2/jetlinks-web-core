@@ -9,7 +9,7 @@
             <a-dropdown :trigger="['click']">
               <a-button class="operation-switch" type="text" size="small" :aria-label="t('runtimeDiagnostics.selectOperation')" :title="t('runtimeDiagnostics.selectOperation')"><template #icon><DownOutlined aria-hidden="true" /></template></a-button>
               <template #overlay>
-                <a-menu :selected-keys="operationKey ? [operationKey] : []" @click="({ key }) => selectOperation(String(key))">
+                <a-menu :selected-keys="operationKey ? [operationKey] : []" @click="selectOperation(String($event.key))">
                   <a-menu-item v-for="item in bean.operations" :key="operationId(item)" :title="operationId(item)">{{ operationId(item) }}</a-menu-item>
                 </a-menu>
               </template>

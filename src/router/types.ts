@@ -10,6 +10,7 @@ export enum RouteSecurityLevel {
   AUTHENTICATED = 'authenticated',
   /** Administrator identity, including project administrators and project owners. */
   ADMINISTRATOR = 'administrator',
+  PLATFORM_ADMIN = 'platform-admin',
   /** Only the built-in admin account is allowed. */
   SUPER_ADMIN = 'super-admin',
   /** Token and menu permission required (default). */
@@ -51,6 +52,8 @@ declare module 'vue-router' {
     shareSession?: boolean
     /** Preserve the original route when redirecting unauthenticated users to login. */
     preserveLoginRedirect?: boolean
+    /** Public intermediary renders before checking its own session and access target. */
+    deferSessionBootstrap?: boolean
     /** Legacy compatibility: skip menu permission check */
     skipMenuFetch?: boolean
     /** Page title */
@@ -67,6 +70,8 @@ declare module 'vue-router' {
     menuBadge?: RouteMenuBadge
     /** Custom loading component shown from navigation start through async route resolution */
     routeLoadingComponent?: Component
+    /** Use the mounted page's loading state for query and hash changes on this route. */
+    routeLoadingOnQueryChange?: boolean
     /** Keep route content mounted behind the custom loading component */
     routeLoadingOverlay?: boolean
     /** Keep the custom loading visible after navigation until the page explicitly finishes it */

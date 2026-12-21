@@ -4,6 +4,9 @@ import { createModuleLoader } from './helpers/moduleRuntime.mjs'
 import { resolve } from 'node:path'
 import { sourceRoot } from './helpers/moduleRuntime.mjs'
 const load = createModuleLoader()
+const { mergeTrees, handleMenuOptions } = createModuleLoader({
+  '@jetlinks-web-core/utils/consts': { OWNER_KEY: 'iot' },
+})('views/init-home/data/index.ts')
 const { mergeModuleMenuCatalog, reconcileAuthorizedMenuLayout } = load('utils/module-menu-layout.ts')
 const parent = { code: 'rule-engine', id: 'stable-rule-parent', name: 'Rules and calculations', owner: 'iot', url: '/rule-engine', buttons: [{ id: 'grant' }], permissions: ['must-not-copy'] }
 const leaf = { code: 'device/MetricTemplate', id: 'template', name: 'Templates', url: '/old/template', owner: 'iot', options: { routeTarget: 'rule-engine' } }
@@ -71,9 +74,50 @@ test('只替换旧默认分组名，保留租户自定义分组名及跨owner同
   assert.equal(result.menus.find(item => item.owner === 'iot').children[0].id, leaf.id)
 })
 
+test('初始化将未声明 owner 的认证菜单合入 iot，保留独立的隐藏 cloud 系统菜单', () => {
+  const auth = { code: 'system', id: 'auth-system', children: [{ code: 'system/Basis' }] }
+  const iot = { code: 'system', owner: 'iot', children: [{ code: 'system-monitor' }] }
+  const cloud = {
+    code: 'system', id: 'system', owner: 'cloud', options: { show: false },
+    children: [{ code: 'system/ProjectConfig' }],
+  }
+
+  for (const menus of [[auth, iot, cloud], [cloud, iot, auth]]) {
+    const merged = mergeTrees([], menus)
+    assert.equal(merged.length, 2)
+    const operation = merged.find(item => item.owner === 'iot')
+    const project = merged.find(item => item.owner === 'cloud')
+    assert.equal(operation.id, auth.id)
+    assert.notEqual(operation.options?.show, false)
+    assert.deepEqual(operation.children.map(item => item.code).sort(), ['system-monitor', 'system/Basis'])
+    assert.ok(operation.children.every(item => item.owner === 'iot'))
+    assert.equal(project.id, cloud.id)
+    assert.equal(project.options.show, false)
+    assert.deepEqual(project.children.map(item => item.code), ['system/ProjectConfig'])
+    assert.equal(project.children[0].owner, 'cloud')
+  }
+})
+
+test('微应用菜单递归合并继承和显式 owner 的子树，隔离同编码的 app 节点', () => {
+  const base = [{ code: 'system', owner: 'cloud', children: [
+    { code: 'settings', children: [{ code: 'first' }] },
+  ] }]
+  const remote = handleMenuOptions([{ code: 'system', owner: 'cloud', children: [
+    { code: 'settings', owner: 'cloud', children: [{ code: 'second' }] },
+    { code: 'settings', owner: 'app', children: [{ code: 'third' }] },
+  ] }], { id: 'project-side-ui' })
+  const [system] = mergeTrees(base, remote)
+  assert.deepEqual(system.children.map(item => item.owner), ['cloud', 'app'])
+  assert.deepEqual(system.children[0].children.map(item => item.code), ['first', 'second'])
+  assert.equal(system.children[0].options.appName, 'project-side-ui')
+  assert.equal(system.children[1].children[0].owner, 'app')
+  assert.equal(base[0].children[0].owner, undefined)
+})
+
 test('现有初始化入口读取已安装模块合并菜单，既有更新API才显式写入新授权叶子', async () => {
   const patches = []
   const pipeline = createModuleLoader({
+    '@jetlinks-web-core/utils/consts': { OWNER_KEY: 'iot' },
     __moduleGlob: pattern => pattern.endsWith('/index.ts') ? {
       '../../../modules/metrics/index.ts': { default: { priority: 1, filter: false } },
       '../../../modules/rules/index.ts': { default: { priority: 2, filter: false } },
@@ -95,4 +139,41 @@ test('现有初始化入口读取已安装模块合并菜单，既有更新API�
   assert.equal(patches[0][0], '/menu/iot/_all')
   assert.equal(patches[0][1][0].children.length, 2)
   assert.equal(reconcileAuthorizedMenuLayout([], getModulesMenu()).menus.length, 0)
+})
+
+test('初始化保留运行时和业务应用的系统设置，同归属的补充菜单按有效 owner 合并', () => {
+  const systemGroup = { code: 'system', url: '/system' }
+  const organization = { code: 'Org-And-Users', url: '/system/ou' }
+  const personnel = { code: 'system/Personnel', url: '/system/ou/personnel' }
+  const project = {
+    ...systemGroup, id: 'project-system', owner: 'iot', children: [
+      { ...organization, children: [{ ...personnel, id: 'project-personnel' }] },
+      { code: 'system/Menu', id: 'project-menu' },
+    ],
+  }
+  const application = {
+    ...systemGroup, id: 'app-system', owner: 'app', children: [
+      { ...organization, children: [{ ...personnel, id: 'app-personnel' }] },
+    ],
+  }
+  const pipeline = createModuleLoader({
+    [resolve(sourceRoot, 'views/init-home/data/baseMenu.ts')]: { __esModule: true, default: [project] },
+    '@jetlinks-web-core/utils/modules': { getModulesMenu: () => [application] },
+  })
+  const { default: getInitializationMenus, mergeTrees } = pipeline('views/init-home/data/index.ts')
+  const menus = getInitializationMenus('iot')
+  assert.deepEqual(menus.map(menu => [menu.owner, menu.id]), [
+    ['iot', 'project-system'], ['app', 'app-system'],
+  ])
+  assert.equal(menus[0].children[0].children[0].id, 'project-personnel')
+  assert.equal(menus[0].children[1].id, 'project-menu')
+  assert.equal(menus[1].children.length, 1)
+  assert.equal(menus[1].children[0].children[0].id, 'app-personnel')
+
+  const merged = mergeTrees(menus, [{
+    ...systemGroup, children: [{ ...organization, owner: 'iot', children: [{ code: 'system/User' }] }],
+  }], 'iot')
+  assert.equal(merged.length, 2)
+  assert.deepEqual(merged[0].children[0].children.map(menu => menu.code), ['system/Personnel', 'system/User'])
+  assert.deepEqual(merged[1], menus[1])
 })

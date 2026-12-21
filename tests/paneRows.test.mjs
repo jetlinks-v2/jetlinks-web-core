@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { h, nextTick, ref } from 'vue'
 import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 import { createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
+
+test('pane rows only draw header and footer dividers when explicitly enabled', () => {
+  const css = readFileSync(new URL('../src/components/SplitterPane/pane.css', import.meta.url), 'utf8').replace(/\s+/g, '')
+  for (const row of ['header', 'footer']) {
+    const rule = css.split(row + '.splitter-pane__row{')[1]?.split('}')[0]
+    assert.ok(rule?.includes('box-shadow:var(--splitter-pane-' + row + '-divider,none)'))
+    assert.doesNotMatch(rule, /border-(top|bottom|block)|inset/)
+  }
+})
 
 test('pane rows grow and shrink with natural content, exclude hidden layouts, and release removed panes', async t => {
   const heights = [], enabled = ref(true), second = ref(true)

@@ -1,24 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
-import { transformSync } from 'esbuild'
+import { resolve } from 'node:path'
+import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 import * as vue from 'vue'
 import { createComponentLoader, createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
 
-const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../src/object-capability')
-function load(file, overrides = {}, cache = new Map()) {
-  if (cache.has(file)) return cache.get(file)
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', transformSync(readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code)(id => {
-    if (id in overrides) return overrides[id]
-    return id.startsWith('.') ? load(resolve(dirname(file), `${id}.ts`), overrides, cache) : require(id)
-  }, module, module.exports)
-  cache.set(file, module.exports)
-  return module.exports
-}
+const load = (file, overrides) => createDashboardLoader(overrides)(file)
 const flush = async () => { for (let i = 0; i < 12; i++) { await Promise.resolve(); await vue.nextTick() } }
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 function mount(t, api, initial = {}) {
@@ -26,10 +14,64 @@ function mount(t, api, initial = {}) {
   const { useObjectReferenceOptions } = load(resolve(root, 'useObjectReferenceOptions.ts'), {
     './api': { objectCapabilitiesApi: () => api }, '../data-capability/request': { useDataCapabilityRequest: () => ({}) }
   })
-  const scope = vue.effectScope(), state = scope.run(() => useObjectReferenceOptions(() => props))
+  const scope = vue.effectScope(), state = scope.run(() => useObjectReferenceOptions(() => props, () => props.active !== false))
   t.after(() => scope.stop())
   return { props, state }
 }
+
+test('parameter references resolve names in one source batch and refresh the same ID with external input', async t => {
+  const calls = []
+  let currentName = '地区一'
+  const props = vue.reactive({ fields: ['area', 'backup'].map(id => ({ id, valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } })),
+    modelValue: { area: 'one', backup: 'one' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: async (type, ids) => { calls.push([type, ids]); return [{ id: 'one', name: currentName }] } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), state = scope.run(() => useObjectParameterReferences(() => props)), names = state.references; t.after(() => scope.stop())
+  await flush(); assert.deepEqual(calls, [['area', ['one']]])
+  assert.equal(names.value.area.items[0].name, '地区一'); assert.equal(names.value.backup.items[0].name, '地区一')
+  props.modelValue = { area: 'one', backup: 'one', unrelated: 'typing' }; await flush(); assert.equal(calls.length, 1)
+  currentName = '新地区名称'; state.refresh(); await flush(); assert.equal(calls.length, 2)
+  assert.equal(names.value.area.items[0].name, '新地区名称')
+  props.modelValue = { area: '', backup: 'one' }; await flush()
+  assert.equal(names.value.area, undefined); assert.equal(props.modelValue.backup, 'one')
+})
+
+test('parameter references retain unavailable IDs and ignore late responses after draft changes', async t => {
+  const pending = [], signals = []
+  const props = vue.reactive({ fields: [{ id: 'area', valueType: { type: 'string' }, expands: { reference: { targetType: 'area' } } }], modelValue: { area: 'old' } })
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({ objects: (type, ids, signal) => { const task = deferred(); pending.push(task); signals.push(signal); return task.promise } }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), names = scope.run(() => useObjectParameterReferences(() => props)).references; t.after(() => scope.stop())
+  props.modelValue.area = 'new'; await flush(); assert.equal(signals[0].aborted, true)
+  pending[1].resolve([]); await flush()
+  assert.equal(names.value.area.items[0].id, 'new'); assert.equal(names.value.area.items[0].unavailable, true)
+  pending[0].resolve([{ id: 'old', name: '过期结果' }]); await flush(); assert.equal(names.value.area.items[0].id, 'new')
+  assert.equal(props.modelValue.area, 'new')
+})
+
+test('parameter references retain the original display property projection and unavailable state', async t => {
+  const property = { providerId: 'area', id: 'fullName' }
+  const metadata = { id: 'fullName', name: '完整地区名称', valueType: { type: 'string' } }
+  const props = vue.reactive({ fields: [{ id: 'area', valueType: { type: 'string' }, expands: { reference: { targetType: 'area', displayProperty: property } } }], modelValue: { area: 'one' } })
+  let allowed = true
+  const { useObjectParameterReferences } = load(resolve(root, 'useObjectParameterReferences.ts'), {
+    './api': { objectCapabilitiesApi: () => ({
+      objects: async () => [{ id: 'one', name: '地区一' }],
+      models: async () => [{ providerId: 'area', identity: true, name: '地区', metadata: { properties: [metadata] } }],
+      properties: async () => { if (!allowed) throw Error('denied'); return [{ property: 'fullName', value: '父地区 / 地区一' }] },
+    }) },
+    '../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+  })
+  const scope = vue.effectScope(), state = scope.run(() => useObjectParameterReferences(() => props)), refs = state.references; t.after(() => scope.stop())
+  await flush(); assert.equal(refs.value.area.items[0].display.value, '父地区 / 地区一')
+  allowed = false; state.refresh(); await flush()
+  assert.equal(refs.value.area.items[0].displayUnavailable, true)
+  assert.equal(refs.value.area.items[0].name, '地区一'); assert.equal(props.modelValue.area, 'one')
+})
 
 test('reference popup waits for visible width and keeps ordinary close, reopen and selection behavior', async t => {
   const width = vue.ref(0)
@@ -73,6 +115,83 @@ test('reference popup waits for visible width and keeps ordinary close, reopen a
   assert.equal(input().props.open, true)
   input().props.change('one'); await vue.nextTick()
   assert.deepEqual(events, [['value', 'one'], ['confirm']])
+})
+
+test('field mode keeps focus in the form and only optional references can be cleared', async t => {
+  const width = vue.ref(0), events = [], required = vue.ref(true)
+  let active
+  const choices = ['Pump', 'Valve', 'Valve'].map((label, index) => ({
+    value: String(index), label, row: { id: String(index), name: label }
+  }))
+  const Component = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@vueuse/core': {
+      watchDebounced() {}, useElementSize: () => ({ width }),
+      watchOnce: (source, callback) => vue.watch(source, callback, { once: true })
+    },
+    './ObjectSelectOption.vue': { __esModule: true, default: vue.defineComponent({
+      props: ['hideIdentifier'], setup: props => () => vue.h('choice', { hidden: props.hideIdentifier })
+    }) },
+    '../../object-capability/useObjectReferenceOptions': { useObjectReferenceOptions: (_, enabled) => {
+      active = enabled
+      return { options: vue.ref(choices), displays: vue.ref(new Map()), loading: vue.ref(false), error: vue.ref(''), hasMore: vue.ref(false) }
+    } }
+  })('components/ObjectOverview/ObjectReferenceSelect.vue').default
+  const { renderer, root } = createComponentRenderer()
+  const app = renderer.createApp({ setup: () => () => vue.h(Component, {
+    reference: { targetType: 'device' }, mode: 'field', label: 'Device', placeholder: 'Find device',
+    required: required.value, value: 'one', onSelect: value => events.push(value)
+  }) })
+  app.component('a-select', vue.defineComponent({
+    setup: (_, { slots }) => () => vue.h('reference-input', choices.map(row => slots.option?.(row)))
+  }))
+  app.component('a-button', vue.defineComponent({ setup: () => () => vue.h('cancel-button') }))
+  app.config.warnHandler = () => {}
+  app.mount(root)
+  t.after(() => app.unmount())
+  const input = () => walk(root, node => node.type === 'reference-input')[0].props
+  width.value = 360; await vue.nextTick()
+  assert.equal(input().open, false)
+  assert.equal(input().autofocus, false)
+  assert.equal(input().placeholder, 'Find device')
+  assert.equal(walk(root, node => node.type === 'cancel-button').length, 0)
+  assert.equal(active(), false)
+  assert.deepEqual(walk(root, node => node.type === 'choice').map(node => node.props.hidden), [true, false, false])
+  input().onDropdownVisibleChange(true); await vue.nextTick()
+  assert.equal(active(), true)
+  input().onChange(undefined)
+  assert.deepEqual(events, [])
+  required.value = false; await vue.nextTick()
+  input().onChange(undefined)
+  assert.deepEqual(events, [null])
+})
+
+test('a closed reference field keeps its label without querying and discards results from dismissed searches', async t => {
+  const requests = []
+  const h = mount(t, { usageObjects: (params, signal) => {
+    const task = deferred()
+    requests.push({ ...task, params, signal })
+    return task.promise
+  } }, { active: false, mode: 'field', selection: { usageId: 'workflow', businessTypeId: 'facility' }, value: 'one', valueLabel: 'Pump' })
+  await flush()
+  assert.equal(requests.length, 0)
+  assert.equal(h.state.options.value[0].label, 'Pump')
+  assert.equal(h.state.options.value[0].disabled, true)
+  h.props.active = true; await flush()
+  requests[0].resolve({ data: [{objectId: 'one', name: 'Pump'}] }); await flush()
+  assert.equal(h.state.options.value[0].disabled, false)
+  h.state.search('Valve'); await flush()
+  assert.deepEqual(h.state.options.value, [])
+  assert.equal(requests[1].params.keyword, 'Valve')
+  h.props.active = false; await flush()
+  assert.equal(requests[1].signal.aborted, true)
+  requests[1].resolve({ data: [{objectId: 'two', name: 'Valve'}] }); await flush()
+  assert.deepEqual(h.state.options.value.map(option => option.label), ['Pump'])
+  h.props.active = true; await flush()
+  assert.equal(requests[2].params.keyword, undefined)
+  assert.equal(requests[2].params.cursor, undefined)
+  requests[2].resolve({ data: [] }); await flush()
+  assert.equal(h.state.options.value[0].disabled, true)
 })
 
 test('reference options retain string IDs, missing saved targets and retry the failed page', async t => {
@@ -180,12 +299,18 @@ test('failed usage queries retry the same scope without falling back to unfilter
 test('usage API keeps purpose, category and native type in separate request parameters', async () => {
   const calls = []
   const { objectCapabilitiesApi } = load(resolve(root, 'api.ts'), {
+    '../utils/json': { parseJsonResponseWithPrecision: value => value },
     '../data-capability/request': { getDataCapabilityRequest: context => context.request }
   })
   const api = objectCapabilitiesApi({ request: { get: async (...args) => {
-    calls.push(args); return { status: 200, result: { data: [] } }
+    calls.push(args)
+    const data = args[0].endsWith('/_types')
+      ? [{ id: 'facility', name: 'Facility', sourceTypes: ['device'] }, { id: 'empty', sourceTypes: [] }, { id: 'legacy' }]
+      : []
+    return { status: 200, result: { data } }
   } } })
-  await api.usageTypes('workflow', 'cursor')
+  const types = await api.usageTypes('workflow', 'cursor')
+  assert.deepEqual(types.data.map(type => type.sourceTypes), [['device'], [], undefined])
   await api.usageObjects({ usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump' })
   assert.deepEqual(calls.map(([url, params]) => [url, params]), [
     ['/ontology/object-usages/_types', { usageId: 'workflow', cursor: 'cursor', limit: 50 }],

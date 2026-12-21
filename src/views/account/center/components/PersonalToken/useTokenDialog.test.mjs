@@ -11,9 +11,12 @@ const fixtures = {
   '@jetlinks-web-core/locales': 'export default { global: { t: key => key } }',
   '@jetlinks-web/core': 'export const ndJson = { get: () => { throw new Error("Unexpected SSO request in token tests") } }; export const request = { post: (...args) => globalThis.personalTokenFixture.post(...args) }',
   '@jetlinks-web/utils': `
+    export const getToken = () => undefined;
     export const randomString = () => 'generated-source';
     export const onlyMessage = (...args) => globalThis.personalTokenFixture.messages.push(args);
   `,
+  '@jetlinks-web-core/store/user': 'export const useUserStore=()=>({userInfo:{}})',
+  '@jetlinks-web-core/store/auth': 'export const useAuthStore=()=>({permissions:{}})',
 }
 
 const bundle = await build({

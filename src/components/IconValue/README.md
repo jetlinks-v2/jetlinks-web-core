@@ -60,7 +60,7 @@ pnpm exec vue-tsc --noEmit -p tests/tsconfig.icon-library.json
 
 #### 对象类型图标
 
-`ObjectTypeIcon` 和 `getObjectTypeIcon(typeId)` 以权威类型 ID 解析统一的 Ant Outlined 图标，未知类型使用中性对象图标。设备、产品、设备分组、空间、地区、用户、组织、岗位、角色、告警发生和通知尝试使用同一份 `objectTypeIcons.ts`；不按展示名称或业务状态猜类型。
+`ObjectTypeIcon` 和 `getObjectTypeIcon(typeId)` 以权威类型 ID 解析统一的 Ant Outlined 图标，未知类型使用中性对象图标。设备、视频通道（`mediaChannel`）、产品、设备分组、空间、地区、用户、组织、岗位、角色、告警发生和通知尝试共用 `objectTypeIcons.ts`。
 
 ~~~vue
 <script setup lang="ts">

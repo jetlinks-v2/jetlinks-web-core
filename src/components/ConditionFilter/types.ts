@@ -154,6 +154,8 @@ export interface ConditionFieldSearchConfig {
   optionPanel?: ConditionOptionPanelConfig
   options?: any[] | Ref<any[]> | (() => any[] | Promise<any[]>)
   nestedFields?: ConditionFieldSchema[]
+  /** 此操作符以字段内条件树为值，复用标准条件模型。 */
+  nestedTermType?: string
   nestedPlaceholder?: string
   formatValueTooltip?: (value: any, term: ConditionTerm, field: ConditionFieldSchema) => string
   resolveQuickSuggestion?: (

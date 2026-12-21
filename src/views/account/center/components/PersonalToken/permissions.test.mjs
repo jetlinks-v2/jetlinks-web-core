@@ -17,7 +17,9 @@ const fixtures = {
   'vue-i18n': 'export const useI18n=()=>({t:(key,args)=>args?key+":"+args.count:key})',
   '@jetlinks-web-core/api/system/permission': 'export const queryPermission_api=data=>ctx.query(data)',
   '@jetlinks-web/core': 'export const request={post:(...args)=>ctx.post(...args)};export const ndJson={get(){throw Error("Unexpected SSO request")}}',
-  '@jetlinks-web/utils': 'export const randomString=()=>"generated-source";export const onlyMessage=(...args)=>ctx.messages.push(args)',
+  '@jetlinks-web/utils': 'export const getToken=()=>undefined;export const randomString=()=>"generated-source";export const onlyMessage=(...args)=>ctx.messages.push(args)',
+  '@jetlinks-web-core/store/user': 'export const useUserStore=()=>({userInfo:{}})',
+  '@jetlinks-web-core/store/auth': 'export const useAuthStore=()=>({permissions:{}})',
 }
 const bundled = await build({
   stdin: {

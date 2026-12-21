@@ -92,6 +92,8 @@ export interface AiClientToolRecordStreamOptions<T> {
   outputShape?: string
   timeRange?: JsonRecord
   summary?: JsonRecord
+  /** Record collection relative to the delivered value, independent of its file or inline location. */
+  recordPath?: string
   /** Producer-owned field semantics copied by the contract compiler for materialized records. */
   fields?: readonly AiClientToolOutputField[]
   /** Producer-guaranteed record order; never inferred by the delivery layer. */
@@ -358,7 +360,11 @@ const resolveSessionFiles = (
   return files
 }
 
-const cleanupPartialFile = async (
+/** A successful legacy receipt can omit ok. Explicit rejection cannot commit an artifact. */
+export const isAcceptedFileWrite = (receipt: { ok?: boolean } | null | undefined) =>
+  receipt != null && receipt.ok !== false
+
+export const cleanupPartialFile = async (
   files: AiClientToolSessionFileApi | undefined,
   path: string,
   state: SessionFileDeliveryState,
@@ -564,7 +570,7 @@ const resolveMaterializedDeliveryPolicy = (
       allowInline: true,
       requireExactInline: false,
       inlineBytes: DEFAULT_MAX_INLINE_BYTES,
-      preferInline: false,
+      preferInline: true,
     }
   }
   if (output.audience === 'model-evidence') {
@@ -694,7 +700,7 @@ const materializeArtifact = async <TPreview>(
     })
     deliveryState = 'opened'
     if (options.call.signal?.aborted) throw createAbortError()
-    if (uploaded?.ok === false) throw new Error('session file upload was rejected')
+    if (!isAcceptedFileWrite(uploaded)) throw new Error('session file upload was rejected')
     const fileRef = uploaded?.uri || files.toUri(path)
     if (sourceBackingPolicy && (!fileRef?.startsWith('fs://') || fileRef !== files.toUri(path))) {
       throw new Error('session source upload returned a different reference')
@@ -744,9 +750,10 @@ const materializeRecordStream = async <T>(
   const previewLimit = clampInteger(limits.previewLimit, 0, 10, DEFAULT_PREVIEW_LIMIT)
   const fallbackSampleLimit = clampInteger(
     limits.fallbackSampleLimit,
-    1,
+    0,
     20,
-    DEFAULT_FALLBACK_SAMPLE_LIMIT,
+    // Zero previews also suppress failure samples unless the producer explicitly opts in.
+    previewLimit === 0 ? 0 : DEFAULT_FALLBACK_SAMPLE_LIMIT,
   )
   const retainedSampleLimit = Math.max(previewLimit, fallbackSampleLimit)
   const encoder = new TextEncoder()
@@ -759,7 +766,9 @@ const materializeRecordStream = async <T>(
   let totalBytes = 0
   let count = 0
   let uploaded = false
-  let inlineCandidate = !!output?.audience
+  const forcedFile = mode === 'file'
+  let inlineCandidate = mode !== 'inline'
+    && !forcedFile
     && policy.allowInline
     && (policy.preferInline || !files)
   let usingFile = !!files && !inlineCandidate
@@ -793,7 +802,7 @@ const materializeRecordStream = async <T>(
         maxBytes,
         signal: uploadController.signal,
       })
-      if (result?.ok === false) throw new Error('session file upload was rejected')
+      if (!isAcceptedFileWrite(result)) throw new Error('session file upload was rejected')
     } catch (error) {
       throw new RecordFileWriteError(error)
     }
@@ -894,7 +903,7 @@ const materializeRecordStream = async <T>(
             maxBytes,
             signal: uploadController.signal,
           })
-          if (result?.ok === false) throw new RecordFileWriteError(
+          if (!isAcceptedFileWrite(result)) throw new RecordFileWriteError(
             new Error('session file upload was rejected'),
           )
           uploaded = true
@@ -982,7 +991,8 @@ const materializeRecordStream = async <T>(
     const fallbackLimitReason = complete || (producerComplete && !policy.required)
       ? undefined
       : (limitReason || (count > retainedSamples.length ? 'sample' : undefined))
-    const unavailable = policy.allowFile && (!files || !!fileErrorCode)
+    const unavailable = !!fileErrorCode
+      || (policy.allowFile && !files && !sourceExact && !!limitReason)
     return createDeliveryData({
       producedFile: false,
       delivery: 'inline-sample',
@@ -1090,6 +1100,7 @@ const mergeDeliveryResult = <T>(
           truncated: data.truncated,
           returned: data.count,
         },
+        ...(stream.recordPath ? { recordPath: stream.recordPath } : {}),
         ...(bindingFields.length ? { fields: bindingFields } : {}),
         ...(stream.ordering ? { ordering: stream.ordering } : {}),
       }]
@@ -1116,6 +1127,7 @@ const mergeDeliveryResult = <T>(
           truncated: data.truncated,
           returned: data.sample.length,
         },
+        ...(stream.recordPath ? { recordPath: stream.recordPath } : {}),
         ...(bindingFields.length ? { fields: bindingFields } : {}),
         ...(stream.ordering ? { ordering: stream.ordering } : {}),
       }]
@@ -1316,16 +1328,21 @@ const mergeArtifactResult = <TPreview>(
   const displayedCount = sourcePreview?.displayedCount
   const returnedCount = recordSet?.returnedCount ?? displayedCount
   const modelSample = artifact.modelSample ?? sourcePreview?.modelSample
-  const materializedOutputBindings: AiClientToolOutputBinding[] = delivery.producedFile && delivery.fileRef
+  const carrier = delivery.producedFile && delivery.fileRef
+    ? {
+        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
+        ref: delivery.fileRef,
+        ...(delivery.path ? { path: delivery.path } : {}),
+      }
+    : bindableInlineSource ? { path: '$.data.presentationSource' } : undefined
+  const materializedOutputBindings: AiClientToolOutputBinding[] = carrier
     ? [{
         name: binding.name,
         ...(binding.type ? { type: binding.type } : {}),
         ...(binding.label ? { label: binding.label } : {}),
         ...(binding.audience ? { audience: binding.audience } : {}),
         ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
-        ref: delivery.fileRef,
-        ...(delivery.path ? { path: delivery.path } : {}),
+        ...carrier,
         ...(recordPath ? { recordPath } : {}),
         shape: binding.shape,
         mediaType: artifact.mimeType,
@@ -1337,32 +1354,11 @@ const mergeArtifactResult = <TPreview>(
         requestSatisfied,
         exhaustive,
         displayTruncated,
+        ...(artifact.requestedRange ? { requestedRange: artifact.requestedRange } : {}),
         ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
         ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
       }]
-    : bindableInlineSource
-      ? [{
-          name: binding.name,
-          ...(binding.type ? { type: binding.type } : {}),
-          ...(binding.label ? { label: binding.label } : {}),
-          ...(binding.audience ? { audience: binding.audience } : {}),
-          ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-          path: '$.data.presentationSource',
-          ...(recordPath ? { recordPath } : {}),
-          shape: binding.shape,
-          mediaType: artifact.mimeType,
-          ...(recordCount === undefined ? {} : { recordCount }),
-          ...(totalCount === undefined ? {} : { totalCount }),
-          ...(displayedCount === undefined ? {} : { displayedCount }),
-          complete,
-          truncated,
-          requestSatisfied,
-          exhaustive,
-          displayTruncated,
-          ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
-          ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
-        }]
-      : []
+    : []
   // Materialized presentation is an additional carrier; preserve producer-authored invocation bindings first.
   const existingBindingNames = new Set<string>()
   const existingOutputBindings = normalizeAiClientToolOutputBindings([
@@ -1561,6 +1557,19 @@ const withoutInlineSource = (result: JsonRecord, path: string): JsonRecord => {
   return copy
 }
 
+const replaceSourceBinding = (result: JsonRecord, binding: AiClientToolOutputBinding): JsonRecord => {
+  const replace = (values: unknown) => Array.isArray(values)
+    ? values.map(value => isRecord(value) && value.name === binding.name ? binding : value)
+    : values
+  const evidence = result.evidence
+  return {
+    ...result,
+    outputBindings: replace(result.outputBindings),
+    ...(isRecord(evidence) && Array.isArray(evidence.outputBindings)
+      ? { evidence: { ...evidence, outputBindings: replace(evidence.outputBindings) } } : {}),
+  }
+}
+
 /** Backs an explicitly permitted typed source before the reply guard can discard its records. */
 const materializeDeclaredStructuredSources = async (
   result: unknown,
@@ -1577,36 +1586,45 @@ const materializeDeclaredStructuredSources = async (
     const outputs = options.outputs?.filter(output => output.name === binding.name) || []
     const output = outputs.length === 1 ? outputs[0] : undefined
     const path = binding.path
+    const inline = output?.delivery === 'inline' && output.audience === 'reusable-source'
     if (!output || output.type !== 'structured-data'
-      || (output.delivery !== 'auto' && output.delivery !== 'file')
+      || (!inline && output.delivery !== 'auto' && output.delivery !== 'file')
       || binding.type !== output.type || binding.shape !== output.shape
       || binding.mediaType !== output.mediaType || binding.audience !== output.audience
-      || !/\bjson\b/i.test(output.mediaType) || !binding.fields?.length
+      || !/\bjson\b/i.test(output.mediaType)
       || binding.ref || !path || !/^\$(?:\.[A-Za-z_][A-Za-z0-9_-]*)+$/.test(path)
-      || !normalizeAiClientToolRecordPath(binding.recordPath)
+      || (!inline && (!binding.fields?.length || !normalizeAiClientToolRecordPath(binding.recordPath)))
       || bindings.filter(candidate => candidate.name === binding.name).length !== 1
       || bindings.some(candidate => candidate !== binding && candidate.path && (
         candidate.path === path || candidate.path.startsWith(`${path}.`) || path.startsWith(`${candidate.path}.`)
       ))) continue
-    if (output.audience !== 'model-evidence'
+    if (!inline && output.audience !== 'model-evidence'
       && !resolveMaterializedDeliveryPolicy(output, options.call.presentationCapabilities).allowFile) continue
     if (output.delivery === 'auto' && replyBudget === undefined) continue
     const selected = resolveAiClientToolBindingPath(delivered, path)
     if (!selected.resolved || selected.values.length !== 1) continue
     const logicalSource = selected.values[0]
-    if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
+    if (inline) {
+      if (binding.sourceDigest || binding.complete !== true || binding.truncated || logicalSource == null) continue
+    } else if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
     let content: string | undefined
     try {
       content = JSON.stringify(logicalSource)
     } catch {
       continue
     }
+    if (content === undefined) continue
+    if (inline) {
+      // Hash the exact JSON value at the carrier path, including quotes around string values.
+      const sourceDigest = await createSha256SourceDigest(new TextEncoder().encode(content))
+      if (sourceDigest) delivered = replaceSourceBinding(delivered, { ...binding, sourceDigest })
+      continue
+    }
     const requiresFile = output.delivery === 'file'
     const exceedsAutoReplyBudget = output.delivery === 'auto'
       && replyBudget !== undefined
-      && content !== undefined
       && content.length > replyBudget
-    if (content === undefined || (!requiresFile && !exceedsAutoReplyBudget)) continue
+    if (!requiresFile && !exceedsAutoReplyBudget) continue
     const artifact = createAiClientToolArtifact({
       content,
       mimeType: output.mediaType,
@@ -1628,19 +1646,7 @@ const materializeDeclaredStructuredSources = async (
     const { path: inlinePath, ...sourceBinding } = binding
     const backedBinding = { ...sourceBinding, ref: delivery.fileRef, sourceDigest: digest,
       sourceDigestProfile: delivery.sourceDigestProfile }
-    const replace = (values: unknown) => Array.isArray(values)
-      ? values.map(value => isRecord(value) && value.name === binding.name ? backedBinding : value)
-      : values
-    delivered = withoutInlineSource(delivered, inlinePath!)
-    delivered.outputBindings = replace(delivered.outputBindings)
-    if (isRecord(delivered.evidence)) {
-      delivered.evidence = {
-        ...delivered.evidence,
-        ...(Array.isArray(delivered.evidence.outputBindings)
-          ? { outputBindings: replace(delivered.evidence.outputBindings) }
-          : {}),
-      }
-    }
+    delivered = replaceSourceBinding(withoutInlineSource(delivered, inlinePath!), backedBinding)
   }
   return delivered
 }

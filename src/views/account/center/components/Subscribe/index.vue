@@ -37,7 +37,8 @@ function handleHeaderAction(type: string) {
     <p class="notification-settings__intro-text">{{ $t('PersonalCenter.deliveryHint') }}</p>
 
     <div class="notification-settings__card">
-      <a-spin :spinning="loading">
+      <slot v-if="loading && $slots.loading" name="loading" />
+      <a-spin v-else :spinning="loading">
         <!-- 公共表格会缓存插槽名；异步渠道改变列结构时重新建立动态列插槽。 -->
         <j-pro-table
           :key="displayedTypes.join('|')"
@@ -47,7 +48,7 @@ function handleHeaderAction(type: string) {
           :data-source="providers"
           :no-pagination="true"
           :body-style="{ padding: 0 }"
-          :scroll="{ x: 220 + displayedTypes.length * 130, y: false }"
+          :scroll="{ x: 'max-content', y: false }"
           class="notification-settings__table"
         >
           <template #headerCell="{ column }">

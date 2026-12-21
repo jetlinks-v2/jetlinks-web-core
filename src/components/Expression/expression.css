@@ -12,6 +12,7 @@
 .expression-token { border-radius:4px; box-decoration-break:clone; -webkit-box-decoration-break:clone }
 .expression-token.is-reference { display:inline-block; max-width:100%; vertical-align:baseline; line-height:18px; color:var(--expression-reference-ink); background:var(--expression-reference-bg); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 9%,transparent); padding:2px 5px; white-space:normal; font-size:13px; font-weight:400; outline:none }
 .expression-token.is-reference.is-parameter { color:var(--expression-parameter-ink); background:var(--expression-parameter-bg); box-shadow:inset 0 0 0 1px color-mix(in srgb,#8863b8 16%,transparent) }
+.expression-token.is-reference.is-unavailable { color:var(--warning,#d89614) }
 .expression-token.is-reference.is-related,.expression-token.is-reference:focus-visible { box-shadow:0 0 0 1px var(--accent); background:var(--accent-soft) }
 .expression-token__icon { display:inline-block; color:currentColor; font-size:12px; margin-right:4px; vertical-align:0; line-height:1 }
 .expression-token.is-function { color:var(--expression-function-ink); font-weight:500 }

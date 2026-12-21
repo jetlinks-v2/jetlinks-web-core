@@ -8,7 +8,7 @@ import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 const require = createRequire(import.meta.url)
 function load(path) {
   const output = buildSync({ entryPoints: [resolve(import.meta.dirname, path)], bundle: true, platform: 'node', format: 'cjs',
-    external: ['vue', '@jetlinks-web/vite/*'], write: false }).outputFiles[0].text
+    external: ['vue'], write: false }).outputFiles[0].text
   const module = { exports: {} }
   new Function('require', 'module', 'exports', output)(require, module, module.exports)
   return module.exports
@@ -51,6 +51,19 @@ function host(t, mode, submit) {
   return { form, renderer, reportKey: items[1].key }
 }
 
+test('creation excludes conditional candidates while instance forms retain grants from the source', () => {
+  const scoped = bindEntityProperties([properties[0],
+    property('customFields.a.shared', 'string', { appliesTo: { terms: [{ column: 'region', termType: 'eq', value: 'east' }] } }),
+    property('customFields.b.shared', 'string', { appliesTo: { future: true } }),
+  ], 'organization')
+  const create = createEntityForm(options({ bindings: scoped, mode: 'create' }))
+  assert.deepEqual(create.fields.map(field => field.key), [bindings[0].key])
+  assert.deepEqual(create.layout.sections.map(section => section.id), ['basic'])
+  assert.deepEqual(create.toPatch({ [bindings[1].key]: 'not authorized' }), {})
+  const existing = createEntityForm(options({ bindings: scoped, mode: 'update' }))
+  assert.deepEqual(new Set(existing.fields.map(field => field.key)), new Set(scoped.map(item => item.key)))
+})
+
 test('entity creation collects and saves initial values while updates collect only changed fields', async t => {
   const writes = [], create = host(t, 'create', async values => writes.push(values))
   const initial = { name: 'Prefilled organization', customFields: { maintenance: { report: 'Initial report' } } }
@@ -66,6 +79,28 @@ test('entity creation collects and saves initial values while updates collect on
   assert.deepEqual(update.form.collect(), { customFields: { maintenance: { report: '' } } })
   await update.renderer.save()
   assert.deepEqual(writes[2], { customFields: { maintenance: { report: '' } } })
+})
+
+test('subject and application contributions never compete for the same authorized group', () => {
+  const contributions = ['subject', 'application'].map(scope => ({
+    id: scope, scope, contractVersion: 1, point: 'entity:org:information', label: () => scope, source: { extensionKey: 'a' },
+  }))
+  for (const scope of ['subject', 'application']) {
+    const form = createEntityForm(options({ bindings: [bindings[1]], contributions,
+      context: { subject: { type: 'org', id: '1' }, ...(scope === 'application' ? { application: { businessTypeId: 'a' } } : {}) } }))
+    assert.deepEqual(form.layout.sections.map(section => section.label), [scope])
+    assert.equal(form.conflicts.length, 0)
+  }
+})
+
+test('accepted canonical values remain the form baseline after saving', async t => {
+  let reportKey
+  const state = host(t, 'update', async () => ({ values: { [reportKey]: 'Canonical report' } }))
+  reportKey = state.reportKey
+  state.renderer.session.commit(reportKey, '  Canonical report  ')
+  await state.renderer.save()
+  assert.equal(state.renderer.session.value(reportKey), 'Canonical report')
+  assert.equal(state.renderer.session.dirty.value, 0)
 })
 
 test('entity creation with untouched initial values persists through the real test-service', { skip: !process.env.TEST_SERVICE_URL }, async t => {
@@ -114,6 +149,28 @@ test('one source identity and exact path retain dotted field IDs and same-name g
   const form = createEntityForm(options())
   assert.equal(form.values[bindings[3].key], '9007199254740992.123456789')
   assert.deepEqual(form.toPatch({ [bindings[3].key]: '9007199254740992.123456790' }), { customFields: { online: { 'limit.high': '9007199254740992.123456790' } } })
+})
+
+test('business modules scope same-name fields by explicit application context and receive original semantics', () => {
+  const property = { id: 'customFields.spec.contact', name: 'Contact', valueType: { type: 'string' }, expands: { semanticId: 'urn:test:contact' } }
+  const contributions = entityFormContributions([
+    { moduleId: 'property', entityFormExtensions: { data: { point: 'entity:space:information', businessTypeIds: ['property-profile'], contractVersion: 1,
+      source: { extensionKey: 'spec' }, label: () => 'Property', fieldUI: { contact: { renderer: 'property/contact' } } } } },
+    { moduleId: 'fire', entityFormExtensions: { data: { point: 'entity:space:information', businessTypeIds: ['fire-profile'], contractVersion: 1,
+      source: { extensionKey: 'spec' }, label: () => 'Fire', fieldUI: { contact: { renderer: 'fire/contact' } } } } },
+  ])
+  const context = { subject: { type: 'space', id: 'S1' }, application: { id: 'application-a', businessTypeId: 'property-profile', modelRevision: 2 } }
+  const form = createEntityForm(options({ point: 'entity:space:information', businessTypeId: 'property-profile', context,
+    bindings: bindEntityProperties([property], 'application-a'), contributions }))
+  assert.deepEqual(form.layout.sections.map(section => section.label), ['Property'])
+  assert.equal(form.conflicts.length, 0)
+  assert.equal(form.fields[0].renderer, 'property/contact')
+  assert.equal(form.fields[0].renderContext.property.expands.semanticId, 'urn:test:contact')
+  assert.deepEqual(form.fields[0].renderContext.application, context.application)
+  const dynamic = createEntityForm(options({ point: 'entity:space:information', businessTypeId: 'unknown-dynamic',
+    bindings: bindEntityProperties([property], 'dynamic'), contributions }))
+  assert.equal(dynamic.fields.length, 1)
+  assert.equal(dynamic.fields[0].renderer, undefined)
 })
 
 test('module load order never changes section order or produces duplicate fields', () => {

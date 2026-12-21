@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import { useEditFocus } from './useEditFocus'
 import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SaveFeedback from './SaveFeedback.vue'
@@ -73,13 +74,7 @@ const inputRef = ref<{ focus(options?: FocusOptions): void }>()
 const triggerRef = ref<HTMLButtonElement>()
 let generation = 0
 
-function restoreFocus() {
-  void nextTick(() => {
-    const target = triggerRef.value
-    const document = target?.ownerDocument
-    if (target && (!document || document.activeElement === document.body || rootRef.value?.contains(document.activeElement))) target.focus({ preventScroll: true })
-  })
-}
+const restoreFocus = useEditFocus(rootRef, triggerRef)
 
 async function startEdit() {
   if (props.disabled || submitting.value) return

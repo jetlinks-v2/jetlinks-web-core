@@ -9,7 +9,7 @@
 | 账号中心 | `account/index.vue`、`account/center/index.vue` | 用户资料、密码、绑定、通知、个人 Token | [四入口个人中心](#账号中心)：复用账号、身份、SSO、令牌与通知能力 |
 | 认证结果 | `account/identity-result/index.vue` | 身份认证结果展示 | 页面级反馈和回跳 |
 | 数据能力实验室 | `data-capability/lab/index.vue` | 数据能力调试和验证 | 使用前核验能力注册中心与请求契约 |
-| 初始化首页 | `init-home/index.vue`、`init-home/Basic/index.vue` | 首次初始化项目、基础信息、菜单和角色 | 具备初始化流程状态，不等同普通管理页 |
+| 初始化首页 | `init-home/index.vue`、`init-home/Basic/index.vue`、`init-home/Menu/index.vue` | 首次初始化基础配置、按归属分组的菜单，以及私有化初始数据 | 具备初始化流程状态，不等同普通管理页 |
 | 登录与重登录 | `login/index.vue`、`relogin/index.vue` | 登录、记住登录和会话恢复 | 登录页支持模块通过 `--jet-login-bg-image` 设置默认背景；私有化基础配置的自定义图优先。依赖认证、验证码和请求重连流程 |
 | 微应用 | `mirco/iframe/index.vue`、`mirco/SubAppRedirect/index.vue` | 微应用 iframe 和跳转 | 核验宿主传参、路由和安全边界 |
 | OAuth | `oauth/index.vue`、`oauth/WeChat.vue` | OAuth 授权与回调 | 依赖授权 API 和回跳参数 |
@@ -17,7 +17,8 @@
 | 分享授权 | `share/authorize/index.vue` | 分享资源授权 | 核验分享上下文和权限动作 |
 | Token 跳转 | `TokenJump/index.vue` | 带 Token 的入口跳转 | 入口参数和登录初始化边界 |
 | 校验弹窗/页面 | `verify/index.vue` | 二次身份校验 | 通常由请求错误链路触发，不单独复制请求逻辑 |
-| 错误页 | `Error/403.vue`、`Error/404.vue` | 无权限和路由不存在反馈 | 使用统一错误态和回退约定 |
+| 项目工作台 | `workbench/index.vue` | 项目运行态工作台（项目管理视角、建设引导、异常概览与快捷入口） | [workbench/README.md](./workbench/README.md)：与 `/overview` 分工、统一权限门控与 v1 实施计划 |
+| 错误页 | `Error/403.vue`、`Error/404.vue` | 无权限和路由不存在反馈 | 普通 403 与 404 提供「返回首页」按钮，通过 `Error/navigation.ts` 使用 location 严格跳转到 `/#/`；无菜单 403（`reason=no-menu`）保持无按钮仅展示账号信息 |
 
 ## 基础配置与初始化共享布局
 
@@ -25,11 +26,29 @@
 
 `login/components/LoginPageLayout.vue` 的实际桌面登录页让表单前的留白优先收缩，窗口较矮时只让登录栏按需滚动，保证验证码、其他登录方式和备案号均可到达；移动端保留页面滚动，设置预览仍使用独立画布尺寸。9200 登录页实测：1280×720 时整页高度由 852px 降至 720px；1280×600 只有左栏滚动，390×500 可滚动到备案号。登录入口和设置预览相关测试 53 项、改动文件样式检查通过。仅改 CSS，未执行全量 `pnpm build` 或 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`（均在运行时前端目录执行）。
 
-运行时 `/system/Basis` 与 `/init-home` 共享纵向卡片、逐行配置和登录页 / 顶栏草稿预览。设置页的外观和地图按区块页内编辑、取消和保存，接口基础地址继续逐项保存；初始化页统一校验提交；窄屏外观字段与预览上下排列。SaaS 支持修改页签图标，仅对平台 `admin` 超管开放备案信息和登录背景，`base-path` 始终隐藏；私有化将 `base-path` 标为“接口基础地址”。主题及菜单布局不再作为本页编辑项，已有配置原样保留。组件契约见 [PlatformSettings](../components/PlatformSettings/README.md)。
+运行时 `/system/Basis` 与 `/init-home` 共享纵向卡片、逐行配置和登录页 / 顶栏草稿预览。设置页的外观、地图和接口基础地址均按区块页内编辑、取消和保存；初始化页统一校验提交；窄屏外观字段与预览上下排列。SaaS 支持修改页签图标，仅对平台 `admin` 超管开放备案信息和登录背景，`base-path` 始终隐藏；私有化将 `base-path` 标为“接口基础地址”。主题及菜单布局不再作为本页编辑项，已有配置原样保留。组件契约见 [PlatformSettings](../components/PlatformSettings/README.md)。
 
 Owning modules：`runtime-ui/jetlinks-web-core` 的 `src/components/PlatformSettings`、`src/hooks/usePlatformSettings.ts`、`src/hooks/useSystemPlatformSettings.ts`、`src/views/init-home`；`runtime-ui/modules/authentication-manager-ui/views/system/Basis`；`runtime-ui/modules/saas-runtime-ui/components/Tenant`。字段注册契约移到 core 公共入口，原入口兼容转导出；core 不导入 SaaS 业务。保存沿用 `front` / `amap` / `paths`，合并当前变更，保留隐藏字段、未知字段、主题和布局；失败保留草稿，成功后回读失败只刷新，不重复写入。
 
 初始化保留 `submitBasic()`，按基础配置 → 菜单 → 角色 → 角色分组 → 初始数据 → 初始化标记顺序执行。`useInitialization.ts` 控制互斥、失败提示和按钮恢复；`Role/useInitializationRoles.ts`、`initData/useInitializationData.ts` 保留原有内容和载荷，修正异常导致 Promise 不结束、中间接口失败仍继续写入的问题。任一步失败停止后续步骤，已完成的接口写入不会回滚。
+
+菜单初始化由 `init-home/data/index.ts` 按归属和菜单编码合并。同一归属下的模块贡献合并到同一分组，运行时与业务应用的同名分组各自保留，再由 `init-home/Menu/index.vue` 分批提交。已有环境恢复菜单时需要按实际菜单记录核对父级及菜单归属，因为初始化会重新写入目标归属的菜单。
+
+`node --test tests/moduleMenuLayout.test.mjs tests/projectNavigation.test.mjs tests/applicationShell.test.mjs` 覆盖菜单合并、导航及应用壳层，共 29 项通过。9100 的管理员页面已验证系统设置、菜单管理及「组织与用户 → 人员管理」可打开。全量 `vue-tsc` 仍有既有诊断，合并逻辑无诊断。
+
+### 初始化页精简与菜单按归属展示
+
+- **结论与目标**：`ui/jetlinks-web-core` 初始化页不再引入或执行「角色初始化」（原有 `src/views/init-home/Role/`、`data/RoleData.ts`、角色图片与接口代码保留不删）；所有非私有化部署（`!isPrivateDeployment()`，即 `VITE_APP_ENVIRONMENT` 非空）同步隐藏「初始化数据」并不挂载 `<InitData>`、跳过 `data` 提交步骤，仅私有化部署保留；菜单初始化预览按顶层 `owner` 使用页签区分「基础菜单」（`iot` / 默认 `OWNER_KEY`）与「应用菜单」（`app`），保留后端分批提交契约。
+- **影响范围与 owning module**：仅 `ui/jetlinks-web-core`；不修改 `ui/modules/saas-manager-ui`、`runtime-ui/` 或后端接口。
+- **关键代码落点**：
+  - `src/views/init-home/index.vue`、`src/views/init-home/useInitialization.ts#createInitializationSteps`：移除 `Role` 引用与 `role`/`roleGroup` 步骤；依据 `src/utils/deployment.ts#isPrivateDeployment` 控制 `<InitData>` 挂载、提交步骤（私有化 `basic → menu → data → finish`，非私有化 `basic → menu → finish`）及顶部提示文案（`PlatformSettings.initHint` / `PlatformSettings.initHintWithoutData`）。
+  - `src/views/init-home/Menu/utils.ts`、`src/views/init-home/Menu/index.vue`：新增 `groupMenusByOwner`、`countLeafMenus`、`resolveActiveMenuOwner`、`resolveMenuDisplayName`、`applyMenuDefaults`、`buildInitMenuPayloads`；仅展示非空 `owner` 分组页签及各组叶子数量（顺序固定 `iot` → `app` → 其余非空 `owner`），补齐 `a-spin` 加载态、加载失败重试（阻断空菜单提交）、三语列头与多语言菜单名展示；`initMenu` 继续按顶层 `owner` 并行调用 `updateMenus(menus, owner)`，且不原地修改 `USER_CENTER_MENU_DATA.buttons`。
+  - `src/locales/lang/{zh,en,ja}.json`：更新 `PlatformSettings.initHint`，新增 `PlatformSettings.initHintWithoutData` 与 `InitMenu.*` 词条。
+  - `tests/initHome.test.mjs`：覆盖 SFC/样式/三语编译校验、私有化与非私有化挂载及提交流程、`owner` 分组排序与计数、单组隐藏空页签、空态、加载失败重试与按 `owner` 批量提交。
+- **验证结果与剩余风险**：
+  - `node --test ui/jetlinks-web-core/tests/initHome.test.mjs` 8/8 通过；跨模块兼容回归 `tests/agentPagePoints.test.mjs`（菜单采集用例）与 `ui/modules/authentication-manager-ui/tests/systemBulletinRuntimeManagement.test.mjs`（权限过滤提取用例）通过；`node scripts/check-ui-style.mjs --files jetlinks-web-core/src/views/init-home/index.vue jetlinks-web-core/src/views/init-home/Menu/index.vue` 通过；`vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 中改动文件无诊断（`Basic/components/upload/` 保留 4 条既有诊断）；定向生产构建 `node --max_old_space_size=8192 ../node_modules/vite/bin/vite.js build --outDir /tmp/jetlinks-init-home-build -- --module-name authentication-manager-ui` 通过（23.95s）；`git diff --check` 通过。工作区无独立 lint 脚本。
+  - 待验证风险：单测使用模拟接口与组件替身，未连接真实后端提交初始化，亦未在真实浏览器复核私有化 / 非私有化打包页面；另外 `ui/` 下当前仍由 `modules/saas-manager-ui/index.ts` 覆盖 `/init-home` 路由，联调核心初始化页时需确认对应装配入口。
+- **Git commit / PR**：`pending`。
 
 SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `basic` 之后，以摘要卡片和 `JlDrawerShell` 呈现。`useTenantDomain.ts` 与 `TenantDomainWizard.vue` 复用于摘要抽屉和旧域名页面，保留 `system/Domain` 别名。解析校验、证书上传、生效检测仍使用既有分步保存接口；关闭抽屉清除本地文件选择并刷新摘要，重新打开恢复服务器进度。删除二次确认；写入后刷新失败仅提供状态刷新。初始化不追加域名步骤。
 
@@ -75,6 +94,8 @@ SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `ba
 
 无 token 时，`openRelogin` 直接拒绝创建弹窗；`src/package.ts` 的 `initAxios.tokenExpiration` 在私有化续登模式下比较失败请求携带的 token 与当前 token，取消旧凭证请求的迟到 401，避免退出后或新登录会话再次被旧请求打断。之后的新会话仍可正常续登，SaaS 保留直接跳转登录页的行为。范围仅为 runtime core，使用请求库公开回调，不修改依赖、后端或路由配置，也不依赖可视化模块。
 
+主动退出清理会话时（`jumpLogin` -> `resetSessionStores` -> `useUserStore().init()`），同页 hash 跳转尚未卸载布局组件：`src/layout/components/useHeaderNotice.ts`、`src/views/account/center/components/StationMessage/useStationMessage.ts` 与 `src/views/account/center/components/StationMessage/components/NotificationRecord/useNotificationRecords.ts` 在 `userInfo.id` 被清空或 `alarmUpdateCount` 重置为 `0` 时仅清理本地状态并使在途请求失效，不再触发 `/notify/channel/all`、`/notifications/providers` 或消息查询。验证：`node --test` 覆盖 `headerNotice`、`messageCenterView`、`personalCenterFlows`、`noticeUtils`、`noticeDataSource`、`fixedNotificationScope`、`loginNavigation`、`relogin` 共 179/179 通过，改动行无新增 `vue-tsc` 诊断，`git diff --check` 通过；未连接真实后端浏览器实测，commit/PR `pending`。
+
 验证：`node --test tests/relogin.test.mjs` 的 9 项测试通过，复用真实 Vue 生命周期、Pinia、国际化、`initAxios` 和已安装的 `AxiosService`，覆盖资源清理、并发取消、退出及新登录后的迟到 401、成功续登重试、下一会话续登和 SaaS 行为；`node scripts/test-application-runtime.mjs` 的 135 个场景通过。在 9202 私有化服务的隔离浏览器 origin 上，使用真实弹窗、登录页和三个后端 `/user/detail` 401 验证：退出一次后原请求与排队请求均取消，进入登录页后放行挂起响应，三个请求均结束且弹窗总打开次数保持 1、当前弹窗数为 0；未提交真实账号登录。
 
 静态与编译检查：续登入口、弹窗和请求初始化的定向 Vite 生产编译、`git diff --check` 通过。`pnpm exec vue-tsc --noEmit -p tsconfig.json` 仍有 549 项既有诊断；编译进程以只读源码覆盖方式对照修复前版本，同为 549 项，无新增错误位置或错误类型（原有 `handleReconnect` 可选类型错误的对象摘要随回调签名变化）。当前未配置 lint 脚本；完整 `pnpm build:standalone` 未重跑，下文记录的既有 8GB 堆内存不足限制仍需发布前验证。
@@ -94,7 +115,10 @@ SaaS 自定义域名由 `saas-runtime-ui` 追加到 `system/basis:basic` 的 `ba
 ### 导航与布局
 
 - `useCenter.ts` 负责当前用户资料、四页导航和辅助弹窗。`query.tab`、Store 页签和顶部消息定位保持兼容；旧 `Security`、`Sso`、`BindThirdAccount` 链接回到基本信息，`HomeView` 继续遵循应用用户限制。
-- 优先通过 `useOptionalProjectSecondaryMenu` 注册“个人中心 / 消息”两组菜单；无框架菜单时使用 `ProjectSecondaryMenu`。分组使用 Ant `Menu/SubMenu`，一级使用用户和消息图标，二级使用系统 `icon-yuandian`，展开、选中与悬停继承公共菜单样式。
+- 个人中心修改密码以服务端布尔结果确认成功，失败时保留当前会话，成功后使用统一登录跳转。消息详情打开期间合并同一条消息的重复定位，关闭后仍未读的通知可再次从铃铛列表打开。Chromium 使用接口夹具验证了密码拒绝、成功退出和再次打开通知的行为。
+- 优先通过 `useOptionalProjectSecondaryMenu` 注册“个人中心 / 消息”两组菜单；独立入口无框架菜单时使用 `ProjectSecondaryMenu`。运营端工作台从头像菜单进入各页，SaaS 包装层传入 `hide-navigation` 隐藏页内分组菜单，仍通过 `query.tab` 切换内容。分组使用 Ant `Menu/SubMenu`，一级使用用户和消息图标，二级使用系统 `icon-yuandian`，展开、选中与悬停继承公共菜单样式。
+- 导航回归覆盖运营端嵌入的四个页签、共享组件独立打开及项目框架菜单。运营端 `9100` 已实测基本信息、个人令牌与消息中心不显示页内分组菜单。SaaS 模块构建和样式检查通过。
+- 运营端包装层使用 `embedded` 时，个人中心使用 `PageContainer` 的 `pure` 模式并按内容撑高。通知／公告页签留在消息内容区域，使工作台面包屑、分类页签和白色内容区按顺序排列。独立入口沿用 `FullPage` 和 `PageChrome`。Chromium 使用接口夹具验证 1440px 和 390px 下基本信息、个人令牌、消息中心的留白，以及通知／公告切换。
 - 分组菜单通过公共 `--layout-menu-item-active-line-width` 变量关闭旧紧凑菜单的侧边选中线，选中背景、文字和图标沿用公共样式。
 - 四页共用 `centerLayout.less` 的内容宽度、左右边距和响应式规则。个人令牌保留摘要插图并向卡片边缘渐隐；基本信息依据原型采用无额外插图区的资料布局。
 - 基本信息采用单对象详情工作区：无需主筛选，首屏为“左侧姓名/账号/账号 ID，右侧头像 → 角色/组织/创建时间/最近登录 → 登录方式列表”。资料使用 `ContentPanel` 和 `Descriptions`，四个资料项使用语义图标，登录方式的普通图标使用统一浅色方形背景；姓名使用 `InputEditable` 就地编辑，头像使用 `ImageUpload` 裁剪，密码与联系方式使用现有弹窗，登录绑定操作在各行右侧；保持中等信息密度和现有侧栏，不增加统计卡或额外侧栏。

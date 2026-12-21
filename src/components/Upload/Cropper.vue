@@ -31,12 +31,12 @@
 <script setup lang="ts">
 import 'vue-cropper/dist/index.css'
 import { VueCropper } from 'vue-cropper';
-import { fileUpload } from '@jetlinks-web-core/api/comm';
+import { useCropUpload } from './useCropUpload'
 import i18n from '@jetlinks-web-core/locales';
 
 defineOptions({ name: 'UploadCropper' })
 
-const props = defineProps({
+defineProps({
   img: {
     type: String
   },
@@ -48,31 +48,8 @@ const props = defineProps({
 
 const emit = defineEmits(['cancel', 'ok'])
 
-const imgUrl = ref()
-const cropper = ref()
-const loading = ref(false)
-
-const ok = () => {
-  cropper.value.getCropBlob(async (data: Blob) => {
-    let formData = new FormData()
-    formData.append('file', data, new Date().getTime() + '.jpg')
-
-    imgUrl.value = data
-    loading.value = true
-    fileUpload(formData).then(res => {
-      if (res.success) {
-        emit('ok', res.result.accessUrl)
-      }
-    }).finally(() => {
-      loading.value = false
-    })
-  })
-
-}
-
-const cancel = () => {
-  emit('cancel')
-}
+const { loading, cropper, cancel, ok } = useCropUpload(() => true, {
+  complete: url => emit('ok', url),
+  cancel: () => emit('cancel')
+})
 </script>
-
-<style scoped></style>

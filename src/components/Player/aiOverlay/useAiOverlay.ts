@@ -30,7 +30,7 @@ export function useAiOverlay(
   }) as Ref<AiOverlaySnapshot>;
 
   let source: AiOverlaySource | undefined | null;
-  let ttlTimer: ReturnType<typeof window.setInterval> | null = null;
+  let ttlTimer: number | null = null;
   let startToken = 0;
 
   const getLogger = () =>

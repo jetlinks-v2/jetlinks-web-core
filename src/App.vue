@@ -2,6 +2,7 @@
   <ConfigProvider
     :locale="language[componentLanguage]"
     :componentsLocale="componentsLocale[componentLanguage]"
+    :auto-insert-space-in-button="componentLanguage === 'zh'"
     :IconConfig="iconConfig"
     :TableConfig="runtimeTableConfig"
     :theme="themeConfig"
@@ -14,7 +15,7 @@
   </ConfigProvider>
 </template>
 <script setup lang="ts">
-import { ConfigProvider } from '@jetlinks-web/components'
+import { ConfigProvider } from './components/base'
 import { paginationThemeComponents, runtimeTableConfig } from './components/CorePagination/defaults'
 import PageRouteView from '@jetlinks-web-core/components/PageRouteView/index.vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
@@ -22,8 +23,8 @@ import enUs from 'ant-design-vue/es/locale/en_US'
 import jaJP from 'ant-design-vue/es/locale/ja_JP'
 import { Modal, theme as antdTheme } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import componentsZhCN from '@jetlinks-web/components/es/locale/zh-CN'
-import componentsEnUS from '@jetlinks-web/components/es/locale/en-US'
+import componentsZhCN from './components/base/locale/zh-CN'
+import componentsEnUS from './components/base/locale/en-US'
 import componentsJa from './locales/componentsJa'
 import theme from '@theme-config'
 import { useAuthStore, useMenuStore, useSystemStore } from '@jetlinks-web-core/store';
@@ -34,7 +35,12 @@ import { usesShareSession } from '@jetlinks-web-core/router/types'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
 import MicroShareDocument from './views/share/MicroShareDocument.vue'
 import { setToken } from "@jetlinks-web/utils";
-import { consumeLogoutLoginEntry, LOGOUT_AUTH_QUERY_KEYS } from '@jetlinks-web-core/router/login-session'
+import {
+  consumeLogoutLoginEntry,
+  isAuthorizationEntryPath,
+  isAuthorizationEntryUrl,
+  LOGOUT_AUTH_QUERY_KEYS,
+} from '@jetlinks-web-core/router/login-session'
 import { installEdgeImageProxy } from '@jetlinks-web-core/utils/edge-image-proxy'
 import {
   getBaseApi,
@@ -88,7 +94,16 @@ const language = {
 }
 
 const componentsLocale = {
-  en: componentsEnUS,
+  en: {
+    ...componentsEnUS,
+    ProTable: {
+      ...componentsEnUS.ProTable,
+      pagination: {
+        ...componentsEnUS.ProTable?.pagination,
+        page: 'Items {0} - {1} / Total ',
+      },
+    },
+  },
   zh: componentsZhCN,
   ja: componentsJa
 }
@@ -181,12 +196,14 @@ const clearUrlAuthQuery = () => {
   const routeQuery = route.query || {}
   const shouldClearRouteQuery =
     Object.prototype.hasOwnProperty.call(routeQuery, 'token') ||
-    Object.prototype.hasOwnProperty.call(routeQuery, 'from')
+    Object.prototype.hasOwnProperty.call(routeQuery, 'from') ||
+    Object.prototype.hasOwnProperty.call(routeQuery, 'loginRedirect')
 
   if (shouldClearRouteQuery) {
     const nextQuery = { ...routeQuery }
     delete nextQuery.token
     delete nextQuery.from
+    delete nextQuery.loginRedirect
     router.replace({
       query: nextQuery,
       hash: route.hash
@@ -197,10 +214,11 @@ const clearUrlAuthQuery = () => {
   if (window.location.hash.includes('?')) {
     const [hashPath, hashQuery = ''] = window.location.hash.split('?')
     const params = new URLSearchParams(hashQuery)
-    if (!params.has('token') && !params.has('from')) return
+    if (!params.has('token') && !params.has('from') && !params.has('loginRedirect')) return
 
     params.delete('token')
     params.delete('from')
+    params.delete('loginRedirect')
     const nextHash = params.toString() ? `${hashPath}?${params.toString()}` : hashPath
     window.history.replaceState(
       window.history.state,
@@ -216,6 +234,10 @@ const renderEmpty = () => {
 
 watch(() => JSON.stringify(route.query || {}), () => {
   if (changingSessionDocument.value || (isSubApp && usesShareSession(route.meta))) return
+  if (isAuthorizationEntryPath(route.path) || isAuthorizationEntryUrl(window.location)) return
+  // 公开授权页独立消费回调证明，避免把一次性参数写入同源的全局存储。
+  const hashRoute = window.location.hash.startsWith('#/') ? window.location.hash.slice(1) : ''
+  if (route.meta.deferSessionBootstrap || hashRoute && router.resolve(hashRoute).meta.deferSessionBootstrap) return
   const routeQuery = route.query || {}
   const query = Object.keys(routeQuery).length ? routeQuery : parseHashQuery()
 
@@ -228,7 +250,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
   }
 
   Object.entries(query).forEach(([key, value]) => {
-    if (value === undefined) return
+    if (value === undefined || key === 'loginRedirect') return
 
     const storageValue = Array.isArray(value)
       ? value.filter((item) => item !== null).join(',')
@@ -241,7 +263,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
     setToken(query.token as string)
   }
 
-  if (query.token || query.from) {
+  if (query.token || query.from || query.loginRedirect) {
     clearUrlAuthQuery()
   }
 
@@ -252,6 +274,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
       name: query.pNmae as string,
       runtime: query.pRuntime as string,
       id: query.pId as string,
+      organizationId: typeof query.pOrg === 'string' ? query.pOrg : undefined,
     })
   }
 
