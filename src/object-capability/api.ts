@@ -2,7 +2,7 @@ import { getDataCapabilityRequest } from '../data-capability/request'
 import { parseJsonResponseWithPrecision } from '../utils/json'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
-import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
+import type { ObjectCreationModel, ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
 import type { RelationObjectType, RelationObjectPage } from '../types/relation'
 import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
 import type { BusinessTypeDefinition } from './businessTypes'
@@ -20,6 +20,17 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
   const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
   return {
     queryObjects,
+    creation: (type: string, signal?: AbortSignal) => read<ObjectCreationModel>(
+      http.get(`/relation/types/${part(type)}/creation`, undefined, { signal, hiddenError: true })),
+    create: async (model: ObjectCreationModel, input: Record<string, unknown>, signal?: AbortSignal) => {
+      const { objectType, memberId, providerId } = model.member
+      const url = `/relation/types/${part(objectType)}/actions/${part(memberId)}?providerId=${part(providerId)}&contract=${part(model.contract)}`
+      const response = await http.post(url, input, { signal, hiddenError: true }) as { status: number; success?: boolean; message?: string; result: unknown }
+      if (response.status !== 200 || response.success === false) {
+        throw Object.assign(new Error(response.message || String(response.status)), { status: response.status })
+      }
+      return response.result
+    },
     businessTypes: (query: Record<string, unknown>, signal?: AbortSignal) =>
       read<BusinessTypeDefinition[]>(http.post('/ontology/object-types/_query', query, { signal, hiddenError: true })),
     businessTypeDeclarations: (signal?: AbortSignal) =>

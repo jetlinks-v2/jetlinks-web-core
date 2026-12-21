@@ -11,13 +11,16 @@ export function objectPresentationRegistry(entries: ObjectPresentation[], busine
     const unique = <T>(read: (entry: ObjectPresentation) => T[], key: string): T | undefined => {
       const scoped = owners.filter(entry => entry.businessTypes?.length).flatMap(read)
       const values = scoped.length ? scoped : owners.filter(entry => !entry.businessTypes?.length).flatMap(read)
-      if (values.length > 1) console.warn('Conflicting object presentation registrations; using the generic view', { type: typeId, key })
+      if (values.length > 1) console.warn('Conflicting object presentation registrations', { type: typeId, key })
       return values.length === 1 ? values[0] : undefined
     }
     const fields = owners.flatMap(entry => entry.fields)
     const queries = owners.flatMap(entry => Object.entries(entry.queries || {}))
     const entry: ObjectPresentation = {
       typeId,
+      ...(owners.some(entry => entry.create) ? {
+        create: unique(entry => entry.create ? [entry.create] : [], 'create') ?? null
+      } : {}),
       fields: [...new Set(fields.map(field => field.key))].flatMap(key => {
         const field = unique(entry => entry.fields.filter(field => field.key === key), `field:${key}`)
         return field ? [field] : []

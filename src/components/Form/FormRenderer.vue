@@ -83,7 +83,7 @@ const emit = defineEmits<{
 const { t, text, label, root, active, draft, editorHeight, session, dirtyCount, errorCount, firstError, hasWritableFields, registered, editable, maskedFilled, updateDraft, setEditorError, begin, clear, activateValue, activeKeydown, confirm, confirmEditor, cancel, navigate, restoreField, restoreAll, collect, collectChanges, save } = useFormRenderer(props, useSlots(), {
   change: values => emit('change', values), saved: values => emit('saved', values), dirty: dirty => emit('dirty-change', dirty), externalChange: keys => emit('external-change', keys),
 })
-defineExpose({ collect, collectChanges, save, restore: restoreAll, saving: computed(() => session.saving.value) })
+defineExpose({ collect, collectChanges, dirty: computed(() => !!active.value || !!dirtyCount.value), save, restore: restoreAll, saving: computed(() => session.saving.value) })
 </script>
 
 <style scoped>

@@ -5,7 +5,7 @@ import { getByPath } from '../data-capability/utils'
 import { objectCapabilitiesApi } from './api'
 import { objectDataAccess } from './dataAccess'
 import { objectCapabilityId, objectMembers, objectValueSchema, parseObjectCapabilityId, sameObjectMember } from './metadata'
-import type { ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
+import type { ObjectCreationModel, ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
 import type { AggregationQueryParam } from '../types/aggregation'
 
 const owner = { moduleId: 'jetlinks-web-core', providerId: 'object-capabilities' }
@@ -117,7 +117,7 @@ function inputSchema(member: ObjectMember) {
     })) }
 }
 
-function operation(member: ObjectMember): OperationDefinition {
+function operation(member: ObjectMember, creation?: ObjectCreationModel): OperationDefinition {
   const id = objectCapabilityId(member.ref)
   return {
     id, kind: 'operation', version: 1, name: member.name, description: member.description,
@@ -125,6 +125,10 @@ function operation(member: ObjectMember): OperationDefinition {
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
+        if (creation) {
+          return { id: crypto.randomUUID(), capabilityId: id, request, policy: actionPolicy,
+            summary: member.name, impacts: [member.sourceName] }
+        }
         const result = await resolveObjectTargets(config, context, request.signal)
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
@@ -133,15 +137,29 @@ function operation(member: ObjectMember): OperationDefinition {
           policy: actionPolicy, summary: member.name, impacts: [object] }
       },
       execute(prepared, context) {
-        const object = (prepared.request.config as { target: ObjectReference }).target
-        return defer(() => objectCapabilitiesApi(context).command(object, member.ref.providerId, member.ref.id,
-          prepared.request.input || {}, false, context.signal)).pipe(
+        const args = prepared.request.input || {}
+        const api = objectCapabilitiesApi(context)
+        return defer(() => creation ? api.create(creation, args, context.signal)
+          : api.command((prepared.request.config as { target: ObjectReference }).target,
+            member.ref.providerId, member.ref.id, args, false, context.signal)).pipe(
             // 单次命令以成功响应为完成依据。异常和取消不会产生完成事件。
             concatMap(result => [{ type: 'result' as const, result }, { type: 'completed' as const }])
           )
       },
     }),
   }
+}
+
+/** Only mounted in the selected form's local runtime, never in the instance action catalog. */
+export function creationOperation(model: ObjectCreationModel, name: string) {
+  const { member: ref, metadata } = model
+  const member: ObjectMember = {
+    ref: { type: ref.objectType, providerId: ref.providerId, kind: 'action', id: ref.memberId },
+    name: metadata.name || metadata.id, description: metadata.description === metadata.id ? undefined : metadata.description,
+    metadata, sourceName: name,
+    schema: objectValueSchema(metadata.output)
+  }
+  return { member, definition: operation(member, model) }
 }
 
 /** One built-in adapter for every object type; business modules only contribute original semantics and presentations. */
@@ -168,7 +186,7 @@ export function createObjectCapabilityProvider(): DataCapabilityProvider {
       async resolve(id, context) { const member = await resolve(id, context); return member && member.ref.kind !== 'action' ? source(member) : undefined },
     },
     dynamicOperations: { namespace: 'object.action',
-      async discover(context) { return { operations: (await discover(context)).filter(m => m.ref.kind === 'action').map(operation) } },
+      async discover(context) { return { operations: (await discover(context)).filter(m => m.ref.kind === 'action').map(member => operation(member)) } },
       async resolve(id, context) { const member = await resolve(id, context); return member?.ref.kind === 'action' ? operation(member) : undefined },
     },
   }

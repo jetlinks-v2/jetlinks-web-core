@@ -4,7 +4,7 @@ import type { DataCapabilityRuntime, PersistedOperationBinding, PreparedOperatio
 import { isValueBinding } from '../data-capability/utils'
 
 /** Provider freezes the target; editing again always requires fresh preparation. */
-export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBinding | undefined>>, runtime: () => DataCapabilityRuntime | undefined, onEvent?: (event: OperationEvent) => void) {
+export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBinding | undefined>>, runtime: () => DataCapabilityRuntime | undefined, onEvent?: (event: OperationEvent) => void, onDispatchError?: (error: unknown) => void) {
   const input = shallowRef<Record<string, unknown>>({}), prepared = shallowRef<PreparedOperation>()
   const impacts = shallowRef<unknown[]>([])
   const resolvedInput = shallowRef<Record<string, unknown>>()
@@ -50,7 +50,7 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
           if (event.type === 'completed') completed.value = true
           onEvent?.(event)
         },
-        error(error) { if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined } },
+        error(error) { if (current === generation) { onDispatchError?.(error); failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined } },
         complete() { if (current === generation) { busy.value = false; prepared.value = undefined } },
       })
       return true

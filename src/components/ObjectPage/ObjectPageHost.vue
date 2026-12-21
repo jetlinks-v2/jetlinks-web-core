@@ -39,9 +39,12 @@ defineExpose({ beforeLeave, refresh, context, headerItems, save: () => child.val
 <template>
   <section class="object-page-host">
     <ObjectPageHeader v-if="showHeaderItems && headerItems.length" :items="headerItems" :context="context" @open="!context.preview && context.active && emit('open', $event)" />
-    <a-alert v-if="!available || failed" type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
+    <template v-if="!available || failed">
+    <slot name="unavailable" />
+    <a-alert type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
       <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="context.active && !context.preview && canFallback" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
     </a-alert>
+    </template>
     <Suspense v-else :key="`${identity}:${attempt}`">
       <component ref="child" :is="page!.component" v-bind="context" @open="!context.preview && context.active && emit('open', $event)" @dirty-change="emit('dirty-change', $event)" />
       <template #fallback><a-skeleton active :paragraph="{ rows: 4 }" /></template>

@@ -80,7 +80,7 @@ function accept() {
   publish(value)
   return value
 }
-defineExpose({ accept })
+defineExpose({ accept, dirty: computed(() => renderer.value?.dirty) })
 </script>
 <template>
   <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="form.validate" :readonly="locked" :show-actions="false" @change="change">
