@@ -27,8 +27,6 @@ const resources = {
 
 维护组件输出 `changed({ added? })`、`busy(boolean)`、`close`。宿主只承载原位面板、保护保存中的关闭、在 changed 后重新读取事实；added 是当前浏览端新增的对象ID，不能直接当作事实入图。可选 `summary` 接收边的 `attributes` 及 `compact`，只读显示来源权限名称；`editable(attributes)` 表达实例入口是否可编辑。本体宿主不解释资产权限字段。维护器的 `directions` 显式声明可维护方向，未声明时兼容仅正向；`ObjectRelationContext.reverse` 表示当前主体位于规范终点，不交换写入身份或建立反向关系副本。
 
-公共维护器的`assetRelation.*`文案由core的中、英、日基础词库提供，消费者无需复制组件内部文案。权限名称继续使用资产来源返回的名称。
-
 正向沿用所属模块注册的维度选择器；反向固定当前维度对象，使用基础关系服务的来源对象分页目录选择资产对象，每页50条、虚拟滚动及服务端名称搜索。已关联核对通过同一规范关系的反向分页查询读取，额外保留本次待变更对象，不将已加载缓存冒充完整集合。绑定核验使用有界对象批次与 `$metadata.relations` 的实例链接，权限为空仍可证明绑定存在，owner和自定义角色保持原值；不按业务类型、显示名称或权限数量推断关系。资产ID由声明的 `assetIdProperty` 映射，新增、修改与解除仍调用原资产接口，`multiple` 仅约束每项资产的维度端，不限制反向资产集合。未加载或不可读取的对象不进入解除集合，失败继续保留草稿并禁止提交。
 
 `GET /assets/settings/{assetType}/{dimensionType}` 决定单多选和权限编辑；details 回查已有绑定，新增用 bind、已有权限用 PUT permission、解除用 unbind。权限按目标独立，可显式复制到其他已选非 owner 目标；不自动授全部权限、不递归绑定下级。原资产入口校验调用者权限与目标范围，前端不另算有效权限。owner 只读，既有自定义 relation 保留，界面不提供任意角色修改。
