@@ -8293,3 +8293,35 @@ test('bounded analytical measure projection keeps one selected ordering and defa
   assert.notEqual(unknown.complete, true)
   assert.ok(!unknown.outputBindings?.some((binding: any) => binding.fields?.some((field: any) => field.role === 'measure')))
 })
+
+
+test('declared exact inline reusable values receive their own digest without promoting preview siblings', async () => {
+  const value = '{"input":{"query":"black clothing","topK":12}}'
+  const binding = { name: 'conditions', type: 'structured-data' as const, mediaType: 'application/json',
+    shape: 'example.criteria', audience: 'reusable-source' as const, path: '$.conditions', complete: true, truncated: false }
+  const preview = { ...binding, name: 'preview', path: '$.preview', audience: 'model-evidence' as const }
+  const result = { success: true, complete: true, truncated: false, conditions: value, preview: 'preview',
+    outputBindings: [binding, preview], evidence: { verified: true, outputBindings: [binding, preview] } }
+  const output = { name: binding.name, type: binding.type, shape: binding.shape, mediaType: binding.mediaType,
+    audience: binding.audience, delivery: 'inline' as const }
+  const options = { call: { id: 'inline-conditions', toolName: 'anonymous-producer' },
+    outputs: [output, { ...output, name: 'preview', audience: 'model-evidence' as const }] }
+  const delivered = await deliverAiClientToolResult(result, options) as any
+  const expected = `sha256:${createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex')}`
+  assert.equal(delivered.outputBindings[0].sourceDigest, expected)
+  assert.equal(delivered.evidence.outputBindings[0].sourceDigest, expected)
+  assert.equal(delivered.outputBindings[0].ref, undefined)
+  assert.equal(delivered.conditions, value)
+  assert.equal(delivered.outputBindings[1].sourceDigest, undefined)
+  assert.equal('sourceDigest' in result.outputBindings[0], false)
+  for (const changed of [
+    { ...binding, complete: false, truncated: true },
+    { ...binding, shape: 'wrong.shape' },
+    { ...binding, sourceDigest: 'sha256:' + '0'.repeat(64) },
+  ]) {
+    const response = await deliverAiClientToolResult({ ...result, outputBindings: [changed] }, options) as any
+    assert.equal(response.outputBindings[0].sourceDigest, 'sourceDigest' in changed ? changed.sourceDigest : undefined)
+  }
+  const duplicate = await deliverAiClientToolResult({ ...result, outputBindings: [binding, binding] }, options) as any
+  assert.ok(duplicate.outputBindings.every((item: any) => !item.sourceDigest))
+})
