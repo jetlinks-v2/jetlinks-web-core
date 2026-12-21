@@ -10,7 +10,7 @@ export interface ObjectReference {
 
 /** 原来源的可选上下文角色投影；不表示已执行或获得权限。 */
 export interface ObjectLink {
-  relationId: string
+  relationId?: string | null
   semantic?: string
   related: ObjectReference
   reverse?: boolean

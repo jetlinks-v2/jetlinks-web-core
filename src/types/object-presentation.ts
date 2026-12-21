@@ -66,7 +66,15 @@ export interface ObjectPresentationField {
   open?: (object: { id: string; [key: string]: unknown }) => void
 }
 
+export interface ObjectGoalNavigation {
+  label?: string
+  open?: (owner: ObjectReference, key: string) => void | Promise<void>
+  create?: () => void | Promise<void>
+}
+
 export interface ObjectPresentation {
+  /** Optional source-specific navigation, no rule module or business routing in the object host. */
+  goals?: (target: ObjectReference) => ObjectGoalNavigation | Promise<ObjectGoalNavigation>
   /** '*' contributes source-wide member and section presentations, not an object type. */
   typeId: string
   fields: ObjectPresentationField[]

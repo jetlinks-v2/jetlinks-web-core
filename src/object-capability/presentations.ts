@@ -30,6 +30,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[]): Map<s
       directory: unique(owners.flatMap(entry => entry.directory ? [entry.directory] : []), 'directory'),
       detail: unique(owners.flatMap(entry => entry.detail ? [entry.detail] : []), 'detail'),
       record: unique(owners.flatMap(entry => entry.record ? [entry.record] : []), 'record'),
+      goals: unique(owners.flatMap(entry => entry.goals ? [entry.goals] : []), 'goals'),
       open: unique(owners.flatMap(entry => entry.open ? [entry.open] : []), 'open'),
       lineage: owners.some(entry => entry.lineage)
     }
