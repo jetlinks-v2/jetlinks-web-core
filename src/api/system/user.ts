@@ -1,10 +1,16 @@
 import { request } from '@jetlinks-web/core'
+import { getLegacyApplicationPathCode } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 
-/**
- * 获取用户基本信息
- * @returns
- */
-export const detail = () => request.get('/user/detail', undefined, { applicationScope: false })
+/** 账号资料与名单并行请求。旧单段链接只沿用已知父项目域，避免把待识别的应用 ID 当作租户。 */
+export const detail = () => {
+  const code = getLegacyApplicationPathCode()
+  const domain = code && getProjectStorage(code)?.domain
+  return request.get('/user/detail', undefined, {
+    applicationScope: false,
+    ...(code && (!domain || domain === code) ? { tenantDomain: false } : {}),
+  })
+}
 
 // // 获取用户类型
 // export const getUserType_api = () => request.get(`/user/detail/types`);

@@ -31,6 +31,8 @@
 - 弹窗开关、临时输入、一次性表单草稿优先留在组件或 composable；跨页面共享、路由守卫依赖、全局配置和权限上下文才进入 Store。
 - 通过 `storeToRefs` 消费响应式 state，动作从 Store 实例调用；不要在页面复制同一请求或直接改动 Store 内部状态。
 - 服务端数据由 Store action 统一拉取时，说明缓存、刷新和错误策略；涉及项目/业务应用 Scope 时同时核验对应 utils 与请求拦截器。
+- `useBusinessApplicationStore.initialize()` 同步从入口绑定 `menuApplicationId`，同一会话在后台合并加载应用名单。登录、用户资料和菜单均不等待名单。查询失败时跳过自动选应用，可用 `refreshApplications()` 重试。仅应用角色按名单顺序进入首个应用，用户已经离开入口时取消迟到的自动跳转。`init()` 或销毁 Store 时取消旧请求。
+- `useMenuStore.requestedScope` 记录本次会话实际发起的最近一次菜单查询，未请求为 `undefined`，项目和租户为 `false`，应用为对应 ID。若名单稍后确认旧链接属于应用，已加载项目菜单的页面通过规范应用入口重新导航。若名单明确排除指定应用，则撤销该应用的菜单和按钮权限。
 - `useMenuStore()` 在一次有效菜单请求完成后同步更新路由、按钮权限和 `siderMenus`。仅 SaaS 租户端（云运营端主入口）根据原始菜单数组是否为空选择租户默认导航，模块筛选不会把非空响应切换到租户默认菜单；私有化与项目/应用运行时直接遵循 `/menu/user-own/tree` 返回结果。只有 `initialized` 为真时，`hasResponeMenu` 才能用于选择布局。`firstMenuPath` 只表示服务端可打开的首个业务菜单，`defaultEntryPath` 在 SaaS 租户端空响应时指向租户默认首页、其余场景指向 `firstMenuPath`。两者均随会话重置、不持久化，也不改变私有化与运行端无菜单 403。
 - `useSystemStore` 的主题读取直接使用 `api/account/theme.ts`，共用登录页不因此引入通知注册和平台模块发现；账号 API `api/account/center.ts` 保留相同主题接口导出及请求 Scope。
 - `useSystemStore` 统一提供 `languageOptions` 和 `selectLanguage`，实际请求语言与手动偏好分别缓存。普通项目读取 `front.languages`；业务应用仅在登录后的项目配置批量读取中应用该列表，登录页公共配置、分享页配置和嵌入式微应用不覆盖业务应用的语言策略。

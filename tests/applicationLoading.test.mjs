@@ -65,9 +65,16 @@ function environment(t, {
     initialized: false,
     scopeSupported: true,
     currentApplication: undefined,
+    menuApplicationId: undefined,
     async initialize() {
       calls.businessInitializations += 1;
-      return state.initializeBusiness();
+      businessApplication.menuApplicationId = applicationScope;
+      try {
+        return await state.initializeBusiness();
+      } catch (error) {
+        if (error instanceof scope.ApplicationEntryUnavailableError) businessApplication.menuApplicationId = undefined;
+        throw error;
+      }
     },
   };
   const system = {
@@ -199,28 +206,29 @@ test('successful bootstrap completes business initialization and application dis
   assert.equal(e.calls.lists.length, 1);
 });
 
-test('business initialization failures reject bootstrap before application discovery', async t => {
+test('a failed application list does not interrupt discovery or scoped menus', async t => {
   const e = environment(t, { env: { VITE_MICRO_APP: 'true' }, businessRuntime: true });
   const businessFailure = new Error('business scope initialization failed');
   e.state.initializeBusiness = async () => { throw businessFailure; };
-  await assert.rejects(e.startup().bootstrapSession(), error => error === businessFailure);
+  await e.startup().bootstrapSession();
   assert.equal(e.calls.businessInitializations, 1);
-  assert.equal(e.calls.lists.length, 0);
+  assert.equal(e.calls.lists.length, 1);
   assert.equal(e.calls.errors.length, 0);
-  assert.deepEqual(e.calls.menuScopes, []);
+  assert.equal(await e.startup().ensureMenuRoutes({ hasRoute: () => true }, false), true);
+  assert.deepEqual(e.calls.menuScopes, ['application-42']);
 });
 
-test('application entry unavailability rejects bootstrap before application discovery', async t => {
+test('confirmed application denial still prevents loading its menus', async t => {
   const e = environment(t, { env: { VITE_MICRO_APP: 'true' }, businessRuntime: true });
   const entryFailure = new e.scope.ApplicationEntryUnavailableError();
   e.state.initializeBusiness = async () => { throw entryFailure; };
   const startup = e.startup();
-  await assert.rejects(startup.bootstrapSession(), error => error === entryFailure);
+  await startup.bootstrapSession();
   assert.deepEqual(e.runtime().getApplicationRuntimeEntry(), { type: 'application', applicationId: 'application-42' });
   assert.equal(e.businessApplication.initialized, false);
   assert.equal(e.businessApplication.currentApplication, undefined);
   assert.equal(e.calls.businessInitializations, 1);
-  assert.equal(e.calls.lists.length, 0);
+  assert.equal(e.calls.lists.length, 1);
   assert.equal(e.calls.errors.length, 0);
   assert.equal(e.system.layout.title, 'Project');
   assert.deepEqual(e.calls.titleChanges, []);
@@ -228,20 +236,29 @@ test('application entry unavailability rejects bootstrap before application disc
   assert.deepEqual(e.calls.menuScopes, []);
 });
 
-for (const [name, invalidState] of [
-  ['uninitialized', { initialized: false }],
-  ['unsupported', { scopeSupported: false }],
-  ['mismatched', { currentApplication: { id: 'other-application' } }],
-]) {
-  test(`application menu entry rejects ${name} scope and retries only after the requested entry is available`, async t => {
+test('a pending application list cannot delay the first scoped menu or its matching title update', async t => {
+  const e = environment(t, { businessRuntime: true });
+  const pending = deferred();
+  e.state.initializeBusiness = () => pending.promise;
+  const startup = e.startup();
+  await startup.bootstrapSession();
+  assert.equal(await startup.ensureMenuRoutes({ hasRoute: () => true }, false), true);
+  assert.deepEqual(e.calls.menuScopes, ['application-42']);
+  assert.deepEqual(e.calls.titleChanges, []);
+  pending.resolve({ id: 'application-42', name: 'Application 42' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(e.calls.titleChanges, ['Application 42']);
+});
+
+for (const menuId of [undefined, 'other-application']) {
+  test(`application menu rejects target ${menuId} until the requested scope is bound`, async t => {
     const e = environment(t, { businessRuntime: true });
     const startup = e.startup();
     await startup.bootstrapSession();
-    const selected = e.businessApplication.currentApplication;
-    Object.assign(e.businessApplication, invalidState);
+    e.businessApplication.menuApplicationId = menuId;
     await assert.rejects(startup.ensureMenuRoutes({ hasRoute: () => true }, false), e.scope.ApplicationEntryUnavailableError);
     assert.deepEqual(e.calls.menuScopes, []);
-    Object.assign(e.businessApplication, { initialized: true, scopeSupported: true, currentApplication: selected });
+    e.businessApplication.menuApplicationId = 'application-42';
     assert.equal(await startup.ensureMenuRoutes({ hasRoute: () => true }, false), true);
     assert.deepEqual(e.calls.menuScopes, ['application-42']);
   });

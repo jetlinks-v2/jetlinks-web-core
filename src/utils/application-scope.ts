@@ -95,7 +95,8 @@ const statusOf = (value: unknown) => {
   return Number.isFinite(status) ? status : undefined
 }
 
-export const isBusinessApplicationEndpointMissing = (value: unknown) => {
+/** 同时兼容请求异常和 HTTP 成功但业务失败的响应。 */
+export const hasBusinessApplicationStatus = (value: unknown, status: number) => {
   const source = value as {
     status?: unknown
     response?: {
@@ -106,10 +107,12 @@ export const isBusinessApplicationEndpointMissing = (value: unknown) => {
     }
   }
 
-  return statusOf(source?.status) === 404
-    || statusOf(source?.response?.status) === 404
-    || statusOf(source?.response?.data?.status) === 404
+  return statusOf(source?.status) === status
+    || statusOf(source?.response?.status) === status
+    || statusOf(source?.response?.data?.status) === status
 }
+
+export const isBusinessApplicationEndpointMissing = (value: unknown) => hasBusinessApplicationStatus(value, 404)
 
 export const selectApplicationScope = <T extends ApplicationIdentity>(
   applications: T[],
@@ -127,15 +130,13 @@ const hasApplicationId = (value: unknown): value is ApplicationIdentity => (
   isRecord(value) && typeof value.id === 'string' && !!value.id
 )
 
-export const normalizeBusinessApplications = <T extends ApplicationIdentity>(
+/** 启动时必须区分查询异常和有效空名单，后者才表示服务端没有返回可选应用。 */
+export const parseBusinessApplications = <T extends ApplicationIdentity>(
   response: unknown,
-): T[] => {
+): T[] | undefined => {
+  if (!isRecord(response) || response.success === false || Number(response.status) >= 400) return
   if (Array.isArray(response)) {
     return response.filter(hasApplicationId) as T[]
-  }
-
-  if (!isRecord(response)) {
-    return []
   }
 
   const result = response.result
@@ -157,8 +158,13 @@ export const normalizeBusinessApplications = <T extends ApplicationIdentity>(
     return response.data.filter(hasApplicationId) as T[]
   }
 
-  return hasApplicationId(response) ? [response as T] : []
+  return hasApplicationId(response) ? [response as T] : undefined
 }
+
+/** 兼容只消费可选项的调用方，异常响应不提供任何可选应用。 */
+export const normalizeBusinessApplications = <T extends ApplicationIdentity>(response: unknown): T[] => (
+  parseBusinessApplications<T>(response) ?? []
+)
 
 const trimUrlEnd = (value: string) => value.endsWith('/') ? value.slice(0, -1) : value
 
