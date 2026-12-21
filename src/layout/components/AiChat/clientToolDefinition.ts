@@ -17,6 +17,7 @@ import {
   type AiClientToolCanonicalOutputField,
   type AiClientToolClaim,
   type AiClientToolFailureOptions,
+  type AiClientToolMetricDescriptor,
   type AiClientToolOutputBinding,
   type AiClientToolOutputField,
   type AiClientToolOrdering,
@@ -582,6 +583,8 @@ interface ClientToolOutputBase<TResult> {
     fields: readonly AiClientToolOutputField[],
     locale?: string,
   ) => string | undefined
+  /** Metric from this producer read, attached only to the selected output. */
+  resolveMetric?: (result: TResult) => AiClientToolMetricDescriptor | undefined
   optional?: boolean
   /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
   defaultPurpose?: AiClientToolOutputContract['defaultPurpose']
@@ -2485,9 +2488,10 @@ const adaptExecutionResult = async <TResult>(
     const resolvedFields = boundedOutput?.name === output.name ? boundedOutput.fields : fields
     const resolvedOrdering = output.resolveOrdering ? ordering : ordering || output.ordering
     const prepared = prepareMaterializedValue(value, output, resolvedFields, label, resolvedOrdering)
+    const metric = output.resolveMetric?.(execution.data)
     if (prepared) {
       if (materialized) throw createSelectionError(toolId, output.name)
-      materialized = prepared
+      materialized = metric ? { ...prepared, metric } : prepared
       return
     }
     if (output.kind === 'artifact') {
@@ -2497,6 +2501,7 @@ const adaptExecutionResult = async <TResult>(
     inlineValues[slot] = value
     const state: AiClientToolContractOutputState = {
       name: output.name,
+      ...(metric ? { metric } : {}),
       ...(label ? { label } : {}),
       path: outputSlotPath(index),
       ...(Array.isArray(value) ? { recordCount: value.length } : {}),
