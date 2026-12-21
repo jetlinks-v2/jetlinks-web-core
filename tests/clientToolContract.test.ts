@@ -8066,11 +8066,22 @@ test('only an exact declared reusable inline value gains a digest without file o
     assert.deepEqual(delivered.outputBindings, delivered.evidence.outputBindings)
     assert.equal(delivered.outputBindings[0].path, source.path)
     assert.equal(delivered.snapshot, value)
+    const preview = { ...source, name: 'preview', path: '$.preview', audience: 'model-evidence' as const }
+    const siblings = await deliverAiClientToolResult({
+      snapshot: value, preview: value, outputBindings: [source, preview], evidence: { outputBindings: [source, preview] },
+    }, {
+      call: { id: 'mixed', toolName: 'read' },
+      outputs: [descriptor, { ...descriptor, name: 'preview', audience: 'model-evidence' }],
+    }) as any
+    assert.equal(siblings.outputBindings[0].sourceDigest, expected)
+    assert.equal(siblings.outputBindings[1].sourceDigest, undefined)
+    assert.deepEqual(siblings.outputBindings, siblings.evidence.outputBindings)
     const wrong = 'sha256:' + '0'.repeat(64)
     assert.equal((await deliver([{ ...source, sourceDigest: wrong }])).outputBindings[0].sourceDigest, wrong)
     for (const response of [
       await deliver([source, source]), await deliver([source], [descriptor, descriptor]),
-      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, path: '$.missing' }]),
+      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, truncated: true }]),
+      await deliver([{ ...source, path: '$.missing' }]),
       await deliver([source], [{ ...descriptor, shape: 'other' }]),
     ]) assert.equal(response.outputBindings[0].sourceDigest, undefined)
   } finally {
