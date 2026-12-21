@@ -1,4 +1,3 @@
-export { default as ObjectCreationHost } from './ObjectCreationHost.vue'
 export { default as ObjectPageHost } from './ObjectPageHost.vue'
 export { default as ObjectBusinessProfiles } from './ObjectBusinessProfiles.vue'
 export type { ObjectBusinessProfile, ObjectBusinessProfileTypeBinding, ObjectBusinessProfileSource, ObjectBusinessProfilePageContext } from '../../object-capability/business-profiles'

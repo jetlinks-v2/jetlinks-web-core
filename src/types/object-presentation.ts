@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { ObjectCreationModel, ObjectContentEntry, ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
+import type { ObjectCreationRef, ObjectContentEntry, ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
 
 /** Stable source bindings, independent of translated labels and instance values. */
 export interface ObjectSectionRelation {
@@ -82,16 +82,15 @@ export interface ObjectGoalNavigation {
 export interface ObjectCreationProps {
   objectType: string
   businessTypeId?: string
-  model: ObjectCreationModel
-  initial: Record<string, unknown>
+  member: ObjectCreationRef
   active: boolean
   preview: boolean
-  /** The business form owns confirmation and dispatch, or delegates to the standard operation panel. */
-  complete: () => void
+  /** The owning page confirms and submits through its own business API. */
+  complete: (outcome?: 'accepted' | 'completed') => void
   cancel: () => void
 }
 export interface ObjectPresentation {
-  /** Null in the resolved registry marks conflicting registrations and blocks generic submission. */
+  /** Null in the resolved registry marks conflicting registrations and disables the entry. */
   create?: { component: Component<ObjectCreationProps> } | null
   /** Optional source-specific navigation, no rule module or business routing in the object host. */
   goals?: (target: ObjectReference) => ObjectGoalNavigation | Promise<ObjectGoalNavigation>

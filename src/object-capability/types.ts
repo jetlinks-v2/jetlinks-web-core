@@ -155,19 +155,16 @@ export interface ObjectContentEntry {
   state: ObjectMemberState
   related?: boolean
 }
-/** 原类型发布的动作，没有实例目标。 */
-export interface ObjectCreationRef {
+/** 与对象服务的 ObjectMemberReference 对应。 */
+export interface ObjectActionReference {
   objectType: string
   providerId: string
   kind: 'action'
   memberId: string
-  objectId?: never
+  objectId?: string
 }
-export interface ObjectCreationModel {
-  member: ObjectCreationRef
-  metadata: ObjectFunctionMetadata
-  contract: string
-  operation: { completion: 'completed' | 'accepted'; resultMode: string }
+export interface ObjectCreationRef extends ObjectActionReference {
+  objectId?: never
 }
 
 export interface ObjectMemberRef {
