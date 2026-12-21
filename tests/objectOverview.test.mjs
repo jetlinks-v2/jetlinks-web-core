@@ -28,7 +28,7 @@ function load(filename, overrides = {}, cache = new Map()) {
     if (id === 'vue-i18n') return { useI18n: () => ({ t: (key, params) => key === 'source' && params?.name ? `source ${params.name}` : key, locale: vue.ref('zh') }) }
     if (id.endsWith('/operationInputMemory')) return { operationInputMemory: () => ({ key: '', read: () => ({}), remember() {}, forget() {} }) }
     if (id === '@ant-design/icons-vue') return Object.fromEntries(['ThunderboltOutlined', 'InfoCircleOutlined', 'HistoryOutlined', 'DownOutlined', 'PlusOutlined', 'EditOutlined', 'ReloadOutlined', 'MoreOutlined', 'ArrowRightOutlined'].map(key => [key, () => null]))
-    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', '../FeatureTour/index.vue', '../Form/FormRenderer.vue'].includes(id)) return { __esModule: true, default: () => null }
+    if (['./ObjectInputValue.vue', './ObjectReferenceSelect.vue', './ObjectDataExplorer.vue', './ObjectDataTools.vue', './ObjectGoalEntry.vue', '../FeatureTour/index.vue', '../Form/FormRenderer.vue'].includes(id)) return { __esModule: true, default: () => null }
     if (id.startsWith('.')) {
       const target = resolve(dirname(filename), id.endsWith('.vue') ? id : `${id}.ts`)
       return load(existsSync(target) ? target : resolve(dirname(filename), id, 'index.ts'), overrides, cache)
