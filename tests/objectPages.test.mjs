@@ -4,7 +4,7 @@ import * as vue from 'vue'
 import { createDashboardLoader, passthrough } from './helpers/dashboardRuntime.mjs'
 import { createComponentRenderer, flush, walk, textContent } from './helpers/componentRuntime.mjs'
 
-function harness(t) {
+function harness(t, parent) {
   const modules = new Map(), listeners = new Set(), opened = [], received = [], disposed = []
   const registry = { getAllModules: () => modules, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) } }
   const load = createDashboardLoader({ '../utils/module-registry-state': { moduleRegistry: registry }, 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
@@ -19,7 +19,10 @@ function harness(t) {
   } })
   const publish = (definition = { component: Page }) => { modules.set('facility', { moduleId: 'facility', objectPages: { 'facility.summary': { name: () => '设施概览', ...definition } } }); listeners.forEach(fn => fn()) }
   const view = createComponentRenderer(), host = vue.ref()
-  const app = view.renderer.createApp({ setup: () => () => vue.h(Host, { ...props, ref: host, onOpen: object => opened.push(object) }) })
+  const app = view.renderer.createApp({ setup() {
+    if (parent) load('object-capability/useObjectPresentationContext.ts').useObjectPresentationContext(() => parent)
+    return () => vue.h(Host, { ...props, ref: host, onOpen: object => opened.push(object) })
+  } })
   for (const name of ['a-alert', 'a-button', 'a-space', 'a-skeleton']) app.component(name, passthrough(name))
   app.mount(view.root); t.after(() => app.unmount())
   return { ...view, props, load, modules, listeners, opened, received, disposed, host, publish, allow: value => { allowed = value } }
@@ -91,6 +94,27 @@ test('preview is explicit and suppresses host navigation', async t => {
   h.props.preview = true; await flush()
   walk(h.root, node => node.type === 'button')[0].props.onClick(); assert.equal(h.opened.length, 1)
   assert.equal(h.received.at(-1).preview, true)
+})
+
+test('a nested page cannot loosen a read-only or paused parent', async t => {
+  const parent = vue.reactive({ readonly: true, active: true })
+  const h = harness(t, parent)
+  h.props.preview = false
+  h.publish()
+  await flush()
+  const open = () => walk(h.root, node => node.type === 'button')[0].props.onClick()
+  assert.equal(h.received.at(-1).preview, true)
+  open()
+  parent.readonly = false
+  parent.active = false
+  await flush()
+  assert.equal(h.received.at(-1).active, false)
+  open()
+  assert.equal(h.opened.length, 0)
+  parent.active = true
+  await flush()
+  open()
+  assert.equal(h.opened.length, 1)
 })
 
 test('an asynchronous page failure can retry and does not silently replace the saved page', async t => {

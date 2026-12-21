@@ -1,14 +1,16 @@
+import { createComponentLoader } from './helpers/componentRuntime.mjs'
 import { composeStreamOption } from './echartsStreamFixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { transformSync } from 'esbuild'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import * as vue from 'vue'
 
 const require = createRequire(import.meta.url)
+const load = createComponentLoader()
 const component = relative => {
   const filename = resolve(import.meta.dirname, '../src', relative)
   const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
@@ -18,6 +20,7 @@ const component = relative => {
     if (id === 'vue') return vue
     if (id === 'vue-i18n') return { useI18n: () => ({ t: key => key }) }
     if (id === '../../ConditionFilter/value-editors' || id.startsWith('@ant-design/icons-vue')) return {}
+    if (id.startsWith('.')) return load(resolve(dirname(filename), `${id}.ts`))
     return require(id)
   }
   new Function('require', 'module', 'exports', code)(imports, module, module.exports)
@@ -51,11 +54,11 @@ test('history presets and shared range editor submit each valid selection exactl
 
 test('history controls stay compact and charts reveal the native zoom toolbox only on pointer or keyboard entry', () => {
   const range = readFileSync(resolve(import.meta.dirname, '../src/components/RuntimeDiagnostics/history/HistoryRangeControl.vue'), 'utf8')
-  const charts = readFileSync(resolve(import.meta.dirname, '../src/components/RuntimeDiagnostics/history/HistoryMetricCharts.vue'), 'utf8')
+  const charts = readFileSync(resolve(import.meta.dirname, '../src/components/RuntimeDiagnostics/history/HistoryMetricChart.vue'), 'utf8')
   assert.match(range, /class="history-range-trigger" type="text"/)
-  assert.match(charts, /@mouseenter="activeToolboxChart = chart.key"/)
-  assert.match(charts, /@focusin="activeToolboxChart = chart.key"/)
-  assert.match(charts, /toolbox: \{ show: activeToolboxChart\.value === chart\.key/)
+  assert.match(charts, /@mouseenter="toolbox = true"/)
+  assert.match(charts, /@focusin="toolbox = true"/)
+  assert.match(charts, /toolbox: \{ show: toolbox\.value/)
   assert.match(charts, /connectNulls: false/)
 })
 

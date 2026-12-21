@@ -75,20 +75,19 @@ export interface ObjectValueType {
 }
 export interface ObjectValueContext {
   object?: ObjectReference
+  businessTypeId?: string
+  active?: boolean
+  preview?: boolean
+  readonly?: boolean
+  mode?: 'current' | 'history' | 'aggregate' | 'query'
   member?: ObjectMember
   field?: ObjectPropertyMetadata | ObjectFunctionMetadata
   path?: ReadonlyArray<string | number>
 }
 export interface ObjectValuePresentation {
   semanticType: string
-  component: Component<{ value: unknown; metadata?: ObjectValueType; context: ObjectValueContext; compact?: boolean }>
-  /** Edits only the host's draft; business execution stays with the member operation runtime. */
-  editor?: Component<ObjectValueEditorProps>
-}
-export interface ObjectValueEditorProps {
-  field: ObjectPropertyMetadata
-  modelValue?: unknown
-  context?: ObjectValueContext
+  /** Uses the same registered atomic display/editor as forms and operation parameters. */
+  renderer: string
 }
 /** Ordered predicates describe a candidate. The originating service decides instance membership. */
 export interface ObjectApplicability { terms: Array<Record<string, unknown>> }
@@ -156,6 +155,18 @@ export interface ObjectContentEntry {
   state: ObjectMemberState
   related?: boolean
 }
+/** 与对象服务的 ObjectMemberReference 对应。 */
+export interface ObjectActionReference {
+  objectType: string
+  providerId: string
+  kind: 'action'
+  memberId: string
+  objectId?: string
+}
+export interface ObjectCreationRef extends ObjectActionReference {
+  objectId?: never
+}
+
 export interface ObjectMemberRef {
   type: string
   providerId: string
@@ -179,11 +190,14 @@ export interface ObjectOperationViewProps {
   object?: ObjectReference
   binding?: PersistedOperationBinding
   runtime: () => DataCapabilityRuntime | undefined
+  context?: ObjectValueContext
 }
 export interface ObjectMemberViewProps {
   member?: ObjectMember
   value: unknown
   live?: boolean
+  metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata
+  context: ObjectValueContext
 }
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
@@ -192,8 +206,6 @@ export interface ObjectMemberPresentation {
   component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */
   isEmpty?: (value: unknown) => boolean
-  /** Emits close/operation; execution and authorization use the supplied original runtime. */
-  editor?: Component<ObjectOperationViewProps>
   /** Configuration contributes arguments and their declared result model; it never executes the operation. */
   configuration?: {
     component?: Component<ObjectOperationConfigurationProps>
