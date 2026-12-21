@@ -580,6 +580,7 @@ interface ClientToolOutputBase<TResult> {
     result: TResult,
     selectedValue: unknown,
     fields: readonly AiClientToolOutputField[],
+    locale?: string,
   ) => string | undefined
   optional?: boolean
   /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
@@ -2443,7 +2444,7 @@ const adaptExecutionResult = async <TResult>(
     let label = output.label
     if (output.resolveLabel) {
       try {
-        label = normalizedText(output.resolveLabel(execution.data, value, fields || [])) || label
+        label = normalizedText(output.resolveLabel(execution.data, value, fields || [], locale)) || label
       } catch (error) {
         if (executionAuthoredAnalyticalOutput) continue
         throw createSelectionError(toolId, output.name, error)

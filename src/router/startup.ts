@@ -17,7 +17,7 @@ import {
   useUserStore,
 } from '@jetlinks-web-core/store'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
-import { getApplicationIdFromLocation, getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
 import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isSubApp, OpenMicroApp } from '@jetlinks-web-core/utils/consts'
 import { enterDefaultApplication, initializeBusinessApplicationEntry } from './default-entry'
@@ -115,10 +115,7 @@ export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatfo
   const systemStore = useSystemStore()
   const applicationStore = useApplication()
 
-  // 先确认入口，避免首次用户/系统请求把裸应用路径作为租户域名而被拒绝。
-  const selected = isBusinessApplicationRuntime()
-    ? await initializeBusinessApplicationEntry()
-    : undefined
+  if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
 
   if (!Object.keys(userStore.userInfo).length || (resolvePlatformIdentity && !userStore.isCurrentSession())) {
     await userStore.getUserInfo()
@@ -147,12 +144,6 @@ export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatfo
     await applicationStore.queryApplication().catch(() => undefined)
   }
 
-  if (isBusinessApplicationRuntime()) {
-    if (getApplicationRuntimeEntry().type === 'application' && selected) {
-      systemStore.layout.title = selected.name
-      systemStore.changeTitle(selected.name)
-    }
-  }
   return false
 }
 
@@ -188,21 +179,11 @@ export const ensureMenuRoutes = async (
   menuRoutePromise = (async () => {
     const businessApplicationStore = useBusinessApplicationStore()
     const entry = getApplicationRuntimeEntry()
-    const allowDirectApplicationFallback = Boolean(
-      entry.type === 'application'
-      && entry.applicationId === getApplicationIdFromLocation()
-      && businessApplicationStore.initialized
-      && businessApplicationStore.scopeSupported
-      && businessApplicationStore.applications.length === 0,
-    )
-    if (entry.type === 'application'
-      && (!businessApplicationStore.initialized
-        || !businessApplicationStore.scopeSupported
-        || (!allowDirectApplicationFallback && businessApplicationStore.currentApplication?.id !== entry.applicationId))) {
+    if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
       throw new ApplicationEntryUnavailableError()
     }
 
-    // 项目和租户菜单显式禁用应用 Scope，应用菜单只使用已确认的目标。
+    // 权限由当前入口的服务端菜单决定，应用入口始终携带自己的 Scope。
     await menuStore.queryMenus(entry.applicationId || false)
 
     if (menuStore.initialized) {

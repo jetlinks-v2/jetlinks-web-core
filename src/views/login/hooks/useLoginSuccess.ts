@@ -110,8 +110,11 @@ export function useLoginSuccess() {
 
     let loginRedirect: string
     try {
-      if (isBusinessApplicationRuntime()) await initializeBusinessApplicationEntry()
+      if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
       await userStore.getUserInfo()
+      if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
+        throw new ApplicationEntryUnavailableError()
+      }
       if (entry.type !== 'application' && isCloudTenantRuntime() && canUsePlatformEntry(router)) {
         await userStore.resolvePlatformAdmin()
         if (getToken() !== token) return

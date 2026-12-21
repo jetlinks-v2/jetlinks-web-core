@@ -265,6 +265,8 @@ export const useMenuStore = defineStore('menu', () => {
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
 
   let menuRequestId = 0
+  // 首屏挂载前 loading 已为 true。以实际发出的菜单请求区分尚未加载、项目和指定应用。
+  const requestedScope = ref<MenuApplicationScope>()
 
   const requestMenus = (
     hasTerms: boolean = true,
@@ -287,6 +289,7 @@ export const useMenuStore = defineStore('menu', () => {
     const requestedApplicationScope = resolveRequestedApplicationScope(queryOptions.applicationScope)
     const resolvedApplicationScope = resolveMenuApplicationScope(requestedApplicationScope)
 
+    requestedScope.value = resolvedApplicationScope || false
     runtime.loading.value = true
     try {
       const resp = await requestMenus(hasTerms ?? true, resolvedApplicationScope || false)
@@ -342,6 +345,7 @@ export const useMenuStore = defineStore('menu', () => {
   const init = () => {
     // Logout invalidates in-flight responses so the previous account cannot repopulate this store.
     menuRequestId += 1
+    requestedScope.value = undefined
     runtime.init()
   }
 
@@ -371,6 +375,7 @@ export const useMenuStore = defineStore('menu', () => {
     isMenuSourceText,
     menusMap: runtime.menusMap,
     loading: runtime.loading,
+    requestedScope,
     initialized: runtime.initialized,
     firstMenuPath,
     defaultEntryPath,
