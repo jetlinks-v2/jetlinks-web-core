@@ -3,12 +3,14 @@ import { computed, resolveComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ObjectLink, ObjectReference } from '../../object-capability/types'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
+import { goalLinkLabels } from '../../object-capability/objectGoals'
 import { objectOverviewMessages } from './messages'
 
 const props = withDefaults(defineProps<{ link: ObjectLink; roleLabel?: string; disabled?: boolean; interactive?: boolean }>(), { interactive: true })
 const ReferenceButton = resolveComponent('a-button')
 defineEmits<{ open: [object: ObjectReference] }>()
 const { t, locale } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
+const goalRole = computed(() => goalLinkLabels(props.link)?.map(label => t(label)).join(' · '))
 const validity = computed(() => props.link.validity && (Object.hasOwn(props.link.validity, 'to') || props.link.validity.openEnd === true) ? props.link.validity : undefined)
 const time = (value: number) => Number.isFinite(new Date(value).getTime())
   ? new Date(value).toLocaleString(locale.value) : t('unknown')
@@ -17,10 +19,10 @@ const time = (value: number) => Number.isFinite(new Date(value).getTime())
   <div class="object-link">
     <div class="object-link__identity">
       <component :is="interactive ? ReferenceButton : 'span'" class="object-link__reference" v-bind="interactive ? { type: 'link', disabled } : {}" @click="interactive && $emit('open', link.related)"><ObjectTypeIcon :type-id="link.related.type" />{{ link.related.name || link.related.id }}</component>
-      <a-tag v-if="link.role" :title="`${link.role}${link.slotId ? ` · ${link.slotId}` : ''}`">{{ roleLabel || link.role }}</a-tag>
+      <a-tag v-if="link.role" :title="goalRole || [link.role, link.slotId].filter(Boolean).join(' · ')">{{ goalRole || roleLabel || link.role }}</a-tag>
     </div>
     <div class="object-link__details">
-      <template v-if="link.role || link.context">
+      <template v-if="(link.role && !goalRole) || link.context">
         <span>{{ t('participationContext') }}</span>
         <component v-if="link.context" :is="interactive ? ReferenceButton : 'span'" class="object-link__reference" v-bind="interactive ? { type: 'link', disabled } : {}" @click="interactive && $emit('open', link.context!)">{{ link.context.name || link.context.id }}</component>
         <span v-else>{{ t('unknown') }}</span>
