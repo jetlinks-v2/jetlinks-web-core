@@ -1562,10 +1562,43 @@ const withoutInlineSource = (result: JsonRecord, path: string): JsonRecord => {
 }
 
 /** Backs an explicitly permitted typed source before the reply guard can discard its records. */
+/** Exact inline reusable values need their own digest, even beside an already materialized file output. */
+const bindInlineReusableSourceDigests = async (result: unknown, options: DeliverAiClientToolResultOptions) => {
+  if (!isRecord(result) || isFailureResult(result)) return result
+  let delivered = result
+  const bindings = normalizeAiClientToolOutputBindings(result.outputBindings as AiClientToolOutputBinding[])
+  for (const binding of bindings) {
+    const outputs = options.outputs?.filter(output => output.name === binding.name) || []
+    const output = outputs.length === 1 ? outputs[0] : undefined
+    if (!output || output.type !== 'structured-data' || output.delivery !== 'inline'
+      || output.audience !== 'reusable-source' || binding.audience !== output.audience
+      || binding.type !== output.type || binding.shape !== output.shape || binding.mediaType !== output.mediaType
+      || !binding.complete || binding.truncated || binding.ref || !binding.path
+      || !/\bjson\b/i.test(output.mediaType) || binding.sourceDigest
+      || bindings.filter(candidate => candidate.name === binding.name).length !== 1) continue
+    const selected = resolveAiClientToolBindingPath(result, binding.path)
+    if (!selected.resolved || selected.values.length !== 1) continue
+    let content: string | undefined
+    try { content = JSON.stringify(selected.values[0]) } catch { continue }
+    if (content === undefined) continue
+    const digest = await createSha256SourceDigest(new TextEncoder().encode(content))
+    if (!digest) continue
+    const replace = (values: unknown) => Array.isArray(values)
+      ? values.map(value => isRecord(value) && value.name === binding.name ? { ...value, sourceDigest: digest } : value)
+      : values
+    delivered = { ...delivered, outputBindings: replace(delivered.outputBindings),
+      ...(isRecord(delivered.evidence) ? { evidence: { ...delivered.evidence,
+        ...(Array.isArray(delivered.evidence.outputBindings)
+          ? { outputBindings: replace(delivered.evidence.outputBindings) } : {}) } } : {}) }
+  }
+  return delivered
+}
+
 const materializeDeclaredStructuredSources = async (
   result: unknown,
   options: DeliverAiClientToolResultOptions,
 ) => {
+  result = await bindInlineReusableSourceDigests(result, options)
   const budget = options.replyMaxJsonLength
   const replyBudget = typeof budget === 'number' && Number.isFinite(budget) && budget > 0
     ? budget
