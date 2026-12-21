@@ -1,7 +1,13 @@
 import type { ObjectReference } from './types'
 
 export interface ObjectUsageDefinition { id: string; name: string; description?: string; i18nMessages?: Record<string, Record<string, string>> }
-export interface ObjectUsageType { id: string; name: string; description?: string }
+export interface ObjectUsageType {
+  id: string
+  name: string
+  description?: string
+  /** Only a selection hint. Absent on older directories, empty when no source is configured. */
+  sourceTypes?: string[] | null
+}
 export interface ObjectUsageScope { businessTypeId: string; usageId?: string }
 export interface ObjectUsageMember {
   objectType: string; objectId: string; businessTypeId?: string | null; name?: string
