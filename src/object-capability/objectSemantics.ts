@@ -28,17 +28,24 @@ export function isResourceEntry(type?: ObjectDeclaration): boolean {
   return type?.expands?.catalogVisible !== false && isResourceType(type)
 }
 
-/** 主体候选优先服从显式适用范围。原类型仍需来源可见。完整成员引用、旧绑定回显单独读取。 */
-export function isBusinessSubjectCandidate(type: ObjectDeclaration & { id: string }, scope?: readonly string[]): boolean {
+type SubjectDeclaration = ObjectDeclaration & { id: string }
+
+/** 范围可以开放记录和独立实例，但不能使非法的声明生效。 */
+function validInScope(type: SubjectDeclaration, scope?: readonly string[]): boolean {
+  return roles(type) !== undefined && (!scope?.length || scope.includes(type.id))
+}
+
+/** 未指定范围时沿用资源候选。完整成员引用、旧绑定回显单独读取。 */
+export function isBusinessSubjectCandidate(type: SubjectDeclaration, scope?: readonly string[]): boolean {
   if (type.expands?.catalogVisible === false) return false
-  return scope?.length ? scope.includes(type.id) : isResourceType(type)
+  return scope?.length ? validInScope(type, scope) : isResourceType(type)
 }
 
 /** 独立实例可有专用入口，仍须出现在当前来源目录并符合适用范围。 */
-export function businessSubjectTypes<T extends ObjectDeclaration & { id: string }>(
+export function businessSubjectTypes<T extends SubjectDeclaration>(
   types: readonly T[], scope: readonly string[] | undefined, ownType: string
 ): T[] {
-  const own = types.find(type => type.id === ownType && (!scope?.length || scope.includes(type.id)))
+  const own = types.find(type => type.id === ownType && validInScope(type, scope))
   const others = types.filter(type => type.id !== ownType && isBusinessSubjectCandidate(type, scope))
   return own ? [own, ...others] : others
 }
