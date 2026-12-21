@@ -1,6 +1,6 @@
 import { isNumber, isSafeNumber } from 'lossless-json'
 
-export interface SourceSemantics { semanticId?:string; semanticTypes?:string[]; semanticRole?:string }
+export interface SourceSemantics { semanticId?:string; semanticTypes?:string[]; semanticRole?:string; valueKind?:string }
 export interface SourceReference {
   provider: string
   sourceType: string
@@ -13,6 +13,7 @@ export function sourceMatchesSemantics(required:SourceSemantics | undefined, met
   if (!required) return true
   const types = Array.isArray(metadata.semanticTypes) ? metadata.semanticTypes : []
   return (!required.semanticId || required.semanticId === metadata.semanticId)
+    && (!required.valueKind || required.valueKind === metadata.valueKind)
     && (!required.semanticRole || required.semanticRole === metadata.semanticRole)
     && (required.semanticTypes || []).every(type=>types.includes(type))
 }
