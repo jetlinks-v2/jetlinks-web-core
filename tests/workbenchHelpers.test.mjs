@@ -432,7 +432,7 @@ test('workbenchNavigation 严格授权、告警传 recordId 分流、空间传 s
   }
 })
 
-test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id 去重', () => {
+test('mapMarketplaceDeviceRows 兼容 resource 包装、多来源图标、i18nMessages 并按 id 去重', () => {
   const rows = [
     {
       resource: {
@@ -441,9 +441,20 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
         icon: 'font:icon-sensor',
         i18nMessages: { name: { 'zh-CN': '温湿度传感器', en: 'Temp Sensor' } },
       },
+      attachment: { cover: 'https://example.com/ignored.png' },
     },
     { capability: { id: 'tpl-1', name: 'Duplicate' } },
     { id: 'tpl-2', code: 'dev-meter', icon: '  ' },
+    {
+      id: 'tpl-3',
+      name: '网关附件图标',
+      attachment: { iconUrl: 'https://example.com/gateway.png' },
+    },
+    {
+      id: 'tpl-4',
+      name: '模板扩展封面',
+      metadata: { template: { photoUrl: '/images/meter.png' } },
+    },
     { id: '' },
     { resource: { code: 'not-an-id' }, version: { id: 'version-id' } },
     { resource: { id: 'disabled' }, version: { available: false } },
@@ -451,6 +462,8 @@ test('mapMarketplaceDeviceRows 兼容 resource 包装、i18nMessages 并按 id �
   assert.deepEqual(mapMarketplaceDeviceRows(rows, 'zh_CN'), [
     { id: 'tpl-1', name: '温湿度传感器', icon: 'font:icon-sensor' },
     { id: 'tpl-2', name: 'dev-meter' },
+    { id: 'tpl-3', name: '网关附件图标', icon: 'https://example.com/gateway.png' },
+    { id: 'tpl-4', name: '模板扩展封面', icon: '/images/meter.png' },
   ])
   assert.deepEqual(mapMarketplaceDeviceRows(rows, 'en-US')[0], {
     id: 'tpl-1',

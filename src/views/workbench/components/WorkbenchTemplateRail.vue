@@ -20,7 +20,12 @@
         </button>
       </div>
     </div>
-    <div ref="rail" class="wb2-tpl-rail" @scroll.passive="measure">
+    <div
+      ref="rail"
+      class="wb2-tpl-rail"
+      :class="{ 'wb2-tpl-rail--grid': grid }"
+      @scroll.passive="measure"
+    >
       <slot />
     </div>
   </section>
@@ -32,7 +37,11 @@ import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
 
-defineProps<{ title: string; count: string }>()
+const props = defineProps<{
+  title: string
+  count: string
+  grid?: boolean
+}>()
 const emit = defineEmits<{ open: [] }>()
 const { t: $t } = useI18n()
 const rail = ref<HTMLElement | null>(null)
@@ -41,6 +50,11 @@ const hasPrevious = ref(false)
 const hasNext = ref(false)
 
 const measure = () => {
+  if (props.grid) {
+    hasPrevious.value = false
+    hasNext.value = false
+    return
+  }
   const el = rail.value
   if (!el) return
   hasPrevious.value = el.scrollLeft > 1

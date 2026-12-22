@@ -3235,6 +3235,7 @@
       "emptyTitle": "暂无告警记录",
       "emptyDesc": "产生告警后，近 30 天每日新增告警趋势将在此展示",
       "alarmSummary": "条告警 · 今天 {today} 条",
+      "tooltipCount": "{count} 条告警",
       "chartAria": "近 30 天每天新产生的告警",
       "axisStart": "30 天前",
       "axisToday": "今天"

@@ -3243,6 +3243,7 @@
       "emptyTitle": "アラーム履歴がありません",
       "emptyDesc": "アラームが発生すると、直近 30 日間の日別件数がここに表示されます。",
       "alarmSummary": "件のアラーム · 本日 {today} 件",
+      "tooltipCount": "{count} 件のアラーム",
       "chartAria": "過去 30 日間の日別アラーム件数",
       "axisStart": "30 日前",
       "axisToday": "今日"

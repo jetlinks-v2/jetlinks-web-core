@@ -81,14 +81,18 @@ async function mountWorkbench({
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: { getResourceItem: () => null } },
     '@jetlinks-web-core/router': {},
     'vue-router': { useRoute: () => ({ fullPath: '/workbench' }) },
-    '../services/workbenchData.service': { ...service, ...overrides },
+    '../services/workbenchData.service': {
+      fetchWorkbenchAlarmActivity: async () => ({ days: [], total: 0, today: 0 }),
+      ...service,
+      ...overrides,
+    },
     '@jetlinks-web/components': { AIcon: () => h('span') },
     '@jetlinks-web-core/components/IconValue': { IconValueView: () => h('span') },
   }
   const load = createComponentLoader(stubs)
   for (const name of ['Card', 'Collapse', 'ListRow', 'StateView', 'MetricStrip', 'SpaceTreeIllustration',
     'TemplateRail', 'TemplateStartCard', 'Hero', 'AlarmCard', 'DeviceCard', 'SpaceCard', 'SetupCard',
-    'NoticesCard', 'QuickLinksCard', 'CustomizePanel']) {
+    'NoticesCard', 'QuickLinksCard', 'ActivityCard', 'CustomizePanel']) {
     const file = 'Workbench' + name + '.vue'
     const component = load('views/workbench/components/' + file)
     stubs['./' + file] = stubs['./components/' + file] = component
@@ -303,4 +307,94 @@ test('仅设备权限时不渲染空间列，也不查询空间绑定，最近�
   const withSpaces = await service.fetchWorkbenchDevices('offline', { unboundSpaceLabel: '未绑定空间' }, true)
   assert.equal(spaceRequests, 1)
   assert.equal(withSpaces.items[0].spaceName, '—')
+})
+
+test('告警趋势卡片使用 ECharts 柱状图展示近 30 天趋势并在无告警时隐藏图表', async t => {
+  const { app, root } = await mountWorkbench({
+    hiddenBlocks: { act: false },
+    overrides: {
+      fetchWorkbenchAlarmActivity: async () => ({
+        days: [
+          { date: '2026-12-19', label: '12-19', count: 2 },
+          { date: '2026-12-20', label: '12-20', count: 0 },
+          { date: '2026-12-21', label: '今天', count: 3 },
+        ],
+        total: 5,
+        today: 3,
+      }),
+    },
+  })
+  t.after(() => app.unmount())
+
+  const activityText = textContent(root)
+  assert.match(activityText, /告警趋势/)
+
+  let chartNode = null
+  walk(root, node => {
+    if (!chartNode && node.props?.option?.series?.[0]?.type === 'bar') {
+      chartNode = node
+    }
+  })
+  assert.ok(chartNode, 'expected ECharts component with bar series option')
+
+  const option = chartNode.props.option
+  assert.equal(option.tooltip.trigger, 'axis')
+  assert.equal(option.tooltip.axisPointer.type, 'line')
+  assert.equal(option.tooltip.axisPointer.lineStyle.width, 1)
+  assert.equal(option.tooltip.axisPointer.lineStyle.type, 'dashed')
+  assert.equal(option.yAxis.minInterval, 1)
+  assert.deepEqual(option.xAxis.data, ['12-19', '12-20', '今天'])
+  assert.equal(option.series[0].barWidth, '52%')
+  assert.equal(option.series[0].barMaxWidth, 22)
+  assert.deepEqual(option.series[0].data, [2, 0, 3])
+  assert.match(String(option.tooltip.formatter([{ dataIndex: 2 }])), /今天/)
+  assert.match(String(option.tooltip.formatter([{ dataIndex: 2 }])), /3/)
+
+  const empty = await mountWorkbench({
+    hiddenBlocks: { act: false },
+    overrides: {
+      fetchWorkbenchAlarmActivity: async () => ({
+        days: [{ date: '2026-12-21', label: '今天', count: 0 }],
+        total: 0,
+        today: 0,
+      }),
+    },
+  })
+  t.after(() => empty.app.unmount())
+
+  let emptyChartNode = null
+  walk(empty.root, node => {
+    if (!emptyChartNode && node.props?.option?.series) {
+      emptyChartNode = node
+    }
+  })
+  assert.equal(emptyChartNode, null)
+})
+
+test('模板中心设备名称单行省略不折行，场景包使用多列自适应网格', async t => {
+  const less = readFileSync(new URL('../src/views/workbench/workbench.less', import.meta.url), 'utf8')
+  const { css } = await require('less').render(less)
+  assert.match(css, /\.wb2-tpl-dev__name[\s\S]*?white-space:\s*nowrap/)
+  assert.match(css, /\.wb2-tpl-dev__name[\s\S]*?text-overflow:\s*ellipsis/)
+  assert.match(css, /\.wb2-tpl-rail--grid[\s\S]*?repeat\(auto-fill,\s*minmax\(min\(100%,\s*260px\),\s*1fr\)\)/)
+
+  const two = await mountWorkbench()
+  t.after(() => two.app.unmount())
+  const rails = two.byClass('wb2-tpl-rail')
+  assert.equal(rails.length, 2)
+  assert.ok(!rails[0].props.class.includes('wb2-tpl-rail--grid'))
+  assert.ok(rails[1].props.class.includes('wb2-tpl-rail--grid'))
+
+  const five = await mountWorkbench({
+    overrides: {
+      fetchWorkbenchMarketplaceScenes: async () => ({
+        items: Array.from({ length: 5 }, (_, i) => ({ id: 'scene-' + i, name: '场景' + i, algorithms: ['明火检测'] })),
+        total: 5,
+        hasMore: false,
+      }),
+    },
+  })
+  t.after(() => five.app.unmount())
+  assert.equal(five.byClass('wb2-tpl-rail--grid').length, 1)
+  assert.equal(five.byClass('wb2-tpl-scene').length, 5)
 })

@@ -38,34 +38,13 @@
         </small>
       </div>
 
-      <svg
-        class="wb2-bars"
-        width="100%"
-        :height="CHART_HEIGHT + 22"
-        :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT + 22}`"
-        preserveAspectRatio="none"
+      <div
+        class="wb2-activity__chart"
         role="img"
         :aria-label="$t('projectWorkbench.activity.chartAria')"
       >
-        <line x1="0" :y1="CHART_HEIGHT" :x2="CHART_WIDTH" :y2="CHART_HEIGHT" stroke="#eff0f1" />
-        <g v-for="bar in bars" :key="bar.dateKey">
-          <title>{{ bar.tooltip }}</title>
-          <rect
-            :x="bar.x"
-            :y="bar.y"
-            :width="bar.w"
-            :height="bar.h"
-            rx="3"
-            :fill="bar.count > 0 ? '#4096ff' : '#eff0f1'"
-          />
-        </g>
-        <text x="0" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e">
-          {{ $t('projectWorkbench.activity.axisStart') }}
-        </text>
-        <text :x="CHART_WIDTH" :y="CHART_HEIGHT + 16" font-size="11" fill="#8f959e" text-anchor="end">
-          {{ $t('projectWorkbench.activity.axisToday') }}
-        </text>
-      </svg>
+        <Echarts :option="chartOption" :library="chartLibrary" />
+      </div>
     </template>
   </WorkbenchCard>
 </template>
@@ -73,6 +52,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { theme } from 'ant-design-vue'
+import { escape } from 'lodash-es'
+import { BarChart } from 'echarts/charts'
+import { AxisPointerComponent, GridComponent, TooltipComponent } from 'echarts/components'
+import type { EChartsCoreOption } from 'echarts/core'
+import Echarts from '../../../components/Echarts/Echarts.vue'
 import WorkbenchCard, { type WorkbenchCardHeaderConfig } from './WorkbenchCard.vue'
 import WorkbenchStateView from './WorkbenchStateView.vue'
 import type {
@@ -82,9 +67,7 @@ import type {
 
 defineOptions({ name: 'WorkbenchActivityCard' })
 
-const CHART_WIDTH = 860
-const CHART_HEIGHT = 120
-const BAR_GAP = 6
+const chartLibrary = [BarChart, GridComponent, TooltipComponent, AxisPointerComponent]
 
 const props = defineProps<{
   section: WorkbenchAsyncSection<WorkbenchActivitySummary>
@@ -96,6 +79,7 @@ const emit = defineEmits<{
 }>()
 
 const { t: $t } = useI18n()
+const { token } = theme.useToken()
 
 const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
   icon: 'LineChartOutlined',
@@ -106,25 +90,149 @@ const headerConfig = computed<WorkbenchCardHeaderConfig>(() => ({
 
 const formatCount = (value: number): string => Math.round(value).toLocaleString('en-US')
 
-const bars = computed(() => {
-  const list = props.section.data.days
-  const max = Math.max(1, ...list.map(item => item.count))
-  const count = Math.max(1, list.length)
-  const barWidth = (CHART_WIDTH - (count - 1) * BAR_GAP) / count
+const withAlpha = (color: string, alpha: number): string => {
+  const hex = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (hex) {
+    const raw = hex[1]
+    const full = raw.length === 3 ? raw.split('').map(ch => ch + ch).join('') : raw
+    const r = parseInt(full.slice(0, 2), 16)
+    const g = parseInt(full.slice(2, 4), 16)
+    const b = parseInt(full.slice(4, 6), 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  const rgb = color.trim().match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i)
+  if (rgb) return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})`
+  return color
+}
 
-  return list.map((item, index) => {
-    const height = item.count > 0
-      ? Math.max(4, Math.round((item.count / max) * (CHART_HEIGHT - 6)))
-      : 1
-    return {
-      dateKey: item.dateKey,
-      count: item.count,
-      x: (index * (barWidth + BAR_GAP)).toFixed(1),
-      y: CHART_HEIGHT - height,
-      w: barWidth.toFixed(1),
-      h: height,
-      tooltip: `${item.label}: ${item.count}`,
-    }
-  })
+const formatTooltip = (raw: unknown): string => {
+  const entry = (Array.isArray(raw) ? raw[0] : raw) as { dataIndex?: unknown } | undefined
+  const index = typeof entry?.dataIndex === 'number' ? entry.dataIndex : -1
+  const bucket = props.section.data.days[index]
+  if (!bucket) return ''
+  const dateText = index === props.section.data.days.length - 1
+    ? `${bucket.label} · ${$t('projectWorkbench.activity.axisToday')}`
+    : bucket.label
+  const countText = $t('projectWorkbench.activity.tooltipCount', { count: formatCount(bucket.count) })
+  return `<div style="min-width:108px;font-variant-numeric:tabular-nums"><div style="font-size:12px;line-height:18px;color:${token.value.colorTextSecondary}">${escape(dateText)}</div><div style="font-size:13px;line-height:20px;font-weight:600;color:${token.value.colorText};margin-top:2px">${escape(countText)}</div></div>`
+}
+
+const chartOption = computed<EChartsCoreOption>(() => {
+  const days = props.section.data.days
+  const lastIndex = days.length - 1
+  const tickSet = new Set(
+    lastIndex <= 0
+      ? [0]
+      : [
+        0,
+        Math.floor(lastIndex / 4),
+        Math.floor((lastIndex * 2) / 4),
+        Math.floor((lastIndex * 3) / 4),
+        lastIndex,
+      ],
+  )
+  const primary = token.value.colorPrimary || '#1677ff'
+  const labels = days.map((item, index) => (
+    index === lastIndex ? $t('projectWorkbench.activity.axisToday') : item.label
+  ))
+
+  return {
+    animation: false,
+    textStyle: {
+      fontFamily: token.value.fontFamily,
+      fontSize: 11,
+      color: token.value.colorTextTertiary,
+    },
+    grid: {
+      top: 10,
+      right: 10,
+      bottom: 4,
+      left: 4,
+      containLabel: true,
+    },
+    tooltip: {
+      trigger: 'axis',
+      confine: true,
+      backgroundColor: token.value.colorBgElevated,
+      borderColor: token.value.colorBorderSecondary,
+      borderWidth: 1,
+      padding: [8, 10],
+      extraCssText: 'box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08); border-radius: 8px;',
+      axisPointer: {
+        type: 'line',
+        lineStyle: {
+          color: withAlpha(primary, 0.28),
+          width: 1,
+          type: 'dashed',
+        },
+      },
+      formatter: formatTooltip,
+    },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      axisLine: { lineStyle: { color: token.value.colorSplit } },
+      axisTick: {
+        show: true,
+        alignWithLabel: true,
+        length: 3,
+        lineStyle: { color: token.value.colorBorderSecondary },
+      },
+      axisLabel: {
+        color: token.value.colorTextTertiary,
+        fontSize: 11,
+        margin: 8,
+        interval: (index: number) => tickSet.has(index),
+        showMinLabel: true,
+        showMaxLabel: true,
+        hideOverlap: true,
+      },
+    },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      minInterval: 1,
+      splitNumber: 2,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: token.value.colorTextTertiary,
+        fontSize: 11,
+        margin: 8,
+        formatter: (value: number) => formatCount(value),
+      },
+      splitLine: {
+        lineStyle: {
+          type: 'dashed',
+          color: token.value.colorSplit,
+        },
+      },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: days.map(item => item.count),
+        barWidth: '52%',
+        barMaxWidth: 22,
+        itemStyle: {
+          borderRadius: [4, 4, 2, 2],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: primary },
+              { offset: 1, color: withAlpha(primary, 0.45) },
+            ],
+          },
+        },
+        emphasis: {
+          itemStyle: { color: primary },
+        },
+      },
+    ],
+  }
 })
 </script>
