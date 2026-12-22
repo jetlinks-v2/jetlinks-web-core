@@ -33,6 +33,22 @@ export async function loadAgentConversationTextRunner(): Promise<NonNullable<Age
   return runner;
 }
 
+/** Resolve the installed headless task capability without importing a concrete agent UI module. */
+export async function loadAgentConversationTaskRunner(): Promise<NonNullable<AgentConversationProvider['runTask']>> {
+  const findRunner = () => Array.from(moduleRegistry.getAllModules().entries())
+    .flatMap(([moduleId, module]) => Object.entries(module.agentConversationProviders || {})
+      .filter(([, provider]) => typeof provider.runTask === 'function')
+      .map(([key, provider]) => ({ run: provider.runTask!, priority: provider.priority || 0, key: `${moduleId}:${key}` })))
+    .sort((a, b) => b.priority - a.priority || a.key.localeCompare(b.key))[0]?.run;
+  let runner = findRunner();
+  if (!runner) {
+    await useApplication().queryApplication();
+    runner = findRunner();
+  }
+  if (!runner) throw new Error('agent.task.unavailable');
+  return runner;
+}
+
 /** Resolves the installed conversation UI without exposing provider identity to business modules. */
 export function useAgentConversationComponent(
   kind: AgentConversationComponentKind = 'access',

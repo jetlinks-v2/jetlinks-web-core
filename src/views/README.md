@@ -264,3 +264,30 @@ core 下执行 `node --test src/views/account/center/*.test.mjs tests/loginNavig
 发布需要更新使用该 core 的前端静态资源；无新增后端服务重启或数据迁移要求。完整检查可在对应的 `ui/` 或 `runtime-ui/` 工作区执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json` 与 `pnpm build`；当前 core 未配置独立 lint 脚本。
 
 四页改版与清理的实现提交：`d18caf91`，入口为 [PR #232](https://github.com/jetlinks-v2/jetlinks-web-core/pull/232)；运营端配置入口、菜单和联系方式绑定修复的实现提交：`a666b910`，入口为 [PR #233](https://github.com/jetlinks-v2/jetlinks-web-core/pull/233)。目标分支均为 `2.20`。
+
+## 第三方单点授权承接与绑定页升级计划（L）
+
+- **目标**：配合 `authentication-manager-ui`「第三方登录」列表，复制链接与完成回调统一使用 `/sso/authorize/<appId>`，保留旧查询参数链接的读取兼容。授权页与 `account/center/bind/index.vue` 按项目 `code` 保留单点登录与绑定上下文，在「自动建号直登」或「手动绑定/登录绑定」完成后直接进入对应业务平台运行时（无项目选择）。
+- **影响范围与 owning module**：仅 `runtime-ui/jetlinks-web-core` 的 `src/router/{basic.ts,login-session.ts}`、`src/views/sso/authorize/`、`src/views/account/center/bind/`、`src/api/{system/bind.ts,login.ts}`、`src/locales/lang/{zh,en,ja}.json` 及相邻测试；协同 `runtime-ui/modules/authentication-manager-ui` 的 `views/system/ThirdPartyLogin/`；不修改 `ui/` 与后端源码。
+- **验证方式**：`jetlinks-web-core` 与 `authentication-manager-ui` 相关 `node --test`、样式/SFC 检查、目标文件 `vue-tsc`、`pnpm -F jetlinks-web-core build -- --module-name authentication-manager-ui` 与 `git diff --check`。
+
+### 授权与绑定实现
+
+- `src/router/basic.ts` 注册 `/sso/authorize/:appId?`，与 `/account/center/bind` 一样延迟普通会话初始化。`src/router/login-session.ts` 只识别无参数或单个应用 ID 路径段，不放行多段后缀。`src/views/sso/authorize/entry.ts` 优先读取路由参数及 Hash/Pathname 路径，兼容旧链接的 `query.appId`；无有效 ID 时展示错误和「返回登录」。
+- 例如记录 ID `a/b&c#d` 复制为 `/demo/#/sso/authorize/a%2Fb%26c%23d`，完成回调为 `/demo/#/sso/authorize/a%2Fb%26c%23d?authorized=1`（可附加 `next`）。ID 只编码为一个路径段，不再写入查询串。复用 `getApplicationSsoLoginUrl` 发起 `browserHandoff=true`，不覆盖应用的 `autoCreateUser`。回调优先使用项目凭证，缺失时用网关写入的 `X-Access-Token` 补齐项目存储；错误或缺少凭证不进入首页。
+- `src/views/sso/authorize/AuthorizationCard.vue` 统一授权及绑定布局。`src/views/account/center/bind/useBinding.ts` 支持绑定当前账号或以其他已有账号登录绑定，按配置执行 RSA 加密和图片验证码校验。`src/api/system/bind.ts`、`src/api/login.ts` 对绑定请求显式携带目标项目的 `X-Tenant-Domain` 和可用凭证，避免根路径下的默认拦截器覆盖项目身份。登录绑定后写回会话；绑定当前账号不以既有项目凭证覆盖根账号。没有自助注册、团队或项目选择步骤。
+- 仅允许同协议 HTTP(S) 绝对地址或安全站内路径作为目标，排除协议相对地址、带用户信息的 URL 和本站登录、绑定回环。绑定可返回项目授权完成页，完成页不再次回跳到自身。未指定合法目标时回到项目首页或独立部署的基础路径。外部业务域名未限定为固定名单。
+
+### 统一验证（2026-12-22，`runtime-ui/`）
+
+- 路径参数调整后 `node --test` 定向 **130/130**；扩展 **351/355**，失败集合与改动前一致。`thirdPartyLoginMenu.test.mjs` 断言的菜单 owner（实际 `iot`，期望 `cloud`）和 `system/Apply` 所属菜单与现状不符；`basicInfoView.test.mjs` 的按键事件替身缺少 `preventDefault`，且检测到原有 `zh duplicate: query`。未改这些菜单、测试替身或既有词条。
+- `tests/loginNavigation.test.mjs` 覆盖真实路由匹配、特殊字符与重复解码、旧链接、绑定回跳和授权回环拦截、项目与独立部署路径、授权回跳补齐凭证、根路由实际请求头、切换账号、加密、验证码刷新和两种绑定结果。定向和扩展回归命令：
+
+  ```sh
+  node --test modules/authentication-manager-ui/tests/{thirdPartyLoginAuthLink,thirdPartyLoginModel,thirdPartyLoginForm,accountBinding,thirdPartyButtonPermissions}.test.mjs jetlinks-web-core/tests/{loginNavigation,applicationSsoLogin,loginEntry}.test.mjs
+  node --test modules/authentication-manager-ui/tests/{thirdPartyLogin*,accountBinding,thirdPartyButtonPermissions}.test.mjs jetlinks-web-core/tests/{loginNavigation,applicationSsoLogin,loginEntry,relogin,projectRuntimeScope,userSession,projectNavigation,shareAuthorizationRequest}.test.mjs $(find jetlinks-web-core/src/views/account/center -name '*.test.mjs' | sort)
+  ```
+
+- 未配置 `check:ui-style`。用 `vue/compiler-sfc` 编译 5 个 SFC 的脚本、模板与样式，通过；6 份语言 JSON 解析通过，三语新增键对齐（core 20 个，认证模块 4 个）。`./node_modules/.bin/vue-tsc -p <目标>/tsconfig.json --noEmit --pretty false` 两仓均退出 2，`jetlinks-web-core` 260 条、`modules/authentication-manager-ui` 490 条；改动文件 0 诊断，两份日志与路径调整前逐字节相同。
+- `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name authentication-manager-ui` 退出 0，9179 个模块，8.29 秒。两仓 `git diff --check` 通过，均保持 `2.21`，未提交或推送。
+- `modules/visualization-resources/vite-plugin.js` 在模块构建时将播放器依赖外置，模块产物单独加载需要宿主提供依赖。本轮在 Chrome 测试环境通过 import map 提供本地 `xgplayer` 和 `xgplayer-hls` 并模拟网关与 API，新路径、旧查询链接、缺参提示、已登录绑定回跳 4 个场景通过。未验证无宿主依赖的独立发布包、真实网关与微信、钉钉、OAuth2 授权回调。

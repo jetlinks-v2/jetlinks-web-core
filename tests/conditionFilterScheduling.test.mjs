@@ -809,6 +809,29 @@ test('same-turn external changes coalesce, incomplete edits stay quiet and manua
   } finally { h.stop() }
 })
 
+test('closing a cleared multi-select submits the remaining conditions exactly once', async () => {
+  const selected = { column: 'status', termType: 'in', value: [0] }
+  const h = mountFilter({ modelValue: [url('/kept'), selected] })
+  try {
+    await vue.nextTick()
+    const term = h.state.termsModel.find(item => item.column === 'status')
+    const change = value => h.state.onApplyPanelValue(term.key, { ...selected, value }, { close: false, allowEmpty: true })
+    change([])
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0)
+    change([0])
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0, 'reselecting before closing leaves the applied query unchanged')
+    change([])
+    await vue.nextTick()
+    h.state.onValuePanelOpenChange(term.key, false)
+    await vue.nextTick()
+    assert.equal(h.changes.length, 1)
+    assert.deepEqual(h.changes[0].terms.map(({ column, value }) => [column, value]), [['url', '/kept']])
+    assert.equal(h.timers.size, 0)
+  } finally { h.stop() }
+})
+
 test('switching a nullary condition to a comparison retains the draft until its value is complete', async () => {
   const h = mountFilter({ modelValue: [{ column: 'count', termType: 'isnull' }] })
   try {

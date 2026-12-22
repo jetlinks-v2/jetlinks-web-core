@@ -78,12 +78,24 @@ export const EDGE_TOKEN_ROUTE: RouteRecordRaw = {
   component: () => import('@jetlinks-web-core/views/TokenJump/index.vue')
 }
 
+export const SsoAuthorize: RouteRecordRaw = {
+  path: '/sso/authorize/:appId?',
+  name: 'SsoAuthorize',
+  meta: {
+    title: '授权登录',
+    security: RouteSecurityLevel.PUBLIC,
+    deferSessionBootstrap: true,
+  },
+  component: () => import('@jetlinks-web-core/views/sso/authorize/index.vue'),
+}
+
 export const AccountCenterBind: RouteRecordRaw = {
   path: '/account/center/bind',
   name: 'AccountCenterBind',
   meta: {
     title: '第三方',
-    security: RouteSecurityLevel.PUBLIC
+    security: RouteSecurityLevel.PUBLIC,
+    deferSessionBootstrap: true,
   },
   component: () => import('@jetlinks-web-core/views/account/center/bind/index.vue')
 }
