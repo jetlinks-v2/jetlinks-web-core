@@ -1,53 +1,154 @@
 .login-workspace {
   width: 100%;
-  color: var(--jet-theme-text);
+  color: var(--shell-ink-1, #1f2329);
+}
+
+/* 原生胶囊分段器：遵循 DESIGN.md Segmented Controls 规范 */
+.login-mode-segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0.1875rem;
+  height: 2.375rem;
+  border-radius: 999px;
+  background: var(--shell-control-bg, #f2f3f5);
+  margin-bottom: 1.25rem;
+}
+
+.login-mode-segmented__thumb {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: calc(50% - 0.1875rem);
+  height: calc(100% - 0.375rem);
+  border-radius: 999px;
+  background: var(--shell-surface-solid, #ffffff);
+  box-shadow: var(--shadow-shell-tab-active, 0 1px 2px rgb(31 35 41 / 0.1));
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+
+.login-mode-segmented[data-active-index="1"] .login-mode-segmented__thumb {
+  transform: translateX(100%);
+}
+
+.login-mode-segmented__tab {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--shell-ink-2, #4e5969);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.5rem;
+  transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:hover:not(.is-active) {
+    color: var(--shell-ink-1, #1f2329);
+  }
+
+  &.is-active {
+    color: var(--shell-ink-1, #1f2329);
+    font-weight: 600;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline-offset: -1px;
+  }
 }
 
 .login-panel-body {
-  min-height: 15.875rem;
+  min-height: 14.5rem;
 }
 
 .wechat-panel {
   display: flex;
   justify-content: center;
-  min-height: 15rem;
+  min-height: 14rem;
 }
 
 .agreement-row {
-  margin-top: var(--space-4);
-  color: var(--jet-theme-text-secondary);
-  font-size: var(--fs-14);
+  margin-top: 0.875rem;
+  color: var(--shell-ink-2, #4e5969);
+  font-size: 0.75rem;
   line-height: 1.6;
+
+  a {
+    color: var(--jet-theme-primary, #1677ff);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--jet-theme-primary-hover, #4096ff);
+      text-decoration: underline;
+    }
+  }
 }
 
-:deep(.ant-input),
-:deep(.ant-input-affix-wrapper),
-:deep(.ant-input-group-wrapper),
-:deep(.ant-input-group),
-:deep(.ant-input-wrapper),
-:deep(.ant-input-group-addon),
-:deep(.ant-input-password) {
-  height: 3rem !important;
-  min-height: 3rem !important;
-  line-height: 3rem !important;
-  font-size: var(--fs-16) !important;
+/* 登录单行输入控件统一柔雾无框填底、12px 圆角与交互蓝聚焦环 */
+:deep(.login-field-input.ant-input),
+:deep(.login-field-input.ant-input-affix-wrapper),
+:deep(.login-field-input.ant-input-password) {
+  height: 2.75rem !important;
+  min-height: 2.75rem !important;
+  border-radius: var(--shell-radius-inner, 0.75rem) !important;
+  padding-inline: 0.8125rem !important;
+  background: var(--shell-canvas, #f5f6f7);
+  border: 1px solid transparent;
+  box-shadow: none;
+  font-size: 0.875rem !important;
+  transition:
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:hover:not(.ant-input-affix-wrapper-focused):not(.ant-input-status-error):not(.ant-input-affix-wrapper-status-error) {
+    background: var(--shell-control-bg, #f2f3f5);
+    border-color: transparent;
+  }
+
+  &:focus,
+  &:focus-within,
+  &.ant-input-affix-wrapper-focused {
+    background: var(--shell-surface-solid, #ffffff);
+    border-color: var(--jet-theme-primary, #1677ff);
+    box-shadow: 0 0 0 3px rgb(22 119 255 / 0.15);
+  }
+
+  &.ant-input-status-error,
+  &.ant-input-affix-wrapper-status-error {
+    background: var(--shell-surface-solid, #ffffff);
+    border-color: #f53f3f;
+    box-shadow: 0 0 0 3px rgb(245 63 63 / 0.12);
+  }
 }
 
-:deep(.ant-input-affix-wrapper),
-:deep(.ant-input-password) {
+:deep(.login-field-input.ant-input-affix-wrapper),
+:deep(.login-field-input.ant-input-password) {
   display: flex;
   align-items: center;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
 }
 
-:deep(.ant-input-affix-wrapper .ant-input),
-:deep(.ant-input-password .ant-input) {
+:deep(.login-field-input .ant-input) {
   height: 100% !important;
   min-height: 0 !important;
-  line-height: 3rem !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding-inline: 0 !important;
+  font-size: 0.875rem !important;
+  color: var(--shell-ink-1, #1f2329);
+
+  &::placeholder {
+    color: var(--shell-ink-placeholder, #a9aeb8);
+  }
 }
 
 :deep(.ant-input-prefix),
@@ -56,32 +157,54 @@
   align-items: center;
 }
 
-:deep(.ant-input-group-addon) {
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  vertical-align: middle;
-}
-
 :deep(.ant-form-item) {
-  margin-bottom: var(--space-6);
+  margin-bottom: 1rem;
 }
 
 :deep(.ant-form-item-explain) {
-  min-height: 1.25rem;
-  font-size: var(--fs-14);
-  line-height: 1.25rem;
+  min-height: 1.125rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
 :deep(.ant-form-item-explain-error) {
-  padding-top: var(--space-1);
+  padding-top: 0.25rem;
+  color: var(--shell-status-error-ink, #cb2634);
 }
 
-:deep(.submit-button) {
+/* 全站主 CTA：深墨实底胶囊（Obsidian Ink），零渐变、零阴影、按压缩放 */
+:deep(.submit-button.ant-btn) {
   height: 2.75rem !important;
-  border-radius: var(--r-2);
-  font-size: var(--fs-16) !important;
-  font-weight: 400;
-  box-shadow: none;
+  min-height: 2.75rem !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--shell-btn-primary-bg, #282342) !important;
+  color: var(--shell-btn-primary-ink, #ffffff) !important;
+  font-size: 0.9375rem !important;
+  font-weight: 500;
+  box-shadow: none !important;
+  transition:
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:hover:not(:disabled) {
+    background: var(--shell-btn-primary-hover, #383259) !important;
+  }
+
+  &:active:not(:disabled) {
+    background: var(--shell-btn-primary-active, #1d1933) !important;
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.72;
+  }
 }
 
 :deep(.mobile-wechat-login) {
@@ -89,11 +212,17 @@
 }
 
 @media (max-width: 48rem) {
-  .login-workspace {
-    width: 100%;
-  }
-
   .login-panel-body {
     min-height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-mode-segmented__thumb,
+  .login-mode-segmented__tab,
+  :deep(.login-field-input.ant-input),
+  :deep(.login-field-input.ant-input-affix-wrapper),
+  :deep(.submit-button.ant-btn) {
+    transition-duration: 0.01ms !important;
   }
 }

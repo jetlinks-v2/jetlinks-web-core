@@ -54,7 +54,17 @@ export function useLogin(config: Ref<any>) {
     },
   })
 
-  onBeforeUnmount(clearEncryptionTimer)
+  const clearCountdownTimer = () => {
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+
+  onBeforeUnmount(() => {
+    clearEncryptionTimer()
+    clearCountdownTimer()
+  })
 
   /** 后端开启加密时，密码必须用当前公钥加密并带上 encryptId，否则登录会失败。 */
   const applyPasswordEncryption = (params: Record<string, any>) => {
