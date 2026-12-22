@@ -923,6 +923,59 @@ test('a platform logout still clears its own root token and persisted verificati
 const redirectKey = 'saas-manager-ui:login-redirect'
 const ownerKey = redirectKey + '-owner'
 
+for (const loginMode of ['register', ['login', 'register']]) {
+  test(`注册入口保留回跳并清除残留会话：${loginMode}`, async t => {
+    const redirect = '/organization/sso/authorize?orgId=org&pId=project&code=bind&accountReady=true'
+    const f = fixture(t, { href: 'http://localhost:9100/#/login', coldStart: true })
+    f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+    f.router.addRoute({ path: '/', component: {} })
+    f.utils.setToken('expired')
+    sessionStorage.setItem(redirectKey, '/overview')
+    sessionStorage.setItem(ownerKey, 'user-1')
+    await f.router.push({ path: '/login', query: { loginMode, redirect } })
+    assert.equal(f.router.currentRoute.value.name, 'Login')
+    assert.deepEqual(f.router.currentRoute.value.query, { loginMode, redirect })
+    assert.equal(f.bootstraps, 0)
+    assert.deepEqual(f.navigations, [])
+    assert.equal(f.resets, 1)
+    assert.equal(f.utils.getToken(), null)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+  })
+}
+
+test('无 Token 进入注册页不记录来源页或沿用旧账号归属', async t => {
+  const f = fixture(t)
+  f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+  sessionStorage.setItem(redirectKey, '/overview')
+  sessionStorage.setItem(ownerKey, 'user-1')
+  await f.router.push('/login?loginMode=register')
+  assert.equal(sessionStorage.getItem(redirectKey), null)
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+})
+
+test('普通登录入口有 Token 时仍进入首页', async t => {
+  const f = fixture(t, { href: 'http://localhost:9100/#/login', coldStart: true })
+  f.router.addRoute({ path: '/', component: {} })
+  f.utils.setToken('current')
+  await f.router.push('/login')
+  assert.equal(f.router.currentRoute.value.path, '/')
+  assert.equal(f.router.currentRoute.value.redirectedFrom?.name, 'Login')
+  assert.equal(f.utils.getToken(), 'current')
+  assert.equal(f.resets, 0)
+})
+
+for (const method of ['identityRequest', 'identityConfirm']) {
+  test(`${method} 无 Token 请求及 HTTP 401 不触发全局登录跳转`, async t => {
+    const f = fixture(t)
+    f.client.defaults.adapter = async config => { throw unauthorized(config) }
+    await assert.rejects(f.api[method]({}), error => error.response?.status === 401)
+    await delay(10)
+    assert.deepEqual(f.navigations, [])
+    assert.equal(f.resets, 0)
+  })
+}
+
 test('reset 的真实 HTTP 401 仍完成主动退出，清除上一账号的回跳和应用 Scope', async t => {
   const f = fixture(t)
   f.utils.setToken('expired')
