@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { objectOverviewMessages } from './messages'
 import { useValueUnit } from '../../hooks/useValueUnit'
 import type { ObjectValueContext, ObjectValueType } from '../../object-capability/types'
-import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
+import { useObjectFieldRenderer } from '../../object-capability/useObjectFieldRenderer'
+import FieldRendererDisplay from '../../field-renderers/FieldRendererDisplay.vue'
 import { objectValuePresentation } from '../../object-capability/presentations'
 import { booleanValue, childValueContext, dateValue, enumValueText, fieldPresentation, fieldRole, isBooleanCollection, isValueRecord, numericValueTypes, otherValueFields, presentationAttention, presentationValue, summaryValueFields, valueFields, valueSemantics, valueTableColumns, valueFieldName, VALUE_BATCH_SIZE, VALUE_PREVIEW_SIZE } from '../../object-capability/valueDisplay'
 import type { ObjectMemberState } from '../../object-capability/useObjectCapabilities'
@@ -34,8 +35,8 @@ const attention = computed(() => sensitive.value ? undefined : presentationAtten
 const icon = computed(() => getPresentationIcon(hints.value.icon) || getPresentationIcon(attention.value))
 const temporal = computed(() => props.metadata?.type === 'date' || ['observedAt', 'occurredAt', 'startedAt', 'endedAt', 'recordedAt'].includes(role.value || ''))
 const numericTypes = numericValueTypes
-const registry = useObjectPresentationRegistry()
-const presentation = computed(() => objectValuePresentation(props.context?.object?.type || props.context?.member?.ref.type, valueSemantics(props.context, props.metadata), registry.value))
+const renderer = useObjectFieldRenderer(() => props.metadata, () => props.context || {})
+const { context, renderContext, presentations: registry, definition: presentation } = renderer
 const failed = ref(false)
 const displayValue = computed(() => presentationValue(props.value, props.metadata))
 const geoPoint = computed(() => props.metadata?.type === 'geoPoint' ? geoPointValue(displayValue.value) : undefined)
@@ -100,7 +101,7 @@ const text = computed(() => {
 <template>
   <span v-if="state === 'loading'" class="object-value__muted" role="status"><a-spin size="small" /> {{ t('loading') }}</span>
   <span v-else-if="state === 'failed'" class="object-value__muted" role="status">{{ t('loadFailed') }} <a-button type="link" size="small" @click="$emit('retry')">{{ t('retry') }}</a-button></span>
-  <component v-else-if="value != null && !sensitive && presentation && !failed" :is="presentation.component" :value="displayValue" :metadata="metadata" :context="context || {}" :compact="compact" />
+  <FieldRendererDisplay v-else-if="value != null && !sensitive && presentation?.display && !failed" :definition="presentation" :value="displayValue" :context="renderContext" @failed="failed = true" @open="!context.preview && $emit('open', $event)" />
   <ObjectGeoPointValue v-else-if="geoPoint" :value="displayValue" />
   <ObjectFileValue v-else-if="isFileValueType(metadata)" :value="value" />
   <div v-else-if="collection || record" class="object-value__structure" :class="{ 'is-expanded': expanded, 'object-value__structure--wide': expanded && !booleanMatrix && !compactArray }">

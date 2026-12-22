@@ -13,7 +13,7 @@
           <template v-else-if="column.key === 'written' || column.key === 'attempted'">{{ counterText(record[column.key]) }}</template>
           <template v-else-if="column.key === 'dead'"><span :class="{ 'buffer-retained': record.dead !== undefined && record.dead > 0 }">{{ numberText(record.dead) }}</span></template>
           <template v-else-if="column.key === 'actions'">
-            <a-space :size="2"><a-button type="link" size="small" @click="emit('inspect', record.objectName)">{{ t('runtimeDiagnostics.bufferInspect') }}</a-button><a-tooltip v-if="resetAccess.allowed" :title="resetAccess.reason" :trigger="['hover', 'focus']"><a-button type="link" size="small" :disabled="!canReset(record.objectName)" @click="event => request(record.objectName, event.currentTarget as HTMLElement)">{{ t('runtimeDiagnostics.bufferReset') }}</a-button></a-tooltip></a-space>
+            <a-space :size="2"><a-button type="link" size="small" @click="emit('inspect', record.objectName)">{{ t('runtimeDiagnostics.bufferInspect') }}</a-button><a-tooltip v-if="resetAccess.allowed" :title="resetAccess.reason" :trigger="['hover', 'focus']"><a-button type="link" size="small" :disabled="!canReset(record.objectName)" @click="request(record.objectName, $event.currentTarget as HTMLElement)">{{ t('runtimeDiagnostics.bufferReset') }}</a-button></a-tooltip></a-space>
           </template>
         </template>
       </a-table>

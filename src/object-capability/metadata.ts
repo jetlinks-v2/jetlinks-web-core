@@ -1,5 +1,5 @@
 import type { CapabilitySchema } from '../data-capability/types'
-import type { ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
+import type { ObjectActionReference, ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
 
 /** Keep the original model alongside this execution-only conversion. */
 export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | undefined {
@@ -25,6 +25,10 @@ export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | un
   }
 }
 
+export function actionMemberRef(ref: ObjectActionReference): ObjectMemberRef {
+  return { type: ref.objectType, providerId: ref.providerId, id: ref.memberId, kind: ref.kind }
+}
+
 export function objectMembers(type: string, providers: ObjectProviderModel[]): ObjectMember[] {
   return providers.flatMap(provider => [
     ...(provider.metadata.properties || []).map(metadata => ({
@@ -34,6 +38,7 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
       metadata, sourceSemanticTypes: provider.metadata.expands?.semanticTypes, schema: objectValueSchema(metadata.valueType),
     })),
     ...(provider.metadata.functions || []).flatMap(metadata => {
+      if (metadata.expands?.objectCreate != null) return []
       const kind = metadata.expands?.functionKind
       return kind !== 'query' && kind !== 'action' ? [] : [{
         ref: { type, providerId: provider.providerId, kind, id: metadata.id },
