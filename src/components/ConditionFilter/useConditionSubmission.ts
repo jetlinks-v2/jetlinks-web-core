@@ -113,7 +113,8 @@ export function useConditionSubmission({
       (terms, previousTerms) => {
         const source = autoSearchSource
         autoSearchSource = undefined
-        if (!isSameTerms(terms, previousTerms)) {
+        // 清空后关闭面板时，空草稿和删除后的查询形态相同。以最近实际提交的条件判重。
+        if (source === 'commit' || !isSameTerms(terms, previousTerms)) {
           scheduleAutoSearch(source)
         }
       },
