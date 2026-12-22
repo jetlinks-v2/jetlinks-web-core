@@ -22,21 +22,37 @@ const { t } = useI18n()
 const route = useRoute()
 const entry = ref(readEntry(route.query, route.params))
 const failure = ref('')
+let redirected = false
+const errorKeys = new Map([
+  ['error.sso_source_notfound', 'Sso.sourceNotFound'],
+  ['error.user_already_exists', 'Sso.userAlreadyExists'],
+  ['error.sso_state_invalid', 'Sso.invalidState'],
+  ['error.sso_user_disabled', 'Sso.userDisabled'],
+  ['access_denied', 'Sso.accessDenied'],
+])
+
+function redirect(target: string) {
+  window.location.replace(target)
+  redirected = true
+}
 
 function retry() {
   failure.value = ''
   try {
-    window.location.replace(startAuthorization(entry.value))
+    redirect(startAuthorization(entry.value))
   } catch {
     failure.value = t('Sso.failed')
   }
 }
 
 watch(() => route.fullPath, () => {
+  // Hash 跳转后组件可能尚未卸载，不能用目标路由的参数重新判断授权结果。
+  if (redirected || (typeof route.path === 'string' && !/^\/sso\/authorize(?:\/|$)/.test(route.path))) return
   entry.value = readEntry(route.query, route.params)
   const current = entry.value
   if (current.error) {
-    failure.value = t('Sso.rejected', { reason: current.error })
+    const key = errorKeys.get(current.error)
+    failure.value = t('Sso.rejected', { reason: key ? t(key) : current.error })
   } else if (!current.appId) {
     failure.value = t('Sso.missingApp')
   } else if (!current.authorized) {
@@ -44,7 +60,7 @@ watch(() => route.fullPath, () => {
   } else {
     try {
       const target = completeAuthorization(current)
-      if (target) window.location.replace(target)
+      if (target) redirect(target)
       else failure.value = t('Sso.missingSession')
     } catch {
       failure.value = t('Sso.failed')

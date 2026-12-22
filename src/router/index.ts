@@ -7,6 +7,10 @@ import {
   type NavigationGuardNext
 } from 'vue-router'
 import { getToken, LocalStore, removeToken, onlyMessage } from '@jetlinks-web/utils'
+import { isAxiosError } from 'axios'
+import { userDetail } from '@jetlinks-web-core/api/login'
+import { clearVerifyCacheState } from '@jetlinks-web-core/utils/api-error-handler'
+import { getRequestTenantDomain } from '@jetlinks-web-core/utils/request-context'
 import i18n from '@jetlinks-web-core/locales'
 import microApp from '@micro-zoe/micro-app'
 import { collectCoreRouteOverrides } from './globModules'
@@ -257,6 +261,31 @@ const NoTokenJump = (
   }
 }
 
+let loginCheck: AbortController | undefined
+
+const checkLoginSession = async (token: string, next: NavigationGuardNext) => {
+  const controller = new AbortController()
+  loginCheck = controller
+  let expired = false
+  try {
+    await userDetail({ token, tenantDomain: getRequestTenantDomain() || '', signal: controller.signal })
+  } catch (error) {
+    expired = isAxiosError(error) && error.response?.status === 401
+  }
+  if (controller.signal.aborted) return next()
+  loginCheck = undefined
+  const currentToken = getToken()
+  if (expired && token === currentToken) {
+    clearVerifyCacheState()
+    resetSessionStores()
+    removeToken()
+    return next()
+  }
+  resetRouteStartupState()
+  if (currentToken) next({ path: '/' })
+  else next()
+}
+
 // 首次导航提交前 currentRoute 仍为 START_LOCATION；由目标守卫持有回跳地址。
 let initialTenantSession: { to: RouteLocationNormalized; token: string; expired: boolean } | undefined
 
@@ -362,6 +391,8 @@ const needsSessionDocument = (to: RouteLocationNormalized) =>
 
 // ============ 全局守卫 ============
 router.beforeEach((to, from, next) => {
+  loginCheck?.abort()
+  loginCheck = undefined
   initialTenantSession = undefined
   documentIsShare ??= usesShareSession(to.meta)
   if (needsSessionDocument(to)) {
@@ -459,8 +490,7 @@ router.beforeEach((to, from, next) => {
         next()
         return
       }
-      resetRouteStartupState()
-      next({ path: '/' })
+      return checkLoginSession(token, next)
     } else {
       bootstrapSession(!shouldSkipMenuFetch(to), hasPlatformEntry)
         .then(redirected => {
