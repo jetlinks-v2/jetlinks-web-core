@@ -88,6 +88,7 @@ export interface PreviewFilePayload extends DonePayload<string> {
 }
 
 export const modelConfigProps = {
+  readOnly: { type: Boolean, default: false },
   model: {
     type: Object as PropType<Record<string, any>>,
     required: true

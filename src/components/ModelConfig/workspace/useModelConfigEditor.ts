@@ -105,6 +105,12 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
     }
   }
 
+  watch(() => props.readOnly, readOnly => {
+    if (!readOnly) return
+    if (editing.value) cancelEdit()
+    state.addFileVisible.value = false
+  })
+
   function startEdit() {
     draftValue.value = editorValue.value
     editing.value = true

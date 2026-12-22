@@ -22,7 +22,7 @@
             class="model-config__configuration-head"
           >
             <span>{{ workspace.configTab === 'manifest' ? workspace.text.basicInfo : workspace.text.modelConfig }}</span>
-            <ModelConfigActions :workspace="workspace" />
+            <ModelConfigActions :workspace="workspace" :read-only="readOnly" />
           </header>
           <div
             v-if="workspace.configTab === 'definition' && workspace.definitionViewMode === 'form'"
@@ -44,7 +44,7 @@
                 :locale="workspace.text"
                 @update:definition="workspace.updateDefinitionContent"
               >
-                <template #actions><ModelConfigActions :workspace="workspace" /></template>
+                <template #actions><ModelConfigActions :workspace="workspace" :read-only="readOnly" /></template>
               </ModelParameterEditor>
             </slot>
           </div>
@@ -78,7 +78,7 @@
         </a-space>
       </template>
     </a-modal>
-    <slot :name="workspace.selectedOwner === 'models' || workspace.selectedOwner?.startsWith('models/') ? 'model-add-file-dialog' : 'add-file-dialog'" :open="workspace.addFileVisible" :path="workspace.selectedOwner"
+    <slot v-if="!readOnly" :name="workspace.selectedOwner === 'models' || workspace.selectedOwner?.startsWith('models/') ? 'model-add-file-dialog' : 'add-file-dialog'" :open="workspace.addFileVisible" :path="workspace.selectedOwner"
       :locale="workspace.text" :show-batch-upload="workspace.showBatchUpload" :set-open="workspace.handleAddFileVisibleChange"
       :submit="workspace.addFile" :submit-batch="workspace.batchAddFile" :complete="workspace.completeFileCreate">
       <AddFileModal
