@@ -147,6 +147,7 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
       return (list.find(item => item.identity === contact) || list.find(item => item.isPrimary) || list[0])?.identity
     }
     return {
+      id: info.id,
       name: info.name || info.username || i18n.global.t('comm.table.empty'),
       username: info.username || i18n.global.t('comm.table.empty'),
       avatar: info.avatar,

@@ -6,6 +6,7 @@ import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { jumpLogin } from '@jetlinks-web-core/router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
+import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 import type { CenterTabKey } from '@jetlinks-web-core/views/account/center/data'
 
 export interface UserMenuEntry {
@@ -26,7 +27,9 @@ export function useLayoutSidebarUser() {
   const displayName = computed(() => userStore.userInfo?.name || userStore.userInfo?.username || '-')
   const account = computed(() => userStore.userInfo?.username || userStore.userInfo?.id || '-')
   const avatar = computed(() => (userStore.userInfo as { avatar?: string })?.avatar || '')
-  const avatarText = computed(() => displayName.value.trim().slice(0, 1) || '用')
+  const avatarSeed = computed(() => userStore.userInfo?.id || userStore.userInfo?.username || displayName.value)
+  const avatarToneClass = computed(() => getUserAvatarToneClass(avatarSeed.value))
+  const avatarText = computed(() => resolveUserAvatarInitial(displayName.value))
   const roleList = computed<string[]>(() => {
     const names = (userStore.userInfo.roleList || []).flatMap(role => {
       if (!role || typeof role !== 'object' || !('name' in role)) return []
@@ -78,7 +81,7 @@ export function useLayoutSidebarUser() {
   }
 
   return {
-    open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount, avatar, avatarText,
+    open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount, avatar, avatarText, avatarToneClass,
     menuEntries, goAccountCenter, handleLogout,
   }
 }

@@ -187,6 +187,21 @@
   --shell-status-info-ink: #1677ff;
   /* 信息蓝仅用作图标，浅蓝底上的小字改用对比度 5.48:1 的深蓝。 */
   --shell-status-info-text: #0958d9;
+  /* 用户个人头像冷调 4 色克制深底契约（浅色主题 AA+/AAA） */
+  --avatar-tone-ink-bg: #282342;
+  --avatar-tone-ink-ink: #ffffff;
+  --avatar-tone-ink-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --avatar-tone-steel-bg: #325288;
+  --avatar-tone-steel-ink: #ffffff;
+  --avatar-tone-steel-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --avatar-tone-indigo-bg: #4b4478;
+  --avatar-tone-indigo-ink: #ffffff;
+  --avatar-tone-indigo-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --avatar-tone-teal-bg: #2e6171;
+  --avatar-tone-teal-ink: #ffffff;
+  --avatar-tone-teal-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --avatar-image-bg: var(--shell-control-bg);
+  --avatar-image-ring: inset 0 0 0 1px rgb(0 0 0 / 0.06);
   --shell-tree-selected-bg: #eff0f1;
   --shell-surface-subtle: #f7f8fa;
   --shell-ink-tertiary: #646a73;
@@ -399,6 +414,20 @@
   --shell-status-info-bg: #1e304d;
   --shell-status-info-ink: #93c5ff;
   --shell-status-info-text: var(--shell-status-info-ink);
+  --avatar-tone-ink-bg: #3e3a5c;
+  --avatar-tone-ink-ink: #ffffff;
+  --avatar-tone-ink-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  --avatar-tone-steel-bg: #3b609c;
+  --avatar-tone-steel-ink: #ffffff;
+  --avatar-tone-steel-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  --avatar-tone-indigo-bg: #5a528c;
+  --avatar-tone-indigo-ink: #ffffff;
+  --avatar-tone-indigo-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  --avatar-tone-teal-bg: #336b7d;
+  --avatar-tone-teal-ink: #ffffff;
+  --avatar-tone-teal-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  --avatar-image-bg: var(--shell-control-bg);
+  --avatar-image-ring: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   --shell-tree-selected-bg: #3a444f;
   --shell-surface-subtle: #252b34;
   --shell-ink-tertiary: #b3bdca;

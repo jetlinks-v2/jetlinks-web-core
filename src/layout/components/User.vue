@@ -1,10 +1,9 @@
 <template>
   <a-dropdown placement="bottomRight">
     <div class="user-info">
-      <a-avatar :size="28">
+      <a-avatar :size="28" :src="userAvatar" class="jl-user-avatar" :class="avatarToneClass">
         <template #icon>
-          <img v-if="userStore.userInfo?.avatar" :src="userStore.userInfo?.avatar" alt="">
-          <AIcon v-else type="UserOutlined"></AIcon>
+          <span translate="no" data-no-translate>{{ avatarText }}</span>
         </template>
       </a-avatar>
       <span class="name">{{ userName }}</span>
@@ -30,6 +29,7 @@ import { jumpLogin } from '@jetlinks-web-core/router'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
+import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 
 defineOptions({ name: 'HeaderUser' })
 
@@ -62,6 +62,9 @@ const click = (e: { key: string }) => {
 const userName = computed(() => {
   return userStore.userInfo.name
 })
+const userAvatar = computed(() => (userStore.userInfo as { avatar?: string })?.avatar || '')
+const avatarText = computed(() => resolveUserAvatarInitial(userName.value || userStore.userInfo?.username))
+const avatarToneClass = computed(() => getUserAvatarToneClass(userStore.userInfo?.id || userStore.userInfo?.username || userName.value))
 
 </script>
 

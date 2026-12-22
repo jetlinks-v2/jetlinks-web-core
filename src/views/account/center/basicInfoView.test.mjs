@@ -19,6 +19,7 @@ const fixtures = {
   './useBasicProfile': `export const useBasicProfile=()=>globalThis.${fixtureKey}`,
   '@jetlinks-web/utils': 'export const onlyMessage=()=>{}',
   '@jetlinks-web-core/utils/public-asset': 'export const resolvePublicAssetUrl=value=>value',
+  '@jetlinks-web-core/utils/user-avatar': readFileSync(join(core, 'utils/user-avatar.ts'), 'utf8'),
 }
 const bundle = await build({
   stdin: { contents: "export {default as BasicInfo} from './components/BasicInfo.vue';export {default as InputEditable} from '../../../components/Editable/InputEditable.vue'", resolveDir: directory, loader: 'ts' },
@@ -26,7 +27,7 @@ const bundle = await build({
   loader: { '.webp': 'dataurl' },
   plugins: [{ name: 'basic-info-boundaries', setup(builder) {
     builder.onResolve({ filter: /.*/ }, ({ path }) => Object.hasOwn(fixtures, path) ? { path, namespace: 'fixture' } : undefined)
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: fixtures[path] }))
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: fixtures[path], loader: 'ts' }))
     builder.onLoad({ filter: /\.vue$/ }, ({ path }) => {
       const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: path })
       assert.deepEqual(errors, [])

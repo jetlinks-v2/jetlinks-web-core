@@ -1,0 +1,63 @@
+/* 用户个人头像统一视觉契约（路线 C：冷调 4 色克制深底 + 白字，全站单人同色、禁用渐变） */
+.jl-user-avatar {
+  --avatar-bg: var(--avatar-tone-ink-bg);
+  --avatar-ink: var(--avatar-tone-ink-ink);
+  --avatar-ring: var(--avatar-tone-ink-ring);
+
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
+  box-shadow:var(--avatar-ring);
+  font-weight: 600;
+  line-height: 1;
+  overflow: hidden;
+
+  &--ink {
+    --avatar-bg: var(--avatar-tone-ink-bg);
+    --avatar-ink: var(--avatar-tone-ink-ink);
+    --avatar-ring: var(--avatar-tone-ink-ring);
+  }
+
+  &--steel {
+    --avatar-bg: var(--avatar-tone-steel-bg);
+    --avatar-ink: var(--avatar-tone-steel-ink);
+    --avatar-ring: var(--avatar-tone-steel-ring);
+  }
+
+  &--indigo {
+    --avatar-bg: var(--avatar-tone-indigo-bg);
+    --avatar-ink: var(--avatar-tone-indigo-ink);
+    --avatar-ring: var(--avatar-tone-indigo-ring);
+  }
+
+  &--teal {
+    --avatar-bg: var(--avatar-tone-teal-bg);
+    --avatar-ink: var(--avatar-tone-teal-ink);
+    --avatar-ring: var(--avatar-tone-teal-ring);
+  }
+
+  &.ant-avatar {
+    background: var(--avatar-bg);
+    color: var(--avatar-ink);
+    box-shadow:var(--avatar-ring);
+
+    .ant-avatar-string {
+      inset-block: 0;
+      display: flex;
+      align-items: center;
+      line-height: 1;
+    }
+  }
+
+  &.ant-avatar-image {
+    background: var(--avatar-image-bg);
+    box-shadow:var(--avatar-image-ring);
+
+    > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+}

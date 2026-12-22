@@ -2,6 +2,7 @@
 import { computed, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
+import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 import LoginMethods from './LoginMethods/index.vue'
 import { useBasicProfile } from './useBasicProfile'
 import type { AccountCardItem, AccountCardProfile, AccountEditTarget } from '../types'
@@ -21,8 +22,9 @@ async function saveDisplayName(value: string) {
   return saved
 }
 
-const avatarInitial = computed(() => [...(props.profile.name.trim() || props.profile.username)][0])
+const avatarInitial = computed(() => resolveUserAvatarInitial(props.profile.name || props.profile.username))
 const accountId = computed(() => props.profile.items.find(item => item.key === 'id')?.value || '')
+const avatarToneClass = computed(() => getUserAvatarToneClass(props.profile.id || props.profile.username || props.profile.name))
 const shortAccountId = computed(() => accountId.value.length > 10
   ? `${accountId.value.slice(0, 4)}…${accountId.value.slice(-6)}` : accountId.value)
 
@@ -56,13 +58,13 @@ const orgNote = computed(() => (
             @update:value="saveAvatar"
           >
             <template #content>
-              <a-avatar :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar" aria-hidden="true" data-no-translate>{{ avatarInitial }}</a-avatar>
+              <a-avatar :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" aria-hidden="true" data-no-translate>{{ avatarInitial }}</a-avatar>
               <span class="account-basic__avatar-camera" aria-hidden="true"><AIcon type="CameraOutlined" /></span>
               <span class="account-basic__visually-hidden">{{ $t('PersonalCenter.changeAvatar') }}</span>
             </template>
           </ImageUpload>
         </div>
-        <a-avatar v-else :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar" :aria-label="$t('AccountInfo.avatar')" data-no-translate>{{ avatarInitial }}</a-avatar>
+        <a-avatar v-else :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" :aria-label="$t('AccountInfo.avatar')" data-no-translate>{{ avatarInitial }}</a-avatar>
         <div class="account-basic__identity">
           <div class="account-basic__name">
             <InputEditable
@@ -178,12 +180,9 @@ const orgNote = computed(() => (
     width: var(--account-avatar-size);
     height: var(--account-avatar-size);
     line-height: var(--account-avatar-size);
-    background: linear-gradient(140deg, #282342 0%, #1677ff 100%);
-    color: white;
     font-size: var(--fs-32);
     font-weight: 600;
   }
-  &__avatar.ant-avatar-image { background: transparent; }
   &__avatar-camera {
     position: absolute;
     inset: 0;

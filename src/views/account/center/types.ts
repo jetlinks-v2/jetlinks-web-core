@@ -22,6 +22,7 @@ export interface AccountCardItem {
 }
 
 export interface AccountCardProfile {
+  id?: string
   name: string
   username: string
   avatar?: string

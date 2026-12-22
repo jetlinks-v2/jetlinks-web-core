@@ -1,7 +1,7 @@
 <template>
   <span
     class="av"
-    :class="{ more: isMore }"
+    :class="[isMore ? 'more' : ['jl-user-avatar', toneClass]]"
     :title="label"
   >
     <slot>{{ initial }}</slot>
@@ -10,22 +10,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 
 /**
  * 单个协作者头像。label 是 "+1" 或数字时自动切 more 样式（灰底无色 chip）。
  */
-const props = defineProps<{ label?: string }>()
+const props = defineProps<{ label?: string; seed?: string }>()
 const isMore = computed(() => !!props.label?.startsWith('+'))
-const initial = computed(() => props.label?.trim().slice(0, 1) || '用')
+const initial = computed(() => resolveUserAvatarInitial(props.label))
+const toneClass = computed(() => getUserAvatarToneClass(props.seed ?? props.label))
 </script>
 
 <style scoped>
 .av {
   width: 1.375rem;
   height: 1.375rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-radius: var(--r-pill);
   font-size: var(--fs-12);
   font-weight: 600;
   display: inline-flex;
