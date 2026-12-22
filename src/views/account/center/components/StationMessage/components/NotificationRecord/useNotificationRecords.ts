@@ -1,4 +1,5 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import dayjs from 'dayjs'
 import { useI18n } from 'vue-i18n'
 import { useRouterParams } from '@jetlinks-web/hooks'
@@ -11,9 +12,11 @@ import {
   useNoticeDataSourceChanges,
 } from '@jetlinks-web-core/layout/components/noticeListHandler'
 import { resolveNoticeTexts } from '@jetlinks-web-core/layout/components/noticeTextResolver'
-import { buildQueryFilter } from '@jetlinks-web-core/components/ConditionFilter/utils'
-import type { BatchActionsType } from '@jetlinks-web-core/components/BatchDropdown/types'
-import type { ConditionFilterChangePayload, ConditionFilterField, ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
+import { buildQueryFilter, isSameTerms } from '@jetlinks-web-core/components/ConditionFilter/utils'
+import type { NoticeRecord } from '@jetlinks-web-core/layout/components/noticeUtils'
+import { useNotificationFields } from './useNotificationFields'
+import { readNotificationDetail } from './components/alarmNotificationSummary'
+import type { ConditionFilterChangePayload, ConditionFilterTerm } from '@jetlinks-web-core/components/ConditionFilter'
 import type { MessageTypeRequest } from '../../useStationMessage'
 
 export interface MessageProvider {
@@ -33,8 +36,6 @@ interface MessageRecordProps {
   savedFilter?: MessageFilterState
   requestedType?: MessageTypeRequest
 }
-
-type NoticeRecord = Record<string, any> & { id: string; topicProvider?: string }
 
 /** 列表筛选、当前用户读写与外部通知定位共用既有消息接口。 */
 export function useNotificationRecords(
@@ -56,94 +57,57 @@ export function useNotificationRecords(
   const listFailed = ref(false)
   const viewVisible = ref(false)
   const viewItem = ref<NoticeRecord>()
-  const providerIds = computed(() => props.children.map(item => item.provider))
-  const contentTypeFilter = computed(() => getNoticeDataSource(providerIds.value)?.typeFilter)
-  const typeFilterKey = computed(() => contentTypeFilter.value?.column || 'topicProvider')
+  const { providerIds, providerGroups, contentTypeFilter, typeFilterKey, filterFields } =
+    useNotificationFields(computed(() => props.children))
   let disposed = false
   let requestVersion = 0
 
-  const providerGroups = computed(() => {
-    const groups = new Map<string, { id: string; name: string; providers: string[] }>()
-    for (const item of props.children) {
-      const id = item.type?.id || item.provider
-      const group = groups.get(id)
-      if (group) group.providers.push(item.provider)
-      else groups.set(id, { id, name: item.type?.name || item.name, providers: [item.provider] })
-    }
-    return [...groups.values()]
-  })
+  const quickStateFilter = computed(() =>
+    filterTerms.value.find(term => term.column === 'state')?.value === 'unread' ? 'unread' : 'all')
 
-  const filterFields = computed<ConditionFilterField[]>(() => [
-    {
-      title: t('PersonalCenter.messageContent'), dataIndex: 'message',
-      search: { type: 'string', defaultTermType: 'like' },
-    },
-    {
-      title: t('NotificationRecord.index.803553-4'), dataIndex: typeFilterKey.value,
-      search: {
-        type: 'select', defaultTermType: 'eq', termFilter: contentTypeFilter.value ? ['eq', 'in'] : ['eq'],
-        options: contentTypeFilter.value?.options
-          || providerGroups.value.map(item => ({ label: item.name, value: item.id })),
-        // 独立接收源按真实内容类型查询；普通通知仍把分类展开为 provider。
-        ...(!contentTypeFilter.value ? {
-          handleTerms: (term: ConditionFilterTerm) => ({
-            ...term, termType: 'in',
-            value: providerGroups.value.find(item => item.id === String(term.value))?.providers || [],
-          }),
-        } : {}),
-      },
-    },
-    {
-      title: t('NotificationRecord.index.803553-7'), dataIndex: 'state',
-      search: {
-        type: 'select', defaultTermType: 'eq', termFilter: ['eq'],
-        options: [
-          { label: t('NotificationRecord.index.803553-8'), value: 'unread' },
-          { label: t('NotificationRecord.index.803553-9'), value: 'read' },
-        ],
-      },
-    },
-    {
-      title: t('PersonalCenter.messageFilterTime'), dataIndex: 'notifyTime',
-      search: {
-        type: 'select', defaultTermType: 'eq', termFilter: ['eq'],
-        options: [
-          { label: t('PersonalCenter.messageToday'), value: 'today' },
-          { label: t('PersonalCenter.messageLast7Days'), value: '7' },
-          { label: t('PersonalCenter.messageLast30Days'), value: '30' },
-        ],
-        handleTerms: (term: ConditionFilterTerm) => {
-          // 原型时间选项映射为当前自然日范围，保留平台条件筛选的显示和清除方式。
-          const today = dayjs().startOf('day')
-          const days = term.value === 'today' ? 1 : Number(term.value)
-          return {
-            ...term, termType: 'btw',
-            value: [today.subtract(days - 1, 'day').valueOf(), today.endOf('day').valueOf()],
-          }
-        },
-      },
-    },
-  ])
+  function applyFilter(terms: ConditionFilterTerm[], params = buildQueryFilter(terms, filterFields.value)) {
+    filterTerms.value = terms
+    // ConditionFilter 回显外部条件时也会发出 change，等价查询不再驱动表格请求。
+    if (isSameTerms(queryParams.value.terms, params.terms)) return
+    queryParams.value = params
+    selectedIds.value = []
+    saveFilter({ terms: terms.map(term => ({ ...term })), params })
+  }
 
   function onFilterChange(payload: ConditionFilterChangePayload) {
-    queryParams.value = payload.filter
+    const terms = filterTerms.value
+    const latest = terms.findLastIndex(term => term.column === 'state')
+    if (latest !== terms.findIndex(term => term.column === 'state')) {
+      applyFilter(terms.filter((term, index) => term.column !== 'state' || index === latest))
+    } else {
+      applyFilter(terms, payload.filter)
+    }
+  }
+
+  function setQuickStateFilter(state: 'all' | 'unread') {
+    const terms = filterTerms.value.filter(term => term.column !== 'state')
+    if (state === 'unread') terms.push({ column: 'state', termType: 'eq', value: state, type: 'and' })
+    applyFilter(terms)
+  }
+
+  function clearFilters() {
     selectedIds.value = []
-    saveFilter({ terms: filterTerms.value.map(term => ({ ...term })), params: queryParams.value })
+    applyFilter([])
   }
 
   const rowClassName = (record: NoticeRecord) => stateOf(record) === 'unread' ? 'notification-record--unread' : ''
-  const batchActions = computed<BatchActionsType[]>(() => [
-    { key: 'read', text: t('NotificationRecord.index.803553-2'), icon: 'CheckOutlined', disabled: !selectedIds.value.length || updating.value, onClick: () => markSelected('_read') },
-    { key: 'unread', text: t('NotificationRecord.index.803553-1'), icon: 'MailOutlined', disabled: !selectedIds.value.length || updating.value, onClick: () => markSelected('_unread') },
-  ])
-
-  const columns = computed(() => [
-    { title: t('NotificationRecord.index.803553-7'), dataIndex: 'state', key: 'state', scopedSlots: true, width: 130 },
-    { title: t('NotificationRecord.index.803553-4'), dataIndex: 'topicProvider', key: 'topicProvider', scopedSlots: true, width: 110, ellipsis: true },
-    { title: t('PersonalCenter.messageTitle'), dataIndex: 'message', key: 'message', scopedSlots: true, ellipsis: true },
-    { title: t(props.category === 'announcement' ? 'PersonalCenter.messagePublishDate' : 'PersonalCenter.messageTime'), dataIndex: 'notifyTime', key: 'notifyTime', scopedSlots: true, width: 172 },
-    { title: t('NotificationRecord.index.803553-10'), dataIndex: 'action', key: 'action', scopedSlots: true, width: 100 },
-  ])
+  // 窄屏优先露出标题和摘要，类型随表格横向滚动，保留所有列。
+  const narrow = useMediaQuery('(max-width: 48rem)')
+  const columns = computed(() => {
+    const type = { title: t('NotificationRecord.index.803553-4'), dataIndex: 'topicProvider', key: 'topicProvider', scopedSlots: true, width: 140, ellipsis: true }
+    const message = { title: t('PersonalCenter.messageTitle'), dataIndex: 'message', key: 'message', scopedSlots: true, ellipsis: true }
+    return [
+      { title: t('NotificationRecord.index.803553-7'), dataIndex: 'state', key: 'state', scopedSlots: true, width: 96 },
+      ...(narrow.value ? [message, type] : [type, message]),
+      { title: t(props.category === 'announcement' ? 'PersonalCenter.messagePublishDate' : 'PersonalCenter.messageTime'), dataIndex: 'notifyTime', key: 'notifyTime', scopedSlots: true, width: 168 },
+      { title: t('NotificationRecord.index.803553-10'), dataIndex: 'action', key: 'action', scopedSlots: true, width: 136 },
+    ]
+  })
 
   const defaultParams = computed(() => ({
     sorts: [{ name: 'notifyTime', order: 'desc' }],
@@ -180,19 +144,19 @@ export function useNotificationRecords(
   }
 
   function parseDetail(record: NoticeRecord) {
-    if (record.detail && typeof record.detail === 'object') return record.detail
-    if (typeof record.detailJson !== 'string') return undefined
-    try {
-      const detail = JSON.parse(record.detailJson)
-      return detail && typeof detail === 'object' ? detail : undefined
-    } catch { return undefined }
+    // 列表优先使用已解析的详情，历史 JSON 交给弹窗共用的容错解析器。
+    return readNotificationDetail(record.detail && typeof record.detail === 'object'
+      ? { detail: record.detail } : record)
   }
 
-  function detailText(detail: Record<string, any> | undefined, field: string) {
-    const messages = detail?.i18nMessages?.[field]
+  function detailText(detail: Record<string, unknown>, field: string) {
+    const translations = detail.i18nMessages
+    if (!translations || typeof translations !== 'object' || !(field in translations)) return ''
+    const messages = (translations as Record<string, unknown>)[field]
     if (!messages || typeof messages !== 'object') return ''
     const language = String(locale.value || 'zh').replace('_', '-').toLowerCase()
-    return String(messages[language] || messages[language.split('-')[0]] || '').trim()
+    const labels = messages as Record<string, unknown>
+    return String(labels[language] || labels[language.split('-')[0]] || '').trim()
   }
 
   function titleOf(record: NoticeRecord) {
@@ -225,7 +189,7 @@ export function useNotificationRecords(
   }
 
   function stateText(record: NoticeRecord) {
-    if (record.state?.text) return record.state.text
+    if (typeof record.state === 'object' && record.state?.text) return record.state.text
     const state = stateOf(record)
     if (state === 'read') return t('NotificationRecord.index.803553-9')
     if (state === 'unread') return t('NotificationRecord.index.803553-8')
@@ -281,9 +245,12 @@ export function useNotificationRecords(
     if (!await mark('_read', [record.id], false)) throw new Error('Notification update failed')
   }
 
-  function acceptIncoming(record?: Record<string, any>) {
-    if (!record?.id || !record.topicProvider || !providerIds.value.includes(record.topicProvider)) return
-    if (!viewVisible.value || viewItem.value?.id !== record.id) view(record as NoticeRecord)
+  function acceptIncoming(record?: Record<string, unknown>) {
+    if (typeof record?.id !== 'string' || typeof record.topicProvider !== 'string'
+      || !providerIds.value.includes(record.topicProvider)) return
+    if (!viewVisible.value || viewItem.value?.id !== record.id) {
+      view({ ...record, id: record.id, topicProvider: record.topicProvider })
+    }
     if (user.messageInfo?.id === record.id) user.messageInfo = {}
     if (router.params.value?.row?.id === record.id) router.clear?.()
   }
@@ -297,14 +264,9 @@ export function useNotificationRecords(
     }
     const group = providerGroups.value.find(item => item.id === request.id)
     if (!group) return
-    filterTerms.value = [
-      { column: 'topicProvider', termType: 'eq', value: group.id, type: 'and' },
-    ]
-    queryParams.value = { terms: [
+    applyFilter([{ column: 'topicProvider', termType: 'eq', value: group.id, type: 'and' }], { terms: [
       { column: 'topicProvider', termType: 'in', value: group.providers, type: 'and' },
-    ] }
-    selectedIds.value = []
-    saveFilter({ terms: filterTerms.value.map(term => ({ ...term })), params: queryParams.value })
+    ] })
     typeFilterApplied(request.sequence)
   }, { immediate: true })
   watch(locale, refresh)
@@ -321,7 +283,8 @@ export function useNotificationRecords(
   onUnmounted(() => { disposed = true; requestVersion++ })
 
   return {
-    tableRef, batchActions, rowClassName, filterTerms, queryParams, selectedIds, updating, failed, listFailed, viewVisible, viewItem,
+    locale, quickStateFilter, setQuickStateFilter, clearFilters,
+    tableRef, rowClassName, filterTerms, queryParams, selectedIds, updating, failed, listFailed, viewVisible, viewItem,
     filterFields, typeFilterKey, columns, defaultParams, rowSelection, onFilterChange, requestNotifications,
     titleOf, summaryOf, typeOf, stateOf, stateText, formatTime, refresh, markSelected, toggleRead, view,
     confirmDetail,

@@ -2439,6 +2439,8 @@
   "PersonalCenter.messageLast30Days": "直近 30 日間",
   "PersonalCenter.messageAllRead": "すべて既読にする",
   "PersonalCenter.messageAllReadConfirm": "現在の分類のメッセージをすべて既読にしますか？",
+  "PersonalCenter.messageClearSelection": "選択解除",
+  "PersonalCenter.messageResetFilter": "絞り込みをクリア",
   "PersonalCenter.messageSelected": "{count} 件を選択済み",
   "PersonalCenter.messageOperationFailed": "メッセージ操作が完了していません。再試行してください。",
   "PersonalCenter.messageMarkedRead": "既読としてマークされています",

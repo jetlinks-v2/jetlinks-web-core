@@ -2401,6 +2401,8 @@
   "PersonalCenter.messageLast30Days": "近 30 天",
   "PersonalCenter.messageAllRead": "全部标为已读",
   "PersonalCenter.messageAllReadConfirm": "确认将当前分类的消息全部标为已读？",
+  "PersonalCenter.messageClearSelection": "取消选择",
+  "PersonalCenter.messageResetFilter": "清空筛选",
   "PersonalCenter.messageSelected": "已选 {count} 条",
   "PersonalCenter.messageOperationFailed": "消息操作未完成，请重试",
   "PersonalCenter.messageMarkedRead": "已标为已读",
