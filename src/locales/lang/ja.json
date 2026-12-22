@@ -410,6 +410,31 @@
   "bind.index.350992-14": "WeChat",
   "bind.index.350992-15": "バンディングしました",
   "bind.index.350992-16": "ログインしました",
+  "Sso.pending": "移動しています…",
+  "Sso.back": "ログインに戻る",
+  "Sso.retry": "認可を再試行",
+  "Sso.failed": "認可を完了できませんでした。もう一度お試しください。",
+  "Sso.rejected": "認可に失敗しました：{reason}",
+  "Sso.sourceNotFound": "この外部ログイン方法が見つかりません。管理者にお問い合わせください。",
+  "Sso.userAlreadyExists": "このアカウントはすでに存在します。既存のアカウントでログインしてください。",
+  "Sso.invalidState": "この認可リクエストは無効です。もう一度認可を開始してください。",
+  "Sso.userDisabled": "このアカウントは無効になっています。管理者にお問い合わせください。",
+  "Sso.accessDenied": "認可リクエストが拒否されました。",
+  "Sso.missingApp": "アプリ ID がありません。完全な認可リンクを使用してください。",
+  "Sso.missingSession": "ログイン情報を取得できませんでした。再度認可してください。",
+  "Sso.missingCode": "連携コードがありません。外部アカウントでのログインをやり直してください。",
+  "Sso.loading": "アカウント情報を読み込んでいます…",
+  "Sso.infoFailed": "外部アカウントの情報を取得できませんでした。再試行するか、再度認可してください。",
+  "Sso.reload": "再読み込み",
+  "Sso.context": "{app} で認可されました。連携するプラットフォームアカウントを確認してください。",
+  "Sso.current": "現在のプラットフォームアカウント",
+  "Sso.thirdParty": "外部アカウント",
+  "Sso.bindCurrent": "現在のアカウントと連携",
+  "Sso.other": "別の既存アカウントでログインして連携",
+  "Sso.useCurrent": "現在のアカウントに戻る",
+  "Sso.refresh": "認証コードを更新",
+  "Sso.captchaFailed": "認証コードを読み込めませんでした。更新してから再試行してください。",
+  "Sso.bindFailed": "アカウントを連携できませんでした。もう一度お試しください。",
   "BindThirdAccount.index.483756-0": "バンディング済み",
   "BindThirdAccount.index.483756-1": "未連携",
   "BindThirdAccount.index.483756-2": "（バインド済のユーザー名）",
@@ -1054,9 +1079,9 @@
   "localTranslation.unsupported": "このブラウザまたは原文言語は{language}への翻訳に対応していません",
   "localTranslation.modelUnavailable": "{language}の翻訳モデルをサイトから取得できません",
   "Login.passwordTitle": "ログインへようこそ",
-  "Login.passwordDescription": "アカウント、電話番号、またはメールアドレスを使用して {systemName} へのアクセスを続けます。",
+  "Login.passwordDescription": "{systemName} にログインして続行",
   "Login.wechatTitle": "WeChat QRコードログイン",
-  "Login.wechatDescription": "バインド済のWeChatでQRコードをスキャンしてログインを完了します。",
+  "Login.wechatDescription": "連携済みのWeChatでスキャンしてログイン",
   "Login.scanLoginDescription": "QRコードをスキャンしてログインします",
   "Login.scanBindDescription": "QRコードをスキャンしてバインドします",
   "Login.wechatScanUnavailable": "WeChat QRコードログインのアプリケーションが設定されていません",
@@ -1099,6 +1124,28 @@
   "Login.forgotPasswordTip": "管理者に連絡してパスワードをリセットしてください",
   "Login.loginSuccess": "ログインしました",
   "Login.loginFailed": "ログインに失敗しました",
+  "Login.passwordTab": "パスワード",
+  "Login.codeTab": "認証コード",
+  "Login.wechatScanAction": "WeChat",
+  "Login.backPasswordAction": "パスワード",
+  "Login.accountLabel": "アカウント",
+  "Login.passwordLabel": "パスワード",
+  "Login.verifyCodeLabel": "画像認証",
+  "Login.codeLabel": "認証コード",
+  "Login.identityLabel": "電話番号 / メール",
+  "Login.identityPlaceholder": "電話番号またはメールアドレスを入力",
+  "Login.identityRequired": "電話番号またはメールアドレスを入力してください",
+  "Login.identityInvalid": "正しい電話番号またはメールアドレスを入力してください",
+  "Login.codeDescription": "電話番号またはメールの認証コードでログイン",
+  "Login.refreshCaptcha": "更新",
+  "Login.refreshCaptchaAria": "クリックして認証画像を更新",
+  "Login.useMethodAction": "{name} でログイン",
+  "Login.wechatScanGuide": "WeChat のスキャン機能でログインします",
+  "Login.forgotPasswordTitle": "パスワードをお忘れですか？",
+  "Login.forgotPasswordCodeAction": "認証コードでログイン",
+  "Login.collapseAction": "閉じる",
+  "Login.capsLockOn": "Caps",
+  "Login.loggingIn": "ログイン中…",
   "init-home.index.011072-2": "初期データ",
   "init-home.index.011072-3": "初期化データには、MQTT製品、MQTTデバイス、MQTTタイプのデバイス接続ゲートウェイ、MQTTネットワークコンポーネント、JetLinks公式プロトコルが含まれます",
   "init-home.index.011072-4": "ローカルアドレス",
@@ -3138,255 +3185,6 @@
       "ai": "AI・分析",
       "config": "設定・構築",
       "general": "一般"
-    }
-  },
-  "projectWorkbench": {
-    "greeting": {
-      "earlyMorning": "おはようございます",
-      "morning": "おはよう",
-      "noon": "こんにちは",
-      "afternoon": "こんにちは",
-      "evening": "こんばんは",
-      "withName": "{period}、{name}"
-    },
-    "common": {
-      "undo": "元に戻す",
-      "close": "閉じる",
-      "retry": "再試行",
-      "loadFailed": "データの読み込みに失敗しました",
-      "loadFailedTitle": "読み込み失敗",
-      "hideBlock": "「{name}」を非表示"
-    },
-    "blocks": {
-      "activity": "アラーム推移",
-      "setup": "はじめに",
-      "quickLinks": "クイックリンク",
-      "templateStart": "テンプレートセンター",
-      "space": "スペース"
-    },
-    "hero": {
-      "setupProgress": "はじめに {done} / {total}",
-      "pendingAlarms": "未処理アラーム {pending} 件",
-      "noPendingAlarms": "未処理アラームなし",
-      "offlineDevices": "オフラインデバイス {count} 台",
-      "allDevicesOnline": "全デバイスオンライン",
-      "pendingAlarmsWithHighest": "未処理アラーム {pending} 件 · {level} {count} 件",
-      "devicesNoOffline": "オフラインなし · オンライン {online} / 未有効 {notActive}"
-    },
-    "alarm": {
-      "title": "アラーム",
-      "configAction": "アラーム設定",
-      "freshEmptyTitle": "アラーム未設定",
-      "freshEmptyDesc": "ルールを設定すると、ここでアラームを確認して対応できます。",
-      "pending": "未処理",
-      "general": "一般",
-      "recent30d": "過去 30 日",
-      "allClearTitle": "未処理のアラームはありません",
-      "allClearDesc": "過去 30 日間で {count} 件処理済み",
-      "highestLevelFallback": "最優先",
-      "configUnknown": "アラームの設定を確認できません"
-    },
-    "space": {
-      "title": "スペース",
-      "createAction": "スペースを作成",
-      "manageAction": "スペース管理",
-      "defaultType": "スペース",
-      "topNodes": "上位スペース",
-      "subNodes": "下位ノード",
-      "totalNodes": "スペース合計",
-      "childCount": "下位 {count} 件",
-      "descendantCount": "子スペース {count} 件",
-      "viewAll": "全 {count} 件を見る",
-      "emptyTitle": "スペースはありません",
-      "guideDesc": "スペースを使ってデバイスの設置場所やアラームの発生場所を確認できます。",
-      "treeCaption": "スペース階層の例",
-      "treeDemo": {
-        "community": "星河湾",
-        "communityTag": "団地",
-        "building": "1 棟",
-        "buildingTag": "建物",
-        "unit": "2 ユニット",
-        "unitTag": "ユニット",
-        "floor": "12 階",
-        "floorTag": "フロア",
-        "room": "1201",
-        "roomTag": "部屋"
-      }
-    },
-    "device": {
-      "title": "デバイス",
-      "addAction": "デバイス接続",
-      "emptyTitle": "デバイス未接続",
-      "emptyDesc": "デバイスを接続すると、状態と直近のアクティビティが表示されます。",
-      "filterAria": "デバイス状態フィルター",
-      "tabs": {
-        "all": "すべて",
-        "online": "オンライン",
-        "offline": "オフライン",
-        "notActive": "未有効"
-      },
-      "emptyOnline": "オンラインのデバイスはありません",
-      "emptyOffline": "オフラインのデバイスはありません",
-      "columns": {
-        "name": "デバイス名",
-        "product": "プロダクト",
-        "space": "スペース",
-        "status": "状態",
-        "lastReport": "最終アクティビティ"
-      },
-      "status": {
-        "online": "オンライン",
-        "offline": "オフライン",
-        "notActive": "無効"
-      },
-      "unboundSpace": "未割当",
-      "neverReported": "記録なし",
-      "viewAll": "全 {count} 台を見る",
-      "emptyNotActive": "未有効のデバイスはありません",
-      "health": {
-        "watch": "観察 {count} 台",
-        "noData": "データなし {count} 台",
-        "watchHint": "観察対象のデバイスです。現在は台数のみ表示できます。",
-        "noDataHint": "状態データがないデバイスです。現在は台数のみ表示できます。"
-      }
-    },
-    "activity": {
-      "title": "アラーム推移",
-      "range30d": "過去 30 日",
-      "emptyTitle": "アラーム履歴がありません",
-      "emptyDesc": "アラームが発生すると、直近 30 日間の日別件数がここに表示されます。",
-      "alarmSummary": "件のアラーム · 本日 {today} 件",
-      "chartAria": "過去 30 日間の日別アラーム件数",
-      "axisStart": "30 日前",
-      "axisToday": "今日"
-    },
-    "setup": {
-      "title": "はじめに",
-      "allDoneTitle": "あなたのガイドの手順が完了しました",
-      "allDoneDesc": "操作できる手順と自分で付けた完了マークが進捗に反映されます。",
-      "viewSteps": "手順を表示",
-      "collapseSteps": "折りたたむ",
-      "markDone": "完了にする",
-      "markUndone": "未完了に戻す",
-      "steps": {
-        "space": {
-          "title": "スペース作成とデバイス紐付け",
-          "desc": "スペース階層を作成し、1 件以上のデバイスを紐付けてアラーム発生場所を特定できるようにします。",
-          "actionPrimary": "スペース管理を開く"
-        },
-        "people": {
-          "title": "メンバー追加とロール割り当て",
-          "desc": "組み込み管理者以外のメンバーを追加し、ロールと権限を割り当てます。",
-          "actionUsers": "メンバーを追加",
-          "actionRoles": "ロールを設定"
-        },
-        "device": {
-          "title": "デバイスまたは映像を接続",
-          "desc": "センサー、ゲートウェイ、カメラを接続し、稼働状態の確認とアラーム設定を行います。",
-          "actionDevice": "デバイス接続",
-          "actionProduct": "プロダクト一覧",
-          "actionVideo": "映像を接続"
-        },
-        "alarm": {
-          "title": "アラームを設定",
-          "desc": "IoT ルールまたは映像アラームタスクを作成します。必要に応じて通知チャネルを設定できます。",
-          "actionConfig": "アラーム設定",
-          "actionChannel": "通知チャネル"
-        },
-        "application": {
-          "title": "業務アプリの作成と配信",
-          "desc": "アプリを作成後、詳細画面でデバイス・ユーザー・ロールを紐付けてください。",
-          "actionCreate": "アプリ作成",
-          "actionManage": "アプリ管理"
-        }
-      },
-      "statusUnknown": "要確認",
-      "unknownHint": "この手順の自動確認ができませんでした。対象ページを開いて直接確認してください。"
-    },
-    "notices": {
-      "title": "通知",
-      "markAllRead": "このタブを既読",
-      "emptyTitle": "未読の通知はありません",
-      "defaultCategory": "システム通知",
-      "announcementCategory": "お知らせ",
-      "tabsAria": "通知カテゴリ",
-      "tabs": {
-        "general": "システム・お知らせ",
-        "alarm": "アラーム通知"
-      }
-    },
-    "quickLinks": {
-      "title": "クイックリンク",
-      "edit": "編集",
-      "done": "完了",
-      "remove": "削除",
-      "removeAria": "「{name}」を削除",
-      "empty": "未追加",
-      "addSection": "追加",
-      "items": {
-        "space": "スペース管理",
-        "devices": "デバイス一覧",
-        "alarmConfig": "アラーム設定",
-        "inspection": "点検計画",
-        "users": "メンバー",
-        "notify": "メッセージ通知",
-        "products": "プロダクト一覧",
-        "video": "映像一覧",
-        "alarmList": "アラーム一覧",
-        "scene": "シーン連動",
-        "roles": "ロール権限",
-        "overview": "データ概要",
-        "messages": "メッセージセンター",
-        "account": "アカウントセンター",
-        "applications": "アプリ管理",
-        "visualScene": "シーンパック"
-      },
-      "recentSection": "前回の設定を続ける"
-    },
-    "usage": {
-      "title": "使用状況",
-      "emptyTitle": "クォータデータがありません",
-      "unlimited": "無制限",
-      "manageAction": "詳細・拡張"
-    },
-    "customize": {
-      "title": "ワークベンチをカスタマイズ",
-      "hiddenCount": "{count} 件非表示",
-      "toggleAria": "「{name}」を表示"
-    },
-    "time": {
-      "justNow": "たった今",
-      "minutesAgo": "{n} 分前",
-      "hoursAgo": "{n} 時間前",
-      "daysAgo": "{n} 日前"
-    },
-    "toast": {
-      "blockHidden": "「{name}」を非表示にしました。カスタマイズから復元できます",
-      "stepDone": "「{name}」を完了にしました",
-      "routeUnavailable": "このページへのアクセス権限がないか、モジュールが未有効です"
-    },
-    "templateStart": {
-      "title": "テンプレートセンター",
-      "expand": "展開",
-      "collapse": "折りたたむ",
-      "deviceLibrary": "デバイスライブラリ",
-      "scenePack": "シーンパック",
-      "addScene": "追加",
-      "moreAlgorithms": "計 {count} アルゴリズム",
-      "moreLabel": "その他のテンプレート",
-      "summaryDevice": "デバイス {count}",
-      "summaryScene": "シーン {count}",
-      "scrollPrev": "左へスクロール",
-      "scrollNext": "右へスクロール",
-      "more": {
-        "visualization": "可視化テンプレート",
-        "ruleInstance": "ルールチェーン",
-        "alarmRule": "アラームルール",
-        "algorithmCenter": "アルゴリズム倉庫",
-        "application": "アプリテンプレート"
-      },
-      "addNamedScene": "シーンパック「{name}」を追加",
-      "loadFailed": "一部のテンプレートを読み込めませんでした"
     }
   },
   "projectShell": {

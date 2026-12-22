@@ -5,7 +5,6 @@ import { setParamsValue } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
   getApplicationRuntimeEntry,
-  isApplicationRuntime,
   isFromCloud,
   isProjectRuntime,
   normalizeProjectRuntimePath,
@@ -223,8 +222,10 @@ export const useMenuStore = defineStore('menu', () => {
 
         if (!router.hasRoute('saas-tenant-root')) {
           const firstPath = getFirstMenuPath(context.menuRoutes)
+          // 独立构建可能没有提供工作台的模块，此时仍落到首个可访问页面。
+          const useWorkbench = getApplicationRuntimeEntry().type === 'project' && router.hasRoute('project/Workbench')
           const defaultRootRedirect: RouteRecordRedirectOption = firstPath
-            ? (isProjectRuntime() && !isApplicationRuntime() ? '/workbench' : firstPath)
+            ? (useWorkbench ? '/workbench' : firstPath)
             : (to => forbiddenLocation(to.query, true))
           context.menuRoutes.push({
             path: '/',

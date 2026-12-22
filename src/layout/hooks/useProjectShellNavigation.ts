@@ -484,7 +484,8 @@ export const useProjectShellNavigation = ({
   }
 
   const navigateWorkbench = () => {
-    navigateToTarget(normalizedWorkbenchPath)
+    // 品牌按钮在没有安装工作台的构建中仍可返回项目首页。
+    navigateToTarget(hasWorkbenchInMenus.value || router.hasRoute('project/Workbench') ? normalizedWorkbenchPath : '/')
   }
 
   const navigateGroup = (group: ProjectSiderGroup) => {

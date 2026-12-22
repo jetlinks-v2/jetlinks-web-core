@@ -134,7 +134,7 @@ export function useProjectLayoutPage() {
     activeGroupKey: activeGroupKey.value,
     activeAreaKey: activeAreaKey.value,
     openGroupKey: openGroupKey.value,
-    showWorkbench: !hasWorkbenchInMenus.value,
+    showWorkbench: !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
     workbenchActive: isWorkbenchActive.value,
     loading: menuStore.loading,
     error: menuError.value,

@@ -1,8 +1,11 @@
 <template>
-  <LoginPageLayout :style="loginBackgroundStyle">
+  <LoginPageLayout
+    :style="loginBackground.style"
+    :has-custom-background="loginBackground.custom"
+  >
     <template #brand>
       <img :src="systemStore.layout.logo || '/logo.png'" alt="" class="login-brand__logo" />
-      <span class="login-brand__title">{{ systemStore.layout.title || 'JetLinks Cloud' }}</span>
+      <span class="login-brand__title" translate="no">{{ systemStore.layout.title || 'JetLinks Cloud' }}</span>
     </template>
     <template #actions><LoginHeaderActions v-if="frontReady" /></template>
     <Login />
@@ -16,7 +19,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
-import { useSystemStore } from "@jetlinks-web-core/store/system"
+import { useSystemStore } from '@jetlinks-web-core/store/system'
 import { resolveLoginBackground } from '@jetlinks-web-core/utils/login-background'
 import Login from './components/Login.vue'
 import LoginPageLayout from './components/LoginPageLayout.vue'
@@ -28,7 +31,14 @@ const systemStore = useSystemStore()
 /** 基础配置里的 front 信息，备案号由 showRecordNumber/recordNumber 控制展示。 */
 const frontConfig = computed<Record<string, any>>(() => systemStore.systemInfo?.front || {})
 
-const loginBackgroundStyle = computed(() => resolveLoginBackground(frontConfig.value.background).style)
+/** 保留 --login-bg-image 契约；仅在租户/私有化主动上传自定义背景时展示底图氛围层。 */
+const loginBackground = computed(() => {
+  const resolved = resolveLoginBackground(frontConfig.value.background)
+  return {
+    ...resolved,
+    custom: !resolved.style['--login-bg-image'].includes('var(--jet-login-bg-image'),
+  }
+})
 
 const frontReady = ref(false)
 void systemStore.querySingleInfo('front')

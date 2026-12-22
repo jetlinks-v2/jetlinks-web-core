@@ -116,7 +116,7 @@ const sampleMenus = () => [
   },
 ]
 
-function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = sampleMenus(), previous = null } = {}) {
+function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = sampleMenus(), previous = null, hasWorkbench = true } = {}) {
   const scope = vue.effectScope()
   t.after(() => {
     scope.stop()
@@ -125,7 +125,11 @@ function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = samp
   globalThis.window = {}
   const route = vue.reactive({ path, meta, query: {}, matched: [] })
   const pushes = []
-  const router = { options: { history: { state: { back: previous } } }, push: target => { pushes.push(target); return Promise.resolve() } }
+  const router = {
+    hasRoute: name => hasWorkbench && name === 'project/Workbench',
+    options: { history: { state: { back: previous } } },
+    push: target => { pushes.push(target); return Promise.resolve() },
+  }
   const load = createLoader(runtimeStubs)
   const { useProjectShellNavigation } = load(resolve(src, 'layout/hooks/useProjectShellNavigation.ts'))
   const menuRef = vue.ref(menus)
@@ -697,15 +701,20 @@ test('only the project scroll host drives the header and changing path restores 
   assert.equal(view.headerState.value.scrolled, false)
 })
 
-test('the project workspace clips both islands at matching insets and the workbench uses all available width', () => {
+test('the project brand opens the registered workbench or falls back to the project root', t => {
+  for (const hasWorkbench of [true, false]) {
+    const { nav, pushes } = setupNav(t, { hasWorkbench })
+    nav.navigateWorkbench()
+    assert.deepEqual(pushes, [hasWorkbench ? '/workbench' : '/'])
+  }
+})
+
+test('the project workspace clips both islands at matching insets and keeps the responsive route skeleton', () => {
   const shell = readFileSync(resolve(src, 'layout/shells/ProjectLayoutPage.less'), 'utf8')
   assert.match(shell, /height: 100vh;\s*height: 100dvh;/)
   assert.match(shell, /\.project-shell__workspace\s*\{[^}]*margin: var\(--project-sider-inset\);[^}]*overflow: hidden;[^}]*border-radius: var\(--project-radius-shell\);/)
   assert.doesNotMatch(shell, /\.is-scrolled\s*\{[^}]*border-radius|position: sticky/)
-  const workbench = readFileSync(resolve(src, 'views/workbench/workbench.less'), 'utf8')
-  assert.match(workbench, /\.wb2-page\s*\{[^}]*width: 100%;\s*max-width: none;\s*margin: 0;/)
-  for (const source of [workbench, readFileSync(resolve(src, 'components/PageRouteSkeleton/style.less'), 'utf8')]) {
-    assert.match(source, /clamp\(360px, 26%, 440px\)/)
-    assert.match(source, /@media \(max-width: 1160px\)/)
-  }
+  const skeleton = readFileSync(resolve(src, 'components/PageRouteSkeleton/style.less'), 'utf8')
+  assert.match(skeleton, /clamp\(360px, 26%, 440px\)/)
+  assert.match(skeleton, /@media \(max-width: 1160px\)/)
 })
