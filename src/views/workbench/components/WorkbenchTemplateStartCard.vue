@@ -58,6 +58,7 @@
           v-if="hasScenes"
           :title="$t('projectWorkbench.templateStart.scenePack')"
           :count="sceneCountText"
+          grid
           @open="emit('open-scene')"
         >
           <div

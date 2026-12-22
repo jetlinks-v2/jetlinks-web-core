@@ -393,16 +393,56 @@ const resolveMarketplaceI18nText = (
 
 const unwrapMarketplaceEntry = (
   row: unknown,
-): { resource: Record<string, unknown>; version: Record<string, unknown> | null } | null => {
+): { rec: Record<string, unknown>; resource: Record<string, unknown>; version: Record<string, unknown> | null } | null => {
   const rec = asRecord(row)
   if (!rec) return null
   const resource = asRecord(rec.resource) ?? asRecord(rec.capability) ?? asRecord(rec.data) ?? rec
   const version = asRecord(rec.version) ?? asRecord(resource.version)
   if (rec.available === false || resource.available === false || version?.available === false) return null
-  return { resource, version }
+  return { rec, resource, version }
 }
 
-/** 将能力市场设备库响应行映射为工作台卡片项（兼容 resource/capability 包装与 i18nMessages）。 */
+const extractTemplateIconFromSources = (...sources: unknown[]): string => {
+  for (const source of sources) {
+    const rec = asRecord(source)
+    if (!rec) continue
+    const found = firstNonEmptyText(rec.icon, rec.iconUrl, rec.photoUrl, rec.imageUrl, rec.cover)
+    if (found) return found
+  }
+  return ''
+}
+
+const resolveMarketplaceDeviceIcon = (
+  rec: Record<string, unknown>,
+  resource: Record<string, unknown>,
+  version: Record<string, unknown> | null,
+): string | undefined => {
+  const resources = Array.isArray(version?.resources) ? version.resources : []
+  const versionTemplateRes = resources
+    .map(asRecord)
+    .find((item) => item && item.type === 'device-template') ?? asRecord(resources[0])
+  const resourceMeta = asRecord(resource.metadata)
+  const recMeta = asRecord(rec.metadata)
+  const versionResMeta = asRecord(versionTemplateRes?.metadata)
+  const icon = extractTemplateIconFromSources(
+    resource,
+    rec,
+    version,
+    rec.attachment,
+    resource.attachment,
+    version?.attachment,
+    resourceMeta,
+    resourceMeta?.template,
+    recMeta,
+    recMeta?.template,
+    versionTemplateRes,
+    versionResMeta,
+    versionResMeta?.template,
+  )
+  return icon || undefined
+}
+
+/** 将能力市场设备库响应行映射为工作台卡片项（兼容 resource/capability 包装、attachment/metadata 图标与 i18nMessages）。 */
 export const mapMarketplaceDeviceRows = (
   rows: readonly unknown[],
   locale = '',
@@ -412,13 +452,13 @@ export const mapMarketplaceDeviceRows = (
   for (const row of rows) {
     const entry = unwrapMarketplaceEntry(row)
     if (!entry) continue
-    const { resource } = entry
+    const { rec, resource, version } = entry
     const id = firstNonEmptyText(resource.id)
     if (!id || seen.has(id)) continue
     seen.add(id)
     const fallbackName = firstNonEmptyText(resource.name, resource.code, id)
     const name = resolveMarketplaceI18nText(resource.i18nMessages, 'name', locale, fallbackName)
-    const icon = firstNonEmptyText(resource.icon) || undefined
+    const icon = resolveMarketplaceDeviceIcon(rec, resource, version)
     items.push({ id, name, ...(icon ? { icon } : {}) })
   }
   return items

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,14 +11,19 @@ const require = createRequire(import.meta.url)
 const workspace = fileURLToPath(new URL('../../', import.meta.url))
 const core = resolve(workspace, 'jetlinks-web-core/src')
 const inspection = resolve(workspace, 'modules/jetlinks-inspection-ui')
+const space = resolve(workspace, 'modules/jetlinks-space-ui')
+const inspectionContract = resolve(workspace, '../modules/jetlinks-inspection/inspection-manager/src/main/resources/inspection/assistant-page-point.json')
+const withInspectionAssistant = existsSync(inspectionContract)
+const expectedDeclarations = 8 + Number(withInspectionAssistant)
 const modal = resolve(workspace, 'modules/jetlinks-ai-agent-ui/views/agentDevelopment/applicationList/manage/components/AgentPagePointDeployModal.vue')
 const builtinIds = ['visualizationComponentGenerator', 'projectAiSearchHub', 'iotHome', 'deviceDetailChat', 'ruleEditorChat', 'productDetailChat', 'knowledgeAISearch']
 
 // 执行真实模块入口、宿主收集器、保存 API 和弹窗脚本，仅替换 Vite glob、登录传输与 UI 环境。
-function setup(extraModules = {}, includeInspection = true) {
+function setup(extraModules = {}, includeBusiness = true) {
   const cache = new Map()
   const messages = Object.fromEntries(['zh', 'en', 'ja'].map(lang => [lang, {
     ...JSON.parse(readFileSync(resolve(core, `locales/lang/${lang}.json`), 'utf8')),
+    ...JSON.parse(readFileSync(resolve(space, `locales/lang/${lang}.json`), 'utf8')),
     ...JSON.parse(readFileSync(resolve(inspection, `locales/lang/${lang}.json`), 'utf8')),
   }]))
   let language = 'zh'
@@ -56,7 +61,8 @@ function setup(extraModules = {}, includeInspection = true) {
       if (id === '@jetlinks-web-core/utils/request-context') return { getBaseApi: () => '/api' }
       if (id === './share-authorization') return {}
       if (id === './register' && filename === resolve(inspection, 'index.ts')) return { __esModule: true, default: {} }
-      if (id === './package.json') return { name: 'jetlinks-inspection-ui' }
+      if (id === './package.json') return require(resolve(dirname(filename), id))
+      if (filename.startsWith(space + '/') && ['./documentHelpPoints', './views/shared/spaceMenu', './dataCapabilities', './metricDimensions'].includes(id)) return {}
       if (id.endsWith('.less')) return {}
       if (id === '@jetlinks-ai-agent-ui/api/agent') return {
         pagePoint: async data => {
@@ -70,7 +76,10 @@ function setup(extraModules = {}, includeInspection = true) {
         : id.startsWith('.') ? resolve(dirname(filename), id) : undefined
       return base ? load(`${base}.ts`) : require(id)
     }, exports, () => filename === resolve(core, 'utils/modules.ts') ? {
-      ...(includeInspection ? { '../../../modules/jetlinks-inspection-ui/index.ts': load(resolve(inspection, 'index.ts')) } : {}),
+      ...(includeBusiness ? {
+        '../../../modules/jetlinks-inspection-ui/index.ts': load(resolve(inspection, 'index.ts')),
+        '../../../modules/jetlinks-space-ui/index.ts': load(resolve(space, 'index.ts')),
+      } : {}),
       ...extraModules,
     } : {}, () => ({ open: false }), (props, defaults) => ({ ...defaults, ...props }), () => () => {})
     if (result) Object.assign(exports, result)
@@ -89,12 +98,24 @@ test('without business modules the seven built-in declarations are preserved', (
   assert.deepEqual(setup({}, false).collect().map(item => item.clientId), builtinIds)
 })
 
-test('the real inspection module exports a unique declaration matching the backend contract', () => {
+test('the real space module declares one model generator on the space management button', () => {
+  const entries = setup().collect()
+  const points = entries.filter(item => item.clientId === 'spaceThreeModelGenerator')
+  assert.equal(points.length, 1)
+  assert.equal(points[0].clientType, 'pagePoint')
+  assert.equal(points[0].maxAgentSize, 1)
+  assert.equal(points[0].expands.type, 'button')
+  assert.deepEqual(points[0].metadata, { menuCode: 'space/Situation', path: '/resources/space/situation' })
+})
+
+test('the inspection declaration matches the installed inspection backend contract', () => {
   const entries = setup().collect()
   assert.deepEqual(entries.slice(0, 7).map(item => item.clientId), builtinIds)
-  assert.equal(entries.length, 8)
+  assert.equal(entries.length, expectedDeclarations)
   const declaration = entries.find(item => item.clientId === 'inspection-config-assistant')
-  const [reference] = JSON.parse(readFileSync(resolve(workspace, '../modules/jetlinks-inspection/inspection-manager/src/main/resources/inspection/assistant-page-point.json'), 'utf8'))
+  // Some branches ship neither the inspection assistant nor its backend manifest.
+  if (!withInspectionAssistant) return assert.equal(declaration, undefined)
+  const [reference] = JSON.parse(readFileSync(inspectionContract, 'utf8'))
   for (const key of ['clientType', 'clientId', 'maxAgentSize', 'metadata', 'order']) assert.deepEqual(declaration[key], reference[key])
   assert.equal(declaration.expands.type, 'chatBubbles')
 })
@@ -103,7 +124,15 @@ test('module factories resolve current zh/en/ja translations without caching the
   const env = setup()
   for (const [language, name] of [['zh', '巡检配置助手'], ['en', 'Inspection Configuration Assistant'], ['ja', '巡検設定アシスタント']]) {
     env.setLanguage(language)
-    const entry = env.collect().find(item => item.clientId === 'inspection-config-assistant')
+    const entries = env.collect()
+    const point = entries.find(item => item.clientId === 'spaceThreeModelGenerator')
+    assert.equal(point.name, { zh: '平面图 3D 模型生成', en: 'Floorplan 3D model generator', ja: '平面図 3D モデル生成' }[language])
+    for (const value of [point.description, point.searchCode, point.expands.menuName]) {
+      assert.ok(value && !value.includes('JetlinksSpace.management.'))
+    }
+    assert.ok(point.searchCode.includes(point.name))
+    if (!withInspectionAssistant) continue
+    const entry = entries.find(item => item.clientId === 'inspection-config-assistant')
     assert.equal(entry.name, name)
     for (const value of [entry.description, entry.searchCode, entry.expands.menuName]) {
       assert.ok(value)
@@ -114,7 +143,7 @@ test('module factories resolve current zh/en/ja translations without caching the
 
 test('filtered modules contribute no declarations', () => {
   const env = setup({ filtered: { default: { filter: true, getAgentPagePoints: () => { throw new Error('Must not execute') } } } })
-  assert.equal(env.collect().length, 8)
+  assert.equal(env.collect().length, expectedDeclarations)
 })
 
 test('duplicate client IDs are sent once and higher module priority wins', t => {
@@ -128,20 +157,22 @@ test('duplicate client IDs are sent once and higher module priority wins', t => 
     low: { default: { priority: 10, getAgentPagePoints: () => [entry('low')] } },
   })
   const entries = env.collect()
-  assert.equal(entries.length, 8)
+  assert.equal(entries.length, expectedDeclarations)
   assert.equal(entries.find(item => item.clientId === 'iotHome').name, 'high')
   assert.equal(warnings.length, 2)
 })
 
-test('the deployment dialog saves declarations before querying and shows inspection in chat bubbles', async () => {
+test('the deployment dialog saves declarations before querying and separates chat bubbles from the space button', async () => {
   const env = setup()
   const dialog = env.modal()
   await dialog.fetchPagePointList()
   assert.deepEqual(env.calls.map(call => call.url), ['/ai/agent/deploy/client/pagePoint/_save', '/ai/agent/deploy/client/_query/no-paging'])
-  assert.equal(env.calls[0].data.length, 8)
+  assert.equal(env.calls[0].data.length, expectedDeclarations)
   assert.ok(env.persisted.has('external-entry'), 'incremental save keeps declarations registered elsewhere')
-  assert.ok(dialog.visiblePagePointList.value.some(item => item.clientId === 'inspection-config-assistant'))
+  assert.equal(dialog.visiblePagePointList.value.some(item => item.clientId === 'inspection-config-assistant'), withInspectionAssistant)
+  assert.ok(!dialog.visiblePagePointList.value.some(item => item.clientId === 'spaceThreeModelGenerator'))
   dialog.formState.slotType = 'button'
+  assert.ok(dialog.visiblePagePointList.value.some(item => item.clientId === 'spaceThreeModelGenerator'))
   assert.ok(!dialog.visiblePagePointList.value.some(item => item.clientId === 'inspection-config-assistant'))
   assert.ok(dialog.visiblePagePointList.value.some(item => item.clientId === 'knowledgeAISearch'))
   assert.equal(dialog.loading.value, false)
@@ -163,7 +194,9 @@ for (const failure of ['throw', 'reject']) {
     env.setSaveFailure(undefined)
     await dialog.fetchPagePointList()
     assert.equal(env.calls.length, 4)
-    assert.ok(dialog.visiblePagePointList.value.some(item => item.clientId === 'inspection-config-assistant'))
+    assert.equal(dialog.visiblePagePointList.value.some(item => item.clientId === 'inspection-config-assistant'), withInspectionAssistant)
+    dialog.formState.slotType = 'button'
+    assert.ok(dialog.visiblePagePointList.value.some(item => item.clientId === 'spaceThreeModelGenerator'))
     assert.equal(warnings.length, failure === 'throw' ? 1 : 0)
   })
 }

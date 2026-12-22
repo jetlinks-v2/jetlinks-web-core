@@ -855,9 +855,11 @@
   }
 }
 
-.wb2-bars {
-  display: block;
-  margin-top: 12px;
+.wb2-activity__chart {
+  width: 100%;
+  height: 152px;
+  min-width: 0;
+  margin-top: 10px;
 }
 
 /* ---------- 通用百叶窗折叠容器 ---------- */
@@ -1308,15 +1310,25 @@
   &::-webkit-scrollbar {
     display: none;
   }
+
+  &--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 10px;
+    overflow-x: visible;
+    scroll-snap-type: none;
+    padding-bottom: 0;
+  }
 }
 
 .wb2-tpl-dev {
-  flex: 0 0 116px;
+  flex: 1 0 116px;
+  max-width: 144px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 12px 10px;
+  padding: 12px 6px;
   border: 0;
   border-radius: 14px;
   background: #f7f8fa;
@@ -1337,30 +1349,46 @@
 
 .wb2-tpl-dev__name {
   width: 100%;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.4;
   color: var(--shell-ink-1, #1f2329);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
-  word-break: break-word;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wb2-tpl-scene {
-  flex: 0 0 212px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+  flex: 1 0 260px;
+  max-width: 340px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  gap: 10px 10px;
+  padding: 12px 13px;
+  border: 1px solid transparent;
   border-radius: 14px;
   background: #f7f8fa;
   scroll-snap-align: start;
   min-width: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: #f2f4f7;
+    border-color: #e5e6eb;
+  }
+}
+
+.wb2-tpl-rail--grid > .wb2-tpl-scene {
+  flex: none;
+  max-width: none;
 }
 
 .wb2-tpl-scene__name {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.35;
@@ -1371,19 +1399,22 @@
 }
 
 .wb2-tpl-tags {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  min-height: 22px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .wb2-tpl-tag {
   max-width: 100%;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 6px;
   background: #ffffff;
   font-size: 11.5px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: #4e5969;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1399,10 +1430,11 @@
 }
 
 .wb2-tpl-scene__ft {
-  margin-top: auto;
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   justify-content: flex-end;
-  padding-top: 2px;
+  flex: none;
 }
 
 .wb2-tpl-more {

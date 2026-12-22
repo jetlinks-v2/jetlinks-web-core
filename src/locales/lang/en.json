@@ -3235,6 +3235,7 @@
       "emptyTitle": "No alarm records",
       "emptyDesc": "Daily new alarm counts over the last 30 days will appear here once alarms occur.",
       "alarmSummary": "alarms · {today} today",
+      "tooltipCount": "{count} alarms",
       "chartAria": "Daily new alarms over the last 30 days",
       "axisStart": "30 days ago",
       "axisToday": "Today"
