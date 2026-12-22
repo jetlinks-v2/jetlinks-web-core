@@ -451,6 +451,14 @@ router.beforeEach((to, from, next) => {
 
   if (token) {
     if (isLoginRoute) {
+      const { loginMode } = to.query
+      if (Array.isArray(loginMode) ? loginMode.includes('register') : loginMode === 'register') {
+        clearLoginRedirect()
+        resetSessionStores()
+        removeToken()
+        next()
+        return
+      }
       resetRouteStartupState()
       next({ path: '/' })
     } else {
