@@ -6,7 +6,7 @@
     </a-descriptions></slot>
     <div class="diagnostics-compact-toolbar history-toolbar" :class="{ 'history-toolbar--compact': compact }">
       <strong>{{ t(compact ? 'runtimeDiagnostics.systemResources' : 'runtimeDiagnostics.history') }}</strong>
-      <a-select v-if="options.length" size="small" :value="activeMetric" :options="options" @change="value => emit('metric', String(value))" />
+      <a-select v-if="options.length" size="small" :value="activeMetric" :options="options" @change="emit('metric', String($event))" />
       <span class="history-actions"><slot name="time"><HistoryRangeControl v-if="range" :range="range" @change="changeRange" /></slot>
         <a-tooltip :title="t('runtimeDiagnostics.refresh')"><a-button size="small" type="text" :loading="historyState.status === 'loading'" :aria-label="t('runtimeDiagnostics.refresh')" @click="emit('refresh')"><template #icon><ReloadOutlined /></template></a-button></a-tooltip>
         <span v-if="!compact && historyState.sampledAt" class="history-sampled">{{ t('runtimeDiagnostics.updatedAt', { time: new Date(historyState.sampledAt).toLocaleTimeString() }) }}</span>

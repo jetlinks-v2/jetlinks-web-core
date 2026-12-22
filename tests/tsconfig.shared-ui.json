@@ -2,6 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "jsxImportSource": "vue",
+    "moduleResolution": "Bundler",
     "types": [
       "vue/jsx",
       "ant-design-vue/typings/global",

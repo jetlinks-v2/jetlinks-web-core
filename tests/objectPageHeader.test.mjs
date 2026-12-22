@@ -16,6 +16,7 @@ function harness(t, options = {}) {
     async get(url) { calls.push({ url }); return { status: 200, result: await (options.models?.(url) ?? model()) } },
     async post(url, body, config) {
       calls.push({ url, body, config })
+      if (options.rejectCommand && url.includes('/commands/')) throw new Error('command rejected')
       return { status: 200, result: url.endsWith('/_resolve') ? { objects: [{ type: body.related?.objectType || body.objectType,
         id: body.related ? 'A1' : body.objectId }], limited: false } : [url.endsWith('/_query') ? 7 : body.value] }
     },
@@ -81,9 +82,29 @@ test('original metadata supplies labels; query and action use separate existing 
   const runtime = h.panels.action.runtime()
   const prepared = await runtime.prepareOperation({ ...action.binding, input: { value: 'saved' } })
   const confirmed = runtime.confirmOperation(prepared.id, { method: 'ui', confirmedAt: Date.now() })
-  await new Promise((resolve, reject) => runtime.executeOperation(confirmed).events$.subscribe({ complete: resolve, error: reject }))
+  const events = []
+  await new Promise((resolve, reject) => runtime.executeOperation(confirmed).events$.subscribe({
+    next: event => events.push(event), complete: resolve, error: reject
+  }))
+  assert.deepEqual(events, [{ type: 'result', result: ['saved'] }, { type: 'completed' }])
   assert.equal(h.calls.at(-1).url, '/relation/objects/space/S1/commands/change')
   assert.deepEqual(h.calls.at(-1).body, { value: 'saved' })
+})
+
+test('a rejected command never signals successful completion', async t => {
+  const h = harness(t, { rejectCommand: true }), action = h.selection('action')
+  h.props.items = [{ id: 'action', kind: 'operation', selection: () => action }]
+  await flush()
+  walk(h.root, node => node.type === 'button')[0].props.onClick()
+  await flush()
+  const runtime = h.panels.action.runtime()
+  const prepared = await runtime.prepareOperation({ ...action.binding, input: { value: 'attempt' } })
+  const confirmed = runtime.confirmOperation(prepared.id, { method: 'ui', confirmedAt: Date.now() })
+  const events = []
+  await assert.rejects(new Promise((resolve, reject) => runtime.executeOperation(confirmed).events$.subscribe({
+    next: event => events.push(event), complete: resolve, error: reject
+  })), /command rejected/)
+  assert.deepEqual(events, [])
 })
 
 test('a related member keeps the original root context when the runtime resolves its binding', async t => {

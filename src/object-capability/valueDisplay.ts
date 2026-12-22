@@ -2,6 +2,8 @@ import type { ObjectFunctionMetadata, ObjectPresentationHints, ObjectPropertyMet
 import dayjs from 'dayjs'
 import { i18nText } from '../components/I18n/text'
 import type { I18nMessages } from '../components/I18n/types'
+import { presentationValue } from '../utils/presentationValue'
+export { presentationValue, maskedValue } from '../utils/presentationValue'
 
 export function valueFieldName(field: ObjectPropertyMetadata | undefined, locale: string, fallback = '') {
   return i18nText(field?.name || field?.id || fallback, (field?.expands?.i18nMessages as I18nMessages | undefined)?.name, locale)
@@ -9,7 +11,6 @@ export function valueFieldName(field: ObjectPropertyMetadata | undefined, locale
 
 export const VALUE_BATCH_SIZE = 20
 export const VALUE_PREVIEW_SIZE = 4
-export const maskedValue = '••••••'
 export const numericValueTypes = ['byte', 'short', 'int', 'long', 'float', 'double', 'number', 'decimal']
 export const isValueRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -81,19 +82,6 @@ export function valueSemantics(context?: ObjectValueContext, metadata?: ObjectVa
   const declared = context?.field?.expands?.semanticTypes
   return [...new Set([...(Array.isArray(declared) ? declared.filter((item): item is string => typeof item === 'string') : []),
     ...(metadata?.expands?.semanticTypes || [])])]
-}
-function sensitiveType(metadata?: ObjectValueType): boolean {
-  return metadata?.type === 'password' || !!metadata?.properties?.some(field => sensitiveType(field.valueType))
-    || !!metadata?.elementType && sensitiveType(metadata.elementType)
-}
-/** Custom display components never receive schema-declared passwords, even inside structures. */
-export function presentationValue(value: unknown, metadata?: ObjectValueType): unknown {
-  if (!sensitiveType(metadata)) return value
-  if (metadata?.type === 'password') return value == null ? value : maskedValue
-  if (Array.isArray(value)) return value.map(item => presentationValue(item, metadata?.elementType))
-  if (!isValueRecord(value)) return value
-  return Object.fromEntries(Object.entries(value).map(([id, item]) => [id,
-    presentationValue(item, metadata?.properties?.find(field => field.id === id)?.valueType)]))
 }
 export function memberPresentationValue(value: unknown, member?: import('./types').ObjectMember, metadata = member?.metadata) {
   const type = memberValueType(metadata)
