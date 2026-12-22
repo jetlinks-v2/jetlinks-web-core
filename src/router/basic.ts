@@ -5,6 +5,7 @@ import { setApplicationScope } from '@jetlinks-web-core/utils/application-scope'
 import { RouteSecurityLevel } from './types'
 import { isActiveLogoutLoginReason } from './login-navigation'
 import {
+  clearLoginRedirect,
   clearLoginTransientState,
   getLoginRedirectOwner,
   rememberLoginRedirect,
@@ -72,6 +73,11 @@ export const LOGIN_ROUTE: RouteRecordRaw = {
     if (isActiveLogoutLoginReason(to.query.reason)) {
       clearLoginTransientState()
       setApplicationScope()
+      return
+    }
+    const { loginMode } = to.query
+    if (Array.isArray(loginMode) ? loginMode.includes('register') : loginMode === 'register') {
+      clearLoginRedirect()
       return
     }
 
