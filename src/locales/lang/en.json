@@ -2509,7 +2509,6 @@
   "PersonalCenter.accountIdHint": "Unique ID in the platform. Provide this when contacting administrators for troubleshooting.",
   "PersonalCenter.avatarNote": "Displayed in the top bar and account menu",
   "PersonalCenter.orgNote": "Your roles determine which features you can use. Roles and organizations are assigned by an administrator.",
-  "PersonalCenter.orgNoteEmpty": "Not assigned: {fields}. Contact an administrator for assignment.",
   "PersonalCenter.loginMethodsNote": "Available sign-in methods depend on platform configuration. Administrators configure third-party sign-in under {settings}.",
   "PersonalCenter.loginMethodsNoteBoth": "Sign in with your account password, an SMS code, or an email code",
   "PersonalCenter.loginMethodsSsoNote": "; linked accounts below can also be used to sign in. Administrators configure sign-in methods under {settings}",

@@ -41,7 +41,7 @@ export function useLayoutSidebarUser() {
   const menuEntries = computed<UserMenuEntry[]>(() => [
     { key: 'BindThirdAccount', label: t('components.LayoutSidebarUser.accountCenter'), icon: 'UserOutlined' },
     { key: 'StationMessage', label: t('components.LayoutSidebarUser.messageCenter'), count: userStore.unreadNoticeCount, icon: 'BellOutlined' },
-    { key: 'PersonalToken', label: t('center.data.756829-4'), icon: 'KeyOutlined' },
+    ...(menuStore.isTenantWorkspace ? [] : [{ key: 'PersonalToken' as const, label: t('center.data.756829-4'), icon: 'KeyOutlined' }]),
   ])
 
   const goAccountCenter = (tabKey: CenterTabKey) => {

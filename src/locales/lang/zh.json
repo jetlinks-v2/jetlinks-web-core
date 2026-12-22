@@ -2509,7 +2509,6 @@
   "PersonalCenter.accountIdHint": "平台里唯一的编号，找管理员排查问题时提供它",
   "PersonalCenter.avatarNote": "显示在顶栏和账号菜单里",
   "PersonalCenter.orgNote": "能用哪些功能由角色决定。角色和组织由管理员分配。",
-  "PersonalCenter.orgNoteEmpty": "还没有分配{fields}，请联系管理员分配。",
   "PersonalCenter.loginMethodsNote": "可用登录方式由平台配置决定。第三方登录入口由管理员在「{settings}」中配置。",
   "PersonalCenter.loginMethodsNoteBoth": "可以用账号密码、手机验证码或邮箱验证码登录",
   "PersonalCenter.loginMethodsSsoNote": "；绑定下面的账号后，也能用它们直接登录。登录入口由管理员在「{settings}」里配置",

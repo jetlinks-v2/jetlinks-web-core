@@ -57,7 +57,7 @@ const {
         }"
       >
         <PageHeader
-          v-if="activeKey === 'BasicInfo' || activeKey === 'Subscribe'"
+          v-if="(!embedded && activeKey === 'BasicInfo') || activeKey === 'Subscribe'"
           variant="plain"
           :class="{ 'personal-center__basic-header': activeKey === 'BasicInfo' }"
           :title="activeKey === 'Subscribe' ? $t('PersonalCenter.notificationReceivingMethods') : (activeTitle || '')"
@@ -92,7 +92,7 @@ const {
     <a-modal v-if="homeViewVisible" open :title="$t('center.data.756829-2')" width="64rem" :footer="null" @cancel="homeViewVisible = false">
       <HomeView />
     </a-modal>
-    <EditPassword v-if="editPasswordVisible" @close="editPasswordVisible = false" />
+    <EditPassword v-if="editPasswordVisible" :type="profile.passwordByIdentity" @close="editPasswordVisible = false" />
   </j-page-container>
 </template>
 

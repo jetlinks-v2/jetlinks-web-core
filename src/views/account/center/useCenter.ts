@@ -2,6 +2,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { useRoute, useRouter } from 'vue-router'
 import { useRouterParams } from '@jetlinks-web/hooks'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore, type UserInfo } from '@jetlinks-web-core/store/user'
 import { queryModal } from '@jetlinks-web-core/api/login'
 import { getMe_api, type CurrentAuthorization } from '@jetlinks-web-core/api/auth'
@@ -51,13 +52,17 @@ const maskIdentity = (value: string | undefined, provider: 'mobile' | 'email'): 
 /** Core 个人中心的数据加载、弹窗及通知/历史页签联动；不依赖项目覆盖模块。 */
 export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () => undefined) => {
   const user = useUserStore()
+  const menu = useMenuStore()
   const routerParams = useRouterParams()
   const route = useRoute()
   const router = useRouter()
   const centerRoute = route.name
   const initialTab = route.query.tab || routerParams.params.value?.tabKey || user.tabKey
-  const isContentKey = (key: unknown): key is string =>
-    isBuiltInContentKey(key) || (typeof key === 'string' && extensionTab()?.key === key)
+  // 旧链接、缓存页签和框架导航共用同一入口规则，避免隐藏令牌页签后仍挂载其内容。
+  const isContentKey = (key: unknown): key is string => {
+    if (key === 'PersonalToken' && menu.isTenantWorkspace) return false
+    return isBuiltInContentKey(key) || (typeof key === 'string' && extensionTab()?.key === key)
+  }
   const activeKey = ref('BasicInfo')
   const contactTarget = ref<AccountEditTarget>('email-section')
   // 只在当前页面内保留已验证但资料未保存的新值，关闭重开弹窗也能补存；不写入浏览器存储。
@@ -106,7 +111,7 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
     const tab = extensionTab()
     return [
       { label: i18n.global.t('PersonalCenter.basic'), value: 'BasicInfo', icon: 'icon-yuandian', group: 'account' },
-      { label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken', icon: 'icon-yuandian', group: 'account' },
+      ...(menu.isTenantWorkspace ? [] : [{ label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken', icon: 'icon-yuandian', group: 'account' }]),
       ...(tab ? [{ label: tab.label, value: tab.key, icon: 'icon-yuandian', group: 'account' }] : []),
       { label: i18n.global.t('AccountCenter.messageCenter'), value: 'StationMessage', icon: 'icon-yuandian', group: 'messages' },
       { label: i18n.global.t('PersonalCenter.notifications'), value: 'Subscribe', icon: 'icon-yuandian', group: 'messages' },
@@ -146,6 +151,7 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
       username: info.username || i18n.global.t('comm.table.empty'),
       avatar: info.avatar,
       canEdit: isNoCommunity,
+      passwordByIdentity: menu.isTenantWorkspace,
       canConfigureHome: !user.isApplicationUser,
       items: [
         { key: 'id', label: i18n.global.t('PersonalCenter.accountIdLabel'), value: info.id || i18n.global.t('comm.table.empty') },
@@ -247,7 +253,7 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
     homeViewVisible.value = false
     if (isBuiltInContentKey(activeKey.value)) user.tabKey = activeKey.value
     if (route.query.tab !== activeKey.value) {
-      void router.replace({ query: { ...route.query, tab: activeKey.value } })
+      void router.replace({ query: { ...route.query, tab: activeKey.value }, hash: route.hash })
     }
   }
 

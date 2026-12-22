@@ -262,6 +262,8 @@ export const useMenuStore = defineStore('menu', () => {
     }
     return firstMenuPath.value
   })
+  // 只有云端菜单已加载且服务端返回空树时，才使用租户工作台的账号入口。
+  const isTenantWorkspace = computed(() => runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value)
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
 
   let menuRequestId = 0
@@ -379,6 +381,7 @@ export const useMenuStore = defineStore('menu', () => {
     initialized: runtime.initialized,
     firstMenuPath,
     defaultEntryPath,
+    isTenantWorkspace,
     hasNoAccessibleMenu,
     menuResultCache: runtime.menuResultCache,
     hasResponeMenu: runtime.hasResponeMenu,

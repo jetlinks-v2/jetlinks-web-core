@@ -34,6 +34,7 @@
 - `useBusinessApplicationStore.initialize()` 同步从入口绑定 `menuApplicationId`，同一会话在后台合并加载应用名单。登录、用户资料和菜单均不等待名单。查询失败时跳过自动选应用，可用 `refreshApplications()` 重试。仅应用角色按名单顺序进入首个应用，用户已经离开入口时取消迟到的自动跳转。`init()` 或销毁 Store 时取消旧请求。
 - `useMenuStore.requestedScope` 记录本次会话实际发起的最近一次菜单查询，未请求为 `undefined`，项目和租户为 `false`，应用为对应 ID。若名单稍后确认旧链接属于应用，已加载项目菜单的页面通过规范应用入口重新导航。若名单明确排除指定应用，则撤销该应用的菜单和按钮权限。
 - `useMenuStore()` 在一次有效菜单请求完成后同步更新路由、按钮权限和 `siderMenus`。仅 SaaS 租户端（云运营端主入口）根据原始菜单数组是否为空选择租户默认导航，模块筛选不会把非空响应切换到租户默认菜单；私有化与项目/应用运行时直接遵循 `/menu/user-own/tree` 返回结果。只有 `initialized` 为真时，`hasResponeMenu` 才能用于选择布局。`firstMenuPath` 只表示服务端可打开的首个业务菜单，`defaultEntryPath` 在 SaaS 租户端空响应时指向租户默认首页、其余场景指向 `firstMenuPath`。两者均随会话重置、不持久化，也不改变私有化与运行端无菜单 403。
+- `useMenuStore().isTenantWorkspace` 仅在云租户入口的菜单初始化完成且服务端返回空树时为真。头像菜单与个人中心共用这一派生值，不持久化。
 - `useSystemStore` 的主题读取直接使用 `api/account/theme.ts`，共用登录页不因此引入通知注册和平台模块发现；账号 API `api/account/center.ts` 保留相同主题接口导出及请求 Scope。
 - `useSystemStore` 统一提供 `languageOptions` 和 `selectLanguage`，实际请求语言与手动偏好分别缓存。普通项目读取 `front.languages`；业务应用仅在登录后的项目配置批量读取中应用该列表，登录页公共配置、分享页配置和嵌入式微应用不覆盖业务应用的语言策略。
 - 菜单 `code`/`url` 标识路由，`meta.componentCode` 或 `options.meta.componentCode` 定位复用的页面组件。项目端规范化保留组件定位，只清理废弃的 `authCode`/`authCodes`；`handleMenus` 对一级页面也按同一组件定位规则包裹布局。发布菜单无需新增公开路由或修改权限映射。

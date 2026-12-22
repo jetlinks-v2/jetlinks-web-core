@@ -2521,7 +2521,6 @@
   "PersonalCenter.accountIdHint": "プラットフォーム内の一意な番号です。問題を管理者に問い合わせる際にお伝えください。",
   "PersonalCenter.avatarNote": "上部バーとアカウントメニューに表示されます",
   "PersonalCenter.orgNote": "利用できる機能はロールによって決まります。ロールと組織は管理者が割り当てます。",
-  "PersonalCenter.orgNoteEmpty": "{fields}がまだ割り当てられていません。管理者に割り当てを依頼してください。",
   "PersonalCenter.loginMethodsNote": "利用可能なログイン方法はプラットフォームの設定によって異なります。サードパーティログインは管理者が「{settings}」で設定します。",
   "PersonalCenter.loginMethodsNoteBoth": "アカウントのパスワード、SMS 認証コード、またはメール認証コードでログインできます",
   "PersonalCenter.loginMethodsSsoNote": "。以下のアカウントを連携すると、それらでもログインできます。ログイン方法は管理者が「{settings}」で設定します",

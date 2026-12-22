@@ -19,6 +19,7 @@ const stubs = {
   './useStationMessage': "export const useStationMessage=()=>({tabs:[{key:'notify'}],tabOptions:[{key:'notify',label:'通知'}]})",
   'vue-router': 'export const useRoute=()=>ctx.route;export const useRouter=()=>ctx.router',
   '@jetlinks-web/hooks': 'export const useRouterParams=()=>({params:ctx.params})',
+  '@jetlinks-web-core/store/menu': 'export const useMenuStore=()=>({isTenantWorkspace:false})',
   '@jetlinks-web-core/store/user': 'export const useUserStore=()=>ctx.user',
   '@jetlinks-web-core/locales': 'export default {global:{t:key=>key}}',
   '@jetlinks-web-core/utils': 'export const isNoCommunity=true',

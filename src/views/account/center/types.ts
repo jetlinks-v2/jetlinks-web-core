@@ -28,6 +28,8 @@ export interface AccountCardProfile {
   items: AccountCardItem[]
   thirdAccounts: AccountCardItem[]
   contacts?: { mobile: AccountContact; email: AccountContact }
+  /** 租户自助改密由服务端发起身份校验，无需旧密码和管理菜单按钮。 */
+  passwordByIdentity?: boolean
   canEdit: boolean
   canConfigureHome: boolean
 }
