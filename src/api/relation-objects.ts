@@ -1,5 +1,5 @@
 import { request } from '@jetlinks-web/core'
-import type { ChangeObjectRelations } from '../types/object-relation'
+import type { ChangeObjectRelations, ObjectRelationContext, RelationOperation } from '../types/object-relation'
 import type { RelatedObjectQuery, RelationObjectPage } from '../types/relation'
 
 export interface ObjectCatalogEntry {
@@ -47,4 +47,19 @@ export const relationObjectsApi = {
   objects: (type: string, query: Record<string, unknown>) =>
     read(request.post('/relation/objects/_query', { type, query })),
   related: (query: RelatedObjectQuery) => read(request.post('/relation/objects/related/_query', query))
+}
+
+/** 关系身份与方向以选中行的声明为准。整组换绑还需要来源核对原集合。 */
+export async function changeRelatedSelection(
+  { subject, relation, maintenance, reverse = false }: ObjectRelationContext,
+  ids: string[], operation: RelationOperation, config?: Parameters<typeof request.post>[2],
+) {
+  if (operation === 'transfer' || !maintenance[reverse ? 'reverse' : 'forward']?.includes(operation)) {
+    throw new Error('Unsupported relation operation')
+  }
+  if (!ids.length) return
+  return relationObjectsApi.change({
+    subjectType: subject.typeId, relationId: relation.id, relatedType: relation.targetType, reverse,
+    operation, items: [{ subjectId: subject.id, relatedIds: [...new Set(ids)] }],
+  }, config)
 }

@@ -17,6 +17,9 @@
   "MetadataSemantics.incompleteMapping": "Declaration dependencies are incomplete. Import the missing fields or edit the mappings before saving.",
   "MetadataSemantics.removeValidity": "Remove validity mapping",
   "ObjectNavigator": {
+    "bind": "Add relation",
+    "unbind": "Remove relation",
+    "changeFailed": "Could not update the relation. Refresh and try again.",
     "search": "Search objects",
     "selectionUnavailable": "The selected object cannot be verified in this scope",
     "failed": "Objects are temporarily unavailable",
