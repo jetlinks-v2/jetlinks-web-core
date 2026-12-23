@@ -1,4 +1,13 @@
 {
+  "components.ProcessEditor.minutes": " min",
+  "components.ProcessEditor.hours": " h",
+  "components.ProcessEditor.noReading": "Wait for a valid reading with no time limit",
+  "components.ProcessEditor.needsUpdates": "Choose a source with live updates or clear the new report requirement.",
+  "components.ProcessEditor.deleteBranch": "Delete this condition and all {count} steps in its branches?",
+  "components.ProcessEditor.selectReference": "Select",
+  "components.ProcessEditor.omit": "Remove {name}",
+  "components.ProcessEditor.noArray": "Optional lists are not supported and will be omitted.",
+  "components.ProcessEditor.missingReference": "A record used by {name} is unavailable. Please select it again.",
   "components.ProcessEditor.addAfter": "Add a step after the branch",
   "components.ProcessEditor.upTogether": "Move both up",
   "components.ProcessEditor.downTogether": "Move both down",

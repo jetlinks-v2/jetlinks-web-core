@@ -13,7 +13,7 @@ import ProcessPhrase from './ProcessPhrase.vue'
 import { targetText, type UnitLabel } from './sentence'
 import { scalarInput, scalarLabel } from './catalog'
 import { observation, matchesCondition, targetReader, type ConditionField, type TriggerObject } from './service'
-import { operators, scalar, validDuration, validTiming, type Control, type OperationTarget } from './sequence'
+import { operators, scalar, targetSpec, validDuration, validTiming, type Control, type OperationTarget } from './sequence'
 import type { StepDraft } from './useProcessEditor'
 
 const props = defineProps<{
@@ -28,6 +28,9 @@ const editing = props.word !== undefined
 const focus = ref(props.word)
 const panel = ref<HTMLElement>()
 const target = shallowRef<OperationTarget>()
+// 打开选择器时会暂时清空目标。只有选定不同来源后才清空比较值。
+let binding = initial && { target: targetSpec(initial.target), provider: initial.provider, property: initial.property,
+  type: initial.type, unit: initial.unit }
 const fields = shallowRef<ConditionField[]>([])
 const selected = shallowRef<ConditionField>()
 const operator = ref('eq')
@@ -64,9 +67,9 @@ function select(index: number) {
   const next = fields.value[index]
   if (next !== selected.value) {
     selected.value = next
+    binding = { target: next.object, provider: next.memberProvider, property: next.property, type: next.valueType, unit: next.unit }
     value.value = undefined
     if (!operators(next.valueType).includes(operator.value)) operator.value = 'eq'
-    if (!source.value?.live) fresh.value = false
   }
   focus.value = 'operator'
 }
@@ -83,11 +86,15 @@ if (editing) watch([target, () => props.target, retry], async ([next, current], 
     const options = await targetReader(current, request.signal).conditions(next)
     if (request.signal.aborted) return
     fields.value = options
-    if (initial && isEqual(initial.target, next)) {
-      selected.value = options.find(item => item.property === initial.property && item.memberProvider === initial.provider
-        && item.valueType === initial.type && (item.unit || '') === (initial.unit || ''))
+    const last = binding
+    if (last && isEqual(last.target, targetSpec(next))) {
+      selected.value = options.find(item => item.property === last.property && item.memberProvider === last.provider
+        && item.valueType === last.type && (item.unit || '') === (last.unit || ''))
     }
-    if (!selected.value && focus.value !== 'target') focus.value = 'property'
+    if (!selected.value) {
+      value.value = undefined
+      if (focus.value !== 'target') focus.value = 'property'
+    }
   } catch { if (!request.signal.aborted) failed.value = true }
   finally { if (!request.signal.aborted) loading.value = false }
 }, { immediate: true })
@@ -95,9 +102,8 @@ if (editing) watch([target, () => props.target, retry], async ([next, current], 
 function pick(next?: OperationTarget) {
   if (isEqual(next, target.value)) return
   target.value = next
-  value.value = undefined
-  fresh.value = false
-  if (next) focus.value = 'property'
+  if (!next) return
+  focus.value = 'property'
 }
 const unit = computed(() => editing ? selected.value?.unit : props.initial?.unit)
 const display = computed(() => {
@@ -106,10 +112,18 @@ const display = computed(() => {
   return value.value == null ? label('fill') : formatted + (unit.value ? ' ' + (props.unitLabel?.(unit.value) || unit.value) : '')
 })
 const millis = (key: keyof typeof seconds.value) => seconds.value[key] == null ? NaN : Math.round(seconds.value[key] * 1000)
+function duration(key: keyof typeof seconds.value) {
+  const amount = seconds.value[key]
+  if (amount == null) return '…'
+  if (amount && !(amount % 3600)) return amount / 3600 + label('hours')
+  if (amount && !(amount % 60)) return amount / 60 + label('minutes')
+  return amount + label('seconds')
+}
+const lostSubscription = computed(() => props.wait && fresh.value && (!props.previous || !source.value?.live))
 const timing = computed(() => validDuration(millis('age')) && (!props.wait || validTiming(millis('stable'), millis('timeout'))))
 const draft = computed<Control | undefined>(() => {
   const item = selected.value
-  if (!timing.value || !target.value || !item || !field.value || !scalar(value.value)) return
+  if (!timing.value || lostSubscription.value || !target.value || !item || !field.value || !scalar(value.value)) return
   const valueLabel = scalarLabel(field.value.valueType, value.value)
   const updates = source.value?.updates
   const test = { target: target.value, property: item.property, provider: item.memberProvider, name: item.label,
@@ -166,16 +180,16 @@ if (editing) {
       </template>
       <div v-if="!editing || selected" class="timing">
         <template v-for="key in durations" :key="key">
-          <span v-if="editing || (key !== 'age' && (key !== 'stable' || seconds.stable))" class="duration">
+          <span v-if="editing || (key === 'age' ? seconds.age !== 60 : key !== 'stable' || seconds.stable)" class="duration">
             {{ label(key) }}
             <a-input-number v-if="focus === key" v-model:value="seconds[key]" :precision="3" :min="key === 'stable' ? 0 : 0.001"
               :aria-label="label(key)" :controls="false" @press-enter="finish" />
-            <ProcessPhrase v-else :text="String(seconds[key] ?? '…')" :disabled="disabled && !editing" @edit="edit(key)" />
-            {{ label('seconds') }}
+            <template v-if="focus === key">{{ label('seconds') }}</template>
+            <ProcessPhrase v-else :text="duration(key)" :disabled="disabled && !editing" @edit="edit(key)" />
           </span>
         </template>
-        <span v-if="props.wait">{{ label('onTimeout') }}</span>
-        <a-checkbox v-if="editing && props.wait && previous && (source?.live || fresh)" v-model:checked="fresh">{{ label('fresh') }}</a-checkbox>
+        <span>{{ label(props.wait ? 'onTimeout' : 'noReading') }}</span>
+        <a-checkbox v-if="editing && props.wait && ((previous && source?.live) || fresh)" v-model:checked="fresh">{{ label('fresh') }}</a-checkbox>
         <span v-else-if="props.wait && fresh">{{ label('fresh') }}</span>
       </div>
     </div>
@@ -184,6 +198,7 @@ if (editing) {
       <a-button type="text" size="small" :aria-label="label('cancel')" :title="label('cancel')" @click="emit('cancel')"><AIcon type="CloseOutlined" /></a-button>
     </span>
     <div v-if="editing && !timing" role="alert">{{ label('badTiming') }}</div>
+    <div v-else-if="editing && selected && lostSubscription" role="alert">{{ label('needsUpdates') }}</div>
     <div v-else-if="editing && !draft && !loading && (incomplete || selected && value != null)" role="alert">{{ label('checkCondition') }}</div>
   </div>
 </template>

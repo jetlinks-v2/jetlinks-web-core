@@ -4,6 +4,7 @@ import OperationSentence from './OperationSentence.vue'
 import type { UnitLabel, Word } from './sentence'
 import ObjectTargetPicker from './ObjectTargetPicker.vue'
 import { computed, ref, watch, watchEffect } from 'vue'
+import ObjectReferenceSelect from '../ObjectOverview/ObjectReferenceSelect.vue'
 import ObjectInputValue from '../ObjectOverview/ObjectInputValue.vue'
 import SelectOption from '../SelectOption/index.vue'
 import { useI18n } from 'vue-i18n'
@@ -16,9 +17,9 @@ import { useOperationEditor } from './useOperationEditor'
 const props = defineProps<{ incomplete?: boolean; unitLabel?: UnitLabel; initial?: Operation; word: Word; target?: TriggerObject; reading?: Reading }>()
 const emit = defineEmits<{ cancel: []; apply: [operation: Operation]; draft: [value: StepDraft] }>()
 const { t } = useI18n()
-const { target, options, draft, choose, active, dirty, valid, invalid, fields,
+const { target, options, draft, operation, choose, active, optional, addField, dirty, valid, invalid, fields,
   loading, unavailable, refresh, changeField, setValue, useReading } = useOperationEditor(props)
-watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? draft.value : undefined }))
+watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? operation.value : undefined }))
 const actions = computed(() => {
   const names = new Set<string>(), duplicates = new Set<string>()
   for (const { name } of options.value) {
@@ -33,7 +34,7 @@ const selected = computed(() => active.value && fields.value ? options.value.ind
 
 const panel = ref<HTMLElement>()
 function finish() {
-  if (valid.value && draft.value) emit('apply', draft.value)
+  if (valid.value && operation.value) emit('apply', operation.value)
   else if (next.value !== undefined) focus.value = next.value
 }
 useEditorDismiss({
@@ -43,7 +44,7 @@ useEditorDismiss({
     else if (valid.value) finish()
   },
 })
-const focus = ref<Word>(props.word)
+const focus = ref<Word | undefined>(props.word)
 const index = computed(() => typeof focus.value === 'number' ? focus.value : -1)
 const field = computed(() => fields.value?.[index.value])
 const arg = computed(() => draft.value?.args[index.value])
@@ -51,12 +52,16 @@ const sentence = computed<Operation>(() => draft.value || {
   target: target.value || { type: '', id: '' },
   name: t('components.ProcessEditor.choose'), capability: '', provider: '', args: [],
 })
+const missingIndex = computed(() => invalid.value !== undefined && invalid.value >= 0 ? invalid.value : undefined)
 function selectAction(value: number) {
   choose(options.value[value])
-  if (invalid.value !== undefined && invalid.value >= 0) focus.value = invalid.value
+  focus.value = missingIndex.value
 }
-const missing = computed(() => fields.value && invalid.value !== undefined && invalid.value >= 0
-  ? draft.value?.args[invalid.value] : undefined)
+function removeField() {
+  draft.value?.args.splice(index.value, 1)
+  focus.value = missingIndex.value
+}
+const missing = computed(() => fields.value && missingIndex.value !== undefined ? draft.value?.args[missingIndex.value] : undefined)
 const next = computed(() => {
   if (!target.value || loading.value || unavailable.value || !options.value.length) return
   if (!active.value || !fields.value) return focus.value !== 'action' ? 'action' : undefined
@@ -113,13 +118,19 @@ watch(target, (next, old) => {
                 <template #option="item"><SelectOption :label="item.name" /></template>
               </a-select>
               <template v-else-if="field.input">
-                <span v-if="!arg.reading" class="operation-value" :class="{ numeric: typeof arg.value === 'number' || unit }"
+                <ObjectReferenceSelect v-if="field.input.expands?.reference" :key="index" mode="field" class="argument-reference"
+                  :reference="field.input.expands.reference" :value="typeof arg.value === 'string' ? arg.value : undefined"
+                  :value-label="arg.valueLabel" :label="arg.name" :placeholder="t('components.ProcessEditor.selectReference')"
+                  :required="field.required" @select="setValue(arg!, $event?.id, $event?.name)" />
+                <span v-else-if="!arg.reading" class="operation-value" :class="{ numeric: typeof arg.value === 'number' || unit }"
                   @keydown.enter="onEnter">
                   <ObjectInputValue :key="index + ':' + field.input.id" :field="field.input" :model-value="changedUnit ? undefined : arg.value"
                     @update:model-value="setValue(arg!, $event)" />
                   <span v-if="unit">{{ unit }}</span>
                 </span>
                 <span v-else>{{ text }}</span>
+                <a-button v-if="!field.required && !field.input.expands?.reference" type="text" size="small"
+                  :aria-label="t('components.ProcessEditor.omit', { name: arg.name })" @click="removeField"><AIcon type="MinusCircleOutlined" /></a-button>
                 <a-button v-if="arg.reading" class="reading-toggle" type="link" size="small" @click="setValue(arg, undefined)">
                   {{ t('components.ProcessEditor.fixed') }}
                 </a-button>
@@ -133,6 +144,13 @@ watch(target, (next, old) => {
             <span v-else>{{ text }}</span>
           </template>
         </OperationSentence>
+        <template v-if="fields && focus !== 'target'">
+          <a-button v-for="item in optional" :key="item.key" class="reading-toggle" type="link" size="small"
+            @click="addField(item); focus = draft!.args.length - 1">
+            <AIcon type="PlusOutlined" />{{ item.choices[0].name }}
+          </a-button>
+          <div v-if="active?.omitsArrays" class="parameter-note">{{ t('components.ProcessEditor.noArray') }}</div>
+        </template>
       </div>
       <span class="operation-controls">
         <a-button v-if="next !== undefined" type="link" size="small" :title="nextTitle" :aria-label="nextTitle" @click="finish">
@@ -159,5 +177,8 @@ watch(target, (next, old) => {
 
 <style scoped src="./step-editor.css"></style>
 <style scoped>
+.argument-reference { width: 180px; max-width: 100%; }
+.argument-reference :deep(.ant-select) { min-width: 0; }
+.parameter-note { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); font-size: 13px; }
 .reading-toggle { padding-inline: 4px; max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 </style>

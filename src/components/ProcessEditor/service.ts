@@ -2,8 +2,9 @@ import { selectionTargetType } from '@jetlinks-web-core/components/RelationSelec
 import { sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
+import { resolveReferenceNames } from '../../object-capability/references'
 import { isEqual } from 'lodash-es'
-import { inputField, matchesArgument, matchesOperation, operationOptions, type Option } from './catalog'
+import { inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget, type Control } from './sequence'
 
 export async function loadTargetTypes(signal: AbortSignal) {
@@ -56,6 +57,14 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
   }
   const typeModels = new Map<string, ReturnType<typeof read>>()
   return {
+    async references(steps: Operation[]) {
+      // 只用保存的类型和标识重新查询。展示名不是目标仍然可见的凭据。
+      const values = steps.map(step => ({ limited: false, items: step.args.flatMap(arg =>
+        arg.referenceType && typeof arg.value === 'string' ? [{ type: arg.referenceType, id: arg.value }] : []) }))
+      const api = objectCapabilitiesApi({})
+      const resolved = await resolveReferenceNames(values, (type, ids) => api.objects(type, ids, signal))
+      return resolved.findIndex(value => value.items.some(item => item.unavailable))
+    },
     async conditions(target: OperationTarget) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
       let available: ObjectProviderModel[]
@@ -154,5 +163,5 @@ export function matchesCondition(step: Control, fields: ConditionField[]) {
   if (!field || field.valueType !== step.type || (field.unit || '') !== (step.unit || '')) return false
   const { updates, live } = observation(field)
   return isEqual(step.updates, updates) && (step.kind !== 'wait' || !step.fresh || live)
-    && matchesArgument({ name: step.name, path: [step.property], value: step.value }, field.metadata)
+    && !!field.metadata && matchesValue(step.value, field.metadata)
 }

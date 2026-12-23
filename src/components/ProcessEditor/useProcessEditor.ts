@@ -31,7 +31,7 @@ export function stepGroups(list: Step[]) {
   const groups: { step: Step; index: number }[][] = []
   list.forEach((step, index) => {
     const item = { step, index }
-    if (followsAction(step) && groups.length) groups[groups.length - 1].push(item)
+    if (followsAction(step) && index > 0 && !('kind' in list[index - 1])) groups[groups.length - 1].push(item)
     else groups.push([item])
   })
   return groups
@@ -143,6 +143,9 @@ export function useProcessEditor({
     const list = parent.value || blocks.value
     if (!list || editing.value === undefined || editing.value > list.length) return
     if ('kind' in operation && (!conditions || reliable.value)) return
+    const previous = list[editing.value - 1]
+    if (followsAction(operation) && (!previous || 'kind' in previous)) return
+    if ('kind' in operation && followsAction(list[editing.value + 1])) return
     const next = [...list]
     next[editing.value] = operation
     replace(list, next)
@@ -180,8 +183,9 @@ export function useProcessEditor({
     try {
       const origin = target.value
       const source = reading.value
-      const [catalogs, checks] = await Promise.all([
+      const [catalogs, reference, checks] = await Promise.all([
         loadCatalogs(group, read),
+        group.some(step => step.args.some(arg => arg.referenceType)) ? read.references(group) : -1,
         Promise.all(tests.map(async step => {
           if (step.kind === 'branch' && !step.whenTrue.length) return 'emptyBranch'
           if (!matchesCondition(step, await read.conditions(step.target))) return 'invalidCondition'
@@ -190,7 +194,9 @@ export function useProcessEditor({
       if (editing.value !== undefined || origin !== target.value || source !== reading.value
         || group !== steps.value || !supported.value || (reliable.value && !hostReliable.value)) return false
       preview.value = catalogs
-      const error = groupIssue(group, catalogs, reading.value, reliable.value)
+      const issue = groupIssue(group, catalogs, reading.value, reliable.value)
+      const error = reference >= 0 && (!issue || reference < issue.index - 1)
+        ? { reason: 'missingReference', index: reference + 1, name: group[reference].name } : issue
       const index = error ? ordered.indexOf(group[error.index - 1]) : Infinity
       const test = checks.findIndex(Boolean)
       const position = test < 0 ? Infinity : ordered.indexOf(tests[test])

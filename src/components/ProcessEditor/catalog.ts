@@ -13,7 +13,8 @@ export interface Option {
   reliable: boolean
   invalidLookup?: boolean
   completion?: 'accepted'
-  fields: { key: string; choices: ObjectPropertyMetadata[]; nested: boolean }[]
+  fields: { key: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean }[]
+  omitsArrays?: boolean
 }
 
 // 选择、回显和参数校验使用同一组类型化的编码，不改写原始模型。
@@ -60,6 +61,15 @@ function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMeta
   }
 }
 
+// 只补展示名。同一提供方的同名属性不能替代动作自己的参数声明。
+function parameterField(field: ObjectPropertyMetadata, model: ObjectProviderModel) {
+  const input = inputField(field)
+  if (input.name && input.name !== input.id) return input
+  const property = model.metadata.properties?.find(item => item.id === input.id
+    && item.valueType.type === input.valueType.type && isEqual(item.expands?.reference, input.expands?.reference))
+  return { ...input, name: input.description || property?.name || input.id }
+}
+
 function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, members: ObjectFunctionMetadata[], legacy: boolean): Option[] {
   const { providerId: provider, name: providerName } = model
   const declared = member.expands
@@ -67,21 +77,34 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
   if (declared.automatable !== true && !(legacy && !('automatable' in declared)
     && Array.isArray(declared.semanticTypes) && declared.semanticTypes.includes(LEGACY_AUTOMATION))) return []
   const fields: Option['fields'] = []
+  let omitsArrays = false
+  const seen = new Set<string>()
   const protocol = protocolFor(member, members)
   if (!protocol) return []
   for (const field of member.inputs || []) {
     // 操作标识由过程生成。它不能作为可编辑参数写入模板或由用户覆盖。
     if (field.id === protocol.identity) continue
+    if (!validFieldKey(field.id) || seen.has(field.id)) return []
+    seen.add(field.id)
+    // 过程表达式只支持标量和对象。可选数组不生成参数，已保存的非空数组不能被覆盖。
+    if (field.valueType.type === 'array' && field.expands?.required !== true) {
+      omitsArrays = true
+      continue
+    }
     const nested = field.valueType.type === 'object'
     const candidates = nested ? field.valueType.properties || [] : [field]
     // 一个复合输入一次选一个可写成员。需要同时填写多个必填子项的操作不投影到快捷编辑器。
     const required = candidates.filter(child => child.expands?.required === true)
-    const choices = (required.length ? required : candidates).filter(child =>
-      validFieldKey(child.id) && child.name && !child.expands?.reference && sourceScalarType(child.valueType)).map(inputField)
-    if (required.length > 1 || !choices.length || !validFieldKey(field.id) || fields.some(item => item.key === field.id)) return []
-    fields.push({ key: field.id, choices, nested })
+    const choices = (required.length ? required : candidates).filter(child => {
+      const ref = child.expands?.reference
+      return validFieldKey(child.id) && (!nested || child.name) && sourceScalarType(child.valueType)
+        && (!ref || (child.valueType.type === 'string' && validFieldKey(ref.targetType)))
+    }).map(child => nested ? inputField(child) : parameterField(child, model))
+    if (required.length > 1 || !choices.length) return []
+    fields.push({ key: field.id, choices, nested, required: nested || field.expands?.required === true })
   }
   return [{ provider, providerName, capability: member.id, name: member.name, fields,
+    ...(omitsArrays && { omitsArrays }),
     reliable: protocol.reliable, invalidLookup: protocol.invalidLookup, completion: protocol.completion }]
 }
 
@@ -91,7 +114,7 @@ export const operationOptions = (models: ObjectProviderModel[], legacy = false) 
 
 /** 保留步骤参数的展示顺序。来源调整元数据顺序时，仍按命令的参数名匹配。 */
 export function operationFields(option: Option, operation: Operation) {
-  if (option.completion !== operation.completion || option.fields.length !== operation.args.length) return
+  if (option.completion !== operation.completion) return
   const byKey = new Map(option.fields.map(field => [field.key, field]))
   const fields = []
   for (const { path } of operation.args) {
@@ -100,7 +123,7 @@ export function operationFields(option: Option, operation: Operation) {
     byKey.delete(field.key)
     fields.push({ ...field, input: field.choices.find(item => item.id === path.at(-1)) })
   }
-  return fields
+  if (![...byKey.values()].some(field => field.required)) return fields
 }
 
 // 比较使用标量类型。赋给整数参数时，来源还必须保证每个可能值都是整数。
@@ -110,7 +133,7 @@ export function integerSource(type: Record<string, unknown>): boolean {
 }
 
 export function acceptsReading(field: ObjectPropertyMetadata, reading?: Reading) {
-  if (!reading || field.valueType.type === 'enum' || sourceScalarType(field.valueType) !== reading.type) return false
+  if (!reading || field.expands?.reference || field.valueType.type === 'enum' || sourceScalarType(field.valueType) !== reading.type) return false
   if (integerSource(field.valueType) && !reading.integer) return false
   return (reading.unit || '') === (field.valueType.unit || '')
 }
@@ -123,14 +146,19 @@ export function matchesOperation(operation: Operation, options: Option[], readin
 }
 
 export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, reading?: Reading) {
-  if (!field) return false
+  if (!field || arg.referenceType !== field.expands?.reference?.targetType) return false
   if (arg.reading) return !!reading && isEqual(readingOrigin(arg.reading), readingOrigin(reading))
     && arg.reading.id === reading.id && isEqual(arg.reading.path, reading.path) && arg.reading.type === reading.type
     && (arg.reading.unit || '') === (reading.unit || '') && acceptsReading(field, reading)
   // 无单位快照的旧配置仍可编辑。已记录的单位不能被当前元数据静默改写。
   if (arg.unit && arg.unit !== field.valueType.unit) return false
-  const value = arg.value, spec = field.valueType
+  return matchesValue(arg.value, field)
+}
+
+export function matchesValue(value: unknown, field: ObjectPropertyMetadata) {
+  const spec = field.valueType
   if (!scalar(value, spec.type) || typeof value !== sourceScalarType(spec) || value === '') return false
+  if (typeof value === 'string' && !value.trim() && (field.expands?.reference || field.expands?.required === true)) return false
   if (spec.type === 'enum') return spec.elements?.some(item => item.value === value)
   if (typeof value === 'number') {
     if (typeof spec.scale === 'number') {

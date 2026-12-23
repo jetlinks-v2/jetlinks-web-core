@@ -50,7 +50,7 @@ const validForMillis = computed(() => current.value?.config?.validForMillis)
         </a-button>
       </a-popover>
     </div>
-    <a-alert v-if="!reliable && editor.validationIssue.value && editing === undefined" show-icon type="warning"
+    <a-alert v-if="(!reliable || !issue) && editor.validationIssue.value && editing === undefined" show-icon type="warning"
       :message="t('components.ProcessEditor.' + editor.validationIssue.value.reason, editor.validationIssue.value)" />
     <a-alert v-if="reliable && issue && !checking" show-icon type="warning"
       :message="t('components.ProcessEditor.' + issue.reason, issue)"

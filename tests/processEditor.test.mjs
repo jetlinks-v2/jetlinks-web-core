@@ -405,3 +405,100 @@ test('an independent wait sorts alone and its latest property declaration contro
   assert.deepEqual(current.value.config.inputs.input2.source.configuration.updates, updates)
   assert.equal(await editor.validate({ ...validRead, conditions }), true)
 })
+
+const person = { id: 'assignee', name: 'assignee', valueType: { type: 'string' },
+  expands: { required: true, reference: { targetType: 'user' } } }
+const text = { id: 'message', name: '说明', valueType: { type: 'string' }, expands: { required: true } }
+const optional = { id: 'notify', name: '通知', valueType: { type: 'boolean' } }
+const attachments = { id: 'files', name: '附件', valueType: { type: 'array', elementType: { type: 'string' } } }
+const assign = { id: 'assign', name: '指派', expands: { functionKind: 'action', automatable: true,
+  operationProtocol: { operationIdParameter: 'requestId', durableIdempotency: true } },
+  inputs: [{ ...text, id: 'requestId' }, person, text, optional, attachments] }
+function business(inputs = assign.inputs) {
+  return [{ providerId: 'dispatch', metadata: { properties: [{ ...person, name: '负责人', expands: { reference: person.expands.reference } }],
+    functions: [{ ...assign, inputs }] } }]
+}
+const assigned = { ...action, provider: 'dispatch', name: assign.name, capability: assign.id, args: [
+  { name: '负责人', path: ['assignee'], referenceType: 'user', value: 'u1', valueLabel: '小李' },
+  { name: '说明', path: ['message'], value: '复查' },
+] }
+
+test('declared arguments omit optional inputs, keep typed references, and never expose the operation identity', () => {
+  const { matchesOperation, acceptsReading } = load('components/ProcessEditor/catalog.ts')
+  const options = operationOptions(business())
+  assert.deepEqual(options[0].fields.map(field => [field.key, field.required]), [['assignee', true], ['message', true], ['notify', false]])
+  assert.equal(options[0].fields[0].choices[0].name, '负责人')
+  assert.equal(options[0].omitsArrays, true)
+  assert.equal(acceptsReading(person, { type: 'string' }), false)
+  assert.ok(matchesOperation(assigned, options, undefined, true))
+  for (const args of [assigned.args.slice(1), [assigned.args[0], { ...assigned.args[1], value: '  ' }],
+    [{ ...assigned.args[0], referenceType: 'group' }, assigned.args[1]], [...assigned.args, assigned.args[1]],
+    [...assigned.args, { path: ['files'], value: 'not an array' }]]) {
+    assert.equal(matchesOperation({ ...assigned, args }, options), false)
+  }
+  assert.deepEqual(operationOptions(business([...assign.inputs.slice(0, -1), { ...attachments, expands: { required: true } }])), [])
+  const saved = processAction([assigned], true)
+  assert.deepEqual(readProcessValue(JSON.parse(JSON.stringify(saved))), [assigned])
+  assert.deepEqual(saved.config.template.actions.step1.parameters, { assignee: 'string', message: 'string' })
+  assert.equal(saved.config.template.root.body[0].arguments.assignee.root.value, 'u1')
+  assert.equal(JSON.stringify(saved.config).includes('小李'), false)
+})
+
+test('editing an optional field can omit it again without dropping zero or false', async t => {
+  const source = business([...assign.inputs, { id: 'priority', name: '排序', valueType: { type: 'int' } }])
+  const loader = createModuleLoader({ '@jetlinks-web-core/object-capability/api': {
+    objectCapabilitiesApi: () => ({ models: async () => source }),
+  } })
+  const { useOperationEditor } = loader('components/ProcessEditor/useOperationEditor.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const edit = scope.run(() => useOperationEditor({ initial: assigned }))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(edit.valid.value)
+  assert.equal(edit.dirty.value, false)
+  edit.addField(edit.optional.value[0])
+  assert.deepEqual(edit.operation.value.args, assigned.args)
+  edit.setValue(edit.draft.value.args[2], false)
+  edit.addField(edit.optional.value[0])
+  edit.setValue(edit.draft.value.args[3], 0)
+  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['u1', '复查', false, 0])
+  edit.setValue(edit.draft.value.args[2], undefined)
+  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['u1', '复查', 0])
+  assert.deepEqual(assigned.args.map(arg => arg.value), ['u1', '复查'])
+})
+
+test('save rechecks visible reference ids by type once, even with saved names and repeated actions', async t => {
+  let available = true
+  const requests = []
+  const { targetReader } = createModuleLoader({ '@jetlinks-web-core/object-capability/api': {
+    objectCapabilitiesApi: () => ({ models: async () => business(), objects: async (type, ids) => {
+      requests.push([type, ids])
+      return available ? [{ id: 'u1', name: '李工' }] : []
+    } }),
+  } })('components/ProcessEditor/service.ts')
+  const { editor } = setup(t, processAction([assigned, assigned]))
+  assert.ok(await editor.validate(targetReader()))
+  assert.deepEqual(requests, [['user', ['u1']]])
+  available = false
+  assert.equal(await editor.validate(targetReader()), false)
+  assert.equal(editor.validationIssue.value.reason, 'missingReference')
+})
+
+test('a bound wait cannot become orphaned or attach to another branch when editing and moving', t => {
+  const { current, editor } = setup(t, processAction([branch, step]), controls)
+  const list = () => editor.blocks.value[0].whenTrue
+  const before = current.value
+  editor.begin(list(), 0, 'action')
+  editor.apply(waitFor)
+  assert.equal(current.value, before)
+  editor.editing.value = undefined
+  editor.move(1, 1, list())
+  const moved = current.value.config.template.root.body[0]
+  assert.equal(moved.whenTrue[2].afterAction, moved.whenTrue[1].id)
+  assert.deepEqual(editor.blocks.value[0].whenFalse, branch.whenFalse)
+  assert.deepEqual(list(), [step, action, waitFor])
+  editor.move(0, 1)
+  const reordered = current.value.config.template.root.body[1]
+  assert.equal(reordered.whenTrue[2].afterAction, reordered.whenTrue[1].id)
+  assert.deepEqual(editor.blocks.value[1].whenTrue, [step, action, waitFor])
+})

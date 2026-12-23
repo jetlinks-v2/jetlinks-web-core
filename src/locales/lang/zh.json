@@ -1,4 +1,13 @@
 {
+  "components.ProcessEditor.minutes": " 分钟",
+  "components.ProcessEditor.hours": " 小时",
+  "components.ProcessEditor.noReading": "没有有效读数时持续等待",
+  "components.ProcessEditor.needsUpdates": "此处无法获取新上报，请更换来源或取消新上报限制。",
+  "components.ProcessEditor.deleteBranch": "删除这个条件和两侧共 {count} 个步骤？",
+  "components.ProcessEditor.selectReference": "请选择",
+  "components.ProcessEditor.omit": "移除{name}",
+  "components.ProcessEditor.noArray": "此动作的选填列表暂不支持，保存时会省略。",
+  "components.ProcessEditor.missingReference": "「{name}」引用的记录已不可用，请重新选择。",
   "components.ProcessEditor.addAfter": "添加后续步骤",
   "components.ProcessEditor.upTogether": "一起上移",
   "components.ProcessEditor.downTogether": "一起下移",

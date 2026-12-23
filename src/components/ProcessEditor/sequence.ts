@@ -27,6 +27,7 @@ export interface Argument {
   name: string
   unit?: string
   valueLabel?: string
+  referenceType?: string
   value?: Scalar
   reading?: Reading
 }
@@ -151,6 +152,7 @@ export function processAction(steps: Step[], reliable?: boolean, validForMillis?
       ...targetLabel(target),
       fields: operation.args.map(arg => ({
         parameter: arg.path[0], name: arg.name,
+        ...(arg.referenceType && { referenceType: arg.referenceType }),
         ...(!arg.reading && arg.unit && { unit: arg.unit }),
         ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }),
         ...(arg.reading && {
@@ -286,6 +288,7 @@ export function readProcess(config: unknown, options: unknown): Step[] | undefin
       }
       if (node.type === 'literal' && scalar(node.value)) args.push({
         name: label.name, path, value: node.value,
+        ...(nonBlank(label.referenceType) && { referenceType: label.referenceType }),
         ...(nonBlank(label.unit) && { unit: label.unit }),
         ...(nonBlank(label.valueLabel) && { valueLabel: label.valueLabel }),
       })
