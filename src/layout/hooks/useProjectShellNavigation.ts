@@ -31,6 +31,7 @@ export interface ProjectTopbarTab {
 
 export interface ProjectSiderArea {
   key: string
+  shortcut?: RouteMeta['siderShortcut']
   name?: string
   label: string
   icon?: string
@@ -100,7 +101,7 @@ interface IndexedNode {
 }
 
 const bottomGroupKeys = new Set([
-  '/system', 'system', '/organization', '/org', 'organization', '/templates', '/template-center', 'template-center',
+  '/system', 'system', '/organization', '/org', 'organization', 'system/Department', '/templates', '/template-center', 'template-center',
 ])
 
 const isExternalPath = (path?: string, meta?: RouteMeta): boolean => (
@@ -182,7 +183,20 @@ const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
       const key = getMenuKey(menu as ProjectNavigationRoute)
       const visibleChildren = getVisibleChildren(menu)
       const comingSoon = isComingSoonMenuMeta(menu.meta)
-      const areas = visibleChildren.map(toSiderArea)
+      const areas = visibleChildren.flatMap(child => {
+        const area = toSiderArea(child)
+        const areas = [area]
+        if (area.disabled || area.external) return areas
+        for (const page of getVisibleChildren(child)) {
+          const shortcut = page.meta?.siderShortcut
+          if (!shortcut || isMenuDisabled(page) || isExternalPath(page.path, page.meta)) continue
+          const query = new URLSearchParams({ [shortcut.field]: shortcut.value })
+          const key = `${getMenuKey(page)}?${query}`
+          areas.push({ key, shortcut, label: shortcut.label, path: page.path, entryPath: key,
+            disabled: false, comingSoon: false, tabs: [] })
+        }
+        return areas
+      })
 
       // 一级菜单无子项或仅含一个二级功能区时降维为单行入口，避免冗余单节点折叠。
       if (areas.length <= 1) {
@@ -301,7 +315,7 @@ export const useProjectShellNavigation = ({
   const normalizedWorkbenchPath = normalizeMenuKey(workbenchPath)
 
   const isWorkbenchGroup = (group: ProjectSiderGroup) => (
-    group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath
+    group.name === 'workbench-group' || group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath
   )
   const hasWorkbenchInMenus = computed(() => siderGroups.value.some(isWorkbenchGroup))
 
@@ -331,8 +345,8 @@ export const useProjectShellNavigation = ({
   ))
 
   const activeGroupKey = computed(() => (
-    isWorkbenchActive.value && !hasWorkbenchInMenus.value
-      ? normalizedWorkbenchPath
+    isWorkbenchActive.value
+      ? siderGroups.value.find(isWorkbenchGroup)?.key ?? normalizedWorkbenchPath
       : activeNode.value?.groupKey || ''
   ))
 
@@ -344,7 +358,9 @@ export const useProjectShellNavigation = ({
     const group = activeGroup.value
     if (!group) return ''
     if (group.kind === 'single') return group.singleAreaKey || group.key
-    return activeNode.value?.areaKey || ''
+    const shortcut = group.areas.find(area => area.shortcut && normalizeMenuKey(area.path) === normalizedRoutePath.value
+      && route.query?.[area.shortcut.field] === area.shortcut.value)
+    return shortcut?.key || activeNode.value?.areaKey || ''
   })
 
   const activeArea = computed(() => {
@@ -486,7 +502,8 @@ export const useProjectShellNavigation = ({
 
   const navigateWorkbench = () => {
     // 品牌按钮在没有安装工作台的构建中仍可返回项目首页。
-    navigateToTarget(hasWorkbenchInMenus.value || router.hasRoute('project/Workbench') ? normalizedWorkbenchPath : '/')
+    const group = siderGroups.value.find(isWorkbenchGroup)
+    navigateToTarget(group?.entryPath || (router.hasRoute('project/Workbench') ? normalizedWorkbenchPath : '/'))
   }
 
   const navigateGroup = (group: ProjectSiderGroup) => {
@@ -511,6 +528,7 @@ export const useProjectShellNavigation = ({
       disabled: area.disabled,
       external: area.external,
       target: area.target,
+      allowReselectSelf: !!activeArea.value?.shortcut,
     })
   }
 
