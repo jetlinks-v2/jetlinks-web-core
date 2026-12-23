@@ -62,12 +62,13 @@ import { useScanLoginCompletion } from '../hooks/useScanLoginCompletion'
 import DingPng from '@jetlinks-web-core/assets/login/dingding.png'
 import WeChat from '@jetlinks-web-core/assets/login/weChat.png'
 
-const { handleLoginSuccess } = useLoginSuccess()
 const t = i18n.global.t
 
 const props = withDefaults(
   defineProps<{
-    record?: Record<string, any>
+    record?: { id?: string; provider?: string }
+    requestScan?: typeof scanLoginAsync
+    onAuthenticated?: (token: string) => Promise<void>
     qrCodeKey?: string[]
     forBind?: boolean
   }>(),
@@ -77,15 +78,21 @@ const props = withDefaults(
     forBind: false,
   },
 )
+// 扫码展示和去重共用，认证请求和登录后的跳转由对应入口负责。
+const requestScan = props.requestScan ?? scanLoginAsync
+const handleLoginSuccess = props.onAuthenticated ?? useLoginSuccess().handleLoginSuccess
 const emit = defineEmits<{
   (e: 'bind-success', result: AsyncLoginSuccessResult): void
 }>()
 
 interface AsyncLoginEvent {
-  type?: string
+  type: string
   message?: string
   result?: Record<string, unknown> | string
 }
+
+const isLoginEvent = (value: unknown): value is AsyncLoginEvent =>
+  !!value && typeof value === 'object' && 'type' in value && typeof value.type === 'string'
 
 interface AsyncLoginSuccessResult {
   token?: string
@@ -117,7 +124,7 @@ const scanDesc = computed(() => {
 })
 
 const showIcon = computed(() => {
-  if (['wechat-webapp', 'wechat-official-account'].includes(props.record.provider)) {
+  if (['wechat-webapp', 'wechat-official-account'].includes(props.record.provider || '')) {
     return WeChat
   }
 
@@ -169,9 +176,9 @@ const startAsyncLogin = () => {
 
   iframeKey.value += 1
 
-  streamSub.value = scanLoginAsync(props.record.id, props.forBind).subscribe({
-    next: (payload: AsyncLoginEvent) => {
-      if (!payload?.type) {
+  streamSub.value = requestScan(props.record.id, props.forBind).subscribe({
+    next: (payload) => {
+      if (!isLoginEvent(payload)) {
         return
       }
 
@@ -258,84 +265,4 @@ watch(
 )
 </script>
 
-<style scoped lang="less">
-.wechat-scan-login {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  padding: 0.5rem 0 0.25rem;
-
-  .qrcode-wrapper {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .qrcode-frame {
-    padding: 0.75rem;
-    border-radius: 1.125rem;
-    background: var(--shell-surface-subtle, #f7f8fa);
-
-    :deep(.ant-qrcode) {
-      border: 0;
-      border-radius: 0.75rem;
-      background: #ffffff;
-    }
-  }
-
-  .iframe-wrapper {
-    width: 100%;
-    border-radius: 1rem;
-    overflow: hidden;
-    border: 1px solid var(--shell-divider, #eff0f1);
-    background: var(--shell-surface-solid, #ffffff);
-  }
-
-  .scan-iframe {
-    width: 100%;
-    height: 24rem;
-    display: block;
-  }
-
-  .scan-empty {
-    width: 12.5rem;
-    height: 12.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    text-align: center;
-    color: var(--shell-ink-muted, #8f959e);
-    font-size: 0.8125rem;
-    border: 1px dashed var(--shell-control-border, #e5e6eb);
-    border-radius: 1rem;
-    background: var(--shell-surface-subtle, #f7f8fa);
-  }
-
-  .scan-desc-pill {
-    margin-top: 0.875rem;
-    min-height: 1.75rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 999px;
-    background: var(--shell-control-bg, #f2f3f5);
-    color: var(--shell-ink-2, #4e5969);
-    font-size: 0.75rem;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-
-    &.is-expired {
-      background: var(--shell-status-error-bg, #ffece8);
-      color: var(--shell-status-error-ink, #cb2634);
-    }
-  }
-
-  .scan-desc-pill__wechat {
-    color: #07c160;
-    flex: none;
-  }
-}
-</style>
+<style scoped lang="less" src="./WechatScanLogin.less"></style>

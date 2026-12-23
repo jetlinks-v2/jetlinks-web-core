@@ -77,7 +77,7 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
   const themeCalls = { user: 0, applied: [], persisted: [] }
   const dependencies = {
     vue, 'vue-i18n': { useI18n }, pinia: { defineStore: (name, setup) => () => defineStore(name, setup)(pinia) },
-    dayjs, '@jetlinks-web/core': { request }, '@jetlinks-web/utils': { getToken: () => token },
+    dayjs, '@jetlinks-web/core': { request }, '@jetlinks-web/utils': { getToken: () => token, LocalStore: { get: key => storage.getItem(key) } },
     '@jetlinks-web-core/locales': i18n,
     '@jetlinks-web-core/utils/consts': { langKey, ruleEditorKey, frontLanguagePreferenceKey: 'jetlinks-front-language-preference', isSubApp: micro },
     '@jetlinks-web-core/api/system/calendar': {}, '@jetlinks-web-core/api/account/theme': {
@@ -91,7 +91,7 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
       persistThemeStyle: style => { themeCalls.persisted.push(style); return { ...css(), style } },
     },
     '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value },
-    '@jetlinks-web-core/utils/login-background': { resolveLoginBackground: () => ({}) },
+    '@jetlinks-web-core/utils/login-background': { resolveLoginBackground: () => ({ style: {}, custom: false }) },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => project, isApplicationRuntime: () => application, getProjectCodeFromLocation: () => 'project-code', getProjectIdFromLocation: () => 'app-code' },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => projectStorage },
     './businessApplicationContext': { useBusinessApplicationContext: () => ({}) },
@@ -394,8 +394,16 @@ test('application runtime keeps cached application name over project front.title
   assert.equal(f.store.layout.title, 'Cached App Name')
 })
 
-test('SaaS project login keeps its earlier two-language selector outside the policy', async t => {
+test('SaaS project login applies the public language list when supported', async t => {
   const f = fixture({ project: true })
+  const page = f.mount(t, resolve(saas, 'views/login/index.vue'))
+  await flush()
+  assert.deepEqual(page.options(), ['日本語', 'English'])
+  assert.equal(f.storage.getItem(langKey), 'ja')
+})
+
+test('SaaS project login keeps its earlier two-language selector outside the policy', async t => {
+  const f = fixture({ project: true, micro: true })
   const page = f.mount(t, resolve(saas, 'views/login/index.vue'))
   await flush()
   assert.deepEqual(page.options(), ['中文', 'English'])
