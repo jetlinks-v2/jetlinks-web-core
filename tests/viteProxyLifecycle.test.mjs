@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -50,6 +52,7 @@ function acceptWebSocket(request, socket) {
 
 /** 每例独立创建真实 Vite 代理和上游，失败时也回收全部测试 socket。 */
 async function fixture(t, handlers = {}) {
+  const cacheDir = await mkdtemp(path.join(tmpdir(), 'jetlinks-vite-proxy-'))
   const upstreamSockets = new Set()
   const downstreamSockets = new Set()
   const clients = new Set()
@@ -75,6 +78,7 @@ async function fixture(t, handlers = {}) {
     for (const socket of upstreamSockets) socket.destroy()
     await vite?.close()
     await new Promise(resolve => upstream.close(resolve))
+    await rm(cacheDir, { recursive: true, force: true })
   })
   await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve))
   const logger = createLogger('silent')
@@ -82,6 +86,7 @@ async function fixture(t, handlers = {}) {
   vite = await createServer({
     configFile: false,
     root: fileURLToPath(new URL('..', import.meta.url)),
+    cacheDir,
     envFile: false,
     customLogger: logger,
     server: {

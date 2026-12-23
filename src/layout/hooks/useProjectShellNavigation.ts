@@ -480,7 +480,8 @@ export const useProjectShellNavigation = ({
     const normalized = normalizeMenuKey(targetPath)
     if (!normalized) return
     if (!options?.allowReselectSelf && normalized === normalizedRoutePath.value) return
-    void router.push(normalized)
+    // push 失败仍由 Router onError 负责提示和清理 loading，这里消费拒绝避免泄漏未捕获 Promise。
+    void router.push(normalized).catch(() => undefined)
   }
 
   const navigateWorkbench = () => {
@@ -520,7 +521,7 @@ export const useProjectShellNavigation = ({
     if (topbarContext.value.isDetail && !tab.external) {
       const previous = router.options?.history.state.back
       if (typeof previous === 'string' && previous.split(/[?#]/, 1)[0] === tab.entryPath) {
-        void router.push(previous)
+        void router.push(previous).catch(() => undefined)
         return
       }
     }

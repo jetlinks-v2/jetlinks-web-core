@@ -218,7 +218,7 @@ const createMenuNavigator = (
   }
   const target = menu || menus.find(item => normalizeText(item.path) === text)
   if (target?.path) {
-    void router.push({ path: target.path, query: navOptions.query })
+    void router.push({ path: target.path, query: navOptions.query }).catch(() => undefined)
     return true
   }
   return false

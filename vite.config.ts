@@ -80,6 +80,9 @@ export default defineConfig(async ({ mode, command }) => {
       ]
     },
     define: envDefine,
+    // 允许独立验证或临时脚本显式指定缓存目录，避免与长期运行的主 dev server 共享 deps 状态。
+    // 未配置时保持 Vite 默认的 jetlinks-web-core/node_modules/.vite 位置。
+    cacheDir: env.VITE_CACHE_DIR ? path.resolve(env.VITE_CACHE_DIR) : path.resolve(__dirname, 'node_modules/.vite'),
     build: {
       outDir: moduleName ? path.resolve(envDir, `modules/${moduleName}/dist`) : path.resolve(envDir, `dist`),
       assetsDir: 'assets',
@@ -214,7 +217,10 @@ export default defineConfig(async ({ mode, command }) => {
     },
     optimizeDeps: {
       entries: ['index.html'],
-      include: ['pinia', 'vue-router', 'axios', 'lodash-es', '@vueuse/core', 'dayjs', 'md-editor-v3', 'dayjs/plugin/duration'],
+      // Vite 8/Rolldown 会误把 vue-router 警告字符串中的 import('./MyPage.vue') 示例
+      // 当作真实动态依赖，写入不存在的 deps/MyPage.vue。路由包保持源码转换即可避免这类假依赖。
+      exclude: ['vue-router'],
+      include: ['pinia', 'axios', 'lodash-es', '@vueuse/core', 'dayjs', 'md-editor-v3', 'dayjs/plugin/duration'],
       rolldownOptions: {
         plugins: [{
           name: 'jetlinks-search-popover',

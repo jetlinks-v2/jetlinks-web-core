@@ -21,7 +21,7 @@ import PageRouteView from '@jetlinks-web-core/components/PageRouteView/index.vue
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import enUs from 'ant-design-vue/es/locale/en_US'
 import jaJP from 'ant-design-vue/es/locale/ja_JP'
-import { Modal, theme as antdTheme } from 'ant-design-vue'
+import { theme as antdTheme } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import componentsZhCN from './components/base/locale/zh-CN'
 import componentsEnUS from './components/base/locale/en-US'
@@ -59,6 +59,10 @@ import { useResponsiveAntdToken } from '@jetlinks-web-core/hooks'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import { builtInLanguage, DEFAULT_LANGUAGE } from './locales/translation/languages'
 import { usePageTranslation } from './locales/translation/page/usePageTranslation'
+import {
+  destroyResourceLoadErrorDialog,
+  showResourceLoadErrorDialog,
+} from '@jetlinks-web-core/utils/resource-load-error'
 
 const route = useRoute()
 const router = useRouter()
@@ -148,35 +152,17 @@ if (import.meta.env.DEV) {
   localStorage.setItem(LOCAL_BASE_API, getBaseApi())
 }
 
-let resourceLoadDialog: ReturnType<typeof Modal.warning> | undefined
-
 // 只提示资源加载失败，保留原异常传播，让路由错误处理正常结束加载状态。
 const handleResourceLoadError = (event: Event) => {
   const error = (event as Event & { payload?: unknown }).payload
-  const message = error instanceof Error ? error.message : String(error || '')
-  const isResourceLoadError = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading CSS chunk/i.test(message)
-
-  // 一次导航可能同时加载多个资源，避免失败提示叠加。
-  if (!isResourceLoadError || resourceLoadDialog) return
-
-  resourceLoadDialog = Modal.warning({
-    title: t('app.resourceLoadError.title'),
-    content: h('div', { style: { whiteSpace: 'pre-line' } }, t('app.resourceLoadError.content')),
-    okText: t('app.resourceLoadError.refresh'),
-    centered: true,
-    closable: false,
-    maskClosable: false,
-    keyboard: false,
-    onOk: () => window.location.reload(),
-    afterClose: () => { resourceLoadDialog = undefined }
-  })
+  showResourceLoadErrorDialog(error, key => String(t(key)))
 }
 
 window.addEventListener('vite:preloadError', handleResourceLoadError)
 
 onUnmounted(() => {
   window.removeEventListener('vite:preloadError', handleResourceLoadError)
-  resourceLoadDialog?.destroy()
+  destroyResourceLoadErrorDialog()
 })
 
 const parseHashQuery = (): Record<string, string> => {
