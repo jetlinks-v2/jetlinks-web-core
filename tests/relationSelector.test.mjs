@@ -32,6 +32,19 @@ const load = createModuleLoader({ '@jetlinks-web-core/utils/ndjson': { createRun
 const path = load('components/RelationSelector/path.ts')
 const { useRelationSelector } = load('components/RelationSelector/useRelationSelector.ts')
 
+test('relation selector translations keep every action and named placeholder', () => {
+  const { relationSelectorMessages } = load('components/RelationSelector/messages.ts')
+  const placeholders = text => text.match(/\{\w+\}/g)?.sort() ?? []
+  for (const locale of ['en', 'ja']) {
+    const messages = relationSelectorMessages[locale]
+    assert.deepEqual(Object.keys(messages).sort(), Object.keys(relationSelectorMessages.zh).sort())
+    for (const [key, label] of Object.entries(relationSelectorMessages.zh)) {
+      assert.ok(messages[key].trim(), key)
+      assert.deepEqual(placeholders(messages[key]), placeholders(label), key)
+    }
+  }
+})
+
 function selector(extra = {}, api = catalog()) {
   const scope = vue.effectScope()
   const props = vue.reactive({ options: { origins: [origin], targetTypes: ['user'] }, ...extra })
