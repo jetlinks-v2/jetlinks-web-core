@@ -1,3 +1,4 @@
+export { default as ProcessPhrase } from './ProcessPhrase.vue'
 export { default as ProcessEditor } from './ProcessEditor.vue'
 export { default as ObjectTargetPicker } from './ObjectTargetPicker.vue'
 export { useProcessEditor } from './useProcessEditor'

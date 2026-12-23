@@ -18,7 +18,7 @@
 - Slots　—
 - Expose　—
 - 使用注意　未检测到内置请求、存储或订阅。
-- 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/operations/ConditionOperand.vue L48](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/operations/ConditionOperand.vue#L48)（模块）
+- 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/operations/ConditionOperand.vue L49](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/operations/ConditionOperand.vue#L49)（模块）
 
 ```ts
 import { ObjectTargetPicker } from '@jetlinks-web-core/components'
@@ -35,12 +35,12 @@ import { ObjectTargetPicker } from '@jetlinks-web-core/components'
 
 - 通用业务组件 · 保留 · [源码和类型](ProcessEditor.vue) · 全局 —
 - 类型　`InstanceType<typeof ProcessEditor>['$props']`
-- Props　`editor: { editing: Ref<number | undefined, number | undefined>; current: Readonly<Ref<ProcessValue | undefined, ProcessValue | undefined>>; ... 14 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
+- Props　`prefix?: string`、`unitLabel?: UnitLabel`、`editor: { editing: Ref<number | undefined, number | undefined>; current: Readonly<Ref<ProcessValue | undefined, ProcessValue | undefined>>; ... 14 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
 - Emits　—
-- Slots　—
+- Slots　`before`、`tools`
 - Expose　—
 - 使用注意　用 useProcessEditor 管理草稿，宿主在保存前调用 validate 复核最新对象能力。未检测到内置请求、存储或订阅。
-- 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue L73](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue#L73)（模块）
+- 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue L36](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue#L36)（模块）
 
 ```ts
 import { ProcessEditor } from '@jetlinks-web-core/components'
@@ -48,4 +48,26 @@ import { ProcessEditor } from '@jetlinks-web-core/components'
 
 ```vue
 <ProcessEditor :editor="editor" />
+```
+
+<a id="ui-processphrase"></a>
+## ProcessPhrase
+
+共用句子中可编辑、可移除的词组，保留词组与连接词的断行关系。需要单独保存字段用 InlineEditForm。
+
+- 通用业务组件 · 保留 · [源码和类型](ProcessPhrase.vue) · 全局 —
+- 类型　`InstanceType<typeof ProcessPhrase>['$props']`
+- Props　`text: string`、`prefix?: string`、`expanded?: boolean`、`readonly?: boolean`、`disabled?: boolean`、`removable?: boolean`
+- Emits　`remove()`、`edit()`
+- Slots　—
+- Expose　—
+- 使用注意　未检测到内置请求、存储或订阅。
+- 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue L43](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue#L43)（模块）
+
+```ts
+import { ProcessPhrase } from '@jetlinks-web-core/components'
+```
+
+```vue
+<ProcessPhrase :text="label" @edit="edit" />
 ```

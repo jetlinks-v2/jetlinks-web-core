@@ -12,7 +12,7 @@ import { SUBJECT, targetSpec, type OperationTarget } from './sequence'
 const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject }>()
 const emit = defineEmits<{ change: [target?: OperationTarget] }>()
 const { t } = useI18n()
-const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: t('components.ProcessEditor.subject') }))
+const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || t('components.ProcessEditor.subject') }))
 const target = shallowRef<OperationTarget | undefined>(props.initial || subject.value)
 const canUseCurrent = computed(() => subject.value && (target.value?.id !== SUBJECT || target.value.related
   || target.value.type !== subject.value.type || target.value.subjectKey !== subject.value.subjectKey
@@ -22,7 +22,7 @@ const origins = computed(() => {
   const root = target.value
   const items: RelationSelectorOrigin[] = root ? [{
     key: root.id,
-    label: root.id === SUBJECT ? t('components.ProcessEditor.subject') : root.name || t('components.ProcessEditor.target'),
+    label: root.id === SUBJECT ? subject.value?.name || t('components.ProcessEditor.subject') : root.name || t('components.ProcessEditor.target'),
     root: { objectType: root.type, objectId: root.id },
   }] : []
   return { origins: items, maxSteps: OBJECT_SELECTION_MAX_STEPS }
@@ -49,7 +49,7 @@ function pickTarget(value: ObjectReference | null) {
   type.value = value.type
   picking.value = false
 }
-function pickPath(value?: VariableObjectSpec) {
+function pickPath(value?: VariableObjectSpec, relationNames?: string[]) {
   if (!value) {
     target.value = undefined
     picking.value = true
@@ -57,7 +57,7 @@ function pickPath(value?: VariableObjectSpec) {
   }
   const root = target.value
   if (!root || root.type !== value.objectType || root.id !== value.objectId || isEqual(selection.value, value)) return
-  target.value = { ...root, related: value.related }
+  target.value = { ...root, related: value.related, relationNames }
 }
 watch(picking, open => { if (open && !pending.value && !types.value.length) void loadTypes() }, { immediate: true })
 onBeforeUnmount(() => controller.abort())
@@ -67,14 +67,12 @@ watch([target, picking], ([value, open]) => emit('change', open ? undefined : va
 <template>
   <div v-if="!picking && target" class="operation-target">
     <div class="target-heading">
-      <span>{{ t('components.ProcessEditor.target') }}</span>
       <a-button type="link" size="small" @click="picking = true">{{ t('components.ProcessEditor.changeRoot') }}</a-button>
     </div>
     <RelationSelector :value="selection" :options="origins" @change="pickPath" />
   </div>
   <div v-else class="operation-types">
     <div class="target-heading">
-      <span>{{ t('components.ProcessEditor.category') }}</span>
       <a-space>
         <a-button v-if="subject && canUseCurrent"
           type="link" size="small" @click="pickTarget(subject)">{{ subject.name }}</a-button>

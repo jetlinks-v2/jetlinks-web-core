@@ -13,7 +13,7 @@ interface SelectorProps {
 /** 单实例持有目录缓存与草稿；关闭不提交，外部配置与语言变化会使旧请求失效。 */
 export function useRelationSelector(
   props: SelectorProps,
-  submit: (value?: VariableObjectSpec) => void,
+  submit: (value?: VariableObjectSpec, relationNames?: string[]) => void,
   language: Ref<string>,
   api: RelationSelectorCatalog = relationApi,
 ) {
@@ -164,7 +164,8 @@ export function useRelationSelector(
   }
   function commit(steps: RelationStep[]) {
     if (!origin.value || props.disabled || props.readonly) return
-    submit(relationValue(origin.value, steps))
+    const type = origin.value.root.objectType
+    submit(relationValue(origin.value, steps), steps.map((_, index) => labelAt(type, steps, index)))
     close()
   }
   function select(key: string) {

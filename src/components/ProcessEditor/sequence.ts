@@ -13,10 +13,12 @@ export interface Reading { path: string[]; eventId?: string; configId?: string; 
 export interface Argument {
   path: string[]
   name: string
+  unit?: string
+  valueLabel?: string
   value?: Scalar
   reading?: Reading
 }
-export type OperationTarget = ObjectReference & { related?: RelationSpec; subjectKey?: string; subjectTypeKey?: string }
+export type OperationTarget = ObjectReference & { related?: RelationSpec; relationNames?: string[]; subjectKey?: string; subjectTypeKey?: string }
 export const SUBJECT = '$subject'
 export const targetSpec = ({ type, id, related }: OperationTarget): ObjectSpec => ({
   objectType: type, objectId: id, ...(related ? { related } : {}),
@@ -61,8 +63,12 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
       capability: operation.capability, parameters: { memberProvider: operation.provider },
     }
     labels[id] = {
-      target: operation.target.name || '', fields: operation.args.map(arg => ({
-        parameter: arg.path[0], name: arg.name, ...(arg.reading ? { source: arg.reading.name, field: { id: arg.reading.id, path: [...arg.reading.path] }, unit: arg.reading.unit || '', ...(arg.reading.integer && { integer: true }), ...(arg.reading.eventId ? { eventId: arg.reading.eventId } : {}),
+      target: operation.target.name || '',
+      ...(target.related && target.relationNames?.length && { relationNames: target.relationNames }),
+      fields: operation.args.map(arg => ({
+        parameter: arg.path[0], name: arg.name,
+        ...(!arg.reading && arg.unit && { unit: arg.unit }),
+        ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }), ...(arg.reading ? { source: arg.reading.name, field: { id: arg.reading.id, path: [...arg.reading.path] }, unit: arg.reading.unit || '', ...(arg.reading.integer && { integer: true }), ...(arg.reading.eventId ? { eventId: arg.reading.eventId } : {}),
           ...(arg.reading.configId ? { configId: arg.reading.configId, outputId: arg.reading.id } : {}) } : {}),
       })),
     }
@@ -140,6 +146,7 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
     if (record(spec)) {
       if (!selectionTargetType(spec.related)) return
       target.related = spec.related as RelationSpec
+      if (Array.isArray(labels.relationNames) && labels.relationNames.every(nonBlank)) target.relationNames = labels.relationNames
     }
     // 数据库可以重排 JSON 对象的键。按保存时的参数顺序取值，避免把字段名套到另一项的值上。
     if (Object.keys(step.arguments).length !== labels.fields.length) return
@@ -160,7 +167,11 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
         path.push(child)
         node = nested
       }
-      if (node.type === 'literal' && scalar(node.value)) args.push({ name: label.name, path, value: node.value })
+      if (node.type === 'literal' && scalar(node.value)) args.push({
+        name: label.name, path, value: node.value,
+        ...(nonBlank(label.unit) && { unit: label.unit }),
+        ...(nonBlank(label.valueLabel) && { valueLabel: label.valueLabel }),
+      })
       else if (node.type === 'reference' && nonBlank(node.id)) {
         const param = parameters[node.id], value = template.parameters[node.id]
         if (!record(param) || !record(param.root) || !Array.isArray(param.root.path)
@@ -193,14 +204,4 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
   const normalized = { ...config, template: { ...template, actions: declarations } }
   if (operations.length && nonBlank(template.id)
     && isEqual(sequenceAction(operations, config.reliable, validity, template.id).config, normalized)) return operations
-}
-
-export function operationText(operation: Operation, t: (key: string, values?: Record<string, unknown>) => string) {
-  const fields = operation.args.map(arg => t('components.ProcessEditor.assign', {
-    field: arg.name, value: arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
-      : typeof arg.value === 'boolean' ? t('components.ProcessEditor.' + arg.value) : String(arg.value),
-  }))
-  const root = operation.target.id === SUBJECT ? t('components.ProcessEditor.subject') : operation.target.name
-  const target = operation.target.related ? t('components.ProcessEditor.relatedTarget', { name: root }) : root
-  return [target, operation.name, ...fields].filter(Boolean).join(' · ')
 }

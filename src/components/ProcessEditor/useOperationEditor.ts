@@ -5,7 +5,7 @@ import { targetReader, type TriggerObject } from './service'
 import { type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
 export function useOperationEditor(props: { initial?: Operation; target?: TriggerObject; reading?: Reading }) {
-  const target = shallowRef<OperationTarget>()
+  const target = shallowRef<OperationTarget | undefined>(props.initial?.target)
   const draft = ref<Operation | undefined>(cloneDeep(props.initial))
   const options = shallowRef<Option[]>([])
   const loading = ref(false), unavailable = ref(false)
@@ -33,7 +33,7 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   const fields = computed(() => active.value && draft.value && operationFields(active.value, draft.value))
   function argument(field: Option['fields'][number], member?: string): Argument {
     const choice = field.choices.find(item => item.id === member) || field.choices[0]
-    return { name: choice.name!, path: field.nested ? [field.key, choice.id] : [field.key] }
+    return { name: choice.name!, unit: choice.valueType.unit, path: field.nested ? [field.key, choice.id] : [field.key] }
   }
   function choose(option: Option) {
     if (!target.value || (option === active.value && fields.value)) return
@@ -47,10 +47,14 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   }
   function setValue(arg: Argument, value: unknown) {
     delete arg.reading
+    const field = fields.value?.find(item => item.key === arg.path[0])?.input
+    arg.unit = field?.valueType.unit
+    arg.valueLabel = field?.valueType.elements?.find(item => item.value === value)?.text
     arg.value = typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number' ? value : undefined
   }
   function useReading(arg: Argument) {
     delete arg.value
+    delete arg.valueLabel
     arg.reading = props.reading
   }
   watch(options, items => {

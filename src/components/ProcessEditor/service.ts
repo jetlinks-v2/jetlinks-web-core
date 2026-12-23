@@ -71,6 +71,7 @@ function propertyOptions(target: OperationTarget, models: ObjectProviderModel[])
     if (!valueType || !model.providerId || !property.id) return []
     return [{ object: targetSpec(target), memberProvider: model.providerId, property: property.id, valueType,
       label: property.name || property.id, unit: property.valueType.unit, rootName: target.name,
+      ...(target.relationNames?.length && { relationNames: target.relationNames }),
       ...(target.id === SUBJECT && target.subjectKey ? { subjectKey: target.subjectKey } : {}) }]
   }))
 }

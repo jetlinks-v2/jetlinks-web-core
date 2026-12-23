@@ -202,6 +202,8 @@ export interface ObjectMemberViewProps {
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
+  /** Localized action text with {target}, {action}, {value:inputId} and optional {field:inputId}. */
+  sentence?: () => string
   /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */
   component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */

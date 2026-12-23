@@ -144,6 +144,7 @@ PageRouteView|协调路由视图、过渡与共享加载状态|业务页用 Full
 PanelCollapseButton|控制分栏折叠与展开|整套面板用 ResponsiveSplitter
 PanelResizeHandle|按尺寸限制拖动分隔条|常规分栏用 Splitter
 Player|按协议选择媒体播放器并公开播放控制|画布与仪表盘用 DashBoardCanvas|保留|视频、流和叠加绘制由播放 hooks 释放，接口由模块提供
+ProcessPhrase|共用句子中可编辑、可移除的词组，保留词组与连接词的断行关系|需要单独保存字段用 InlineEditForm
 ProcessEditor|按顺序配置对象操作及其参数，确认后只更新宿主草稿|立即调用单个操作用 ObjectOperationPanel|保留|用 useProcessEditor 管理草稿，宿主在保存前调用 validate 复核最新对象能力
 QuickFilterSidebar|把分组快捷项与 ConditionFilter 条件同步|自由组合条件用 ConditionFilter|拆分
 RegistryComponent|按 pageCode 与 code 合并本地注册项和插槽|远程模块加载用 RemoteComponent|保留|依赖路由、注册表和稳定 key，保留扩展顺序
@@ -255,6 +256,7 @@ Pagination|承载 ProTable 内部分页与插槽|页面独立分页用 CorePagin
 
 // 未独立发布的子视图也逐项说明，避免把文件名或同名标签当成公开契约。
 export const internal = {
+  'ProcessEditor/OperationSentence': '按成员展示声明呈现可逐词编辑的动作语句',
   'ProcessEditor/OperationEditor': '在列表内编辑单步操作的目标、操作和参数',
   'base/EditTable/group': '组织编辑表格分组行',
   GroupLabel: '展示编辑分组标题和校验提示',

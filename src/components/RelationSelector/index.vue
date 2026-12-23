@@ -17,13 +17,13 @@ const props = defineProps({
 })
 const emit = defineEmits<{
   (event: 'update:value', value?: VariableObjectSpec): void
-  (event: 'change', value?: VariableObjectSpec): void
+  (event: 'change', value?: VariableObjectSpec, relationNames?: string[]): void
 }>()
 const { t, locale } = useI18n({ useScope: 'local', messages: relationSelectorMessages })
 const formItem = Form.useInjectFormItemContext()
-const state = useRelationSelector(props, value => {
+const state = useRelationSelector(props, (value, relationNames) => {
   emit('update:value', value)
-  emit('change', value)
+  emit('change', value, relationNames)
   formItem.onFieldChange()
 }, locale)
 const { open, loading, failed, displayFailed, invalid, searchOpen, keyword, originKey, origin, prefix, rows,
