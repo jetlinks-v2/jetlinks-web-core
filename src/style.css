@@ -83,6 +83,20 @@ body {
     font-family: var(--jet-theme-font-family, var(--font-sans));
 }
 
+/* 组合输入框由外层绘制底色。分层覆盖内部控件的 background 简写，避免自动填充出现色块。 */
+@layer theme {
+  :is(input, textarea):is(:autofill, :-webkit-autofill) {
+    -webkit-background-clip: text !important;
+    background-clip: text !important;
+    -webkit-text-fill-color: var(--autofill-text, var(--text-color));
+    caret-color: var(--autofill-text, var(--text-color));
+  }
+
+  :is(input, textarea):disabled:is(:autofill, :-webkit-autofill) {
+    -webkit-text-fill-color: var(--text-color-disabled);
+  }
+}
+
 *, :after, :before {
   box-sizing: border-box;
 }
