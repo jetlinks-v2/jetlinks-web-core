@@ -2,7 +2,7 @@
   <span class="application-icon">
     <img
       v-if="isImage && !imageFailed"
-      :src="application.icon"
+      :src="getFileReadUrl(application.icon)"
       alt=""
       @error="imageFailed = true"
     >
@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref, watch, type PropType } from 'vue'
 import { AIcon } from '@jetlinks-web/components'
 import type { BusinessApplicationEntity } from '@jetlinks-web-core/api/application'

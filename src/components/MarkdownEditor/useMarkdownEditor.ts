@@ -1,4 +1,4 @@
-import { fileUpload, getFileUrlById } from '@jetlinks-web-core/api/comm'
+import { fileUpload } from '@jetlinks-web-core/api/comm'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { type ExposeParam, type ToolbarNames, type UploadImgCallBack } from 'md-editor-v3'
 import { computed, ref, useSlots, watch } from 'vue'
@@ -237,7 +237,7 @@ export function useMarkdownEditor(
   function resolveUploadUrl(result: Record<string, any>) {
     let url = String(result.accessUrl ?? result.path ?? result.url ?? result.location ?? '').trim()
     if (!url && result.id != null) {
-      url = getFileUrlById(String(result.id))
+      url = '/file/' + encodeURIComponent(String(result.id))
     }
     return url
   }

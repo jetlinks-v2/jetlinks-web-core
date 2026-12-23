@@ -38,11 +38,13 @@ const saas = load(existsSync(resolve(root, runtimeEntry)) ? runtimeEntry : '../.
   '@jetlinks-web-core/components/PlatformSettings': registry,
 }).default
 const backgrounds = load('utils/login-background.ts', {
+  '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
   '@jetlinks-web-core/assets/login/login-bg.png': '/default-saas.png',
   './deployment': { isPrivateDeployment: () => false },
   './public-asset': { resolvePublicAssetUrl: value => value || '' },
 })
 const hooks = load('hooks/usePlatformSettings.ts', {
+  '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
   '../components/PlatformSettings/model': model, '../components/PlatformSettings/fieldRegistry': registry,
   '@jetlinks-web-core/utils/components-registry': { componentsRegistry: { getRegistry: () => actions } },
   '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value },
@@ -739,6 +741,7 @@ test('logo upload restricts file picker accept and image types to legacy jpg/png
     './CropperModal': { __esModule: true, default: vue.defineComponent({ render: () => null }) },
     '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key } } },
     '../utils': { uploadByRequest: () => {} },
+    '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
     '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value || '' },
   })
   const capturedFileUploads = {}

@@ -10,7 +10,7 @@
       <img
         v-if="hasImage"
         class="icon-badge__image"
-        :src="props.image || undefined"
+        :src="getFileReadUrl(props.image) || undefined"
         :alt="props.alt"
         @error="handleImageError"
       >
@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref, watch } from 'vue'
 
 const props = withDefaults(

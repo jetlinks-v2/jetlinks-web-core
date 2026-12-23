@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import Player, { Events } from 'xgplayer'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createAiOverlayDebugLogger } from './aiOverlay/debug'
@@ -69,7 +70,7 @@ export function useLegacyPlayback(props: Readonly<ExtractPropTypes<typeof mediaP
     if (!options.enabled || typeof props.url !== 'string') return undefined
     if (protocol.value === 'mp4') {
       return createMp4SamePipelineSource({
-        url: props.url,
+        url: getFileReadUrl(props.url),
         getVideoElement: () => mp4MseVideoRef.value,
         emitPayload,
         debug: options.debug,
@@ -144,7 +145,7 @@ export function useLegacyPlayback(props: Readonly<ExtractPropTypes<typeof mediaP
     })
     xgPlayer = new Player({
       el: host,
-      url: props.url,
+      url: getFileReadUrl(props.url),
       isLive: props.live,
       width: '100%',
       height: '100%',

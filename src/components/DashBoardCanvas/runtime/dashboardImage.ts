@@ -1,3 +1,4 @@
+import { fileReadPath } from '@jetlinks-web-core/utils/file-url'
 import { getImage, getToken, LocalStore } from '@jetlinks-web/utils'
 import { TOKEN_KEY_URL } from '@jetlinks-web/constants'
 import {
@@ -38,16 +39,16 @@ const getProjectStorageInfo = () => {
 const getFileUrlById = (id: string, thumb?: string) => {
   const storage = getProjectStorageInfo()
   const systemToken = storage?.token || getToken()
-  //压缩参数
-  const thumbParam = thumb ? `&thumb=${thumb}` : ''
-  const token = systemToken ? `${TOKEN_KEY_URL}=${systemToken}` : `${PERSONAL_TOKEN_KEY_URL}=${getPersonalToken()}`
-  const baseURL = storage?.apiUrl || getBaseApi()
-
+  const baseURL = (storage?.apiUrl || getBaseApi()).replace(/\/+$/, '')
+  const params = new URLSearchParams()
+  const token = systemToken || getPersonalToken()
+  if (token) params.set(systemToken ? TOKEN_KEY_URL : PERSONAL_TOKEN_KEY_URL, token)
   if (id.startsWith('vis/')) {
-    return `${baseURL}/ui/${id}?${token}${thumbParam}`
+    if (thumb) params.set('thumb', thumb)
+    return baseURL + '/ui/' + id + (params.size ? '?' + params : '')
   }
-
-  return `${baseURL}/file/${id}?${token}${thumbParam}`
+  const path = fileReadPath(id, params, thumb)
+  return path ? baseURL + path : id
 }
 
 interface ThumbnailData {
@@ -62,7 +63,7 @@ interface ThumbnailData {
  */
 const getImageUrl = (id: string, thumb?: string) => {
   if (!id) return ''
-  if (id.includes('localhost')) {
+  if (id.startsWith('localhost/')) {
     return getImage(id.replace('localhost', ''))
   }
   return getFileUrlById(id, thumb)
