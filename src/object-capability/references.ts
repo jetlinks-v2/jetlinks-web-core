@@ -8,6 +8,22 @@ export function propertyReference(member: ObjectMember): PropertyReferenceMappin
   return mapping && typeof mapping.targetType === 'string' && mapping.targetType ? mapping : undefined
 }
 
+/** Pass the complete authorized candidate list. Explicit saved paths always take precedence. */
+export function defaultNavigationReference(
+  sourceType: string, targetType: string, members: readonly ObjectMember[]
+): ObjectMember | undefined {
+  if (!sourceType?.trim() || !targetType?.trim()) return
+  let selected: ObjectMember | undefined
+  for (const member of members) {
+    if (member.ref.type !== sourceType) continue
+    const reference = propertyReference(member)
+    if (reference?.targetType !== targetType || reference.defaultNavigation !== true) continue
+    if (selected || !member.ref.id?.trim() || !member.ref.providerId?.trim()) return
+    selected = member
+  }
+  return selected
+}
+
 /** Default reading surfaces omit current identity and explicit companion labels, not arbitrary *Id fields. */
 export function defaultObjectMembers(members: ObjectMember[]): ObjectMember[] {
   const labels = new Set(

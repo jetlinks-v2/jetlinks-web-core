@@ -12,11 +12,17 @@ export interface RelationSelectorOptions {
   targetTypes?: string[]
   /** 仅限制路径跳数，不改变已保存路径。 */
   maxSteps?: number
+  /** 在已授权的完整模型上按目标推荐路径。显式路径始终优先。 */
+  navigation?: { members: readonly import('../../object-capability/types').ObjectMember[] }
 }
 
 export interface RelationSelectorCatalog {
   types(): Promise<RelationObjectType[]>
   relations(type: string): Promise<RelationInfo[]>
+  paths?(type: string, targetType: string, depth: number): Promise<{
+    paths: { steps: { relation: string; targetType: string; reverse: boolean }[] }[]; limited: boolean
+  }>
+  resolve?(spec: ObjectSpec): Promise<{ objects: { type: string; id: string }[]; limited: boolean }>
 }
 
 export type RelationStep = Omit<RelationSpec, 'next'>
