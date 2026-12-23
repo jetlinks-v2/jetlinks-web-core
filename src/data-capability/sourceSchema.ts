@@ -24,8 +24,16 @@ const numericTypes = new Set([...integerTypes, 'float', 'double', 'number', 'dec
 
 /** 编码和字面量在进入表达式前必须可安全表示。整数类型还须拒绝小数。 */
 export function isSourceNumber(value: number, type?: unknown): boolean {
-  return Number.isSafeInteger(value)
-    || (!integerTypes.has(type) && Number.isFinite(value) && !Number.isInteger(value))
+  if (!Number.isFinite(value)) return false
+  if (Number.isInteger(value) ? !Number.isSafeInteger(value) : integerTypes.has(type)) return false
+  switch (type) {
+    case 'byte': return value >= -128 && value <= 127
+    case 'short': return value >= -32768 && value <= 32767
+    case 'integer':
+    case 'int': return value >= -2147483648 && value <= 2147483647
+    case 'float': return Number.isFinite(Math.fround(value)) && (value === 0 || Math.fround(value) !== 0)
+    default: return true
+  }
 }
 
 function primitive(type: unknown): SourceScalarType | undefined {

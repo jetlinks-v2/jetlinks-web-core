@@ -1,12 +1,12 @@
 import type { ObjectCandidate } from '../../types/relation'
-import { OBJECT_SELECTION_MAX_STEPS, selectionTargetType } from '@jetlinks-web-core/components/RelationSelector/path'
+import { OBJECT_SELECTION_MAX_STEPS, relationSteps, findRelation, relationLabel, selectionTargetType } from '@jetlinks-web-core/components/RelationSelector/path'
 import { sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
-import { resolveReferenceNames } from '../../object-capability/references'
+import { currentReference, resolveReferenceNames } from '../../object-capability/references'
 import { isEqual } from 'lodash-es'
-import { inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
-import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget, type Control } from './sequence'
+import { scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
+import { SUBJECT, subjectKey, targetSpec, type Reading, type Operation, type OperationTarget, type Control, type Step } from './sequence'
 
 /** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
 export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'reading') {
@@ -39,19 +39,21 @@ export type TriggerObject = Omit<OperationTarget, 'id' | 'related'> & { id?: str
 
 // 同一对象共用模型请求，旧步骤的兼容资格不能传递给同目标的新步骤。
 const targetKey = ({ target, legacyAutomation }: Operation) =>
-  JSON.stringify([targetSpec(target), target.subjectKey, target.subjectTypeKey, legacyAutomation])
+  JSON.stringify([targetSpec(target), subjectKey(target), target.subjectTypeKey, legacyAutomation])
 
 class UnresolvedRelation extends Error {}
 
 /** 预览只读当前可见的唯一终点，执行配置始终保留原起点和关系路径。 */
-async function resolveTarget(target: OperationTarget, subject?: TriggerObject, signal?: AbortSignal) {
+async function resolveTarget(target: OperationTarget, path: (target: OperationTarget) => Promise<string[] | undefined>, subject?: TriggerObject, signal?: AbortSignal) {
   const api = objectCapabilitiesApi({})
   const dynamic = target.id === SUBJECT
-  if (dynamic && (target.type !== subject?.type || target.subjectKey !== subject?.subjectKey)) return
+  if (dynamic && (target.type !== subject?.type || subjectKey(target) !== subjectKey(subject))) return
   let id = dynamic ? subject?.id : target.id
   const type = target.related === undefined ? target.type : selectionTargetType(target.related)
   if (!type) throw new Error('Invalid relation path')
   if (target.related) {
+    // 已知对象由受权解析接口验证整条路径。动态对象保存时也须核对有向声明。
+    if (!id && !await path(target)) throw new UnresolvedRelation('Unavailable path')
     if (id) {
       const result = await api.resolve({ ...targetSpec(target), objectId: id }, signal, 2)
       if (result.limited || result.objects.length !== 1 || result.objects[0].type !== type || !result.objects[0].id)
@@ -64,26 +66,75 @@ async function resolveTarget(target: OperationTarget, subject?: TriggerObject, s
 
 /** 只在一次校验内共享请求。属性和动作保留各自的成员约束。 */
 export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
-  const read = async (target: OperationTarget) => {
-    const selected = await resolveTarget(target, subject, signal)
-    return selected ? objectCapabilitiesApi({}).models(selected.type, selected.id, signal) : []
+  const api = objectCapabilitiesApi({})
+  let graph: Promise<Map<string, ObjectCandidate>> | undefined
+  async function path(target: OperationTarget) {
+    if (!target.related) return
+    graph ??= api.candidates(signal).then(types => new Map(types.map(type => [type.id, type])))
+    const types = await graph, labels: string[] = []
+    let from = target.type
+    for (const step of relationSteps(targetSpec(target))) {
+      const edge = findRelation(types.get(from)?.relations, step)
+      const to = types.get(step.objectType)
+      if (!edge || !to) return
+      labels.push(relationLabel(edge, to.i18nName || to.name))
+      from = step.objectType
+    }
+    return labels
   }
-  const requests = new Map<string, ReturnType<typeof read>>()
-  const models = (target: OperationTarget) => {
-    const key = JSON.stringify([targetSpec(target), target.subjectKey])
-    const existing = requests.get(key)
-    if (existing) return existing
-    const pending = read(target)
-    requests.set(key, pending)
-    return pending
+  const targets = new Map<string, ReturnType<typeof resolveTarget>>()
+  function selected(target: OperationTarget) {
+    const key = JSON.stringify([targetSpec(target), subjectKey(target), target.subjectTypeKey])
+    if (!targets.has(key)) targets.set(key, resolveTarget(target, path, subject, signal))
+    return targets.get(key)!
   }
-  const typeModels = new Map<string, ReturnType<typeof read>>()
+  const requests = new Map<string, Promise<ObjectProviderModel[]>>()
+  function load(type: string, id?: string) {
+    const key = JSON.stringify([type, id])
+    if (!requests.has(key)) requests.set(key, api.models(type, id, signal))
+    return requests.get(key)!
+  }
+  async function models(target: OperationTarget) {
+    const object = await selected(target)
+    return object ? load(object.type, object.id) : []
+  }
+  // 当前关联属于动作的实际终点。既不从字段名猜测，也不把选择结果写回原始元数据。
+  async function constrain(option: Option, target: OperationTarget) {
+    for (const field of option.fields) {
+      const ref = field.choices[0].expands?.reference
+      if (!ref?.matchCurrent) continue
+      const current = await currentReference(api, await selected(target), ref, signal)
+      if (current === undefined) return []
+      if (current === null) {
+        if (field.required) return []
+        option.fields = option.fields.filter(other => other !== field)
+        continue
+      }
+      field.required = true
+      field.current = current
+    }
+    return [option]
+  }
   return {
+    path,
+    // 展示只按来源和成员标识投影本次语言，不重写模板或枚举原值。
+    async present(step: Step): Promise<Step> {
+      const [available, names] = await Promise.all([models(step.target), path(step.target)])
+      const target = names ? { ...step.target, relationNames: names } : step.target
+      if ('kind' in step) {
+        const field = propertyOptions(target, available, true)
+          .find(field => field.memberProvider === step.provider && field.property === step.property)
+        return { ...step, target, name: field?.label || step.name,
+          valueLabel: field?.metadata && scalarLabel(field.metadata.valueType, step.value) || step.valueLabel }
+      }
+      const option = operationOptions(available, step.legacyAutomation)
+        .find(item => item.provider === step.provider && item.capability === step.capability)
+      return localizedOperation(step, option, target)
+    },
     async references(steps: Operation[]) {
       // 只用保存的类型和标识重新查询。展示名不是目标仍然可见的凭据。
       const values = steps.map(step => ({ limited: false, items: step.args.flatMap(arg =>
         arg.referenceType && typeof arg.value === 'string' ? [{ type: arg.referenceType, id: arg.value }] : []) }))
-      const api = objectCapabilitiesApi({})
       const resolved = await resolveReferenceNames(values, (type, ids) => api.objects(type, ids, signal))
       return resolved.findIndex(value => value.items.some(item => item.unavailable))
     },
@@ -99,8 +150,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
       // 关联来源先按终点类型描述，执行时再读取实例。仅实例私有的属性不能用作关联来源。
       if (target.related && fields.length) {
         const type = selectionTargetType(target.related)!
-        if (!typeModels.has(type)) typeModels.set(type, objectCapabilitiesApi({}).models(type, undefined, signal))
-        const declared = propertyOptions(target, await typeModels.get(type)!, false)
+        const declared = propertyOptions(target, await load(type), false)
         return fields.filter(field => declared.some(item => item.memberProvider === field.memberProvider
           && item.property === field.property && item.valueType === field.valueType && item.unit === field.unit))
       }
@@ -108,12 +158,21 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     },
     async actions(target: OperationTarget, legacy = false) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
-      return operationOptions(await models(target), legacy)
+      const options = operationOptions(await models(target), legacy)
+      return (await Promise.all(options.map(option => constrain(option, target)))).flat()
     },
     async properties(target: OperationTarget, includeMetadata = false) {
       return propertyOptions(target, await models(target), includeMetadata)
     },
   }
+}
+
+export function localizedOperation(step: Operation, option?: Option, target = step.target): Operation {
+  return { ...step, target, name: option?.name || step.name, args: step.args.map(arg => {
+    const field = option?.fields.find(item => item.key === arg.path[0])?.choices.find(input => input.id === arg.path.at(-1))
+    if (!field) return arg
+    return { ...arg, name: field.name || arg.name, valueLabel: scalarLabel(field.valueType, arg.value) || arg.valueLabel }
+  }) }
 }
 
 function propertyOptions(target: OperationTarget, models: ObjectProviderModel[], includeMetadata: boolean) {

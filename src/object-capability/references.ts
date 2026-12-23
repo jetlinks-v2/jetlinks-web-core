@@ -1,5 +1,22 @@
 import type { ObjectMember, ObjectPropertyMetadata, ObjectReference, ObjectReferenceValue, PropertyReferenceMapping } from './types'
 import { participationContext, participationLinks } from './participation'
+import type { objectCapabilitiesApi } from './api'
+
+/** 单值参数约束。null 表示关联为空，undefined 表示无法确认，均不得查询全类型候选。 */
+export async function currentReference(api: Pick<ReturnType<typeof objectCapabilitiesApi>, 'resolve' | 'objects'>,
+  root: { type: string; id?: string } | undefined, ref: PropertyReferenceMapping, signal?: AbortSignal): Promise<ObjectReference | null | undefined> {
+  if (!root?.id || ref.matchCurrent !== true || typeof ref.relationId !== 'string' || !ref.relationId.trim()
+    || !ref.targetType || (ref.reverse != null && typeof ref.reverse !== 'boolean')) return
+  const related = { objectType: ref.targetType, relation: ref.relationId, ...(ref.reverse && { options: { reverse: true } }) }
+  const result = await api.resolve({ objectType: root.type, objectId: root.id, related }, signal, 2)
+  if (result.limited || result.objects.length > 1) return
+  const item = result.objects[0]
+  if (!item) return null
+  if (item.type !== ref.targetType || !item.id) return
+  if (item.name) return item
+  const row = (await api.objects(item.type, [item.id], signal)).find(row => row.id === item.id)
+  if (row) return { type: item.type, id: item.id, name: row.name }
+}
 
 /** Only explicit metadata denotes a reference; field names and modelId never imply one. */
 export function propertyReference(member: ObjectMember): PropertyReferenceMapping | undefined {

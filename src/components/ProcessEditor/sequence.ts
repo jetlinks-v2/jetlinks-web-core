@@ -33,6 +33,7 @@ export interface Argument {
 }
 export type OperationTarget = ObjectReference & { related?: RelationSpec; relationNames?: string[]; subjectKey?: string; subjectTypeKey?: string }
 export const SUBJECT = '$subject'
+export const subjectKey = (target: { subjectKey?: string }) => target.subjectKey || 'sourceId'
 export const targetSpec = ({ type, id, related }: OperationTarget): ObjectSpec => ({
   objectType: type, objectId: id, ...(related ? { related } : {}),
 })
@@ -94,6 +95,10 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
 }
 
 export function processAction(steps: Step[], reliable?: boolean, validForMillis?: number, templateId = 'process-actions') {
+  return encodeProcess(steps, reliable, validForMillis, templateId, false)
+}
+
+function encodeProcess(steps: Step[], reliable: boolean | undefined, validForMillis: number | undefined, templateId: string, legacyNames: boolean) {
   const operations = flatten(steps)
   const inputs: Dictionary = {}, sources: Dictionary = {}
   const actions: Dictionary = {}, bindings: Dictionary = {}, parameters: Dictionary = {}, defaults: Dictionary = {}
@@ -102,7 +107,7 @@ export function processAction(steps: Step[], reliable?: boolean, validForMillis?
   const subject = current ? expression({ type: 'object', entries: {
     type: current.subjectTypeKey ? { type: 'reference', id: 'data', path: [current.subjectTypeKey] }
       : { type: 'literal', valueType: 'string', value: current.type },
-    id: { type: 'reference', id: 'data', path: [current.subjectKey || 'sourceId'] },
+    id: { type: 'reference', id: 'data', path: [subjectKey(current)] },
   } }) : undefined
   const aliases = new Map<string, string>()
   let serial = 0
@@ -121,12 +126,12 @@ export function processAction(steps: Step[], reliable?: boolean, validForMillis?
         ...(target.related && { object: { objectType: target.type, related: target.related } }) }
       const source = { provider: 'objects', sourceType: 'property', subject: { type: target.type, id: target.id }, configuration }
       // 同一来源和有效期共用一个观测，避免分支与等待分别读取或订阅。
-      const key = JSON.stringify([source, name, type, unit, maxAgeMillis])
+      const key = JSON.stringify([source, legacyNames ? name : undefined, type, unit, maxAgeMillis])
       const alias = aliases.get(key) || 'input' + serial
       aliases.set(key, alias)
       sources[alias] = { member: alias, source, maxAgeMillis }
-      inputs[alias] = { name, type, ...(unit && { unit }) }
-      labels[id] = { ...targetLabel(target), ...(valueLabel && { valueLabel }) }
+      const input = inputs[alias] ??= { name, type, ...(unit && { unit }) }
+      labels[id] = { ...targetLabel(target), ...(record(input) && input.name !== name && { inputName: name }), ...(valueLabel && { valueLabel }) }
       const condition = { expression: expression({ type: 'binary', operator,
         left: { type: 'reference', id: alias, path: [] },
         right: { type: 'literal', valueType: type === 'number' ? 'double' : type, value },
@@ -345,7 +350,7 @@ export function readProcess(config: unknown, options: unknown): Step[] | undefin
       const { type, unit } = input
       if (!target || !nonBlank(providerId) || !nonBlank(property) || (type !== 'number' && type !== 'boolean' && type !== 'string')
         || !nonBlank(operator) || !operators(type).includes(operator) || !scalar(right.value) || typeof right.value !== type) return
-      const test: TestInput = { target, provider: providerId, property, name: input.name, type, operator, value: right.value,
+      const test: TestInput = { target, provider: providerId, property, name: nonBlank(labels.inputName) ? labels.inputName : input.name, type, operator, value: right.value,
         maxAgeMillis: binding.maxAgeMillis, ...(record(updates) && { updates }), ...(nonBlank(unit) && { unit }),
         ...(nonBlank(labels.valueLabel) && { valueLabel: labels.valueLabel }) }
       if (row.type === 'branch') {
@@ -363,6 +368,9 @@ export function readProcess(config: unknown, options: unknown): Step[] | undefin
   }
   const operations = decode(template.root.body.slice(0, -1))
   const normalized = { ...config, template: { ...template, actions: declarations } }
-  if (operations?.length && nonBlank(template.id)
-    && isEqual(processAction(operations, config.reliable, validity, template.id).config, normalized)) return operations
+  if (!operations?.length || !nonBlank(template.id)) return
+  if (isEqual(processAction(operations, config.reliable, validity, template.id).config, normalized)) return operations
+  // 旧模板按显示名分配输入。仅接受旧编码器能完整重建的模板，其他执行差异仍为只读。
+  if (record(inputs) && Object.keys(inputs).length > 1
+    && isEqual(encodeProcess(operations, config.reliable, validity, template.id, true).config, normalized)) return operations
 }

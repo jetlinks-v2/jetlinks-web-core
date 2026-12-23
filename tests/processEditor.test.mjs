@@ -556,3 +556,101 @@ test('步骤候选按用途、起点和剩余跳数裁剪，不以类型提示�
   assert.equal(readings.has('space'), false)
   assert.deepEqual([...readings.keys()].sort(), ['city', 'meter', 'weather'])
 })
+
+test('input identity is independent of translations and old named aliases still round-trip', () => {
+  const first = { ...waitFor, fresh: undefined }
+  const second = { ...first, name: 'Pressure' }
+  const saved = processAction([first, second, { ...first, property: 'other' }, { ...second, maxAgeMillis: 2 }])
+  assert.deepEqual(Object.keys(saved.config.inputs), ['input1', 'input3', 'input4'])
+  assert.deepEqual(readProcessValue(saved).map(s => s.name), ['压力', 'Pressure', '压力', 'Pressure'])
+  const old = processAction([first, second])
+  old.config.inputs.input2 = { ...structuredClone(old.config.inputs.input1), member: 'input2' }
+  old.config.template.inputs.input2 = { ...old.config.template.inputs.input1, name: 'Pressure' }
+  old.config.template.root.body[1].condition.expression.root.left.id = 'input2'
+  delete old.options.labels.step2.inputName
+  assert.deepEqual(readProcessValue(old).map(s => s.name), ['压力', 'Pressure'])
+  old.config.inputs.input2.member = 'input1'
+  assert.equal(readProcessValue(old), undefined)
+})
+
+test('integer limits apply to action fields, enum codes and comparisons without explicit bounds', () => {
+  const { matchesValue } = load('components/ProcessEditor/catalog.ts')
+  const { sourceEnumCode } = load('data-capability/sourceSchema.ts')
+  const { matchesCondition } = load('components/ProcessEditor/service.ts')
+  for (const [type, max] of [['byte', 127], ['short', 32767], ['int', 2147483647], ['integer', 2147483647]]) {
+    const metadata = { ...field.metadata, valueType: { type, unit: 'kPa' } }
+    for (const [value, valid] of [[max, true], [-max - 1, true], [max + 1, false], [-max - 2, false], [1.1, false]]) {
+      assert.equal(matchesValue(value, metadata), valid)
+      assert.equal(matchesCondition({ ...waitFor, value }, [{ ...field, metadata }]), valid)
+      assert.equal(sourceEnumCode({ valueType: { type } }, String(value)), valid ? value : undefined)
+    }
+  }
+})
+
+test('dynamic bindings require a currently declared directed path and normalize the default source key', async () => {
+  const subject = { type: 'site', subjectKey: 'sourceId' }
+  const selected = { ...subject, id: '$subject', related: { relation: 'supply', objectType: 'pump', options: { reverse: true } } }
+  const saved = processAction([{ ...assigned, target: selected }])
+  const target = readProcessValue(saved)[0].target
+  let direction = true, requests = 0, reads = 0
+  const { targetReader } = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => ({
+    candidates: async () => {
+      requests++
+      return [{ id: 'site', relations: [{ relation: 'supply', reverse: direction, name: 'Feeds', reverseName: 'Fed by', targetType: 'pump' }] },
+        { id: 'pump', name: 'Pump', relations: [] }]
+    },
+    models: async () => { reads++; return business() },
+  }) } })('components/ProcessEditor/service.ts')
+  const read = targetReader(subject)
+  assert.equal((await read.actions(target)).length, 1)
+  assert.deepEqual(await read.path(target), ['Fed by → Pump'])
+  await read.conditions(target)
+  assert.equal(requests, 1)
+  assert.equal(reads, 1)
+  direction = false
+  assert.deepEqual(await targetReader(subject).conditions(target), [])
+  await assert.rejects(targetReader(subject).actions(target), /Unavailable path/)
+  assert.equal(reads, 1)
+})
+
+test('explicit current references are scoped to the resolved endpoint and never silently retargeted', async t => {
+  const target = { type: 'building', id: 'b1', related: { relation: 'contains', objectType: 'pump' } }
+  let people = ['u1'], constrained = true
+  const api = {
+    models: async () => business([assign.inputs[0], { ...person, expands: {
+      reference: { targetType: 'user', relationId: 'manages', reverse: true, matchCurrent: constrained } } }, text]),
+    resolve: async spec => {
+      if (spec.objectId === 'b1') return { objects: [{ type: 'pump', id: 'p1' }] }
+      assert.deepEqual(spec, { objectType: 'pump', objectId: 'p1', related: { objectType: 'user', relation: 'manages', options: { reverse: true } } })
+      return { objects: people.map(id => ({ type: 'user', id })) }
+    },
+    objects: async (_, ids) => ids.map(id => ({ id, name: 'User ' + id })),
+  }
+  const { targetReader } = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => api } })('components/ProcessEditor/service.ts')
+  const { editor, current } = setup(t, processAction([{ ...assigned, target }]))
+  const omitted = setup(t, processAction([{ ...assigned, target, args: assigned.args.slice(1) }])).editor
+  assert.deepEqual((await targetReader().actions(target))[0].fields[0].current, { type: 'user', id: 'u1', name: 'User u1' })
+  assert.ok(await editor.validate(targetReader()))
+  assert.equal(await omitted.validate(targetReader()), false)
+  people = ['u2']
+  assert.equal(await editor.validate(targetReader()), false)
+  assert.equal(readProcessValue(current.value)[0].args[0].value, 'u1')
+  people = []
+  assert.ok(await omitted.validate(targetReader()))
+  assert.equal(await editor.validate(targetReader()), false)
+  people = ['u1', 'u2']
+  assert.deepEqual(await targetReader().actions(target), [])
+  constrained = false
+  assert.ok(await editor.validate(targetReader()))
+})
+
+test('numeric editing preserves invalid text and validates precision before committing', () => {
+  const { scalarInput, matchesValue } = load('components/ProcessEditor/catalog.ts')
+  const input = { valueType: { type: 'double', min: 2, max: 8, scale: 1 } }
+  for (const raw of ['12', '5.34', '1e-7', '9007199254740993', '4.0000000000000001']) {
+    const value = scalarInput('double', raw)
+    assert.equal(matchesValue(value, input), false)
+  }
+  assert.equal(scalarInput('double', '5.2'), 5.2)
+  assert.equal(scalarInput('string', '012'), '012')
+})

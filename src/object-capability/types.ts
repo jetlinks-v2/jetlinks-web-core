@@ -35,6 +35,8 @@ export interface PropertyReferenceMapping {
   targetType: string
   relationId?: string
   reverse?: boolean
+  /** Scalar input must match the selected target's current relation. */
+  matchCurrent?: boolean
   labelProperty?: string
   /** Property of the target object; labelProperty remains a companion on the source. */
   displayProperty?: { providerId: string; id: string }

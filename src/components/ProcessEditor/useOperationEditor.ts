@@ -4,13 +4,13 @@ import { scalarInput, matchesArgument, scalarLabel, operationFields, type Option
 import { targetReader, type TriggerObject } from './service'
 import { SUBJECT, type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
-export function useOperationEditor(props: { initial?: Operation; target?: TriggerObject; reading?: Reading }) {
+export function useOperationEditor(props: { initial?: Operation; target?: TriggerObject; reading?: Reading }, language?: () => string) {
   const target = shallowRef<OperationTarget | undefined>(props.initial?.target)
   const draft = ref<Operation | undefined>(cloneDeep(props.initial))
   const options = shallowRef<Option[]>([])
   const loading = ref(false), unavailable = ref(false)
   const attempt = ref(0)
-  watch([target, () => props.target, attempt], async ([selected, current], _, onCleanup) => {
+  watch([target, () => props.target, attempt, () => language?.()], async ([selected, current], _, onCleanup) => {
     // 更换目标后按提供者和功能标识复核已有输入。目标不兼容时必须重新选择。
     if (selected && draft.value && !isEqual(selected, draft.value.target)) draft.value.target = selected
     options.value = []
@@ -40,7 +40,7 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     ...draft.value, args: draft.value.args.filter((arg, index) => !omitted(arg, index)),
   }))
   const invalid = computed(() => draft.value?.args.findIndex((arg, index) =>
-    !omitted(arg, index) && !matchesArgument(arg, fields.value?.[index].input, props.reading)))
+    !omitted(arg, index) && !matchesArgument(arg, fields.value?.[index].input, props.reading, fields.value?.[index].current)))
   const valid = computed(() => !!target.value && !loading.value && !unavailable.value && !!fields.value && invalid.value === -1)
   const dirty = computed(() => {
     if (!props.initial && !draft.value && target.value?.id === SUBJECT && !target.value.related) return false

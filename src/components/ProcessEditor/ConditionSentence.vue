@@ -4,7 +4,7 @@ export type ConditionWord = 'target' | 'property' | 'operator' | 'value' | 'stab
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { I18nT, useI18n } from 'vue-i18n'
 import { isEqual } from 'lodash-es'
 import { useEditorDismiss } from '../InlineEditSurface'
 import ObjectInputValue from '../ObjectOverview/ObjectInputValue.vue'
@@ -21,7 +21,7 @@ const props = defineProps<{
   target?: TriggerObject; unitLabel?: UnitLabel; incomplete?: boolean
 }>()
 const emit = defineEmits<{ edit: [word: ConditionWord]; cancel: []; apply: [step: Control]; draft: [draft: StepDraft] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const label = (key: string) => t('components.ProcessEditor.' + key)
 const initial = props.initial
 const editing = props.word !== undefined
@@ -63,7 +63,8 @@ function edit(part: ConditionWord) {
   if (editing) focus.value = part
   else emit('edit', part)
 }
-function select(index: number) {
+function select(index: unknown) {
+  if (typeof index !== 'number' || !fields.value[index]) return
   const next = fields.value[index]
   if (next !== selected.value) {
     selected.value = next
@@ -74,7 +75,7 @@ function select(index: number) {
   focus.value = 'operator'
 }
 
-if (editing) watch([target, () => props.target, retry], async ([next, current], _, onCleanup) => {
+if (editing) watch([target, () => props.target, retry, locale], async ([next, current], _, onCleanup) => {
   fields.value = []
   selected.value = undefined
   failed.value = loading.value = false
@@ -168,16 +169,20 @@ if (editing) {
             :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" :default-open="true"
             :value="selected ? fields.indexOf(selected) : undefined" @select="select" />
           <ProcessPhrase v-else :text="selected?.label || props.initial?.name || label('chooseField')" :disabled="disabled && !editing" @edit="edit('property')" />
-          <span v-if="!editing || selected" class="comparison">
-            <a-select v-if="focus === 'operator'" class="operation-select" :bordered="false" :default-open="true"
-              :options="comparisons" :value="operator" :aria-label="label('compare')" @select="operator = $event; focus = 'value'" />
-            <ProcessPhrase v-else :text="label(operator)" :disabled="disabled && !editing" @edit="edit('operator')" />
-            <span v-if="focus === 'value' && field" class="operation-value" @keydown.enter="!$event.isComposing && finish()">
-              <ObjectInputValue :field="field" :model-value="value" @update:model-value="value = scalarInput(field!.valueType.type, $event)" />
-              <span v-if="unit">{{ unitLabel?.(unit) || unit }}</span>
-            </span>
-            <ProcessPhrase v-else :text="display" :disabled="disabled && !editing" @edit="edit('value')" />
-          </span>
+          <I18nT v-if="!editing || selected" keypath="components.ProcessEditor.comparison" tag="span" class="comparison" scope="global">
+            <template #operator>
+              <a-select v-if="focus === 'operator'" class="operation-select" :bordered="false" :default-open="true"
+                :options="comparisons" :value="operator" :aria-label="label('compare')" @select="operator = $event; focus = 'value'" />
+              <ProcessPhrase v-else :text="label(operator)" :disabled="disabled && !editing" @edit="edit('operator')" />
+            </template>
+            <template #value>
+              <span v-if="focus === 'value' && field" class="operation-value" @keydown.enter="!$event.isComposing && finish()">
+                <ObjectInputValue preserve-number :field="field" :model-value="value" @update:model-value="value = scalarInput(field!.valueType.type, $event)" />
+                <span v-if="unit">{{ unitLabel?.(unit) || unit }}</span>
+              </span>
+              <ProcessPhrase v-else :text="display" :disabled="disabled && !editing" @edit="edit('value')" />
+            </template>
+          </I18nT>
         </template>
       </template>
       <div v-if="!editing || selected" class="timing">

@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue'
 import { relationApi } from '../../api/relations'
-import { acceptsRelationType, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
+import { acceptsRelationType, findRelation, relationLabel, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
 import type { RelationInfo, RelationObjectType, RelationSelectorCatalog, RelationSelectorOptions, RelationStep, VariableObjectSpec } from './types'
 
 interface SelectorProps {
@@ -46,11 +46,8 @@ export function useRelationSelector(
   }
   const labelAt = (rootType: string, steps: RelationStep[], index: number) => {
     const source = index ? steps[index - 1].objectType : rootType
-    const match = choices(source)?.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(steps[index]))
-    if (!match) return steps[index].relation
-    const label = relationName(match)
-    const target = typeName(match.targetType)
-    return target === match.targetType || label.endsWith(target) ? label : `${label} → ${target}`
+    const match = findRelation(choices(source), steps[index])
+    return match ? relationLabel(match, typeName(match.targetType)) : steps[index].relation
   }
   const labels = computed(() => props.value ? [savedOrigin.value?.label || typeName(props.value.objectType),
     ...savedSteps.value.map((_step, index) => labelAt(props.value!.objectType, savedSteps.value, index))] : [])
@@ -60,8 +57,8 @@ export function useRelationSelector(
   const invalid = computed(() => !!props.value && resolved.value && (!savedOrigin.value
     || savedSteps.value.length > maxSteps.value
     || !acceptsRelationType(savedSteps.value.at(-1)?.objectType || props.value.objectType, props.options.targetTypes)
-    || savedSteps.value.some((step, index) => !choices(index ? savedSteps.value[index - 1].objectType : props.value!.objectType)
-      ?.some(item => relationStepKey(relationInfoStep(item)) === relationStepKey(step)))))
+    || savedSteps.value.some((step, index) => !findRelation(
+      choices(index ? savedSteps.value[index - 1].objectType : props.value!.objectType), step))))
   const matchesSavedPrefix = computed(() => savedOrigin.value?.key === originKey.value
     && prefix.value.every((step, index) => savedSteps.value[index] && relationStepKey(step) === relationStepKey(savedSteps.value[index])))
   const selectedKey = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length + 1
@@ -88,7 +85,9 @@ export function useRelationSelector(
     return items.filter(info => !props.options.scope || (props.options.scope.get(info.targetType)?.distance ?? Infinity) <= remaining)
       .map(info => ({
         key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
-        more: unrestricted.value ? remaining > 0 : !acceptsRelationType(info.targetType, props.options.targetTypes),
+        more: unrestricted.value ? remaining > 0 && (!props.options.scope || !!choices(info.targetType)?.some(next =>
+          (props.options.scope!.get(next.targetType)?.distance ?? Infinity) < remaining))
+          : !acceptsRelationType(info.targetType, props.options.targetTypes),
       })).filter(row => !row.more || remaining > 0)
       .filter(row => !search || `${row.label} ${row.typeLabel}`.toLocaleLowerCase(language.value).includes(search))
       .sort((left, right) => Number(left.more) - Number(right.more) || left.label.localeCompare(right.label, language.value))

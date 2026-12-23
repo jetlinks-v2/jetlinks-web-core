@@ -12,6 +12,7 @@ import { stepGroups, type useProcessEditor } from './useProcessEditor'
 
 const props = withDefaults(defineProps<{
   list: Step[]
+  labels: Map<Step, Step>
   editor: ReturnType<typeof useProcessEditor>
   unitLabel?: UnitLabel
   depth?: number
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<{
 }>(), { depth: 1 })
 const { t } = useI18n()
 const { editing, parent, kind, editable, target, reading, reliable } = props.editor
+const display = <T extends Step>(step: T) => (props.labels.get(step) || step) as T
 const active = computed(() => parent.value === props.list ? editing.value : undefined)
 const rows = computed(() => {
   const groups: { step?: Step; index: number }[][] = stepGroups(props.list)
@@ -31,7 +33,16 @@ const addLabel = computed(() => {
   if (props.arm && !props.list.length) return props.arm + 'Add'
   return props.list.some(step => 'kind' in step && step.kind === 'branch') ? 'addAfter' : 'addStep'
 })
+// 只由 move 更新步骤。按真实兄弟节点复位，保留 Vue 列表末尾的文本锚点。
+let nextSibling: ChildNode | null = null
+function rememberPosition({ item }: DraggableEvent) {
+  nextSibling = item.nextSibling
+}
+function restorePosition({ from, item }: DraggableEvent) {
+  if (!nextSibling || nextSibling.parentNode === from) from.insertBefore(item, nextSibling)
+}
 function reorder(event: DraggableEvent & { originalEvent?: Event }) {
+  nextSibling = null
   const { from, to, item, oldDraggableIndex: start, newDraggableIndex, originalEvent } = event
   if (!sortable.value || from !== to || start == null || !rows.value[start]) return
   // 快速跨行时动画可能仍在换位。原生投放按命中的同级块取原顺序，触摸和占位块沿用排序器落点。
@@ -76,7 +87,7 @@ function previousAction(index: number) {
     <div v-if="arm && rows.length" class="arm-title">{{ t('components.ProcessEditor.' + arm) }}</div>
     <VueDraggable v-if="rows.length" :model-value="rows" :disabled="!sortable" class="process-list"
       draggable=">.process-step" :handle="'.process-grip-' + depth" direction="vertical"
-      ghost-class="process-ghost" :animation="150" @end="reorder">
+      ghost-class="process-ghost" :animation="150" @start="rememberPosition" :custom-update="restorePosition" @end="reorder">
       <div v-for="(group, position) in rows" :key="position" :data-position="position" class="process-step" :class="{ 'is-editing': group.some(item => item.index === active) }">
         <span v-if="editable && rows.length > 1" class="process-grip" :class="['process-grip-' + depth, { disabled: !sortable }]" aria-hidden="true"
           :title="t('components.ProcessEditor.drag')">
@@ -86,7 +97,7 @@ function previousAction(index: number) {
           <div v-for="{ step, index } in group" :key="index" class="process-line">
             <div :class="{ 'process-read': active !== index }">
               <ConditionSentence v-if="(step && 'kind' in step) || (!step && kind !== 'action')" :key="String(active === index)"
-                :initial="step && 'kind' in step ? step : undefined" :wait="step && 'kind' in step ? step.kind === 'wait' : kind === 'wait'"
+                :initial="step && 'kind' in step ? active === index ? step : display(step) : undefined" :wait="step && 'kind' in step ? step.kind === 'wait' : kind === 'wait'"
                 :target="target" :unit-label="unitLabel" :previous="previousAction(index)" :disabled="!available"
                 :word="active === index ? testWord : undefined" :incomplete="editor.incomplete.value"
                 @draft="editor.pending.value = $event" @cancel="editing = undefined" @apply="editor.apply"
@@ -95,7 +106,7 @@ function previousAction(index: number) {
                 :initial="step && !('kind' in step) ? step : undefined" :word="word" :target="target" :reading="reading"
                 @draft="editor.pending.value = $event" @cancel="editing = undefined" @apply="editor.apply" />
               <div v-else-if="step && !('kind' in step)">
-                <OperationSentence :subject-name="target?.name" :unit-label="unitLabel" :step="step" :disabled="!available" @edit="edit(index, $event)" />
+                <OperationSentence :subject-name="target?.name" :unit-label="unitLabel" :step="display(step)" :disabled="!available" @edit="edit(index, $event)" />
               </div>
               <a-dropdown v-if="available" :trigger="['click']">
                 <a-button class="process-more" type="text" size="small" :aria-label="t('components.ProcessEditor.more')"><AIcon type="EllipsisOutlined" /></a-button>
@@ -110,7 +121,7 @@ function previousAction(index: number) {
               </a-dropdown>
             </div>
             <template v-if="step && 'kind' in step && step.kind === 'branch'">
-              <StepList v-for="side in (['whenTrue', 'whenFalse'] as const)" :key="side" :list="step[side]" :arm="side"
+              <StepList v-for="side in (['whenTrue', 'whenFalse'] as const)" :key="side" :list="step[side]" :labels="labels" :arm="side"
                 :depth="depth + 1" :editor="editor" :unit-label="unitLabel" />
             </template>
           </div>

@@ -11,15 +11,15 @@ import SelectOption from '../SelectOption/index.vue'
 import { useI18n } from 'vue-i18n'
 import { acceptsReading } from './catalog'
 import { SUBJECT, type Operation, type Reading } from './sequence'
-import type { TriggerObject } from './service'
+import { localizedOperation, type TriggerObject } from './service'
 import type { StepDraft } from './useProcessEditor'
 import { useOperationEditor } from './useOperationEditor'
 
 const props = defineProps<{ incomplete?: boolean; unitLabel?: UnitLabel; initial?: Operation; word: Word; target?: TriggerObject; reading?: Reading }>()
 const emit = defineEmits<{ cancel: []; apply: [operation: Operation]; draft: [value: StepDraft] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { target, options, draft, operation, choose, active, optional, addField, dirty, valid, invalid, fields,
-  loading, unavailable, refresh, changeField, setValue, useReading } = useOperationEditor(props)
+  loading, unavailable, refresh, changeField, setValue, useReading } = useOperationEditor(props, () => locale.value)
 watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? operation.value : undefined }))
 const registry = useObjectPresentationRegistry()
 const actions = computed(() => {
@@ -56,7 +56,7 @@ const fieldIndex = computed(() => {
 const index = computed(() => typeof focus.value === 'number' ? focus.value : fieldIndex.value ?? -1)
 const field = computed(() => fields.value?.[index.value])
 const arg = computed(() => draft.value?.args[index.value])
-const sentence = computed<Operation>(() => draft.value || {
+const sentence = computed<Operation>(() => draft.value ? localizedOperation(draft.value, active.value) : {
   target: target.value || { type: '', id: '' },
   name: t('components.ProcessEditor.choose'), capability: '', provider: '', args: [],
 })
@@ -68,11 +68,13 @@ const firstInput = computed<Word | undefined>(() => {
   const i = missingIndex.value ?? (inputs.length === 1 && inputs[0].nested ? 0 : undefined)
   if (i !== undefined) return inputs[i].choices.length > 1 ? `field:${i}` : i
 })
-function selectAction(value: number) {
+function selectAction(value: unknown) {
+  if (typeof value !== 'number' || !options.value[value]) return
   choose(options.value[value])
   focus.value = firstInput.value
 }
-function selectField(id: string) {
+function selectField(id: unknown) {
+  if (typeof id !== 'string') return
   if (id !== field.value?.input?.id) changeField(index.value, id)
   focus.value = index.value
 }
@@ -93,6 +95,11 @@ watch(() => props.incomplete, attempted => {
 })
 const changedUnit = computed(() => !arg.value?.reading && arg.value?.unit && field.value?.input
   && arg.value.unit !== field.value.input.valueType.unit)
+const limits = computed(() => {
+  const spec = field.value?.input?.valueType
+  if (spec && spec.min != null && spec.max != null && typeof arg.value?.value === 'number'
+    && (arg.value.value < Number(spec.min) || arg.value.value > Number(spec.max))) return spec
+})
 const unit = computed(() => {
   const id = field.value?.input?.valueType.unit
   return id && (props.unitLabel?.(id) || id)
@@ -142,12 +149,12 @@ watch(target, (next, old) => {
               </a-select>
               <template v-else-if="field.input">
                 <ObjectReferenceSelect v-if="field.input.expands?.reference" :key="index" mode="field" class="argument-reference"
-                  :reference="field.input.expands.reference" :value="typeof arg.value === 'string' ? arg.value : undefined"
+                  :reference="field.input.expands.reference" :current="field.current" :value="typeof arg.value === 'string' ? arg.value : undefined"
                   :value-label="arg.valueLabel" :label="arg.name" :placeholder="t('components.ProcessEditor.selectReference')"
                   :required="field.required" @select="setValue(arg!, $event?.id, $event?.name)" />
                 <span v-else-if="!arg.reading" class="operation-value" :class="{ numeric: typeof arg.value === 'number' || unit }"
                   @keydown.enter="onEnter">
-                  <ObjectInputValue :key="index + ':' + field.input.id" :field="field.input" :model-value="changedUnit ? undefined : arg.value"
+                  <ObjectInputValue preserve-number :key="index + ':' + field.input.id" :field="field.input" :model-value="changedUnit ? undefined : arg.value"
                     @update:model-value="setValue(arg!, $event)" />
                   <span v-if="unit">{{ unit }}</span>
                 </span>
@@ -192,7 +199,8 @@ watch(target, (next, old) => {
       <div v-else-if="focus !== 'target' && target && !loading && draft && !fields" role="alert">{{ t('components.ProcessEditor.check') }}</div>
       <div v-else-if="changedUnit" role="alert">{{ t('components.ProcessEditor.changedUnit') }}</div>
       <div v-else-if="missing && focus === invalid && (incomplete || missing.reading || missing.value != null)" role="alert">
-        {{ t('components.ProcessEditor.complete', { name: missing.name }) }}
+        {{ limits ? t('components.ProcessEditor.range', { min: limits.min, max: limits.max })
+          : t('components.ProcessEditor.complete', { name: field?.input?.name || missing.name }) }}
       </div>
     </div>
   </InlineEditSurface>

@@ -2,7 +2,7 @@ import { isNumber, isSafeNumber } from 'lossless-json'
 import { isEqual } from 'lodash-es'
 import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import { instanceFunctionKind } from '../../object-capability/metadata'
-import type { ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectProviderModel } from '../../object-capability/types'
+import type { ObjectReference, ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectProviderModel } from '../../object-capability/types'
 import { LEGACY_AUTOMATION, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
 
 export interface Option {
@@ -13,7 +13,7 @@ export interface Option {
   reliable: boolean
   invalidLookup?: boolean
   completion?: 'accepted'
-  fields: { key: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean }[]
+  fields: { key: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean; current?: ObjectReference }[]
   omitsArrays?: boolean
 }
 
@@ -27,7 +27,7 @@ export function inputField(field: ObjectPropertyMetadata): ObjectPropertyMetadat
 }
 
 export function scalarInput(type: unknown, value: unknown) {
-  return (type === 'long' || type === 'decimal') && typeof value === 'string' && isNumber(value) && isSafeNumber(value)
+  return sourceScalarType({ type }) === 'number' && typeof value === 'string' && isNumber(value) && isSafeNumber(value)
     ? Number(value) : value
 }
 
@@ -95,8 +95,11 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
     const required = candidates.filter(child => child.expands?.required === true)
     const choices = (required.length ? required : candidates).filter(child => {
       const ref = child.expands?.reference
-      return validFieldKey(child.id) && (!nested || child.name) && sourceScalarType(child.valueType)
-        && (!ref || (child.valueType.type === 'string' && validFieldKey(ref.targetType)))
+      if (!validFieldKey(child.id) || (nested && !child.name) || !sourceScalarType(child.valueType)) return false
+      if (!ref) return true
+      if (child.valueType.type !== 'string' || !validFieldKey(ref.targetType)) return false
+      return ref.matchCurrent == null || ref.matchCurrent === false
+        || (ref.matchCurrent === true && !nested && validFieldKey(ref.relationId))
     }).map(child => nested ? inputField(child) : parameterField(child))
     if (required.length > 1 || !choices.length) return []
     fields.push({ key: field.id, choices, nested, required: nested || field.expands?.required === true })
@@ -140,11 +143,12 @@ export function matchesOperation(operation: Operation, options: Option[], readin
   const option = options.find(item => item.provider === operation.provider && item.capability === operation.capability)
   if (!option || (reliable && !option.reliable)) return false
   const fields = operationFields(option, operation)
-  return !!fields && operation.args.every((arg, index) => matchesArgument(arg, fields[index].input, reading))
+  return !!fields && operation.args.every((arg, index) => matchesArgument(arg, fields[index].input, reading, fields[index].current))
 }
 
-export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, reading?: Reading) {
+export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, reading?: Reading, current?: ObjectReference) {
   if (!field || arg.referenceType !== field.expands?.reference?.targetType) return false
+  if (field.expands?.reference?.matchCurrent && (!current || arg.value !== current.id || arg.referenceType !== current.type)) return false
   if (arg.reading) return !!reading && isEqual(readingOrigin(arg.reading), readingOrigin(reading))
     && arg.reading.id === reading.id && isEqual(arg.reading.path, reading.path) && arg.reading.type === reading.type
     && (arg.reading.unit || '') === (reading.unit || '') && acceptsReading(field, reading)

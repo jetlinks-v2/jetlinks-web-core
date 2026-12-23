@@ -10,7 +10,7 @@ import { targetScope, type TriggerObject } from './service'
 import { objectCapabilitiesApi } from '../../object-capability/api'
 import SelectOption from '../SelectOption/index.vue'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
-import { SUBJECT, targetSpec, type OperationTarget } from './sequence'
+import { SUBJECT, subjectKey, targetSpec, type OperationTarget } from './sequence'
 
 const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject; inline?: boolean; excludeSelected?: boolean; purpose?: 'reading' | 'action' }>()
 const emit = defineEmits<{ change: [target?: OperationTarget] }>()
@@ -25,7 +25,7 @@ const types = computed(() => Array.from(scope.value.values(), item => ({
 const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || t('components.ProcessEditor.subject') }))
 const target = shallowRef<OperationTarget | undefined>(props.initial || subject.value)
 const canUseCurrent = computed(() => subject.value && scope.value.has(subject.value.type) && (target.value?.id !== SUBJECT || target.value.related
-  || target.value.type !== subject.value.type || target.value.subjectKey !== subject.value.subjectKey
+  || target.value.type !== subject.value.type || subjectKey(target.value) !== subjectKey(subject.value)
   || target.value.subjectTypeKey !== subject.value.subjectTypeKey))
 const selection = computed(() => target.value && targetSpec(target.value))
 const origins = computed(() => {

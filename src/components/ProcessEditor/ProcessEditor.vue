@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
+import { flatten, type Step } from './sequence'
+import { targetReader } from './service'
 import { useValueUnits } from '../../hooks/useValueUnit'
 import { useI18n } from 'vue-i18n'
 import ProcessPhrase from './ProcessPhrase.vue'
@@ -8,10 +10,22 @@ import type { UnitLabel } from './sentence'
 import type { useProcessEditor } from './useProcessEditor'
 
 const props = defineProps<{ prefix?: string; unitLabel?: UnitLabel; editor: ReturnType<typeof useProcessEditor> }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const units = useValueUnits()
 if (!props.unitLabel) void units.load()
 const { current, blocks, editing, editable, reliable, issue, checking } = props.editor
+const labels = shallowRef(new Map<Step, Step>())
+// 同一份草稿共用模型与有向目录。展示失败保留已存名称，保存始终重新校验。
+watch([blocks, locale, props.editor.target], async ([list, , subject], _, cleanup) => {
+  labels.value = new Map()
+  if (!list?.length) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  const reader = targetReader(subject, request.signal)
+  const rows = await Promise.all(flatten(list).map(async step =>
+    [step, await reader.present(step).catch(() => step)] as const))
+  if (!request.signal.aborted) labels.value = new Map(rows)
+}, { immediate: true })
 const validForMillis = computed(() => current.value?.config?.validForMillis)
 </script>
 
@@ -21,7 +35,7 @@ const validForMillis = computed(() => current.value?.config?.validForMillis)
       <slot name="before" :disabled="editing !== undefined" />
       <template v-if="blocks">
         <span v-if="prefix && (blocks.length || editing !== undefined || editor.conditions)">{{ prefix }}</span>
-        <StepList v-if="blocks.length || editing !== undefined || editor.conditions" :editor="editor" :list="blocks" :unit-label="unitLabel || units.format" />
+        <StepList v-if="blocks.length || editing !== undefined || editor.conditions" :editor="editor" :list="blocks" :labels="labels" :unit-label="unitLabel || units.format" />
         <ProcessPhrase v-else-if="editable" :prefix="prefix" :text="t('components.ProcessEditor.add')" @edit="editor.begin(blocks, 0, 'action')" />
       </template>
     </div>
@@ -43,8 +57,8 @@ const validForMillis = computed(() => current.value?.config?.validForMillis)
             </a-tooltip>
             <label v-if="editable && reliable" class="operation-validity">
               {{ t('components.ProcessEditor.validity') }}
-              <a-input-number :value="validForMillis === undefined ? null : validForMillis / 1000" :min="0.001" :precision="3"
-                :placeholder="t('components.ProcessEditor.noDeadline')" @update:value="editor.setValidity($event)" />
+              <a-input-number :value="validForMillis === undefined ? undefined : validForMillis / 1000" :min="0.001" :precision="3"
+                :placeholder="t('components.ProcessEditor.noDeadline')" @update:value="editor.setValidity($event == null ? undefined : Number($event))" />
             </label>
           </div>
         </template>
