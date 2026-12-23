@@ -1,4 +1,5 @@
-import { selectionTargetType } from '@jetlinks-web-core/components/RelationSelector/path'
+import type { ObjectCandidate } from '../../types/relation'
+import { OBJECT_SELECTION_MAX_STEPS, selectionTargetType } from '@jetlinks-web-core/components/RelationSelector/path'
 import { sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
@@ -7,10 +8,31 @@ import { isEqual } from 'lodash-es'
 import { inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget, type Control } from './sequence'
 
-export async function loadTargetTypes(signal: AbortSignal) {
-  const types = await objectCapabilitiesApi({}).types(signal)
-  return types.filter(item => item.expands?.catalogVisible !== false && (item.i18nName || item.name))
-    .map(item => ({ value: item.id, label: item.i18nName || item.name }))
+/** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
+export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'reading') {
+  const scope = new Map<string, ObjectCandidate & { distance: number; rootOnly?: boolean }>()
+  for (const type of types) {
+    const available = purpose === 'action' ? type.automatable || type.instanceActions : type.readings
+    if (available) scope.set(type.id, { ...type, distance: 0 })
+  }
+  for (let distance = 1; distance <= OBJECT_SELECTION_MAX_STEPS; distance++) {
+    const before = scope.size
+    for (const type of types) {
+      if (!scope.has(type.id) && type.relations.some(edge => scope.get(edge.targetType)?.distance === distance - 1)) {
+        scope.set(type.id, { ...type, distance })
+      }
+    }
+    if (scope.size === before) break
+  }
+  // 关联读数必须在类型上声明。仅实例提供的读数可以用于固定对象，不能让上游路径变为可选。
+  if (purpose === 'reading') {
+    for (const type of types) {
+      if (type.instanceReadings && !type.readings) {
+        scope.set(type.id, { ...type, distance: scope.get(type.id)?.distance ?? Infinity, rootOnly: true })
+      }
+    }
+  }
+  return scope
 }
 
 export type TriggerObject = Omit<OperationTarget, 'id' | 'related'> & { id?: string }

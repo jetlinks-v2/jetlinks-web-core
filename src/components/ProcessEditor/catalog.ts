@@ -1,8 +1,8 @@
 import { isNumber, isSafeNumber } from 'lossless-json'
 import { isEqual } from 'lodash-es'
 import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
-import type { ObjectFunctionMetadata, ObjectPropertyMetadata } from '../../object-capability/types'
-import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
+import { instanceFunctionKind } from '../../object-capability/metadata'
+import type { ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectProviderModel } from '../../object-capability/types'
 import { LEGACY_AUTOMATION, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
 
 export interface Option {
@@ -48,10 +48,10 @@ function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMeta
     || (operationIdParameter !== undefined && (!validFieldKey(operationIdParameter)
       || !member.inputs?.some(input => input.id === operationIdParameter)))) return
   if ((durableIdempotency || lookup) && !operationIdParameter) return
-  const query = lookup && members.find(candidate => candidate.id === lookup && candidate.expands?.functionKind === 'query'
-    && candidate.expands.unbounded !== true && candidate.expands.objectTypeQuery == null
-    && String(candidate.expands.batchOnly).toLowerCase() !== 'true'
-    && String(candidate.expands.dataPreparation).toLowerCase() !== 'true'
+  const query = lookup && members.find(candidate => candidate.id === lookup && instanceFunctionKind(candidate) === 'query'
+    && candidate.expands?.unbounded !== true && candidate.expands?.objectTypeQuery == null
+    && String(candidate.expands?.batchOnly).toLowerCase() !== 'true'
+    && String(candidate.expands?.dataPreparation).toLowerCase() !== 'true'
     && candidate.inputs?.some(input => input.id === operationIdParameter))
   return {
     identity: operationIdParameter,
@@ -61,19 +61,16 @@ function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMeta
   }
 }
 
-// 只补展示名。同一提供方的同名属性不能替代动作自己的参数声明。
-function parameterField(field: ObjectPropertyMetadata, model: ObjectProviderModel) {
+// 输入与同名对象属性可以有不同业务含义，只采用输入自身的声明。
+function parameterField(field: ObjectPropertyMetadata) {
   const input = inputField(field)
-  if (input.name && input.name !== input.id) return input
-  const property = model.metadata.properties?.find(item => item.id === input.id
-    && item.valueType.type === input.valueType.type && isEqual(item.expands?.reference, input.expands?.reference))
-  return { ...input, name: input.description || property?.name || input.id }
+  return input.name && input.name !== input.id ? input : { ...input, name: input.description || input.id }
 }
 
 function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, members: ObjectFunctionMetadata[], legacy: boolean): Option[] {
   const { providerId: provider, name: providerName } = model
   const declared = member.expands
-  if (!provider || !member.id || !member.name || declared?.functionKind !== 'action') return []
+  if (!provider || !member.id || !member.name || !declared || instanceFunctionKind(member) !== 'action') return []
   if (declared.automatable !== true && !(legacy && !('automatable' in declared)
     && Array.isArray(declared.semanticTypes) && declared.semanticTypes.includes(LEGACY_AUTOMATION))) return []
   const fields: Option['fields'] = []
@@ -82,10 +79,11 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
   const protocol = protocolFor(member, members)
   if (!protocol) return []
   for (const field of member.inputs || []) {
-    // 操作标识由过程生成。它不能作为可编辑参数写入模板或由用户覆盖。
-    if (field.id === protocol.identity) continue
     if (!validFieldKey(field.id) || seen.has(field.id)) return []
     seen.add(field.id)
+    // 操作标识由过程生成，仍需校验声明，避免重复输入绕过检查。
+    if (field.id === protocol.identity) continue
+    if (!field.valueType?.type) return []
     // 过程表达式只支持标量和对象。可选数组不生成参数，已保存的非空数组不能被覆盖。
     if (field.valueType.type === 'array' && field.expands?.required !== true) {
       omitsArrays = true
@@ -99,7 +97,7 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
       const ref = child.expands?.reference
       return validFieldKey(child.id) && (!nested || child.name) && sourceScalarType(child.valueType)
         && (!ref || (child.valueType.type === 'string' && validFieldKey(ref.targetType)))
-    }).map(child => nested ? inputField(child) : parameterField(child, model))
+    }).map(child => nested ? inputField(child) : parameterField(child))
     if (required.length > 1 || !choices.length) return []
     fields.push({ key: field.id, choices, nested, required: nested || field.expands?.required === true })
   }

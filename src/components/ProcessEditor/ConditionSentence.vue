@@ -93,7 +93,8 @@ if (editing) watch([target, () => props.target, retry], async ([next, current], 
     }
     if (!selected.value) {
       value.value = undefined
-      if (focus.value !== 'target') focus.value = 'property'
+      if (!next.related && !options.length) focus.value = 'target'
+      else if (focus.value !== 'target') focus.value = 'property'
     }
   } catch { if (!request.signal.aborted) failed.value = true }
   finally { if (!request.signal.aborted) loading.value = false }
@@ -154,13 +155,14 @@ if (editing) {
   <div ref="panel" class="condition" :class="{ 'operation-words': editing }">
     <div>
       <strong>{{ label(props.wait ? 'until' : 'branch') }}</strong>
-      <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target" @change="pick" />
+      <ObjectTargetPicker v-if="focus === 'target'" purpose="reading" inline :initial="target" :target="props.target"
+        :exclude-selected="!loading && !failed && !fields.length" @change="pick" />
       <ProcessPhrase v-else :text="targetText(target, t, props.target?.name)" :disabled="disabled && !editing" @edit="edit('target')" />
       <template v-if="target">
         <a-spin v-if="loading" size="small" />
         <span v-else-if="failed" role="alert">{{ label('loadFailed') }}<a-button type="link" size="small" @click="retry++">{{ label('retry') }}</a-button></span>
-        <span v-else-if="editing && !fields.length" role="alert">{{ label('noFields') }}</span>
-        <template v-else>
+        <span v-else-if="editing && !fields.length && focus !== 'target'" role="alert">{{ label('noFields') }}</span>
+        <template v-else-if="!editing || fields.length">
           {{ label('possessive') }}
           <a-select v-if="focus === 'property'" class="operation-select" :bordered="false" show-search option-filter-prop="label"
             :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" :default-open="true"

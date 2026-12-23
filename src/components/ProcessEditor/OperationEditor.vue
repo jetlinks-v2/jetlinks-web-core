@@ -104,7 +104,8 @@ watch(target, (next, old) => {
         <OperationSentence :subject-name="props.target?.name" :unit-label="unitLabel" :step="sentence"
           :focus="focus" @edit="focus = target ? $event : 'target'">
           <template #editor="{ field: member, text }">
-            <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target" @change="target = $event" />
+            <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target"
+              :exclude-selected="!loading && !unavailable && !options.length" @change="target = $event" />
             <a-spin v-else-if="loading" size="small" />
             <span v-else-if="unavailable || !options.length">{{ text }}</span>
             <a-select v-else-if="focus === 'action'" class="operation-select" :bordered="false" :default-open="true"

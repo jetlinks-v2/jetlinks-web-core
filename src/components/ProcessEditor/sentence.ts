@@ -11,11 +11,11 @@ type Registry = Map<string, ObjectPresentation>
 
 export function targetText(target: OperationTarget | undefined, t: Translate, subjectName?: string) {
   if (!target) return t('components.ProcessEditor.target')
-  const name = target.id === SUBJECT ? subjectName || t('components.ProcessEditor.it') : target.name || t('components.ProcessEditor.target')
+  const name = target.id === SUBJECT ? subjectName || t('components.ProcessEditor.it') : target.name || target.id || t('components.ProcessEditor.target')
   if (!target.related) return name
   if (!target.relationNames?.length) return t('components.ProcessEditor.relatedTarget', { name })
   const path = target.id === SUBJECT && !subjectName ? target.relationNames : [name, ...target.relationNames]
-  return path.join(t('components.ProcessEditor.possessive'))
+  return path.join(' › ')
 }
 
 // Only substitute known words once. A presentation must never hide an input or alter its binding.

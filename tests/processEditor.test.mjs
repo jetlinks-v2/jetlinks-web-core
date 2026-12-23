@@ -125,7 +125,10 @@ test('relation and enum labels stay outside execution bindings and use the desti
   assert.deepEqual(action.config, sequenceAction([{ ...step, target }]).config)
   const [roundTrip] = readSequence(action.config, action.options)
   assert.deepEqual(roundTrip, saved)
-  assert.equal(operationText(roundTrip, t, presentation('让{target}{action}{value:speed.now}')), '让机房的水泵把转速调到低速')
+  const sentence = presentation('让{target}{action}{value:speed.now}')
+  assert.equal(operationText(roundTrip, t, sentence), '让机房 › 水泵把转速调到低速')
+  const unnamed = { ...roundTrip, target: { ...roundTrip.target, name: undefined } }
+  assert.equal(operationText(unnamed, t, sentence), '让r1 › 水泵把转速调到低速')
 })
 
 test('host saves accept complete drafts and preserve incomplete or cancelled edits', t => {
@@ -171,7 +174,7 @@ test('current target names come from the host without replacing the dynamic bind
   const dynamic = { ...action, target: { type: 'pump', id: '$subject', name: '旧名称' } }
   assert.equal(operationText(dynamic, t, undefined, undefined, '当前水泵'), '让当前水泵停止')
   const related = { ...dynamic, target: { ...dynamic.target, related: { objectType: 'pump', relation: 'backup' }, relationNames: ['备用泵'] } }
-  assert.equal(operationText(related, t, undefined, undefined, '当前水泵'), '让当前水泵的备用泵停止')
+  assert.equal(operationText(related, t, undefined, undefined, '当前水泵'), '让当前水泵 › 备用泵停止')
   assert.equal(sequenceAction([related]).config.targets.step1.objectId, '$subject')
 })
 
@@ -406,7 +409,7 @@ test('an independent wait sorts alone and its latest property declaration contro
   assert.equal(await editor.validate({ ...validRead, conditions }), true)
 })
 
-const person = { id: 'assignee', name: 'assignee', valueType: { type: 'string' },
+const person = { id: 'assignee', name: '负责人', valueType: { type: 'string' },
   expands: { required: true, reference: { targetType: 'user' } } }
 const text = { id: 'message', name: '说明', valueType: { type: 'string' }, expands: { required: true } }
 const optional = { id: 'notify', name: '通知', valueType: { type: 'boolean' } }
@@ -415,13 +418,34 @@ const assign = { id: 'assign', name: '指派', expands: { functionKind: 'action'
   operationProtocol: { operationIdParameter: 'requestId', durableIdempotency: true } },
   inputs: [{ ...text, id: 'requestId' }, person, text, optional, attachments] }
 function business(inputs = assign.inputs) {
-  return [{ providerId: 'dispatch', metadata: { properties: [{ ...person, name: '负责人', expands: { reference: person.expands.reference } }],
+  return [{ providerId: 'dispatch', metadata: { properties: [{ ...person, name: '登记人', expands: { reference: person.expands.reference } }],
     functions: [{ ...assign, inputs }] } }]
 }
 const assigned = { ...action, provider: 'dispatch', name: assign.name, capability: assign.id, args: [
   { name: '负责人', path: ['assignee'], referenceType: 'user', value: 'u1', valueLabel: '小李' },
   { name: '说明', path: ['message'], value: '复查' },
 ] }
+
+test('参数不借用同名属性，缺失类型和重复的操作标识不产生可选动作', () => {
+  const candidate = input => operationOptions(business([assign.inputs[0], input]))
+  assert.equal(candidate({ ...person, name: person.id })[0].fields[0].choices[0].name, person.id)
+  assert.equal(candidate({ ...person, name: undefined, description: '经办人' })[0].fields[0].choices[0].name, '经办人')
+  assert.deepEqual(candidate({ ...person, valueType: undefined }), [])
+  assert.deepEqual(candidate(assign.inputs[0]), [])
+})
+
+test('创建、人工、错误类型和显式撤销自动化的动作不进入目标实例候选', () => {
+  const model = expands => [{ providerId: 'source', metadata: { functions: [
+    { id: 'apply', name: '办理', expands: { functionKind: 'action', ...expands } },
+  ] } }]
+  const legacy = { semanticTypes: ['scene:automatable'] }
+  assert.deepEqual(operationOptions(model(legacy)), [])
+  assert.equal(operationOptions(model(legacy), true).length, 1)
+  for (const expands of [{ objectCreate: true, automatable: true }, { automatable: 'true' }, {},
+    { ...legacy, automatable: false }, { functionKind: 'query', automatable: true }]) {
+    assert.deepEqual(operationOptions(model(expands), true), [])
+  }
+})
 
 test('declared arguments omit optional inputs, keep typed references, and never expose the operation identity', () => {
   const { matchesOperation, acceptsReading } = load('components/ProcessEditor/catalog.ts')
@@ -501,4 +525,21 @@ test('a bound wait cannot become orphaned or attach to another branch when editi
   const reordered = current.value.config.template.root.body[1]
   assert.equal(reordered.whenTrue[2].afterAction, reordered.whenTrue[1].id)
   assert.deepEqual(editor.blocks.value[1].whenTrue, [step, action, waitFor])
+})
+
+test('步骤候选按用途、起点和剩余跳数裁剪，不以类型提示替代实例声明', () => {
+  const { targetScope } = load('components/ProcessEditor/service.ts')
+  const node = (id, target, hints = {}) => ({ id, ...hints, relations: target ? [{ targetType: target }] : [] })
+  const types = [node('origin', 'point'), node('point', 'run'), node('run', 'finding'), node('finding', 'order'),
+    node('order', null, { automatable: true }), node('tooFar', 'origin'), node('manual'), node('loop', 'loop'),
+    node('meter', null, { instanceReadings: true, instanceActions: true }), node('space', 'meter'),
+    node('weather', null, { readings: true }), node('city', 'weather')]
+  const actions = targetScope(types, 'action')
+  assert.equal(actions.get('origin').distance, 4)
+  assert.equal(actions.get('space').distance, 1)
+  assert.deepEqual([...actions.keys()].sort(), ['finding', 'meter', 'order', 'origin', 'point', 'run', 'space'])
+  const readings = targetScope(types, 'reading')
+  assert.equal(readings.get('meter').rootOnly, true)
+  assert.equal(readings.has('space'), false)
+  assert.deepEqual([...readings.keys()].sort(), ['city', 'meter', 'weather'])
 })

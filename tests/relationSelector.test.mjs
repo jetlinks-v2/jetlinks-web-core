@@ -90,7 +90,7 @@ test('回显多起点和反向名称；搜索当前层，继续多跳允许类�
   state.select(state.rows.value[0].key)
   assert.equal(updates[0].related.next.options.reverse, true)
   props.value = updates[0]; await flush()
-  assert.deepEqual(state.labels.value, ['另一个设备', '负责人', '负责的设备'])
+  assert.deepEqual(state.labels.value, ['另一个设备', '负责人 → 人员', '负责的设备'])
   fixture.stop()
 })
 
@@ -312,4 +312,41 @@ test('任意终点浏览取消不改变旧值，重新选用保留关系选项�
   assert.equal(updates[0].related.options.custom, true)
   assert.equal(updates[0].related.next.options.reverse, true)
   assert.equal(saved.related.next, undefined)
+})
+
+test('已授权候选图只展示剩余步数内可达的路径，中间层不能直接提交', async t => {
+  const scope = new Map([
+    ['device', { id: 'device', name: '设备', distance: 2, relations: [org, { ...manager, targetType: 'denied' }] }],
+    ['org', { id: 'org', name: '组织', distance: 1, relations: [manager, org] }],
+    ['user', { id: 'user', name: '人员', distance: 0, relations: [] }],
+  ])
+  const unexpected = () => { throw new Error('不应重新请求全量目录') }
+  const fixture = selector({ options: { origins: [origin], maxSteps: 2, scope } }, { types: unexpected, relations: unexpected })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(updates.length, 0)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key)
+  assert.equal(updates[0].related.next.objectType, 'user')
+})
+
+test('当前实例没有可用能力时仍可导航到同类型的其他终点', async t => {
+  const edge = { ...org, targetType: 'device' }
+  const scope = new Map([['device', { id: 'device', name: '设备', distance: 0, relations: [edge] }]])
+  const fixture = selector({ value: origin.root, options: { origins: [origin], maxSteps: 2, scope, excludeSelected: true } })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  state.useSelf()
+  assert.equal(updates.length, 0)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, true)
+  state.useSelf()
+  assert.equal(updates[0].related.objectType, 'device')
 })

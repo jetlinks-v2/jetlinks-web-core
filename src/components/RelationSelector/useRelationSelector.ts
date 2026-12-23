@@ -39,14 +39,18 @@ export function useRelationSelector(
   const savedOrigin = computed(() => props.value && props.options.origins.find(item => sameRelationOrigin(props.value!, item)))
   const origin = computed(() => props.options.origins.find(item => item.key === originKey.value))
   const currentType = computed(() => prefix.value.at(-1)?.objectType || origin.value?.root.objectType)
+  const choices = (type: string) => props.options.scope ? props.options.scope.get(type)?.relations : catalog.get(type)
   const typeName = (id: string) => {
-    const type = types.value.find(item => item.id === id)
+    const type = props.options.scope?.get(id) || types.value.find(item => item.id === id)
     return type?.i18nName || type?.name || id
   }
   const labelAt = (rootType: string, steps: RelationStep[], index: number) => {
     const source = index ? steps[index - 1].objectType : rootType
-    const match = catalog.get(source)?.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(steps[index]))
-    return match ? relationName(match) : steps[index].relation
+    const match = choices(source)?.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(steps[index]))
+    if (!match) return steps[index].relation
+    const label = relationName(match)
+    const target = typeName(match.targetType)
+    return target === match.targetType || label.endsWith(target) ? label : `${label} → ${target}`
   }
   const labels = computed(() => props.value ? [savedOrigin.value?.label || typeName(props.value.objectType),
     ...savedSteps.value.map((_step, index) => labelAt(props.value!.objectType, savedSteps.value, index))] : [])
@@ -56,7 +60,7 @@ export function useRelationSelector(
   const invalid = computed(() => !!props.value && resolved.value && (!savedOrigin.value
     || savedSteps.value.length > maxSteps.value
     || !acceptsRelationType(savedSteps.value.at(-1)?.objectType || props.value.objectType, props.options.targetTypes)
-    || savedSteps.value.some((step, index) => !catalog.get(index ? savedSteps.value[index - 1].objectType : props.value!.objectType)
+    || savedSteps.value.some((step, index) => !choices(index ? savedSteps.value[index - 1].objectType : props.value!.objectType)
       ?.some(item => relationStepKey(relationInfoStep(item)) === relationStepKey(step)))))
   const matchesSavedPrefix = computed(() => savedOrigin.value?.key === originKey.value
     && prefix.value.every((step, index) => savedSteps.value[index] && relationStepKey(step) === relationStepKey(savedSteps.value[index])))
@@ -66,22 +70,33 @@ export function useRelationSelector(
   const unrestricted = computed(() => props.options.targetTypes === undefined)
   const canContinue = computed(() => !unrestricted.value && selectedKey.value !== undefined
     && savedSteps.value.length < maxSteps.value && !invalid.value)
-  const canUseSelf = computed(() => !!origin.value && (unrestricted.value || (!prefix.value.length
-    && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))))
   const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length)
+  const canUseSelf = computed(() => {
+    if (props.options.excludeSelected && selfSelected.value) return false
+    if (!origin.value || !currentType.value) return false
+    if (props.options.scope) {
+      const entry = props.options.scope.get(currentType.value)
+      return entry?.distance === 0 || (!prefix.value.length && !!entry?.rootOnly)
+    }
+    return unrestricted.value || (!prefix.value.length && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))
+  })
   const rows = computed(() => {
     if (prefix.value.length >= maxSteps.value) return []
     const search = keyword.value.trim().toLocaleLowerCase(language.value)
-    return (catalog.get(currentType.value || '') || []).map(info => ({
-      key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
-      more: unrestricted.value ? prefix.value.length + 1 < maxSteps.value : !acceptsRelationType(info.targetType, props.options.targetTypes),
-    })).filter(row => !row.more || prefix.value.length + 1 < maxSteps.value)
+    const remaining = maxSteps.value - prefix.value.length - 1
+    const items = choices(currentType.value || '') || []
+    return items.filter(info => !props.options.scope || (props.options.scope.get(info.targetType)?.distance ?? Infinity) <= remaining)
+      .map(info => ({
+        key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
+        more: unrestricted.value ? remaining > 0 : !acceptsRelationType(info.targetType, props.options.targetTypes),
+      })).filter(row => !row.more || remaining > 0)
       .filter(row => !search || `${row.label} ${row.typeLabel}`.toLocaleLowerCase(language.value).includes(search))
       .sort((left, right) => Number(left.more) - Number(right.more) || left.label.localeCompare(right.label, language.value))
   })
 
   /** 相同类型并发读取共用一个请求，但不跨语言或组件实例缓存。 */
   function ensureRelations(type: string): Promise<RelationInfo[]> {
+    if (props.options.scope) return Promise.resolve(choices(type) || [])
     if (catalog.has(type)) return Promise.resolve(catalog.get(type)!)
     if (requests.has(type)) return requests.get(type)!
     const version = generation
@@ -93,6 +108,7 @@ export function useRelationSelector(
     return promise
   }
   function ensureTypes() {
+    if (props.options.scope) return Promise.resolve()
     if (!typesRequest) {
       const version = generation
       typesRequest = api.types().then(items => { if (version === generation) types.value = items; return items })
