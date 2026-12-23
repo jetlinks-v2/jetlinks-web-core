@@ -2,7 +2,7 @@
     <a-modal visible @cancel="emit('close')" :closable="false">
         <div style="padding: 1.875rem;">
             <div style="display: flex; padding-bottom: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid #E4E7F6">
-                <a-avatar :size="100" :src="userInfo.avatar"></a-avatar>
+                <a-avatar :size="100" :src="getFileReadUrl(userInfo.avatar)"></a-avatar>
                 <div style="margin-left: 1.5rem;  max-width: 17.5rem;" >
                     <div class="name"><j-ellipsis>{{ userInfo.name }}</j-ellipsis></div>
                     <div class="subTitle"><j-ellipsis>{{ $t('Detail.index.153077-0') }} {{ userInfo?.username }}</j-ellipsis></div>
@@ -54,6 +54,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useI18n } from 'vue-i18n';
 import {isNoCommunity} from "@jetlinks-web-core/utils";

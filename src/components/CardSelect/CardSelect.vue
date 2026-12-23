@@ -18,7 +18,7 @@
         </div>
         <div v-if="showImage" class="j-card-image">
           <slot name="image" :image="item.iconUrl" :option="item">
-            <a-avatar class="icon box-shadow" :src="item.iconUrl" />
+            <a-avatar class="icon box-shadow" :src="getFileReadUrl(item.iconUrl)" />
           </slot>
         </div>
       </div>
@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { createReusableTemplate } from '@vueuse/core'
 import Ellipsis from '../base/Ellipsis'
 import { useIconCardSelect, type IconCardOption, type IconCardProps } from './useIconCardSelect'

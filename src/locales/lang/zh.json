@@ -129,6 +129,9 @@
   "MetadataSemantics.incompleteMapping": "声明依赖尚未补齐，可继续导入缺少的字段或编辑映射；保存时需要完整。",
   "MetadataSemantics.removeValidity": "解除有效期映射",
   "ObjectNavigator": {
+    "bind": "添加关联",
+    "unbind": "解除关联",
+    "changeFailed": "关联变更失败，请刷新后重试",
     "search": "搜索对象",
     "selectionUnavailable": "当前范围内暂时无法确认已选对象",
     "failed": "对象暂时无法读取",

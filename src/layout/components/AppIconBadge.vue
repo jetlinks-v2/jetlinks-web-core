@@ -9,7 +9,7 @@
       v-if="activeSvgUrl"
       class="app-icon-badge__svg"
       :class="{ 'is-monochrome-white': isMonochromeWhite }"
-      :src="activeSvgUrl"
+      :src="getFileReadUrl(activeSvgUrl)"
       :width="svgPixelSize"
       :height="svgPixelSize"
       alt=""
@@ -19,7 +19,7 @@
     <img
       v-else-if="isFullLogo"
       class="app-icon-badge__img"
-      :src="app.logoUrl"
+      :src="getFileReadUrl(app.logoUrl)"
       :width="size"
       :height="size"
       alt=""
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref, watch, type CSSProperties } from 'vue'
 import { AIcon } from '@jetlinks-web/components'
 import { APP_ICON_COLORS, resolveAppIconPreset } from '@jetlinks-web-core/assets/app-icons'

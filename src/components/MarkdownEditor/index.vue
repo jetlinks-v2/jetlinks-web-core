@@ -46,7 +46,7 @@
         :theme="theme"
         :preview-theme="previewTheme"
         :code-theme="codeTheme"
-        :sanitize="sanitize"
+        :sanitize="previewHtml"
       />
 
       <MdEditor
@@ -64,7 +64,7 @@
         :show-toolbar-name="false"
         :preview-theme="previewTheme"
         :code-theme="codeTheme"
-        :sanitize="sanitize"
+        :sanitize="previewHtml"
         :on-upload-img="handleUploadImages"
       >
         <template #defToolbars>
@@ -100,12 +100,14 @@
 </template>
 
 <script setup lang="ts">
+import { previewMarkdownFiles } from '@jetlinks-web-core/utils/documentHelpMarkdown'
 import { MdEditor, MdPreview, NormalToolbar } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { useMarkdownEditor, type MarkdownEditorProps, type MarkdownEditorEvents } from './useMarkdownEditor'
 
 export type { MarkdownEditorTexts } from './useMarkdownEditor'
 export type { SectionTemplate } from './useMarkdownEditor'
+const previewHtml = (html: string) => previewMarkdownFiles(props.sanitize?.(html) ?? html)
 const props = withDefaults(
   defineProps<MarkdownEditorProps>(),
   {

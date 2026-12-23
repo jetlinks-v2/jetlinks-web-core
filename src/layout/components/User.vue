@@ -30,6 +30,7 @@ import { useUserStore } from '@jetlinks-web-core/store/user'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 
 defineOptions({ name: 'HeaderUser' })
 
@@ -62,7 +63,7 @@ const click = (e: { key: string }) => {
 const userName = computed(() => {
   return userStore.userInfo.name
 })
-const userAvatar = computed(() => (userStore.userInfo as { avatar?: string })?.avatar || '')
+const userAvatar = computed(() => getFileReadUrl((userStore.userInfo as { avatar?: string })?.avatar))
 const avatarText = computed(() => resolveUserAvatarInitial(userName.value || userStore.userInfo?.username))
 const avatarToneClass = computed(() => getUserAvatarToneClass(userStore.userInfo?.id || userStore.userInfo?.username || userName.value))
 

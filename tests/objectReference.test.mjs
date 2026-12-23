@@ -313,8 +313,8 @@ test('usage API keeps purpose, category and native type in separate request para
   assert.deepEqual(types.data.map(type => type.sourceTypes), [['device'], [], undefined])
   await api.usageObjects({ usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump' })
   assert.deepEqual(calls.map(([url, params]) => [url, params]), [
-    ['/ontology/object-usages/_types', { usageId: 'workflow', cursor: 'cursor', limit: 50 }],
-    ['/ontology/object-usages/_objects', { usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump', limit: 50 }]
+    ['/relation/object-usages/_types', { usageId: 'workflow', cursor: 'cursor', limit: 50 }],
+    ['/relation/object-usages/_objects', { usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump', limit: 50 }]
   ])
 })
 
@@ -411,4 +411,21 @@ test('association discovery retries, keeps owner pages separate and rejects late
   object.value = { type: 'device', id: 'R002' }; await flush()
   assert.deepEqual(state.rows.value, []); assert.equal(calls.at(-1).query.target.id, 'R002')
   const active = calls.at(-1); scope.stop(); assert.equal(active.signal.aborted, true)
+})
+
+test('navigation defaults must be explicit and unique within the authorized source and target', () => {
+  const { defaultNavigationReference } = load(resolve(root, 'references.ts'))
+  const field = (id, hint, type = 'space', targetType = 'area') => ({
+    ref: { type, providerId: type, kind: 'property', id },
+    metadata: { expands: { readOnly: true, reference: { targetType, defaultNavigation: hint } } }
+  })
+  const local = field('areaId')
+  const inherited = field('calculated', true)
+  const pick = rows => defaultNavigationReference('space', 'area', rows)
+  assert.equal(pick([local, inherited, field('other', true, 'device'), field('parent', true, 'space', 'space')]), inherited)
+  assert.equal(pick([inherited, local]), inherited)
+  assert.equal(pick([local]), undefined)
+  assert.equal(pick([field('effectiveAreaId', 'true')]), undefined)
+  assert.equal(pick([inherited, field('alternative', true)]), undefined)
+  assert.equal(pick([]), undefined)
 })

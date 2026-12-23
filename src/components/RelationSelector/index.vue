@@ -28,7 +28,7 @@ const state = useRelationSelector(props, (value, relationNames) => {
   emit('change', value, relationNames)
   formItem.onFieldChange()
 }, locale)
-const { open, loading, failed, displayFailed, invalid, searchOpen, keyword, originKey, origin, prefix, rows,
+const { open, loading, failed, displayFailed, invalid, searchOpen, keyword, originKey, origin, prefix, rows, suggestions, truncated,
   labels, breadcrumbs, selectedKey, canContinue, canUseSelf, selfSelected, setOpen, navigate, changeOrigin, select,
   continueFromSaved, useSelf, clear, retry } = state
 const popupId = `relation-selector-${getCurrentInstance()?.uid}`
@@ -106,6 +106,11 @@ onMounted(() => { if (props.defaultOpen) setOpen(true) })
               <a-menu-item v-if="canUseSelf && !keyword" key="$self">
                 <div class="relation-selector__option"><ObjectTypeIcon :type-id="prefix.at(-1)?.objectType || origin?.root.objectType" /><span class="relation-selector__label">{{ t('self', { name: breadcrumbs.at(-1) }) }}</span><CheckOutlined v-if="selfSelected" /></div>
               </a-menu-item>
+              <a-menu-item v-for="route in suggestions" :key="route.key" :title="route.label">
+                <div class="relation-selector__option"><span class="relation-selector__label">{{ route.label }}</span>
+                  <span v-if="route.ambiguous" class="relation-selector__type">{{ t('ambiguous') }}</span></div>
+              </a-menu-item>
+              <a-menu-item v-if="truncated" disabled key="$limited">{{ t('limited') }}</a-menu-item>
                 <a-menu-item v-for="(row, index) in rows" :key="row.key" :data-relation-key="row.key" :class="{ 'relation-selector__section-start': index && row.more && !rows[index - 1].more }">
                   <div class="relation-selector__option">
                     <ObjectTypeIcon :type-id="row.info.targetType" />
@@ -115,7 +120,7 @@ onMounted(() => { if (props.defaultOpen) setOpen(true) })
                   </div>
                 </a-menu-item>
             </a-menu>
-            <CloudEmpty v-if="!loading && !failed && !rows.length && !(canUseSelf && !keyword)" :description="t(keyword ? 'noMatch' : 'empty')" class="relation-selector__empty" />
+            <CloudEmpty v-if="!loading && !failed && !rows.length && !suggestions.length && !(canUseSelf && !keyword)" :description="t(keyword ? 'noMatch' : 'empty')" class="relation-selector__empty" />
           </div>
           <a-button v-if="canContinue && !loading && !failed" type="text" class="relation-selector__continue" @click="continueFromSaved">
             {{ t('continueFrom', { name: labels.at(-1) }) }} <RightOutlined />

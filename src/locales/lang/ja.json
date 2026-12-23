@@ -129,6 +129,9 @@
   "MetadataSemantics.incompleteMapping": "宣言の依存フィールドが不足しています。必要なフィールドを追加するか、参照設定を編集してから保存してください。",
   "MetadataSemantics.removeValidity": "有効期間の参照設定を解除",
   "ObjectNavigator": {
+    "bind": "関連を追加",
+    "unbind": "関連を解除",
+    "changeFailed": "関連を変更できませんでした。更新して再試行してください。",
     "search": "オブジェクトを検索",
     "selectionUnavailable": "現在の範囲では選択したオブジェクトを確認できません",
     "failed": "オブジェクトを読み込めません",

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { downloadBlob } from '../../utils/shared/document'
 import { onlyMessage } from '../../utils/shared/feedback'
 import { getUploadHeaders } from '../../utils/request-context'
-import { FileStaticPath } from '../../services/file-address'
+import { FileStaticPath, getFileDownloadUrl } from '../../services/file-address'
 
 interface UploadResponse {
   code?: string
@@ -103,7 +103,7 @@ export function useBatchImport(props: BatchImportProps, saved: () => void) {
     uploadChange,
     beforeUpload,
     downTemplate,
-    downError: () => window.open(result.errMessage),
+    downError: () => window.open(getFileDownloadUrl(result.errMessage)),
     getUploadHeaders,
     FileStaticPath
   }

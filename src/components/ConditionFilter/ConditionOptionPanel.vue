@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { useConditionOptions, conditionOptionsProps } from './useConditionOptions'
 
 const props = defineProps(conditionOptionsProps)
@@ -57,7 +58,7 @@ const {
             :disabled="option.disabled"
           />
           <span v-if="getOptionIcon(option)" class="condition-option-panel__icon">
-            <img v-if="isImageIcon(getOptionIcon(option))" :src="getOptionIcon(option)" alt="" />
+            <img v-if="isImageIcon(getOptionIcon(option))" :src="getFileReadUrl(getOptionIcon(option))" alt="" />
             <AIcon v-else :type="getOptionIcon(option)" />
           </span>
           <span class="condition-option-panel__content">

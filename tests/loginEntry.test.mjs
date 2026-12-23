@@ -98,7 +98,8 @@ const fixture = async (t, {
     '@jetlinks-web-core/utils/consts': { langKey: 'lang', ruleEditorKey: 'rule-lang' },
     '@jetlinks-web/utils': { encrypt: value => value, onlyMessage() {}, LocalStore: { set() {} } },
     '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => environment ? pathname.split('/').filter(Boolean)[0] || '' : '' },
-    '@jetlinks-web-core/utils/sso-icon': { resolveSsoIcon: () => '/sso.svg' },
+    '@jetlinks-web-core/utils/request-context': { getApplicationAccessContext: () => ({ apiUrl: '/current-api' }) },
+    '@jetlinks-web/constants': { TOKEN_KEY_URL: ':token' },
     '@jetlinks-web-core/components/Captcha': box('captcha'),
     '@jetlinks-web/hooks': {
       useRequest(fn, options = {}) {
@@ -193,6 +194,19 @@ for (const entry of [
     assert.equal(f.redirect(), redirect)
   })
 }
+
+test('login background and SSO icon use the current API before sign-in without changing public URLs', async t => {
+  const background = 'http://old.example/proxy/file/login.jpg?accessKey=a%2Bb'
+  const ssoLogo = 'http://old.example/file/provider.png'
+  const bindings = [{ id: 'enterprise', name: 'SSO', provider: 'oauth2', logoUrl: ssoLogo }]
+  const f = await fixture(t, { page: true, front: { background }, bindings })
+  const layout = f.all().find(element => element.props.class?.includes('login-container'))
+  const expected = url => '/current-api/file/_read?' + new URLSearchParams({ url })
+  assert.equal(layout.props.style['--login-bg-image'], 'url("' + expected(background) + '")')
+  assert.ok(f.all().some(element => element.type === 'img' && element.props.src === expected(ssoLogo)))
+  assert.equal(f.system.systemInfo.front.background, background)
+  assert.equal(f.calls.some(call => call.type === 'login'), false)
+})
 
 test('switching login methods keeps the project entry and its saved redirect', async t => {
   const f = await fixture(t, {

@@ -1,8 +1,8 @@
 /** 与基础关系服务的 ObjectSpec / RelationSpec 传输结构保持一致。 */
 export interface RelationSpec {
   objectType: string
-  relation: string
-  options?: Record<string, unknown>
+  relation?: string
+  options?: Record<string, unknown> & { reference?: { providerId: string; property: string } }
   next?: RelationSpec
 }
 
@@ -36,6 +36,7 @@ export interface ObjectCandidate extends RelationObjectType {
 }
 
 export interface RelationInfo {
+  reference?: { providerId: string; property: string }
   relation: string
   name: string
   reverseName?: string

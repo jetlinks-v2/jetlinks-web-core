@@ -33,6 +33,7 @@ export interface ObjectAssociationPage { data: ObjectAssociationReference[]; nex
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
   targetType: string
+  defaultNavigation?: boolean
   relationId?: string
   reverse?: boolean
   /** Scalar input must match the selected target's current relation. */

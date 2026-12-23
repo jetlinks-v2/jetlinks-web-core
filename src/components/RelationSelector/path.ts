@@ -9,7 +9,12 @@ export function selectionTargetType(related: unknown): string | undefined {
   for (let step = related, depth = 0; step !== undefined; depth++) {
     if (depth >= OBJECT_SELECTION_MAX_STEPS || !step || typeof step !== 'object' || Array.isArray(step)) return
     const { relation, objectType, options, next } = step as Record<string, unknown>
-    if (typeof relation !== 'string' || !relation.trim() || typeof objectType !== 'string' || !objectType.trim()) return
+    if (typeof objectType !== 'string' || !objectType.trim()) return
+    if (options && typeof options === 'object' && 'reference' in options) {
+      const ref = options.reference as Record<string, unknown> | null
+      if (relation !== undefined || ('reverse' in options && options.reverse === true) ||
+        typeof ref?.providerId !== 'string' || !ref.providerId.trim() || typeof ref.property !== 'string' || !ref.property.trim()) return
+    } else if (typeof relation !== 'string' || !relation.trim()) return
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)
       || ('reverse' in options && typeof options.reverse !== 'boolean'))) return
     target = objectType
@@ -49,13 +54,15 @@ export function sameRelationOrigin(value: VariableObjectSpec, origin: RelationSe
 
 /** 同一关系可以正反向到达相同类型，身份必须包含方向。 */
 export function relationStepKey(step: RelationStep): string {
+  const ref = step.options?.reference
+  if (ref) return JSON.stringify([step.objectType, ref.providerId, ref.property])
   return JSON.stringify([step.objectType, step.relation, step.options?.reverse === true])
 }
 
-export const relationInfoStep = (info: RelationInfo): RelationStep => ({
-  objectType: info.targetType, relation: info.relation,
-  ...(info.reverse ? { options: { reverse: true } } : {}),
-})
+export const relationInfoStep = (info: Pick<RelationInfo, 'relation' | 'targetType' | 'reverse' | 'reference'>): RelationStep =>
+  info.reference
+    ? { objectType: info.targetType, options: { reference: { ...info.reference } } }
+    : { objectType: info.targetType, relation: info.relation, ...(info.reverse ? { options: { reverse: true } } : {}) }
 
 export const relationName = (info: RelationInfo): string => (
   info.reverse ? info.reverseName || info.name : info.name

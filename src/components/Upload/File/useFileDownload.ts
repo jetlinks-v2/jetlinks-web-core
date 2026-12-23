@@ -2,7 +2,7 @@ import type { UploadFile } from 'ant-design-vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadFileByUrl, onlyMessage } from '@jetlinks-web/utils'
-import { getImageUrl } from '../../../api/comm'
+import { getFileDownloadUrl as getDownloadAddress } from '../../../services/file-address'
 
 export interface FileUploadResponse {
   success?: boolean
@@ -28,7 +28,8 @@ export function getFileDownloadUrl(file: DownloadFile): string | undefined {
     const result = response?.result
     let value = file.url || result?.accessUrl
     if (!value && typeof result?.id === 'string' && result.id) {
-      const url = new URL(getImageUrl(result.id), window.location.href)
+      // 上传结果还用于邮件正文和附件保存，不能在这里拼入登录凭证。
+      const url = new URL('/file/' + encodeURIComponent(result.id), window.location.href)
       if (typeof result.others?.accessKey === 'string') url.searchParams.set('accessKey', result.others.accessKey)
       value = url.href
     }
@@ -61,8 +62,10 @@ export function useFileDownload() {
   const isDownloading = (file: DownloadFile) => downloading.value.has(file.uid)
 
   const handleDownload = async (file: DownloadFile) => {
-    const url = getFileDownloadUrl(file)
-    if (!url || isDownloading(file)) return
+    const source = getFileDownloadUrl(file)
+    if (!source || isDownloading(file)) return
+    // 通知模板也使用上面的原始地址，只有实际点击下载才构造读取请求。
+    const url = getDownloadAddress(source)
     const target = new URL(url, window.location.href)
     if (target.origin === window.location.origin || ['blob:', 'data:'].includes(target.protocol)) {
       downloadFileByUrl(url, file.name)
