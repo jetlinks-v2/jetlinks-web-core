@@ -2,6 +2,10 @@
 
 ## 平台管理的帮助说明
 
+`src/api/document.ts` 的两种读取都使用 `GET /system/config/document-help`。业务页面的 `getDocumentHelpContent` 跟随当前登录态，从 Cloud 进入项目时使用项目凭证和租户域名，直接登录运行时平台则使用普通登录凭证。文档管理的 `getDocumentHelpSettings` 跳过项目上下文和租户域名，列表、保存前读取和批量启禁均使用平台配置。
+
+回归时运行 `node --test tests/documentHelp.test.mjs` 检查两种请求。2.20 的帮助、文档管理和仪表盘相关测试及认证模块构建通过，`pnpm exec vue-tsc --noEmit -p modules/authentication-manager-ui/tsconfig.json --pretty false` 的已有诊断与改动前一致。部署后仍需用仅登录 Cloud 的浏览器进入项目，在「资源中心 → 仪表盘」核对设备上报消息、设备分布和视觉任务指标排行的问号，再与直接登录运行时的结果对照。
+
 弹层靠近视口边缘时会移动或翻转，箭头沿卡片边缘对准当前帮助入口的中心。
 
 业务埋点与文档管理的列表、草稿预览共用同一张帮助卡片。正文首个 Markdown 标题或指南 `header` 用作卡片标题，纯正文沿用“功能说明”。指南里的有序步骤、引用或 `.document-help-guide__note` 提示和 `.document-help-guide__link` 文档入口按内容显示。右上角关闭按钮和 Esc 都可收起气泡。

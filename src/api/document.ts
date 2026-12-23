@@ -11,14 +11,17 @@ export interface DocumentHelpConfiguration {
 }
 export type DocumentHelpSettings = Record<string, DocumentHelpConfiguration>
 
-/** 与平台图标、base-path 一样读取系统配置，不依赖专用帮助接口。 */
+const documentHelpUrl = '/system/config/document-help'
+
+/** 文档管理读取平台配置，与保存时的作用域一致。 */
 export const getDocumentHelpSettings = (signal?: AbortSignal): Promise<AxiosResponseRewrite<DocumentHelpSettings>> =>
-  request.get('/system/config/document-help', {}, {
+  request.get(documentHelpUrl, {}, {
     signal, hiddenError: true, projectContext: false, tenantDomain: false,
   })
 
 export const getDocumentHelpContent = async (point: Pick<DocumentHelpConfiguration, 'code' | 'key'>, signal: AbortSignal): Promise<AxiosResponseRewrite<DocumentHelpConfiguration>> => {
-  const response = await getDocumentHelpSettings(signal)
+  // 业务点位跟随当前登录态，从 Cloud 进入时只有项目凭证也能读取说明。
+  const response: AxiosResponseRewrite<DocumentHelpSettings> = await request.get(documentHelpUrl, {}, { signal, hiddenError: true })
   const configuration = Object.values(response.result || {}).find(item => item.code === point.code && item.key === point.key)
   const result = configuration || { ...point, content: '', enabled: false }
   return { ...response, data: result, result }
