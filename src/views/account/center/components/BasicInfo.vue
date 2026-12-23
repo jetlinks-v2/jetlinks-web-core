@@ -2,6 +2,7 @@
 import { computed, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 import LoginMethods from './LoginMethods/index.vue'
 import { useBasicProfile } from './useBasicProfile'
@@ -22,6 +23,7 @@ async function saveDisplayName(value: string) {
   return saved
 }
 
+const avatarSrc = computed(() => getFileReadUrl(resolvePublicAssetUrl(props.profile.avatar)))
 const avatarInitial = computed(() => resolveUserAvatarInitial(props.profile.name || props.profile.username))
 const accountId = computed(() => props.profile.items.find(item => item.key === 'id')?.value || '')
 const avatarToneClass = computed(() => getUserAvatarToneClass(props.profile.id || props.profile.username || props.profile.name))
@@ -58,13 +60,13 @@ const orgNote = computed(() => (
             @update:value="saveAvatar"
           >
             <template #content>
-              <a-avatar :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" aria-hidden="true" data-no-translate>{{ avatarInitial }}</a-avatar>
+              <a-avatar :src="avatarSrc" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" aria-hidden="true" data-no-translate>{{ avatarInitial }}</a-avatar>
               <span class="account-basic__avatar-camera" aria-hidden="true"><AIcon type="CameraOutlined" /></span>
               <span class="account-basic__visually-hidden">{{ $t('PersonalCenter.changeAvatar') }}</span>
             </template>
           </ImageUpload>
         </div>
-        <a-avatar v-else :src="resolvePublicAssetUrl(profile.avatar)" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" :aria-label="$t('AccountInfo.avatar')" data-no-translate>{{ avatarInitial }}</a-avatar>
+        <a-avatar v-else :src="avatarSrc" class="account-basic__avatar jl-user-avatar" :class="avatarToneClass" :aria-label="$t('AccountInfo.avatar')" data-no-translate>{{ avatarInitial }}</a-avatar>
         <div class="account-basic__identity">
           <div class="account-basic__name">
             <InputEditable

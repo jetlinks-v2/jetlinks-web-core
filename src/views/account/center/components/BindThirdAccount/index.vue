@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed } from 'vue'
 import SsoAuthorization from './SsoAuthorization.vue'
 import { useI18n } from 'vue-i18n'
@@ -27,7 +28,7 @@ const columns = computed(() => [
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'entry'">
           <a-space>
-            <a-avatar shape="square" :size="32" :src="record.logoUrl || icons[record.provider]">{{ record.name?.slice(0, 1) }}</a-avatar>
+            <a-avatar shape="square" :size="32" :src="getFileReadUrl(record.logoUrl) || icons[record.provider]">{{ record.name?.slice(0, 1) }}</a-avatar>
             <span>{{ record.name }}</span>
           </a-space>
         </template>

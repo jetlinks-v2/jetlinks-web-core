@@ -91,6 +91,8 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
       persistThemeStyle: style => { themeCalls.persisted.push(style); return { ...css(), style } },
     },
     '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value },
+    '@jetlinks-web-core/utils/request-context': { getApplicationAccessContext: () => ({ apiUrl: '/api', token }) },
+    '@jetlinks-web/constants': { TOKEN_KEY_URL: ':token' },
     '@jetlinks-web-core/utils/login-background': { resolveLoginBackground: () => ({}) },
     '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => project, isApplicationRuntime: () => application, getProjectCodeFromLocation: () => 'project-code', getProjectIdFromLocation: () => 'app-code' },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => projectStorage },
@@ -144,6 +146,17 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
   }
   return { store, storage, i18n, requests, mount, themeCalls, reloads: () => reloads, respond: handler => { loadFront = handler }, load }
 }
+
+test('public settings use current file routes for logo and favicon while keeping the source config', async () => {
+  const f = fixture()
+  const front = { title: 'App', logo: 'http://old.example/file/logo.png?accessKey=logo', ico: '/api/file/app.ico' }
+  const expected = value => '/api/file/_read?' + new URLSearchParams({ url: value })
+  f.respond(async () => ({ ...front }))
+  await f.store.querySingleInfo('front')
+  assert.equal(f.store.layout.logo, expected(front.logo))
+  assert.equal(f.store.ico, expected(front.ico))
+  assert.deepEqual(f.store.systemInfo.front, front)
+})
 
 test('shared configuration preserves account preferences while account mode still loads them', async () => {
   const cache = new Map([[langKey, 'zh']])

@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -26,7 +27,7 @@ export function useLayoutSidebarUser() {
   const logoutLoading = ref(false)
   const displayName = computed(() => userStore.userInfo?.name || userStore.userInfo?.username || '-')
   const account = computed(() => userStore.userInfo?.username || userStore.userInfo?.id || '-')
-  const avatar = computed(() => (userStore.userInfo as { avatar?: string })?.avatar || '')
+  const avatar = computed(() => getFileReadUrl((userStore.userInfo as { avatar?: string })?.avatar))
   const avatarSeed = computed(() => userStore.userInfo?.id || userStore.userInfo?.username || displayName.value)
   const avatarToneClass = computed(() => getUserAvatarToneClass(avatarSeed.value))
   const avatarText = computed(() => resolveUserAvatarInitial(displayName.value))

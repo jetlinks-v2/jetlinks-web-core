@@ -20,6 +20,7 @@ const fixtures = {
   '@jetlinks-web/utils': 'export const onlyMessage=()=>{}',
   '@jetlinks-web-core/utils/public-asset': 'export const resolvePublicAssetUrl=value=>value',
   '@jetlinks-web-core/utils/user-avatar': readFileSync(join(core, 'utils/user-avatar.ts'), 'utf8'),
+  '@jetlinks-web-core/services/file-address': "export const getFileReadUrl=value=>value?.startsWith('/file/') ? '/api/file/_read?' + new URLSearchParams({url:value}) : value",
 }
 const bundle = await build({
   stdin: { contents: "export {default as BasicInfo} from './components/BasicInfo.vue';export {default as InputEditable} from '../../../components/Editable/InputEditable.vue'", resolveDir: directory, loader: 'ts' },
@@ -104,8 +105,13 @@ test('姓名复用公共就地编辑的提交取消行为，头像仍接入公�
   assert.equal(all(uploader, item => item.type === 'avatar-boundary')[0].props.src, '/avatar.png')
   assert.equal(all(uploader, item => item.type === 'button').length, 1)
   assert.match(text(uploader), /更换头像/)
-  uploader.props.update('/new-avatar.png')
-  assert.deepEqual(saves, ['/new-avatar.png'])
+  profile.avatar = '/file/photo.jpg?accessKey=public'
+  await nextTick()
+  const preview = '/api/file/_read?' + new URLSearchParams({ url: profile.avatar })
+  assert.equal(all(uploader, item => item.type === 'avatar-boundary')[0].props.src, preview)
+  assert.equal(uploader.props.value, profile.avatar)
+  uploader.props.update('/file/new-avatar.png')
+  assert.deepEqual(saves, ['/file/new-avatar.png'])
   globalThis[fixtureKey].saving.value = true
   await nextTick()
   assert.equal(all(root, item => item.type === 'upload-boundary').length, 0)
@@ -143,7 +149,7 @@ test('姓名复用公共就地编辑的提交取消行为，头像仍接入公�
   profile.canEdit = false
   await nextTick()
   assert.equal(all(root, item => item.type === 'upload-boundary').length, 0)
-  assert.equal(all(root, item => item.type === 'avatar-boundary')[0].props.src, '/avatar.png')
+  assert.equal(all(root, item => item.type === 'avatar-boundary')[0].props.src, preview)
 })
 
 test('未分配角色或组织时不展示提示文案，已分配时按语言展示说明', async t => {

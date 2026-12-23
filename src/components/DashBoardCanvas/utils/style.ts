@@ -4,7 +4,8 @@ import type { DashboardCanvasConfig } from '../types'
 /** File IDs are resolved by the host; the renderer never imports project-specific request helpers. */
 export function getCanvasStyle(canvas: DashboardCanvasConfig, resolveImage?: (fileId: string) => string): CSSProperties {
   const image = canvas.backgroundImage
-  const url = image?.url || (image?.fileId ? resolveImage?.(image.fileId) : '')
+  const source = image?.fileId || image?.url
+  const url = (source && resolveImage?.(source)) || image?.url
   const filter = canvas.filter
   return {
     backgroundColor: canvas.backgroundColor,
