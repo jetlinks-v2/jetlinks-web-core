@@ -43,6 +43,14 @@ export function actionPresentation(target: OperationTarget, action: Pick<Operati
   }, registry) : undefined
 }
 
+function argumentText(arg: Operation['args'][number], t: Translate, unitLabel?: UnitLabel) {
+  const unit = arg.unit && (unitLabel?.(arg.unit) || arg.unit)
+  return arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
+    : arg.value === undefined ? t('components.ProcessEditor.fill')
+      : arg.valueLabel || (typeof arg.value === 'boolean' ? t('components.ProcessEditor.' + arg.value)
+        : arg.value === '' ? '“”' : [arg.value, unit].filter(item => item !== undefined && item !== '').join(' '))
+}
+
 export function operationParts(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string): Part[] {
   const member = actionPresentation(step.target, step, registry)
   const words = new Map<string, Part>([
@@ -57,11 +65,7 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
     const repeated = words.has('{value:' + arg.path[0] + '}')
     const field = repeated ? '{field#' + index + '}' : '{field:' + arg.path[0] + '}'
     const value = repeated ? '{value#' + index + '}' : '{value:' + arg.path[0] + '}'
-    const unit = arg.unit && (unitLabel?.(arg.unit) || arg.unit)
-    const text = arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
-      : arg.value === undefined ? t('components.ProcessEditor.fill')
-        : arg.valueLabel || (typeof arg.value === 'boolean' ? t('components.ProcessEditor.' + arg.value)
-          : arg.value === '' ? '“”' : [arg.value, unit].filter(item => item !== undefined && item !== '').join(' '))
+    const text = argumentText(arg, t, unitLabel)
     words.set(field, { text: arg.name, edit: arg.path.length > 1 ? `field:${index}` : undefined })
     words.set(value, { text, edit: index })
     required.add(value)
@@ -73,11 +77,27 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
   const sentence = member?.sentence?.()
   if (typeof sentence === 'string') {
     const custom = new Map(words)
-    custom.set('{action}', { text: member?.label?.() || step.name, edit: 'action' })
+    custom.set('{action}', { text: member?.verb?.() || member?.label?.() || step.name, edit: 'action' })
     const parts = interpolate(sentence + extra.join(''), custom, required)
     if (parts) return parts
   }
   return interpolate(fallback.join(''), words, required) || [...words.values()]
+}
+
+/** 多成员共用动作标题。行号始终对应原始输入，切换语言或编辑状态不重排。 */
+export function operationRows(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string): Part[][] {
+  if (step.args.length < 2 || !step.args.some(arg => arg.path.length > 1)) {
+    return [operationParts(step, t, registry, unitLabel, subjectName)]
+  }
+  const header: Part[] = [
+    { text: targetText(step.target, t, subjectName), edit: 'target' },
+    { text: ' · ' },
+    { text: actionPresentation(step.target, step, registry)?.label?.() || step.name, edit: 'action' },
+  ]
+  return [header, ...step.args.map((arg, index): Part[] => [
+    { text: arg.name, edit: arg.path.length > 1 ? `field:${index}` : undefined },
+    { text: argumentText(arg, t, unitLabel), edit: index },
+  ])]
 }
 
 export function operationText(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string) {

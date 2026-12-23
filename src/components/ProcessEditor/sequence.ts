@@ -87,6 +87,7 @@ export const scalar = (value: unknown, type?: unknown): value is Scalar =>
 const nonBlank = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
 export const validFieldKey = (key: unknown): key is string =>
   nonBlank(key) && !['__proto__', 'constructor', 'prototype'].includes(key)
+export const argumentId = (step: string, position: number) => step + '_arg' + position
 const expression = (root: Dictionary) => ({ version: 1, root })
 
 /** 顺序动作宿主保留原入口，不把分支摊平为无条件动作。 */
@@ -161,7 +162,7 @@ function encodeProcess(steps: Step[], reliable: boolean | undefined, validForMil
       const type = arg.reading?.type || typeof arg.value
       let node: Dictionary
       if (arg.reading) {
-        const param = id + '_arg' + position
+        const param = argumentId(id, position)
         defaults[param] = type === 'number' ? 0 : type === 'boolean' ? false : ''
         parameters[param] = expression({ type: 'reference', id: 'data', path: [...arg.reading.path] })
         node = { type: 'reference', id: param, path: [] }

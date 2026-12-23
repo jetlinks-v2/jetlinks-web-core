@@ -79,6 +79,7 @@
   "components.ProcessEditor.complete": "请检查{name}",
   "components.ProcessEditor.changedUnit": "单位已变更，请重新填写。",
   "components.ProcessEditor.checkRelation": "第 {index} 步「{name}」无法执行，请确认所选关系只指向一个支持该动作的目标。",
+  "components.ProcessEditor.tooLarge": "一次设置的内容过多，请移除部分项目。",
   "components.ProcessEditor.check": "请重新选择动作并检查填写的值。",
   "components.ProcessEditor.checking": "正在检查操作能否恢复…",
   "components.ProcessEditor.choose": "做什么",

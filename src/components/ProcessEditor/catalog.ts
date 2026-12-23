@@ -1,9 +1,10 @@
 import { isNumber, isSafeNumber } from 'lossless-json'
 import { isEqual } from 'lodash-es'
-import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
+import { sourceEnumCode, sourceIsList, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import { instanceFunctionKind } from '../../object-capability/metadata'
 import type { ObjectReference, ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectProviderModel } from '../../object-capability/types'
-import { LEGACY_AUTOMATION, operators, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
+import { fitsObjectExpression, validExpressionKey } from '../Expression/validation'
+import { argumentId, MAX_NODES, LEGACY_AUTOMATION, operators, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
 
 export interface Option {
   provider: string
@@ -13,7 +14,7 @@ export interface Option {
   reliable: boolean
   invalidLookup?: boolean
   completion?: 'accepted'
-  fields: { key: string; name?: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean; current?: ObjectReference }[]
+  fields: { key: string; name?: string; choices: (ObjectPropertyMetadata & { current?: ObjectReference })[]; nested: boolean; required: boolean }[]
   omitsArrays?: boolean
 }
 
@@ -101,8 +102,8 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
     // 操作标识由过程生成，仍需校验声明，避免重复输入绕过检查。
     if (field.id === protocol.identity) continue
     if (!field.valueType?.type) return []
-    // 过程表达式只支持标量和对象。可选数组不生成参数，已保存的非空数组不能被覆盖。
-    if (field.valueType.type === 'array' && !requiredInput(field)) {
+    // 过程表达式只支持标量和对象。可选列表不生成参数，已保存的非空数组不能被覆盖。
+    if (sourceIsList(field.valueType) && !requiredInput(field)) {
       omitsArrays = true
       continue
     }
@@ -111,13 +112,16 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
     if (new Set(candidates.map(child => child.id)).size !== candidates.length) return []
     const choices = candidates.filter(child => {
       const ref = child.expands?.reference
-      if (!validFieldKey(child.id) || (nested && !child.name) || !sourceScalarType(child.valueType)) return false
+      if (!validFieldKey(child.id) || (nested && (!child.name || !validExpressionKey(child.id))) || !sourceScalarType(child.valueType)) return false
       if (!ref) return true
       if (child.valueType.type !== 'string' || !validFieldKey(ref.targetType)) return false
       return ref.matchCurrent == null || ref.matchCurrent === false
-        || (ref.matchCurrent === true && !nested && validFieldKey(ref.relationId))
+        || (ref.matchCurrent === true && validFieldKey(ref.relationId))
     }).map(child => nested ? inputField(child) : parameterField(child))
-    if (!choices.length || candidates.filter(requiredInput).length !== choices.filter(requiredInput).length) return []
+    if (!choices.length || candidates.filter(requiredInput).length !== choices.filter(requiredInput).length) {
+      if (nested && !requiredInput(field)) continue
+      return []
+    }
     fields.push({ key: field.id, name: field.name, choices, nested, required: requiredInput(field) })
   }
   return [{ provider, providerName, capability: member.id, name: member.name, fields,
@@ -130,29 +134,45 @@ export const operationOptions = (models: ObjectProviderModel[], legacy = false) 
     .flatMap((member, _, members) => option(model, member, members, legacy)))
 
 /** 保留步骤参数的展示顺序。来源调整元数据顺序时，仍按命令的参数名匹配。 */
-export function operationFields(option: Option, operation: Operation) {
+export function operationInputs(option: Option, operation: Operation) {
   if (option.completion !== operation.completion) return
-  const groups = new Map(option.fields.map(field => [field.key, { field, selected: new Set<string>() }]))
-  for (const { path } of operation.args) {
+  const optional: Option['fields'] = []
+  let tooLarge = false
+  const groups = new Map(option.fields.map(field => [field.key, { field, selected: new Map<string, string | undefined>() }]))
+  for (const [index, { path, reading }] of operation.args.entries()) {
     const group = groups.get(path[0])
     const id = path.at(-1)!
     if (!group || path.length !== (group.field.nested ? 2 : 1) || group.selected.has(id)) return
-    group.selected.add(id)
+    // 预留重排后最长的步骤标识。
+    group.selected.set(id, reading ? argumentId('step' + MAX_NODES, index) : undefined)
   }
   for (const { field, selected } of groups.values()) {
     if (!selected.size) {
       if (field.required) return
-    } else if (field.choices.some(item => requiredInput(item) && !selected.has(item.id))) return
+      optional.push(field)
+    } else if (field.nested) {
+      const choices = field.choices.filter(item => !selected.has(item.id))
+      if (choices.some(requiredInput)) return
+      if (!fitsObjectExpression(selected)) tooLarge = true
+      if (choices.length) optional.push({ ...field, choices })
+    }
   }
-  return operation.args.map(({ path }) => {
+  const fields = operation.args.map(({ path }) => {
     const { field, selected } = groups.get(path[0])!
     const input = field.choices.find(item => item.id === path.at(-1))
-    if (!field.nested) return { ...field, input, removeGroup: false }
+    const current = input?.current
+    if (!field.nested) return { ...field, input, current, removeGroup: false }
     const mandatory = !!input && requiredInput(input)
     const choices = mandatory ? [input] : field.choices.filter(item => item === input || !selected.has(item.id))
-    return { ...field, input, choices, required: mandatory || (field.required && selected.size === 1),
+    return { ...field, input, current, choices, required: mandatory || (field.required && selected.size === 1),
       removeGroup: mandatory && !field.required && input.id === field.choices.find(requiredInput)?.id }
   })
+  return { fields, optional, tooLarge }
+}
+
+export function operationFields(option: Option, operation: Operation) {
+  const inputs = operationInputs(option, operation)
+  return inputs?.tooLarge ? undefined : inputs?.fields
 }
 
 // 比较使用标量类型。赋给整数参数时，来源还必须保证每个可能值都是整数。

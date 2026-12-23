@@ -32,7 +32,7 @@ function enter(event: KeyboardEvent) {
 <template>
   <a-tooltip :open="!!error" placement="topLeft" :trigger="[]" color="var(--ant-color-error, #cf1322)">
     <template #title><span role="alert">{{ error }}</span></template>
-    <span class="step-value" :class="{ numeric, invalid: error }" @keydown.enter="enter">
+    <span class="step-value" :class="{ numeric, choice: ['boolean', 'enum'].includes(field.valueType.type), invalid: error }" @keydown.enter="enter">
       <span class="value-control" :style="{ width }">
         <ObjectInputValue preserve-number :field="field" :model-value="value" @update:model-value="emit('change', $event)" />
       </span>
@@ -44,6 +44,7 @@ function enter(event: KeyboardEvent) {
 <style scoped>
 .step-value { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; line-height: 1.6; white-space: nowrap; }
 .value-control { display: inline-flex; min-width: 0; width: 9em; }
+.choice .value-control { width: auto; max-width: 100%; }
 .numeric .value-control { width: 4em; font-variant-numeric: tabular-nums; }
 .numeric :deep(.ant-input-number-input-wrap) { display: flex; }
 .step-value.invalid { --word-color: var(--ant-color-error, #cf1322); }

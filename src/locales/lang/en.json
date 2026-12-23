@@ -79,6 +79,7 @@
   "components.ProcessEditor.complete": "Check {name}",
   "components.ProcessEditor.changedUnit": "The unit has changed. Enter a new value.",
   "components.ProcessEditor.checkRelation": "Step {index} “{name}” needs exactly one linked target that supports this action.",
+  "components.ProcessEditor.tooLarge": "Too many settings for one action. Remove some items.",
   "components.ProcessEditor.check": "Check the action and its inputs.",
   "components.ProcessEditor.checking": "Checking recovery support…",
   "components.ProcessEditor.choose": "Choose what to do",

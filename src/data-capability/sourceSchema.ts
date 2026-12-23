@@ -31,7 +31,16 @@ export function isSourceNumber(value: number, type?: unknown): boolean {
     case 'short': return value >= -32768 && value <= 32767
     case 'integer':
     case 'int': return value >= -2147483648 && value <= 2147483647
-    case 'float': return Number.isFinite(Math.fround(value)) && (value === 0 || Math.fround(value) !== 0)
+    case 'float': {
+      // 对齐执行端 Float.toString 的十进制往返约束，避免静默截成另一个值。
+      const single = Math.fround(value)
+      if (!Number.isFinite(single)) return false
+      for (let digits = 2; digits <= 9; digits++) {
+        const decimal = Number(single.toPrecision(digits))
+        if (Math.fround(decimal) === single) return decimal === value
+      }
+      return false
+    }
     default: return true
   }
 }
@@ -57,10 +66,14 @@ export function sourceEnumCode(schema: Record<string, unknown>, value: unknown):
   return value
 }
 
+export function sourceIsList(schema: Record<string, unknown>) {
+  return schema.type === 'array' || (schema.type === 'enum' && schema.multi === true)
+}
+
 /** 未声明编码类型的枚举仅在所有选项具有同一标量类型时可用于比较。 */
 export function sourceScalarType(schema?: Record<string, unknown>): SourceScalarType | undefined {
   if (schema?.type !== 'enum') return primitive(schema?.type)
-  if (!Array.isArray(schema.elements) || !schema.elements.length) return
+  if (sourceIsList(schema) || !Array.isArray(schema.elements) || !schema.elements.length) return
   const declared = (schema.valueType as { type?: unknown } | undefined)?.type
   const type = declared == null ? primitive(typeof schema.elements[0]?.value) : primitive(declared)
   if (type && schema.elements.every(item => typeof sourceEnumCode(schema, item?.value) === type)) return type

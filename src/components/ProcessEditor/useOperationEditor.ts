@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
-import { scalarInput, requiredInput, matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
+import { scalarInput, requiredInput, matchesArgument, scalarLabel, operationInputs, type Option } from './catalog'
 import { hasCurrentReference, targetReader, type TriggerObject } from './service'
 import { SUBJECT, type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
@@ -49,7 +49,7 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
       bound.value = result
       // 只补待选位置，不能替换过期的原引用。
       for (const field of result.fields) {
-        if (field.current && !draft.value.args.some(arg => arg.path[0] === field.key)) addField(field)
+        if (!field.nested && field.choices[0].current && !draft.value.args.some(arg => arg.path[0] === field.key)) addField(field)
       }
     } catch {
       if (!stale) referenceFailed.value = true
@@ -58,26 +58,18 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     }
   }, { flush: 'sync' })
   const resolved = computed(() => active.value && hasCurrentReference(active.value) ? bound.value : active.value)
-  const fields = computed(() => resolved.value && draft.value && operationFields(resolved.value, draft.value))
-  const optional = computed(() => resolved.value?.fields.flatMap(field => {
-    const selected = draft.value?.args.filter(arg => arg.path[0] === field.key) || []
-    if (!selected.length) return field.required ? [] : [field]
-    if (!field.nested) return []
-    const choices = field.choices.filter(item => !selected.some(arg => arg.path[1] === item.id))
-    return choices.length ? [{ ...field, choices }] : []
-  }))
-  const omitted = (arg: Argument, index: number) => fields.value?.[index].required === false
-    && !arg.reading && (arg.value == null || arg.value === '')
-  const operation = computed(() => draft.value && ({
-    ...draft.value, args: draft.value.args.filter((arg, index) => !omitted(arg, index)),
-  }))
+  const inputs = computed(() => resolved.value && draft.value && operationInputs(resolved.value, draft.value))
+  const fields = computed(() => inputs.value?.fields)
+  const optional = computed(() => inputs.value?.optional)
+  const tooLarge = computed(() => inputs.value?.tooLarge)
+  // 已添加的输入必须有值，只有显式移除才会从动作中消失。
   const invalid = computed(() => draft.value?.args.findIndex((arg, index) =>
-    !omitted(arg, index) && !matchesArgument(arg, fields.value?.[index].input, props.reading, fields.value?.[index].current)))
+    !matchesArgument(arg, fields.value?.[index].input, props.reading, fields.value?.[index].current)))
   const valid = computed(() => !!target.value && !loading.value && !unavailable.value && invalid.value === -1
-    && !!resolved.value && !!operation.value && !!operationFields(resolved.value, operation.value))
+    && !!fields.value && !tooLarge.value)
   const dirty = computed(() => {
     if (!props.initial && !draft.value && target.value?.id === SUBJECT && !target.value.related) return false
-    return !isEqual(operation.value, props.initial) || (!!target.value && !isEqual(target.value, props.initial?.target))
+    return !isEqual(draft.value, props.initial) || (!!target.value && !isEqual(target.value, props.initial?.target))
   })
   function argument(field: Option['fields'][number], member?: string): Argument {
     const choice = field.choices.find(item => item.id === member) || field.choices[0]
@@ -133,6 +125,6 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   watch(options, items => {
     if (!draft.value && items.length === 1) choose(items[0])
   })
-  return { target, options, draft, operation, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
+  return { target, options, draft, tooLarge, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
     loading: computed(() => loading.value || binding.value), unavailable, referenceFailed, refresh: () => attempt.value++, changeField, setValue, useReading }
 }

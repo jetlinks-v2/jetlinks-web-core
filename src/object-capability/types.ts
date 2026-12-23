@@ -204,6 +204,8 @@ export interface ObjectMemberViewProps {
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
+  /** Verb inside the sentence only. Menus keep the full action label. */
+  verb?: () => string
   /** Localized action text with {target}, {action}, {value:inputId} and optional {field:inputId}. */
   sentence?: () => string
   /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */

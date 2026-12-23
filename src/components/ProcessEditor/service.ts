@@ -5,7 +5,7 @@ import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/t
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
 import { currentReference, resolveReferenceNames } from '../../object-capability/references'
 import { isEqual } from 'lodash-es'
-import { comparisonOperators, scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
+import { comparisonOperators, requiredInput, scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, subjectKey, targetSpec, type Reading, type Operation, type OperationTarget, type Control, type Step } from './sequence'
 
 /** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
@@ -102,14 +102,20 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
   async function bind(option: Option, target: OperationTarget): Promise<Option | undefined> {
     const fields: Option['fields'] = []
     for (const field of option.fields) {
-      const ref = field.choices[0].expands?.reference
-      if (!ref?.matchCurrent) {
-        fields.push(field)
-        continue
+      const choices: typeof field.choices = []
+      for (const input of field.choices) {
+        const ref = input.expands?.reference
+        if (!ref?.matchCurrent) { choices.push(input); continue }
+        const current = await currentReference(api, await selected(target), ref, signal)
+        if (current === undefined) return
+        if (current) choices.push({ ...input, current })
+        else if (requiredInput(input)) {
+          choices.length = 0
+          break
+        }
       }
-      const current = await currentReference(api, await selected(target), ref, signal)
-      if (current === undefined || (current === null && field.required)) return
-      if (current) fields.push({ ...field, required: true, current })
+      if (choices.length) fields.push({ ...field, choices, required: field.required || (!field.nested && !!choices[0].current) })
+      else if (field.required) return
     }
     return { ...option, fields }
   }
@@ -188,7 +194,7 @@ function propertyOptions(target: OperationTarget, models: ObjectProviderModel[],
 }
 
 export function hasCurrentReference(option: Option) {
-  return option.fields.some(field => field.choices[0].expands?.reference?.matchCurrent)
+  return option.fields.some(field => field.choices.some(input => input.expands?.reference?.matchCurrent))
 }
 
 /** 调序和改值不影响目录，切换动作需要重新核对该动作的引用。 */

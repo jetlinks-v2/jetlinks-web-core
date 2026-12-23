@@ -19,9 +19,9 @@ import { useOperationEditor } from './useOperationEditor'
 const props = defineProps<{ incomplete?: boolean; unitLabel?: UnitLabel; initial?: Operation; word: Word; target?: TriggerObject; reading?: Reading }>()
 const emit = defineEmits<{ cancel: []; apply: [operation: Operation]; draft: [value: StepDraft] }>()
 const { t, locale } = useI18n()
-const { target, options, draft, operation, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
+const { target, options, draft, tooLarge, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
   loading, unavailable, referenceFailed, refresh, changeField, setValue, useReading } = useOperationEditor(props, () => locale.value)
-watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? operation.value : undefined }))
+watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? draft.value : undefined }))
 const registry = useObjectPresentationRegistry()
 const actions = computed(() => {
   const names = new Set<string>(), duplicates = new Set<string>()
@@ -39,7 +39,7 @@ const selected = computed(() => active.value && fields.value ? options.value.ind
 
 const panel = ref<HTMLElement>()
 function finish() {
-  if (valid.value && operation.value) emit('apply', operation.value)
+  if (valid.value && draft.value) emit('apply', draft.value)
   else if (next.value !== undefined) focus.value = next.value
 }
 useEditorDismiss({
@@ -126,6 +126,12 @@ watch(target, (next, old) => {
       <div class="operation-clause">
         <OperationSentence :subject-name="props.target?.name" :unit-label="unitLabel" :step="sentence"
           :focus="focus" @edit="focus = target ? $event : 'target'">
+          <template v-if="fields && focus !== 'target'" #add>
+            <a-button v-for="item in optional" :key="item.key" class="reading-toggle" type="link" size="small"
+              @click="appendField(item)">
+              <AIcon type="PlusOutlined" />{{ item.choices.length === 1 ? item.choices[0].name : item.nested && active?.fields.length === 1 ? t('components.ProcessEditor.addField') : item.name }}
+            </a-button>
+          </template>
           <template #editor="{ text }">
             <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target"
               :exclude-selected="!loading && !unavailable && !options.length" @change="target = $event" />
@@ -146,12 +152,12 @@ watch(target, (next, old) => {
                 <ObjectReferenceSelect v-if="field.input.expands?.reference" :key="index" mode="field" class="argument-reference"
                   :reference="field.input.expands.reference" :current="field.current" :value="typeof arg.value === 'string' ? arg.value : undefined"
                   :value-label="arg.valueLabel" :label="arg.name" :placeholder="t('components.ProcessEditor.selectReference')"
-                  :required="field.required" @select="setValue(arg!, $event?.id, $event?.name)" />
+                  required @select="setValue(arg!, $event?.id, $event?.name)" />
                 <StepValue v-else-if="!arg.reading" :key="index + ':' + field.input.id" :field="field.input"
-                  :value="changedUnit ? undefined : arg.value" :unit="unit" :required="field.required" :incomplete="incomplete"
+                  :value="changedUnit ? undefined : arg.value" :unit="unit" required :incomplete="incomplete"
                   @change="setValue(arg!, $event)" @enter="finish" />
                 <span v-else>{{ text }}</span>
-                <a-button v-if="field.removeGroup || (!field.required && (!field.input.expands?.reference || field.nested))" type="text" size="small"
+                <a-button v-if="field.removeGroup || !field.required" type="text" size="small"
                   :aria-label="t('components.ProcessEditor.omit', { name: field.removeGroup ? field.name : arg.name })" @click="omitField"><AIcon type="MinusCircleOutlined" /></a-button>
                 <a-button v-if="arg.reading" class="reading-toggle" type="link" size="small" @click="setValue(arg, undefined)">
                   {{ t('components.ProcessEditor.fixed') }}
@@ -166,13 +172,7 @@ watch(target, (next, old) => {
             <span v-else>{{ text }}</span>
           </template>
         </OperationSentence>
-        <template v-if="fields && focus !== 'target'">
-          <a-button v-for="item in optional" :key="item.key" class="reading-toggle" type="link" size="small"
-            @click="appendField(item)">
-            <AIcon type="PlusOutlined" />{{ item.choices.length === 1 ? item.choices[0].name : item.nested && active?.fields.length === 1 ? t('components.ProcessEditor.addField') : item.name }}
-          </a-button>
-          <div v-if="active?.omitsArrays" class="parameter-note">{{ t('components.ProcessEditor.noArray') }}</div>
-        </template>
+        <div v-if="fields && focus !== 'target' && active?.omitsArrays" class="parameter-note">{{ t('components.ProcessEditor.noArray') }}</div>
       </div>
       <StepControls :valid="valid" :next="next !== undefined ? nextTitle : undefined" @finish="finish" @cancel="emit('cancel')" />
       <div v-if="referenceFailed" role="alert">
@@ -185,6 +185,7 @@ watch(target, (next, old) => {
       </div>
       <div v-else-if="focus !== 'target' && target && !loading && !options.length" role="alert">{{ t('components.ProcessEditor.empty') }}</div>
       <div v-else-if="focus !== 'target' && target && !loading && draft && !fields" role="alert">{{ t('components.ProcessEditor.check') }}</div>
+      <div v-else-if="tooLarge" role="alert">{{ t('components.ProcessEditor.tooLarge') }}</div>
       <div v-else-if="changedUnit" role="alert">{{ t('components.ProcessEditor.changedUnit') }}</div>
       <div v-else-if="missing && focus === invalid && (missing.reading || (incomplete && field?.input?.expands?.reference))" role="alert">
         {{ t('components.ProcessEditor.complete', { name: field?.input?.name || missing.name }) }}

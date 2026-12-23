@@ -79,6 +79,7 @@
   "components.ProcessEditor.complete": "{name}を確認してください",
   "components.ProcessEditor.changedUnit": "単位が変更されました。再入力してください。",
   "components.ProcessEditor.checkRelation": "手順 {index}「{name}」の実行には、この操作に対応する関連先を 1 件に絞ってください。",
+  "components.ProcessEditor.tooLarge": "一度に設定できる量を超えています。項目を減らしてください。",
   "components.ProcessEditor.check": "操作と入力値を確認してください。",
   "components.ProcessEditor.checking": "操作の復旧可否を確認しています…",
   "components.ProcessEditor.choose": "動作を選択",

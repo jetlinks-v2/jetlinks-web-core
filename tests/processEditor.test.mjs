@@ -522,7 +522,7 @@ test('declared arguments omit optional inputs, keep typed references, and never 
   assert.equal(JSON.stringify(saved.config).includes('小李'), false)
 })
 
-test('editing an optional field can omit it again without dropping zero or false', async t => {
+test('only explicit removal omits a selected field, preserving zero and false', async t => {
   const source = business([...assign.inputs, { id: 'priority', name: '排序', valueType: { type: 'int' } }])
   const loader = createModuleLoader({ '@jetlinks-web-core/object-capability/api': {
     objectCapabilitiesApi: () => ({ models: async () => source }),
@@ -535,13 +535,18 @@ test('editing an optional field can omit it again without dropping zero or false
   assert.ok(edit.valid.value)
   assert.equal(edit.dirty.value, false)
   edit.addField(edit.optional.value[0])
-  assert.deepEqual(edit.operation.value.args, assigned.args)
+  assert.equal(edit.valid.value, false)
+  assert.equal(edit.dirty.value, true)
   edit.setValue(edit.draft.value.args[2], false)
   edit.addField(edit.optional.value[0])
   edit.setValue(edit.draft.value.args[3], 0)
-  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['u1', '复查', false, 0])
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.value), ['u1', '复查', false, 0])
   edit.setValue(edit.draft.value.args[2], undefined)
-  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['u1', '复查', 0])
+  assert.equal(edit.valid.value, false)
+  assert.equal(edit.draft.value.args.length, 4)
+  edit.removeField(2)
+  assert.equal(edit.valid.value, true)
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.value), ['u1', '复查', 0])
   assert.deepEqual(assigned.args.map(arg => arg.value), ['u1', '复查'])
 })
 
@@ -673,10 +678,10 @@ test('explicit current references are scoped to the resolved endpoint and never 
   const selected = async () => {
     const read = targetReader()
     const [raw] = await read.actions(target)
-    assert.equal(raw.fields[0].current, undefined)
+    assert.equal(raw.fields[0].choices[0].current, undefined)
     return read.bind(raw, target)
   }
-  assert.deepEqual((await selected()).fields[0].current, { type: 'user', id: 'u1', name: 'User u1' })
+  assert.deepEqual((await selected()).fields[0].choices[0].current, { type: 'user', id: 'u1', name: 'User u1' })
   assert.ok(await editor.validate(targetReader()))
   assert.equal(await omitted.validate(targetReader()), false)
   people = ['u2']
@@ -721,9 +726,10 @@ test('object parameters follow the parent declaration independently of child req
   assert.equal(operationFields(both, { args: [city] }), undefined)
   assert.equal(operationFields(both, { args: [city, city] }), undefined)
   assert.deepEqual(operationFields(both, { args: [note, city] }).map(f => f.input.id), ['message', 'city'])
-  for (const properties of [[child, child], [child, { ...text, valueType: { type: 'array' } }]]) {
-    assert.deepEqual(inputs({ ...address, valueType: { ...address.valueType, properties } }), [])
-  }
+  assert.deepEqual(inputs({ ...address, valueType: { type: 'object', properties: [child, child] } }), [])
+  const unsupported = { ...address, valueType: { type: 'object', properties: [child, { ...text, valueType: { type: 'array' } }] } }
+  assert.deepEqual(inputs(unsupported)[0].fields, [])
+  assert.deepEqual(inputs({ ...unsupported, expands: { required: true } }), [])
 })
 
 test('number-coded categories have no implicit order, even for an existing comparison', () => {
@@ -809,6 +815,12 @@ test('every member stays editable in both registered and generic sentences', () 
     { name: '开关', path: ['settings', 'enabled'], value: false },
   ] }
   const registry = presentation('将{target}的{field:settings}{action}为{value:settings}')
+  const { operationRows } = load('components/ProcessEditor/sentence.ts')
+  const rows = operationRows(multi, t, registry)
+  assert.deepEqual(rows.map(row => row.map(word => word.edit)), [['target', undefined, 'action'], ['field:0', 0], ['field:1', 1]])
+  assert.deepEqual(rows.slice(1).map(row => row.map(word => word.text)), [['流量', '0'], ['开关', '否']])
+  registry.get('pump').members[0].verb = () => '设置'
+  assert.equal(operationText({ ...multi, args: multi.args.slice(0, 1) }, t, registry), '将一号泵的流量设置为0')
   assert.deepEqual(operationParts(multi, t, registry).flatMap(p => p.edit === undefined ? [] : [p.edit]),
     ['target', 'field:0', 'action', 0, 'field:1', 1])
   assert.equal(operationText(multi, t), '让一号泵调速，将流量设为0，将开关设为否')
@@ -838,12 +850,12 @@ test('a selected optional object includes all mandatory children and can be remo
   assert.equal(edit.valid.value, true)
   edit.addField(edit.optional.value[0])
   edit.setValue(edit.draft.value.args[2], false)
-  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['复查', 0, false])
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.value), ['复查', 0, false])
   assert.deepEqual(edit.optional.value, [])
   edit.removeField(2)
   assert.equal(edit.optional.value[0].choices[0].id, 'notify')
   edit.removeField(0)
-  assert.deepEqual(edit.operation.value.args, [])
+  assert.deepEqual(edit.draft.value.args, [])
   assert.equal(edit.valid.value, true)
 })
 
@@ -863,13 +875,63 @@ test('required objects allow multiple distinct choices but cannot be saved empty
   edit.addField(edit.optional.value[0])
   assert.equal(edit.valid.value, false)
   edit.setValue(edit.draft.value.args[1], false)
-  assert.equal(edit.valid.value, true)
-  assert.equal(edit.operation.value.args.length, 1)
+  assert.equal(edit.valid.value, false)
+  assert.equal(edit.draft.value.args.length, 2)
   edit.changeField(1, 'level')
   assert.equal(edit.draft.value.args[1].path[1], 'notify')
   edit.setValue(edit.draft.value.args[0], '0')
-  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), [0, false])
+  assert.equal(edit.valid.value, true)
+  edit.setValue(edit.draft.value.args[0], '')
+  assert.equal(edit.valid.value, false)
+  edit.setValue(edit.draft.value.args[0], 0)
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.value), [0, false])
   edit.removeField(0)
   edit.removeField(0)
-  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), [false])
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.value), [false])
+})
+
+test('flat mappings observe compiler limits per object and preserve scalar precision', () => {
+  const { operationFields, matchesValue } = load('components/ProcessEditor/catalog.ts')
+  const { fitsObjectExpression } = load('components/Expression/validation.ts')
+  const make = keys => {
+    const properties = keys.map(id => ({ ...optional, id }))
+    const [option] = operationOptions(business([assign.inputs[0], { id: 'values', expands: { required: true }, valueType: { type: 'object', properties } }]))
+    return option && operationFields(option, { args: keys.map(id => ({ path: ['values', id] })) })
+  }
+  const keys = Array.from({ length: 128 }, (_, i) => 'field.' + i)
+  assert.equal(make(keys.slice(1)).length, 127)
+  assert.equal(make(keys), undefined)
+  assert.equal(make(['x'.repeat(129)]), undefined)
+  assert.equal(make(keys.slice(1).map(id => "'".repeat(50) + id)), undefined)
+  assert.ok(fitsObjectExpression(new Map([['x'.repeat(128), 'step1_arg0']])))
+  const input = { valueType: { type: 'float' } }
+  for (const value of [0, 0.1, -1.25, 1.2345678]) assert.ok(matchesValue(value, input))
+  for (const value of [1.23456789, 1e-49, 16777217]) assert.equal(matchesValue(value, input), false)
+  const multi = { ...optional, valueType: { type: 'enum', multi: true, elements: [{ value: 'a' }] } }
+  assert.equal(operationOptions(business([assign.inputs[0], multi]))[0].fields.length, 0)
+  assert.deepEqual(operationOptions(business([assign.inputs[0], { ...multi, expands: { required: true } }])), [])
+})
+
+test('a constrained sibling binds by its own relation and save rechecks the original reference', async t => {
+  let id = 'u1'
+  const constrained = { ...person, expands: { required: true, reference: { targetType: 'user', relationId: 'owns', matchCurrent: true } } }
+  const field = { id: 'details', expands: { required: true }, valueType: { type: 'object', properties: [text, constrained] } }
+  const api = {
+    models: async () => business([assign.inputs[0], field]),
+    resolve: async spec => {
+      assert.equal(spec.objectId, assigned.target.id)
+      assert.equal(spec.related.relation, 'owns')
+      return { objects: id ? [{ type: 'user', id, name: id }] : [] }
+    },
+    objects: async (_, ids) => ids.map(id => ({ id, name: id })),
+  }
+  const { targetReader } = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => api } })('components/ProcessEditor/service.ts')
+  const args = assigned.args.map(arg => ({ ...arg, path: ['details', ...arg.path] }))
+  const { editor, current } = setup(t, processAction([{ ...assigned, args }]))
+  assert.ok(await editor.validate(targetReader()))
+  id = 'u2'
+  assert.equal(await editor.validate(targetReader()), false)
+  id = ''
+  assert.equal(await editor.validate(targetReader()), false)
+  assert.equal(readProcessValue(current.value)[0].args[0].value, 'u1')
 })
