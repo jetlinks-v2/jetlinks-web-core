@@ -103,8 +103,7 @@ watch(open, value => { if (!value) scrollPositions.clear() })
               <a-menu-item v-if="canUseSelf && !keyword" key="$self">
                 <div class="relation-selector__option"><ObjectTypeIcon :type-id="origin?.root.objectType" /><span class="relation-selector__label">{{ t('self', { name: origin?.label }) }}</span><CheckOutlined v-if="selfSelected" /></div>
               </a-menu-item>
-              <a-menu-item v-for="route in suggestions.filter(item => !keyword || item.label.includes(keyword))"
-                :key="route.key" :title="route.label">
+              <a-menu-item v-for="route in suggestions" :key="route.key" :title="route.label">
                 <div class="relation-selector__option"><span class="relation-selector__label">{{ route.label }}</span>
                   <span v-if="route.ambiguous" class="relation-selector__type">{{ t('ambiguous') }}</span></div>
               </a-menu-item>

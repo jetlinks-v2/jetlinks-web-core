@@ -144,6 +144,20 @@ test('返回旧层时迟到响应不覆盖当前位置；每层搜索可恢复',
   fixture.stop()
 })
 
+test('切换导航声明时仍可使用正在加载的类型名称', async t => {
+  const pending = deferred()
+  const api = catalog()
+  const { state, props, stop } = selector({}, { ...api, types: () => pending.promise })
+  t.after(stop)
+  state.setOpen(true)
+  props.options.navigation = { members: [] }
+  await flush()
+  state.setOpen(true)
+  pending.resolve(await api.types())
+  await flush()
+  assert.equal(state.rows.value.find(row => row.info.targetType === 'user').typeLabel, '人员')
+})
+
 test('目录失效与网络失败不同，重试恢复；切换语言丢弃旧目录', async () => {
   let english = false, unavailable = true
   const api = catalog()
@@ -311,6 +325,13 @@ test('按目标选择时保留设备自身与经设施的路径，引用只保�
   const via = state.suggestions.value[1]
   assert.equal(via.ambiguous, true)
   assert.ok(via.label.includes('采集设施'))
+  state.keyword.value = 'missing'
+  assert.equal(state.rows.value.length, 0)
+  assert.equal(state.suggestions.value.length, 0)
+  state.select(via.key)
+  assert.equal(updates.length, 0)
+  state.keyword.value = ' FACILITY '
+  assert.deepEqual(state.suggestions.value, [via])
   state.select(via.key)
   const value = updates[0]
   assert.deepEqual(value.related.next.next, { objectType: 'area', options: { reference: { providerId: 'space', property: 'effectiveAreaId' } } })
