@@ -127,3 +127,60 @@ test('relation and enum labels stay outside execution bindings and use the desti
   assert.deepEqual(roundTrip, saved)
   assert.equal(operationText(roundTrip, t, presentation('让{target}{action}{value:speed.now}')), '让机房的水泵把转速调到低速')
 })
+
+test('host saves accept complete drafts and preserve incomplete or cancelled edits', t => {
+  const { editor, current } = setup(t, sequenceAction([action]))
+  const saved = current.value
+  editor.editing.value = 0
+  assert.equal(editor.dirty.value, false)
+  editor.pending.value = { dirty: true }
+  assert.equal(editor.finishEditing(), false)
+  assert.equal(editor.dirty.value, true)
+  editor.editing.value = undefined
+  assert.equal(editor.dirty.value, false)
+  assert.equal(current.value, saved)
+  editor.editing.value = 0
+  editor.pending.value = { dirty: true, operation: { ...action, name: '启动', capability: 'start' } }
+  assert.equal(editor.finishEditing(), true)
+  assert.equal(editor.dirty.value, false)
+  assert.equal(editor.steps.value[0].capability, 'start')
+})
+
+test('known units and opaque source identities survive round trips and reject incompatible changes', () => {
+  const { matchesOperation } = load('components/ProcessEditor/model.ts')
+  const options = unit => operationOptions([{ providerId: 'control', metadata: { functions: [{
+    id: 'set', name: '设置', expands: { functionKind: 'action', automatable: true },
+    inputs: [{ id: 'value', name: '温度', valueType: { type: 'double', unit } }],
+  }] } }])
+  const roundTrip = arg => {
+    const group = sequenceAction([{ ...action, capability: 'set', args: [{ path: ['value'], name: '温度', ...arg }] }])
+    return readSequence(group.config, group.options)[0]
+  }
+  const fixed = roundTrip({ unit: '℃', value: 26 })
+  assert.ok(matchesOperation(fixed, options('℃')))
+  assert.equal(matchesOperation(fixed, options('℉')), false)
+  assert.equal(matchesOperation(fixed, options()), false)
+  assert.ok(matchesOperation(roundTrip({ value: 26 }), options('℃')))
+  const reading = { origin: ['sample', 'source.1'], id: 'sensor.t', path: ['items', 'sensor.t'], type: 'number', name: '温度', unit: '℃' }
+  const linked = roundTrip({ reading })
+  assert.ok(matchesOperation(linked, options('℃'), reading))
+  assert.equal(matchesOperation(linked, options('℃'), { ...reading, origin: ['sample', 'source.2'] }), false)
+})
+
+test('current target names come from the host without replacing the dynamic binding', () => {
+  const dynamic = { ...action, target: { type: 'pump', id: '$subject', name: '旧名称' } }
+  assert.equal(operationText(dynamic, t, undefined, undefined, '当前水泵'), '让当前水泵停止')
+  const related = { ...dynamic, target: { ...dynamic.target, related: { objectType: 'pump', relation: 'backup' }, relationNames: ['备用泵'] } }
+  assert.equal(operationText(related, t, undefined, undefined, '当前水泵'), '让当前水泵的备用泵停止')
+  assert.equal(sequenceAction([related]).config.targets.step1.objectId, '$subject')
+})
+
+test('save identifies an invalid step and clears the warning once that step is removed', async t => {
+  const { editor } = setup(t, sequenceAction([action, { ...action, capability: 'retired' }]))
+  const read = { actions: async () => [{ provider: 'control', capability: 'stop', fields: [] }] }
+  assert.equal(await editor.validate(read), false)
+  assert.equal(editor.validationIssue.value.index, 2)
+  editor.remove(1)
+  assert.equal(editor.validationIssue.value, undefined)
+  assert.ok(await editor.validate(read))
+})

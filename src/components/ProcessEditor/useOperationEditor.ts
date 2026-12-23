@@ -1,8 +1,9 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
-import { matchesOperation, operationFields, type Option } from './catalog'
+import { isNumber, isSafeNumber } from 'lossless-json'
+import { matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
 import { targetReader, type TriggerObject } from './service'
-import { type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
+import { SUBJECT, type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
 export function useOperationEditor(props: { initial?: Operation; target?: TriggerObject; reading?: Reading }) {
   const target = shallowRef<OperationTarget | undefined>(props.initial?.target)
@@ -11,7 +12,8 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   const loading = ref(false), unavailable = ref(false)
   const attempt = ref(0)
   watch([target, () => props.target, attempt], async ([selected, current], _, onCleanup) => {
-    if (selected && !isEqual(selected, draft.value?.target)) draft.value = undefined
+    // 更换目标后按提供者和功能标识复核已有输入。目标不兼容时必须重新选择。
+    if (selected && draft.value && !isEqual(selected, draft.value.target)) draft.value.target = selected
     options.value = []
     unavailable.value = false
     if (!selected) { loading.value = false; return }
@@ -20,7 +22,9 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     loading.value = true
     try {
       const items = await targetReader(current, request.signal).actions(selected)
-      if (!request.signal.aborted) options.value = items
+      if (request.signal.aborted) return
+      options.value = items
+      if (draft.value && active.value && fields.value && !isEqual(selected, props.initial?.target)) draft.value.name = active.value.name
     } catch {
       if (!request.signal.aborted) unavailable.value = true
     } finally {
@@ -28,9 +32,14 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     }
   }, { immediate: true })
   const active = computed(() => options.value.find(item => item.capability === draft.value?.capability && item.provider === draft.value?.provider))
-  const valid = computed(() => !!target.value && !loading.value && !unavailable.value && !!draft.value
-    && matchesOperation(draft.value, options.value, props.reading))
   const fields = computed(() => active.value && draft.value && operationFields(active.value, draft.value))
+  const invalid = computed(() => draft.value?.args.findIndex((arg, index) =>
+    !matchesArgument(arg, fields.value?.[index].input, props.reading)))
+  const valid = computed(() => !!target.value && !loading.value && !unavailable.value && !!fields.value && invalid.value === -1)
+  const dirty = computed(() => {
+    if (!props.initial && !draft.value && target.value?.id === SUBJECT && !target.value.related) return false
+    return !isEqual(draft.value, props.initial) || (!!target.value && !isEqual(target.value, props.initial?.target))
+  })
   function argument(field: Option['fields'][number], member?: string): Argument {
     const choice = field.choices.find(item => item.id === member) || field.choices[0]
     return { name: choice.name!, unit: choice.valueType.unit, path: field.nested ? [field.key, choice.id] : [field.key] }
@@ -48,8 +57,14 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   function setValue(arg: Argument, value: unknown) {
     delete arg.reading
     const field = fields.value?.find(item => item.key === arg.path[0])?.input
-    arg.unit = field?.valueType.unit
-    arg.valueLabel = field?.valueType.elements?.find(item => item.value === value)?.text
+    const spec = field?.valueType
+    if (spec?.unit) arg.unit = spec.unit
+    else delete arg.unit
+    if ((spec?.type === 'long' || spec?.type === 'decimal') && typeof value === 'string' && isNumber(value) && isSafeNumber(value))
+      value = Number(value)
+    const label = spec && scalarLabel(spec, value)
+    if (label) arg.valueLabel = label
+    else delete arg.valueLabel
     arg.value = typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number' ? value : undefined
   }
   function useReading(arg: Argument) {
@@ -60,6 +75,6 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   watch(options, items => {
     if (!draft.value && items.length === 1) choose(items[0])
   })
-  return { target, options, draft, choose, active, valid, fields,
+  return { target, options, draft, choose, active, dirty, valid, invalid, fields,
     loading, unavailable, refresh: () => attempt.value++, changeField, setValue, useReading }
 }

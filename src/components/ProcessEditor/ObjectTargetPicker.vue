@@ -9,7 +9,7 @@ import { isEqual } from 'lodash-es'
 import { loadTargetTypes, type TriggerObject } from './service'
 import { SUBJECT, targetSpec, type OperationTarget } from './sequence'
 
-const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject }>()
+const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject; inline?: boolean }>()
 const emit = defineEmits<{ change: [target?: OperationTarget] }>()
 const { t } = useI18n()
 const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || t('components.ProcessEditor.subject') }))
@@ -29,8 +29,15 @@ const origins = computed(() => {
 })
 const types = shallowRef<Awaited<ReturnType<typeof loadTargetTypes>>>([])
 const type = ref(target.value?.type)
-const picking = ref(!target.value)
 const pending = ref(false), failed = ref(false)
+const selector = ref<HTMLElement>()
+watch(pending, busy => {
+  if (busy || !selector.value) return
+  const inputs = selector.value.querySelectorAll('input:not([disabled])')
+  const input = inputs.item(type.value ? inputs.length - 1 : 0)
+  if (input instanceof HTMLElement) input.focus({ preventScroll: true })
+}, { flush: 'post' })
+const picking = ref(!target.value)
 const controller = new AbortController()
 async function loadTypes() {
   pending.value = true
@@ -65,27 +72,33 @@ watch([target, picking], ([value, open]) => emit('change', open ? undefined : va
 </script>
 
 <template>
-  <div v-if="!picking && target" class="operation-target">
-    <div class="target-heading">
+  <div v-if="!picking && target" class="operation-target" :class="{ inline }">
+    <div v-if="!inline" class="target-heading">
       <a-button type="link" size="small" @click="picking = true">{{ t('components.ProcessEditor.changeRoot') }}</a-button>
     </div>
-    <RelationSelector :value="selection" :options="origins" @change="pickPath" />
+    <RelationSelector :value="selection" :options="origins" :inline="inline" :default-open="inline" @change="pickPath">
+      <template v-if="inline" #footer>
+        <a-button type="link" size="small" @click="picking = true">
+          <AIcon type="SwapOutlined" />{{ t('components.ProcessEditor.switchTarget') }}
+        </a-button>
+      </template>
+    </RelationSelector>
   </div>
-  <div v-else class="operation-types">
-    <div class="target-heading">
+  <div v-else ref="selector" class="operation-types" :class="{ inline }">
+    <div v-if="(target && !inline) || (subject && canUseCurrent)" class="target-heading">
       <a-space>
         <a-button v-if="subject && canUseCurrent"
           type="link" size="small" @click="pickTarget(subject)">{{ subject.name }}</a-button>
-        <a-button v-if="target" type="link" size="small" @click="picking = false">{{ t('components.ProcessEditor.cancelChange') }}</a-button>
+        <a-button v-if="target && !inline" type="link" size="small" @click="picking = false">{{ t('components.ProcessEditor.cancelChange') }}</a-button>
       </a-space>
     </div>
     <a-spin v-if="pending" size="small" />
     <a-button v-else-if="failed" type="link" @click="loadTypes">{{ t('components.ProcessEditor.retry') }}</a-button>
     <template v-else-if="types.length">
-      <a-select v-model:value="type" show-search option-filter-prop="label" :options="types"
+      <a-select v-if="!inline || types.length > 1" v-model:value="type" :bordered="!inline" show-search option-filter-prop="label" :options="types"
         :placeholder="t('components.ProcessEditor.category')" />
       <ObjectReferenceSelect v-if="type" :key="type" mode="field" :reference="{ targetType: type }" required
-        :label="t('components.ProcessEditor.target')" @select="pickTarget" />
+        :label="t('components.ProcessEditor.target')" :placeholder="inline ? t('components.ProcessEditor.target') : undefined" @select="pickTarget" />
     </template>
     <a-empty v-else :description="t('components.ProcessEditor.emptyTargets')" />
   </div>
@@ -93,6 +106,10 @@ watch([target, picking], ([value, open]) => emit('change', open ? undefined : va
 
 <style scoped>
 .operation-types, .operation-target { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.operation-target.inline, .operation-types.inline { display: inline-flex; max-width: 100%; align-items: center; flex-wrap: wrap; vertical-align: baseline; }
+.operation-types.inline > .ant-select { min-width: 96px; max-width: 152px; }
+.operation-types.inline .object-reference-select { width: 160px; max-width: 100%; }
+.operation-types.inline .target-heading { order: 1; }
 .target-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 24px; }
 .target-heading :deep(.ant-btn) { padding: 0; }
 </style>

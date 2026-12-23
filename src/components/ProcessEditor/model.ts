@@ -1,6 +1,6 @@
 export { PROCESS_EXECUTOR, SUBJECT, readSequence, scalar, sequenceAction } from './sequence'
 export type { Operation, OperationTarget, Reading, ScalarType } from './sequence'
-export { acceptsReading, integerSource, matchesOperation, operationFields, operationOptions } from './catalog'
+export { inputField, scalarLabel, acceptsReading, integerSource, matchesOperation, operationFields, operationOptions } from './catalog'
 export { loadCatalogs, matchesGroup, targetReader } from './service'
 export type { TriggerObject } from './service'
 export { useProcessEditor } from './useProcessEditor'

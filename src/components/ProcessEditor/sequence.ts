@@ -9,7 +9,19 @@ export const LEGACY_AUTOMATION = 'scene:automatable'
 
 type Scalar = number | boolean | string
 export type ScalarType = SourceScalarType
-export interface Reading { path: string[]; eventId?: string; configId?: string; id: string; name: string; type: ScalarType; unit?: string; integer?: boolean }
+export interface Reading {
+  id: string
+  name: string
+  path: string[]
+  origin?: string[]
+  type: ScalarType
+  unit?: string
+  integer?: boolean
+  /** @deprecated 旧宿主的来源标签，新配置统一使用 origin。 */
+  eventId?: string
+  /** @deprecated 旧宿主的来源标签，新配置统一使用 origin。 */
+  configId?: string
+}
 export interface Argument {
   path: string[]
   name: string
@@ -68,8 +80,12 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
       fields: operation.args.map(arg => ({
         parameter: arg.path[0], name: arg.name,
         ...(!arg.reading && arg.unit && { unit: arg.unit }),
-        ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }), ...(arg.reading ? { source: arg.reading.name, field: { id: arg.reading.id, path: [...arg.reading.path] }, unit: arg.reading.unit || '', ...(arg.reading.integer && { integer: true }), ...(arg.reading.eventId ? { eventId: arg.reading.eventId } : {}),
-          ...(arg.reading.configId ? { configId: arg.reading.configId, outputId: arg.reading.id } : {}) } : {}),
+        ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }),
+        ...(arg.reading && {
+          source: arg.reading.name, unit: arg.reading.unit || '',
+          ...readingLabel(arg.reading),
+          ...(arg.reading.integer && { integer: true }),
+        }),
       })),
     }
     for (const [position, arg] of operation.args.entries()) {
@@ -101,6 +117,24 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
     config: { operation: 'execute', template, actions: bindings, parameters,
       ...(subject ? { subject } : {}), ...(Object.keys(targets).length ? { targets } : {}), ...(reliable === undefined ? {} : { reliable }), ...(reliable && validForMillis !== undefined ? { validForMillis } : {}) },
   } as const
+}
+
+// 兼容既有宿主和已保存的标签。新宿主只需提供不透明的来源标识。
+export function readingOrigin(reading: Reading) {
+  return reading.origin ?? (reading.configId ? ['metric', reading.configId] : reading.eventId ? ['event', reading.eventId] : undefined)
+}
+function readingLabel({ id, path, origin, eventId, configId }: Reading) {
+  return {
+    field: { id, path: [...path], ...(origin && { origin: [...origin] }) },
+    ...(!origin && eventId && { eventId }),
+    ...(!origin && configId && { configId, outputId: id }),
+  }
+}
+function legacyField(label: Dictionary, path: unknown[]): Dictionary | undefined {
+  if (label.field !== undefined) return
+  return label.configId !== undefined
+    ? { id: label.outputId, path: ['value'] }
+    : { id: path[1], path: [label.eventId ? 'data' : 'properties', path[1]] }
 }
 
 /** 只接受能逐字段往返的模板。高级分支、回调、未知参数或其他执行模式交还原入口。 */
@@ -175,20 +209,19 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
       else if (node.type === 'reference' && nonBlank(node.id)) {
         const param = parameters[node.id], value = template.parameters[node.id]
         if (!record(param) || !record(param.root) || !Array.isArray(param.root.path)
-          || !scalar(value) || !nonBlank(label.source) || (label.eventId !== undefined && !nonBlank(label.eventId))) return
-        const metric = nonBlank(label.configId) && nonBlank(label.outputId)
-        // 早期快捷配置未单独记录字段声明，按旧格式严格回读，不重写未知路径。
+          || !scalar(value) || !nonBlank(label.source)) return
         const field = label.field
-        const id = record(field) ? field.id : metric ? label.outputId : param.root.path[1]
-        if (!nonBlank(id) || (!metric && !validFieldKey(id)) || (metric && id !== label.outputId)) return
-        const sourcePath = field === undefined
-          ? (metric ? ['value'] : [label.eventId ? 'data' : 'properties', id])
-          : record(field) && field.path
-        if (!Array.isArray(sourcePath) || !sourcePath.length || !sourcePath.every(validFieldKey)
-          || !isEqual(sourcePath, param.root.path)) return
-        const reading: Reading = { id, path: sourcePath, name: label.source, type: typeof value as ScalarType,
+        const saved = record(field) ? field : legacyField(label, param.root.path)
+        if (!saved || !nonBlank(saved.id) || !Array.isArray(saved.path) || !saved.path.length
+          || !saved.path.every(validFieldKey) || !isEqual(saved.path, param.root.path)) return
+        const origin = saved.origin
+        if (origin !== undefined && (!Array.isArray(origin) || !origin.length || !origin.every(nonBlank))) return
+        if (label.configId !== undefined && (!nonBlank(label.configId) || label.outputId !== saved.id || origin)) return
+        if (label.eventId !== undefined && (!nonBlank(label.eventId) || label.configId || origin)) return
+        const reading: Reading = { id: saved.id, path: saved.path, name: label.source, type: typeof value as ScalarType,
           unit: typeof label.unit === 'string' ? label.unit : '' }
         if (label.integer === true && reading.type === 'number') reading.integer = true
+        if (origin) reading.origin = origin
         if (nonBlank(label.eventId)) reading.eventId = label.eventId
         if (nonBlank(label.configId)) reading.configId = label.configId
         args.push({ name: label.name, path, reading })

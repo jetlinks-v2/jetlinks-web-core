@@ -5,16 +5,16 @@ import { SUBJECT, type Operation, type OperationTarget } from './sequence'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 export type Word = 'target' | 'action' | number
-export type Part = { text: string; edit?: Word }
+export type Part = { text: string; edit?: Word; field?: boolean }
 export type UnitLabel = (id: string) => string | undefined
 type Registry = Map<string, ObjectPresentation>
 
-export function targetText(target: OperationTarget | undefined, t: Translate) {
+export function targetText(target: OperationTarget | undefined, t: Translate, subjectName?: string) {
   if (!target) return t('components.ProcessEditor.target')
-  const name = target.id === SUBJECT ? t('components.ProcessEditor.it') : target.name || t('components.ProcessEditor.target')
+  const name = target.id === SUBJECT ? subjectName || t('components.ProcessEditor.it') : target.name || t('components.ProcessEditor.target')
   if (!target.related) return name
   if (!target.relationNames?.length) return t('components.ProcessEditor.relatedTarget', { name })
-  const path = target.id === SUBJECT ? target.relationNames : [name, ...target.relationNames]
+  const path = target.id === SUBJECT && !subjectName ? target.relationNames : [name, ...target.relationNames]
   return path.join(t('components.ProcessEditor.possessive'))
 }
 
@@ -36,25 +36,25 @@ function interpolate(sentence: string, words: Map<string, Part>, required: Set<s
   if ([...required].every(key => seen.has(key))) return parts
 }
 
-export function operationParts(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel): Part[] {
+export function operationParts(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string): Part[] {
   const type = step.target.related ? selectionTargetType(step.target.related) : step.target.type
   const member = type && registry ? objectMemberPresentation({
     type, kind: 'action', providerId: step.provider, id: step.capability,
   }, registry) : undefined
   const words = new Map<string, Part>([
-    ['{target}', { text: targetText(step.target, t), edit: 'target' }],
+    ['{target}', { text: targetText(step.target, t, subjectName), edit: 'target' }],
     ['{action}', { text: step.name, edit: 'action' }],
   ])
   const required = new Set(words.keys())
   const fallback = [t('components.ProcessEditor.phrase', { target: '{target}', action: '{action}' })]
   step.args.forEach((arg, index) => {
     const field = '{field:' + arg.path[0] + '}', value = '{value:' + arg.path[0] + '}'
-    const unit = arg.unit && unitLabel ? unitLabel(arg.unit) : arg.unit
+    const unit = arg.unit && (unitLabel?.(arg.unit) || arg.unit)
     const text = arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
       : arg.value === undefined ? t('components.ProcessEditor.fill')
         : arg.valueLabel || (typeof arg.value === 'boolean' ? t('components.ProcessEditor.' + arg.value)
           : arg.value === '' ? '“”' : [arg.value, unit].filter(item => item !== undefined && item !== '').join(' '))
-    words.set(field, { text: arg.name, edit: arg.path.length > 1 ? index : undefined })
+    words.set(field, { text: arg.name, field: true, edit: arg.path.length > 1 ? index : undefined })
     words.set(value, { text, edit: index })
     required.add(value)
     if (arg.path.length > 1) required.add(field)
@@ -70,6 +70,6 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
   return interpolate(fallback.join(''), words, required) || [...words.values()]
 }
 
-export function operationText(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel) {
-  return operationParts(step, t, registry, unitLabel).map(part => part.text).join('')
+export function operationText(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string) {
+  return operationParts(step, t, registry, unitLabel, subjectName).map(part => part.text).join('')
 }

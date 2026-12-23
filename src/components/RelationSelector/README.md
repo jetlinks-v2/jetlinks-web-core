@@ -14,6 +14,7 @@
 - `value`：既有 `VariableObjectSpec`；固定起点可直接使用 `objectId`。`related.next` 支持多层，反向保存在本段 `options.reverse`。
 - `options.origins`：由调用方声明的起点。相同类型的不同变量分别使用不同 key，按真实根身份回显。
 - `options.targetTypes`：允许的终点类型；省略允许任意类型，空数组不允许提交终点。零跳与同类型重复均可表达。
+- 在句中选择时可传 `inline` 收起边框和清空按钮，传 `defaultOpen` 在挂载时展开。可用 `footer` 插槽补充切换起点等入口。普通表单的选择与清空行为保持不变。
 - `disabled` / `readonly`：不可修改，不打开浮层。
 - 事件：`update:value`、`change`；清空输出 `undefined`。不会在未完成路径时发出更新。
 - 多跳：选到合法终点自动完成；重开后可从底部“继续查找”进入更多层。面包屑支持回到前面换选，搜索仅筛选当前层。

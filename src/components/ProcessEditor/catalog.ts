@@ -2,7 +2,7 @@ import { isEqual } from 'lodash-es'
 import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectFunctionMetadata, ObjectPropertyMetadata } from '../../object-capability/types'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
-import { LEGACY_AUTOMATION, scalar, validFieldKey, type Operation, type Reading } from './sequence'
+import { LEGACY_AUTOMATION, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
 
 export interface Option {
   provider: string
@@ -16,11 +16,17 @@ export interface Option {
 }
 
 // 选择、回显和参数校验使用同一组类型化的编码，不改写原始模型。
-function inputField(field: ObjectPropertyMetadata): ObjectPropertyMetadata {
+export function inputField(field: ObjectPropertyMetadata): ObjectPropertyMetadata {
   const spec = field.valueType
+  if (spec.type === 'boolean') return { ...field, valueType: { ...spec, trueValue: true, falseValue: false } }
   if (spec.type !== 'enum' || !spec.elements) return field
   const elements = spec.elements.map(item => ({ ...item, value: sourceEnumCode(spec, item.value) }))
   return { ...field, valueType: { ...spec, elements } }
+}
+
+export function scalarLabel(spec: ObjectPropertyMetadata['valueType'], value: unknown) {
+  if (spec.type === 'enum') return spec.elements?.find(item => item.value === value)?.text
+  if (typeof value === 'boolean') return value ? spec.trueText : spec.falseText
 }
 
 function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMetadata[]) {
@@ -107,22 +113,26 @@ export function matchesOperation(operation: Operation, options: Option[], readin
   const option = options.find(item => item.provider === operation.provider && item.capability === operation.capability)
   if (!option || (reliable && !option.reliable)) return false
   const fields = operationFields(option, operation)
-  return !!fields && operation.args.every((arg, index) => {
-    const field = fields[index].input
-    if (!field) return false
-    if (arg.reading) return !!reading && arg.reading.configId === reading.configId && arg.reading.eventId === reading.eventId && arg.reading.id === reading.id && isEqual(arg.reading.path, reading.path) && arg.reading.type === reading.type
-      && (arg.reading.unit || '') === (reading.unit || '') && acceptsReading(field, reading)
-    const value = arg.value, spec = field.valueType
-    if (!scalar(value, spec.type) || typeof value !== sourceScalarType(spec) || value === '') return false
-    if (spec.type === 'enum') return spec.elements?.some(item => item.value === value)
-    if (typeof value === 'number') {
-      if (typeof spec.scale === 'number') {
-        const [digits, exponent] = String(value).split('e')
-        const decimals = (digits.split('.')[1]?.length || 0) - Number(exponent || 0)
-        if (decimals > spec.scale) return false
-      }
-      return (spec.min == null || value >= Number(spec.min)) && (spec.max == null || value <= Number(spec.max))
+  return !!fields && operation.args.every((arg, index) => matchesArgument(arg, fields[index].input, reading))
+}
+
+export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, reading?: Reading) {
+  if (!field) return false
+  if (arg.reading) return !!reading && isEqual(readingOrigin(arg.reading), readingOrigin(reading))
+    && arg.reading.id === reading.id && isEqual(arg.reading.path, reading.path) && arg.reading.type === reading.type
+    && (arg.reading.unit || '') === (reading.unit || '') && acceptsReading(field, reading)
+  // 无单位快照的旧配置仍可编辑。已记录的单位不能被当前元数据静默改写。
+  if (arg.unit && arg.unit !== field.valueType.unit) return false
+  const value = arg.value, spec = field.valueType
+  if (!scalar(value, spec.type) || typeof value !== sourceScalarType(spec) || value === '') return false
+  if (spec.type === 'enum') return spec.elements?.some(item => item.value === value)
+  if (typeof value === 'number') {
+    if (typeof spec.scale === 'number') {
+      const [digits, exponent] = String(value).split('e')
+      const decimals = (digits.split('.')[1]?.length || 0) - Number(exponent || 0)
+      if (decimals > spec.scale) return false
     }
-    return true
-  })
+    return (spec.min == null || value >= Number(spec.min)) && (spec.max == null || value <= Number(spec.max))
+  }
+  return true
 }

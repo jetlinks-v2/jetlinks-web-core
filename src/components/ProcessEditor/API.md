@@ -13,7 +13,7 @@
 
 - 通用业务组件 · 保留 · [源码和类型](ObjectTargetPicker.vue) · 全局 —
 - 类型　`InstanceType<typeof ObjectTargetPicker>['$props']`
-- Props　`initial?: OperationTarget`、`target?: TriggerObject`
+- Props　`initial?: OperationTarget`、`target?: TriggerObject`、`inline?: boolean`
 - Emits　`change(target?: OperationTarget | undefined)`
 - Slots　—
 - Expose　—
@@ -35,11 +35,11 @@ import { ObjectTargetPicker } from '@jetlinks-web-core/components'
 
 - 通用业务组件 · 保留 · [源码和类型](ProcessEditor.vue) · 全局 —
 - 类型　`InstanceType<typeof ProcessEditor>['$props']`
-- Props　`prefix?: string`、`unitLabel?: UnitLabel`、`editor: { editing: Ref<number | undefined, number | undefined>; current: Readonly<Ref<ProcessValue | undefined, ProcessValue | undefined>>; ... 14 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
+- Props　`prefix?: string`、`unitLabel?: UnitLabel`、`editor: { editing: Ref<number | undefined, number | undefined>; pending: ShallowRef<StepDraft | undefined, StepDraft | undefined>; incomplete: Ref<...>; ... 18 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
 - Emits　—
 - Slots　`before`、`tools`
 - Expose　—
-- 使用注意　用 useProcessEditor 管理草稿，宿主在保存前调用 validate 复核最新对象能力。未检测到内置请求、存储或订阅。
+- 使用注意　用 useProcessEditor 管理草稿，保存前先以 finishEditing 接收完整步骤，再以 validate 复核最新对象能力。未检测到内置请求、存储或订阅。
 - 引用　[modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue L36](../../../../modules/rule-engine-manager-ui/views/SceneLinkage/editor/index.vue#L36)（模块）
 
 ```ts
@@ -57,7 +57,7 @@ import { ProcessEditor } from '@jetlinks-web-core/components'
 
 - 通用业务组件 · 保留 · [源码和类型](ProcessPhrase.vue) · 全局 —
 - 类型　`InstanceType<typeof ProcessPhrase>['$props']`
-- Props　`text: string`、`prefix?: string`、`expanded?: boolean`、`readonly?: boolean`、`disabled?: boolean`、`removable?: boolean`
+- Props　`text: string`、`prefix?: string`、`suffix?: string`、`expanded?: boolean`、`readonly?: boolean`、`disabled?: boolean`、`removable?: boolean`
 - Emits　`remove()`、`edit()`
 - Slots　—
 - Expose　—

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, ref, watch, type PropType } from 'vue'
+import { computed, getCurrentInstance, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CloudEmpty from '../CloudEmpty/index.vue'
 import { Form } from 'ant-design-vue'
@@ -14,6 +14,8 @@ const props = defineProps({
   options: { type: Object as PropType<RelationSelectorOptions>, required: true },
   disabled: Boolean,
   readonly: Boolean,
+  inline: Boolean,
+  defaultOpen: Boolean,
 })
 const emit = defineEmits<{
   (event: 'update:value', value?: VariableObjectSpec): void
@@ -61,10 +63,11 @@ watch(loading, async value => {
   listRef.value?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
 })
 watch(open, value => { if (!value) scrollPositions.clear() })
+onMounted(() => { if (props.defaultOpen) setOpen(true) })
 </script>
 
 <template>
-  <div class="relation-selector" :class="{ 'is-disabled': disabled, 'is-invalid': invalid }">
+  <div class="relation-selector" :class="{ 'is-disabled': disabled, 'is-invalid': invalid, 'is-inline': inline }">
     <a-popover :open="open" trigger="click" placement="bottomLeft" :destroy-tooltip-on-hide="true" @open-change="setOpen">
       <template #content>
         <section :id="popupId" class="relation-selector__popup" :aria-label="t('placeholder')" @keydown.esc.stop="setOpen(false)">
@@ -117,6 +120,7 @@ watch(open, value => { if (!value) scrollPositions.clear() })
           <a-button v-if="canContinue && !loading && !failed" type="text" class="relation-selector__continue" @click="continueFromSaved">
             {{ t('continueFrom', { name: labels.at(-1) }) }} <RightOutlined />
           </a-button>
+        <slot name="footer" />
         </section>
       </template>
       <a-button class="relation-selector__trigger" :disabled="disabled || readonly || !options.origins.length" role="combobox" :aria-expanded="open" :aria-controls="popupId" aria-haspopup="menu" :title="summary" @keydown.down.prevent="setOpen(true)">
@@ -125,7 +129,7 @@ watch(open, value => { if (!value) scrollPositions.clear() })
         <DownOutlined class="relation-selector__down" />
       </a-button>
     </a-popover>
-    <a-button v-if="value && !disabled && !readonly" type="text" size="small" class="relation-selector__clear" :title="t('clear')" :aria-label="t('clear')" @click.stop="clear"><CloseCircleFilled /></a-button>
+    <a-button v-if="!inline && value && !disabled && !readonly" type="text" size="small" class="relation-selector__clear" :title="t('clear')" :aria-label="t('clear')" @click.stop="clear"><CloseCircleFilled /></a-button>
   </div>
 </template>
 
@@ -135,6 +139,8 @@ watch(open, value => { if (!value) scrollPositions.clear() })
 .relation-selector.is-disabled { background: var(--color-jet-bg-layout, #f5f5f5); }
 .relation-selector.is-invalid { border-color: var(--color-jet-warning, #faad14); }
 .relation-selector__trigger.ant-btn { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 34px; padding: 0 11px; border: 0; background: transparent; box-shadow: none; text-align: left; color: inherit; }
+.relation-selector.is-inline { display: inline-flex; width: auto; max-width: 100%; border: none; background: transparent; vertical-align: baseline; }
+.relation-selector.is-inline .relation-selector__trigger { padding: 0 3px; height: auto; gap: 4px; font: inherit; color: var(--color-jet-primary, #1677ff); }
 .relation-selector__summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .relation-selector__summary.is-placeholder, .relation-selector__down, .relation-selector__clear { color: var(--color-jet-text-description, #8c8c8c); }
 .relation-selector__down { font-size: 11px; }

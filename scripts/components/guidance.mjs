@@ -145,7 +145,7 @@ PanelCollapseButton|控制分栏折叠与展开|整套面板用 ResponsiveSplitt
 PanelResizeHandle|按尺寸限制拖动分隔条|常规分栏用 Splitter
 Player|按协议选择媒体播放器并公开播放控制|画布与仪表盘用 DashBoardCanvas|保留|视频、流和叠加绘制由播放 hooks 释放，接口由模块提供
 ProcessPhrase|共用句子中可编辑、可移除的词组，保留词组与连接词的断行关系|需要单独保存字段用 InlineEditForm
-ProcessEditor|按顺序配置对象操作及其参数，确认后只更新宿主草稿|立即调用单个操作用 ObjectOperationPanel|保留|用 useProcessEditor 管理草稿，宿主在保存前调用 validate 复核最新对象能力
+ProcessEditor|按顺序配置对象操作及其参数，确认后只更新宿主草稿|立即调用单个操作用 ObjectOperationPanel|保留|用 useProcessEditor 管理草稿，保存前先以 finishEditing 接收完整步骤，再以 validate 复核最新对象能力
 QuickFilterSidebar|把分组快捷项与 ConditionFilter 条件同步|自由组合条件用 ConditionFilter|拆分
 RegistryComponent|按 pageCode 与 code 合并本地注册项和插槽|远程模块加载用 RemoteComponent|保留|依赖路由、注册表和稳定 key，保留扩展顺序
 RelationSelector|选择关系起点、方向和关联对象|只选对象用 ObjectNavigator

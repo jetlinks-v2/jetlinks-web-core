@@ -1,10 +1,15 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
-import { loadCatalogs, matchesGroup, reliabilityIssue, targetReader, targetSetKey, type TriggerObject } from './service'
+import { loadCatalogs, groupIssue, targetReader, targetSetKey, type TriggerObject } from './service'
 import { readSequence, sequenceAction, type Operation, type Reading } from './sequence'
 
 export interface ProcessValue {
   config?: Record<string, unknown> & { template?: { id?: string }; reliable?: boolean; validForMillis?: number }
   options?: Record<string, unknown>
+}
+
+export interface StepDraft {
+  dirty: boolean
+  operation?: Operation
 }
 
 export interface ProcessEditorOptions {
@@ -23,18 +28,24 @@ export function useProcessEditor({
   supported = ref(true), hostReliable = ref(false), templateId,
 }: ProcessEditorOptions) {
   const editing = ref<number>()
+  const pending = shallowRef<StepDraft>()
+  const incomplete = ref(false)
+  const dirty = computed(() => !!pending.value?.dirty)
+  watch(editing, () => { pending.value = undefined; incomplete.value = false }, { flush: 'sync' })
   const steps = computed(() => current.value ? readSequence(current.value.config, current.value.options) : [])
   const editable = computed(() => supported.value && !!steps.value)
   watch([current, editable], () => { editing.value = undefined }, { flush: 'sync' })
   const reliable = computed(() => current.value?.config?.reliable === true)
   // 能力预览只在目标集合改变时刷新。保存和启用必须独立读取最新声明。
   const preview = shallowRef<Awaited<ReturnType<typeof loadCatalogs>>>()
+  const validationIssue = shallowRef<{ reason: string; index?: number; name?: string }>()
+  watch([current, target, reading], () => { validationIssue.value = undefined }, { flush: 'sync' })
   const checking = ref(false)
   const issue = computed(() => {
     if (!hostReliable.value || !supported.value) return { reason: 'noHost' }
     if (checking.value) return { reason: 'checking' }
     if (!steps.value || !preview.value) return { reason: 'catalogFailed' }
-    return reliabilityIssue(steps.value, preview.value, reading.value)
+    return groupIssue(steps.value, preview.value, reading.value, true)
   })
   const canSubmitReliably = computed(() => !issue.value)
   watch(() => hostReliable.value && supported.value && steps.value?.length && JSON.stringify([targetSetKey(steps.value), target.value]), async (targets, _, onCleanup) => {
@@ -90,6 +101,16 @@ export function useProcessEditor({
     next[editing.value] = operation
     replace(next)
   }
+  function finishEditing() {
+    if (editing.value === undefined) return true
+    if (!pending.value?.operation) {
+      incomplete.value = true
+      return false
+    }
+    if (dirty.value) apply(pending.value.operation)
+    else editing.value = undefined
+    return editing.value === undefined
+  }
   function move(index: number, by: number) {
     const next = [...(steps.value || [])]
     if (editing.value !== undefined || !next[index] || !next[index + by]) return
@@ -112,12 +133,16 @@ export function useProcessEditor({
       if (editing.value !== undefined || origin !== target.value || source !== reading.value
         || group !== steps.value || !supported.value || (reliable.value && !hostReliable.value)) return false
       preview.value = catalogs
-      return matchesGroup(group, catalogs, reading.value, reliable.value)
+      validationIssue.value = groupIssue(group, catalogs, reading.value, reliable.value)
+      return !validationIssue.value
     } catch {
-      if (group === steps.value) preview.value = undefined
+      if (group === steps.value) {
+        preview.value = undefined
+        validationIssue.value = { reason: 'catalogFailed' }
+      }
       return false
     }
   }
-  return { editing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
-    reliable, canSubmitReliably, issue, checking, setReliable, setValidity }
+  return { editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
+    reliable, canSubmitReliably, issue, validationIssue, checking, setReliable, setValidity }
 }

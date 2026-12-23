@@ -1,13 +1,14 @@
 <script setup lang="ts">
-defineProps<{ text: string; prefix?: string; expanded?: boolean; readonly?: boolean; disabled?: boolean; removable?: boolean }>()
+defineProps<{ text: string; prefix?: string; suffix?: string; expanded?: boolean; readonly?: boolean; disabled?: boolean; removable?: boolean }>()
 defineEmits<{ edit: []; remove: [] }>()
 </script>
 
 <template>
   <span class="process-phrase">
-    <template v-if="prefix">{{ prefix }}</template>
+    <span v-if="prefix" class="phrase-prefix">{{ prefix }}</span>
     <span v-if="readonly">{{ text }}</span>
     <button v-else type="button" class="process-word" :aria-expanded="expanded" :disabled="disabled" @click="$emit('edit')">{{ text }}</button>
+    <span v-if="suffix">{{ suffix }}</span>
     <button v-if="removable && !disabled" class="phrase-remove" type="button"
       :aria-label="$t('components.ProcessEditor.delete') + ' ' + text" @click="$emit('remove')">
       <AIcon type="CloseOutlined" />
@@ -16,9 +17,10 @@ defineEmits<{ edit: []; remove: [] }>()
 </template>
 
 <style scoped>
-.process-phrase { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.process-phrase { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: baseline; }
+.phrase-prefix { flex: 0 1 auto; min-width: 0; margin-inline-end: 2px; }
 .process-word {
-  max-width: 100%;
+  min-width: 0; max-width: 100%;
   display: inline; background: transparent; cursor: pointer; padding: 2px; border: none; font: inherit; line-height: 1.6; color: var(--jet-theme-primary, var(--ant-color-primary)); text-decoration: underline dotted;
   text-underline-offset: 5px; text-decoration-thickness: 1px; white-space: normal; overflow-wrap: anywhere; text-align: start;
 }

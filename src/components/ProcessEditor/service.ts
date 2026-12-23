@@ -2,7 +2,7 @@ import { selectionTargetType } from '@jetlinks-web-core/components/RelationSelec
 import { sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
-import { matchesOperation, operationOptions, type Option } from './catalog'
+import { inputField, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget } from './sequence'
 
 export async function loadTargetTypes(signal: AbortSignal) {
@@ -56,20 +56,20 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
       return operationOptions(await models(target), legacy)
     },
-    async properties(target: OperationTarget) {
-      return propertyOptions(target, await models(target))
+    async properties(target: OperationTarget, includeMetadata = false) {
+      return propertyOptions(target, await models(target), includeMetadata)
     },
   }
 }
 
-function propertyOptions(target: OperationTarget, models: ObjectProviderModel[]) {
+function propertyOptions(target: OperationTarget, models: ObjectProviderModel[], includeMetadata: boolean) {
   return models.flatMap(model => model.status === 'unavailable' ? [] : (model.metadata.properties || []).flatMap(property => {
     const access = property.expands?.dataAccess
     if (property.expands?.objectSampleAccess !== true && (!access || typeof access !== 'object'
       || Array.isArray(access) || !Object.keys(access).length)) return []
     const valueType = sourceScalarType(property.valueType)
     if (!valueType || !model.providerId || !property.id) return []
-    return [{ object: targetSpec(target), memberProvider: model.providerId, property: property.id, valueType,
+    return [{ ...(includeMetadata && { metadata: inputField(property) }), object: targetSpec(target), memberProvider: model.providerId, property: property.id, valueType,
       label: property.name || property.id, unit: property.valueType.unit, rootName: target.name,
       ...(target.relationNames?.length && { relationNames: target.relationNames }),
       ...(target.id === SUBJECT && target.subjectKey ? { subjectKey: target.subjectKey } : {}) }]
@@ -87,19 +87,18 @@ export async function loadCatalogs(steps: Operation[], read = targetReader()) {
     [key, await read.actions(step.target, step.legacyAutomation)] as const)))
 }
 
-export function reliabilityIssue(steps: Operation[], catalogs: Map<string, Option[]>, reading?: Reading) {
+export function groupIssue(steps: Operation[], catalogs: Map<string, Option[]>, reading: Reading | undefined, reliable: boolean) {
   for (const [index, step] of steps.entries()) {
     const options = catalogs.get(targetKey(step)) || []
     const option = options.find(item => item.provider === step.provider && item.capability === step.capability)
     const reason = !option ? 'unavailableStep'
       : !matchesOperation(step, [option], reading) ? 'changedInput'
-      : option.invalidLookup ? 'invalidLookup'
-      : !option.reliable ? 'noRecovery' : undefined
+      : reliable && option.invalidLookup ? 'invalidLookup'
+      : reliable && !option.reliable ? 'noRecovery' : undefined
     if (reason) return { reason, index: index + 1, name: step.name }
   }
 }
 
 export function matchesGroup(steps: Operation[], catalogs: Map<string, Option[]>, reading: Reading | undefined, reliable: boolean) {
-  if (reliable) return !reliabilityIssue(steps, catalogs, reading)
-  return steps.every(step => matchesOperation(step, catalogs.get(targetKey(step)) || [], reading))
+  return !groupIssue(steps, catalogs, reading, reliable)
 }
