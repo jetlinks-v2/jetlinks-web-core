@@ -78,7 +78,7 @@
               <img
                 style="width: 2rem; height: 2rem"
                 :alt="item.name"
-                :src="item.logoUrl || iconMap.get(item.provider) || defaultImg"
+                :src="resolveSsoIcon(item)"
               />
             </div>
             <Popover
@@ -101,11 +101,7 @@
                       <img
                         style="width: 2rem; height: 2rem"
                         :alt="item.name"
-                        :src="
-                          item.logoUrl ||
-                          iconMap.get(item.provider) ||
-                          defaultImg
-                        "
+                        :src="resolveSsoIcon(item)"
                       />
                       <j-ellipsis style="width: calc(100%); margin: 0.3125rem auto">
                         {{ item.name }}
@@ -133,7 +129,7 @@ import { Form, FormItem, Button, Divider, Popover, Input, InputPassword } from '
 import Remember from './remember.vue'
 import { rules } from './util'
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
-import { ssoIconMap as iconMap, defaultSsoIcon as defaultImg } from '@jetlinks-web-core/utils/sso-icon'
+import { resolveSsoIcon } from '@jetlinks-web-core/utils/sso-icon'
 import { useReloginForm } from './useReloginForm'
 
 defineOptions({ name: 'LoginRight' })

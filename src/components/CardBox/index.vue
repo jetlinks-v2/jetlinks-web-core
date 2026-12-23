@@ -42,7 +42,7 @@
                   :width="80"
                   :height="80"
                   v-if="imgUrl"
-                  :src="imgUrl"
+                  :src="getFileReadUrl(imgUrl)"
               />
             </slot>
           </div>
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import {getHexColor} from '@jetlinks-web-core/components/base/BadgeStatus/color';
 import {useSlots, type PropType} from 'vue';
 import i18n from '@jetlinks-web-core/locales';

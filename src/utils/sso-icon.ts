@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import standalone from '@jetlinks-web-core/assets/apply/internal-standalone.png'
 import dingtalk from '@jetlinks-web-core/assets/bindPage/dingtalk.png'
 import wechat from '@jetlinks-web-core/assets/bindPage/wechat-webapp.png'
@@ -25,4 +26,4 @@ export const defaultSsoIcon = standalone
 
 /** 解析一个 SSO 应用的展示图标：优先接口返回的 logoUrl，其次 provider 映射，最后兜底图。 */
 export const resolveSsoIcon = (item?: { provider?: string; logoUrl?: string } | null) =>
-  item?.logoUrl || ssoIconMap.get(String(item?.provider)) || defaultSsoIcon
+  getFileReadUrl(item?.logoUrl) || ssoIconMap.get(String(item?.provider)) || defaultSsoIcon

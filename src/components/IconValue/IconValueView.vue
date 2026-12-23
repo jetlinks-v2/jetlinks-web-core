@@ -5,7 +5,7 @@
     :style="boxCss"
     aria-hidden="true"
   >
-    <img v-if="parsed.kind === 'image'" class="icon-value-view__img" :src="parsed.url" alt="" />
+    <img v-if="parsed.kind === 'image'" class="icon-value-view__img" :src="getFileReadUrl(parsed.url)" alt="" />
     <div
       v-else-if="parsed.kind === 'color'"
       class="icon-value-view__solid"
@@ -26,6 +26,7 @@
 import { computed } from 'vue'
 import { useIconfontSymbols } from '../IconLibrary/useIconfontSymbols'
 import { parseIconValue } from './iconValue'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 
 const props = withDefaults(
   defineProps<{

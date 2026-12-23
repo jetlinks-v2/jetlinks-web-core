@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang='ts'>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
 import { captchaConfig, codeUrl, getOAuth2, initApplication, authLogin, encryptionConfig } from '@jetlinks-web-core/api/login'
 import { settingDetail } from '@jetlinks-web-core/api/system/basis'
@@ -276,8 +277,8 @@ const getSettingDetail = () => {
   settingDetail('front').then((res: any) => {
     if (res.success) {
       const ico: any = document.querySelector('link[rel="icon"]');
-      ico.href = resolvePublicAssetUrl(res.result.ico);
-      headerImg.value = resolvePublicAssetUrl(res.result.logo)
+      ico.href = getFileReadUrl(resolvePublicAssetUrl(res.result.ico));
+      headerImg.value = getFileReadUrl(resolvePublicAssetUrl(res.result.logo))
       if (res.result.title) {
         document.title = $t('auth.index.559799-6', [res.result.title]);
       } else {

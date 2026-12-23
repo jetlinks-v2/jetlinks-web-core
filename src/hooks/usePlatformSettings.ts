@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { componentsRegistry } from '@jetlinks-web-core/utils/components-registry'
@@ -45,8 +46,8 @@ export function usePlatformSettings(
   }, { flush: 'sync' })
   const disabled = computed(() => !canEdit())
   const assets = computed(() => ({
-    logo: resolvePublicAssetUrl(model.logo || 'images/login/logo.png'),
-    ico: resolvePublicAssetUrl(model.ico || model.logo || 'favicon.ico'),
+    logo: getFileReadUrl(resolvePublicAssetUrl(model.logo || 'images/login/logo.png')),
+    ico: getFileReadUrl(resolvePublicAssetUrl(model.ico || model.logo || 'favicon.ico')),
     background: hidden.value.includes('background') ? '' : resolveLoginBackground(model.background).image,
   }))
 

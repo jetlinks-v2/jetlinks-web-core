@@ -11,7 +11,7 @@
         <div class="accounts">
           <template v-if="user && !usePassword">
             <div class="identity">
-              <a-avatar :size="40" :src="user.avatar || logo" />
+              <a-avatar :size="40" :src="getFileReadUrl(user.avatar) || logo" />
               <small>{{ t('Sso.current') }}</small>
               <strong>{{ user.name || user.username }}</strong>
               <span v-if="user.name && user.name !== user.username">{{ user.username }}</span>
@@ -19,7 +19,7 @@
             <AIcon type="LinkOutlined" class="connector" aria-hidden="true" />
           </template>
           <div class="identity">
-            <a-avatar :size="40" :src="info.result?.avatar || providerIcon" />
+            <a-avatar :size="40" :src="getFileReadUrl(info.result?.avatar) || providerIcon" />
             <small>{{ t('Sso.thirdParty') }}</small>
             <strong>{{ info.result?.name || info.result?.userId || appName }}</strong>
             <span v-if="info.result?.name && info.result.userId">{{ info.result.userId }}</span>
@@ -57,6 +57,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import AuthorizationCard from '@jetlinks-web-core/views/sso/authorize/AuthorizationCard.vue'
 import logo from '@jetlinks-web-core/assets/bindPage/jetlinksLogo.png'
 import wechat from '@jetlinks-web-core/assets/bindPage/wechat-webapp.png'

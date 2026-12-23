@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import { UploadInfoType } from './typing'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {FileStaticPath} from '@jetlinks-web-core/api/comm'
@@ -52,7 +53,7 @@ const props = defineProps({
   }
 })
 
-const displayImgSrc = computed(() => resolvePublicAssetUrl(props.imgSrc))
+const displayImgSrc = computed(() => getFileReadUrl(resolvePublicAssetUrl(props.imgSrc)))
 
 // 上传框接收类型
 const accept = computed(() => {

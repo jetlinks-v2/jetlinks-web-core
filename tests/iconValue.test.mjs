@@ -28,7 +28,10 @@ const component = (name, dependencies) => {
 }
 const values = evaluate(readFileSync(resolve(directory, 'iconValue.ts'), 'utf8'))
 const { parseIconValue } = values
-const View = component('IconValueView.vue', { './iconValue': values })
+const View = component('IconValueView.vue', {
+  './iconValue': values,
+  '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
+})
 const AIcon = require('@jetlinks-web/components/lib/Icon/icon.js').default
 
 async function renderView(value) {

@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import { getDetails_api, preprocessorExists, settingDetail, systemVersion } from '@jetlinks-web-core/api/system/basis'
@@ -189,7 +190,7 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
    * @param url
    */
   const changeIco = (url: string) => {
-    const resolvedUrl = resolvePublicAssetUrl(url)
+    const resolvedUrl = getFileReadUrl(resolvePublicAssetUrl(url))
     ico.value = resolvedUrl
     const icoDom: any = document.querySelector('link[rel="icon"]')!
     if (!icoDom) return
@@ -200,27 +201,16 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     document.title = value
   }
 
-  const setDocumentTitle = () => {
-    const _data = systemInfo.value['front']
-    if (_data) {
-      const ico: any = document.querySelector('link[rel="icon"]')
-      if (!ico) return
-      ico.href = resolvePublicAssetUrl(_data.ico)
-      document.title = _data.title || ''
-    }
-  }
-
   const handleFront = (_value: any, userThemeStyle?: ThemeStyleKey, persistPreferences = true) => {
     if (!_value) return
     const title = resolveLayoutTitle(_value.title)
     layout.title = title
-    layout.logo = resolvePublicAssetUrl(_value.logo)
+    layout.logo = getFileReadUrl(resolvePublicAssetUrl(_value.logo))
     layout.layout = normalizeLayoutMode(_value.layout)
     const frontThemeStyle = userThemeStyle || normalizeThemeStyle(_value.headerTheme)
     // localStorage 只负责接口返回前的首屏主题；登录后用户设置优先，系统设置兜底。
     changeThemeStyle(frontThemeStyle, getThemeStylePrimaryColor(frontThemeStyle), persistPreferences)
     changeIco(_value.ico)
-    setDocumentTitle()
     changeTitle(title)
   }
 
