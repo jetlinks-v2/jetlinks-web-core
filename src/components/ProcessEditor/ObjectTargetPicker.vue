@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import ObjectReferenceSelect from '../ObjectOverview/ObjectReferenceSelect.vue'
+import type { ObjectReference } from '../../object-capability/types'
+import { RelationSelector, type RelationSelectorOrigin, type VariableObjectSpec } from '../RelationSelector'
+import { useI18n } from 'vue-i18n'
+import { OBJECT_SELECTION_MAX_STEPS } from '@jetlinks-web-core/components/RelationSelector/path'
+import { isEqual } from 'lodash-es'
+import { loadTargetTypes, type TriggerObject } from './service'
+import { SUBJECT, targetSpec, type OperationTarget } from './sequence'
+
+const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject }>()
+const emit = defineEmits<{ change: [target?: OperationTarget] }>()
+const { t } = useI18n()
+const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: t('components.ProcessEditor.subject') }))
+const target = shallowRef<OperationTarget | undefined>(props.initial || subject.value)
+const canUseCurrent = computed(() => subject.value && (target.value?.id !== SUBJECT || target.value.related
+  || target.value.type !== subject.value.type || target.value.subjectKey !== subject.value.subjectKey
+  || target.value.subjectTypeKey !== subject.value.subjectTypeKey))
+const selection = computed(() => target.value && targetSpec(target.value))
+const origins = computed(() => {
+  const root = target.value
+  const items: RelationSelectorOrigin[] = root ? [{
+    key: root.id,
+    label: root.id === SUBJECT ? t('components.ProcessEditor.subject') : root.name || t('components.ProcessEditor.target'),
+    root: { objectType: root.type, objectId: root.id },
+  }] : []
+  return { origins: items, maxSteps: OBJECT_SELECTION_MAX_STEPS }
+})
+const types = shallowRef<Awaited<ReturnType<typeof loadTargetTypes>>>([])
+const type = ref(target.value?.type)
+const picking = ref(!target.value)
+const pending = ref(false), failed = ref(false)
+const controller = new AbortController()
+async function loadTypes() {
+  pending.value = true
+  failed.value = false
+  try {
+    types.value = await loadTargetTypes(controller.signal)
+    if (!types.value.some(item => item.value === type.value)) {
+      type.value = types.value.length === 1 ? types.value[0].value : undefined
+    }
+  } catch { failed.value = true }
+  finally { pending.value = false }
+}
+function pickTarget(value: ObjectReference | null) {
+  if (!value) return
+  target.value = value
+  type.value = value.type
+  picking.value = false
+}
+function pickPath(value?: VariableObjectSpec) {
+  if (!value) {
+    target.value = undefined
+    picking.value = true
+    return
+  }
+  const root = target.value
+  if (!root || root.type !== value.objectType || root.id !== value.objectId || isEqual(selection.value, value)) return
+  target.value = { ...root, related: value.related }
+}
+watch(picking, open => { if (open && !pending.value && !types.value.length) void loadTypes() }, { immediate: true })
+onBeforeUnmount(() => controller.abort())
+watch([target, picking], ([value, open]) => emit('change', open ? undefined : value), { immediate: true })
+</script>
+
+<template>
+  <div v-if="!picking && target" class="operation-target">
+    <div class="target-heading">
+      <span>{{ t('components.ProcessEditor.target') }}</span>
+      <a-button type="link" size="small" @click="picking = true">{{ t('components.ProcessEditor.changeRoot') }}</a-button>
+    </div>
+    <RelationSelector :value="selection" :options="origins" @change="pickPath" />
+  </div>
+  <div v-else class="operation-types">
+    <div class="target-heading">
+      <span>{{ t('components.ProcessEditor.category') }}</span>
+      <a-space>
+        <a-button v-if="subject && canUseCurrent"
+          type="link" size="small" @click="pickTarget(subject)">{{ subject.name }}</a-button>
+        <a-button v-if="target" type="link" size="small" @click="picking = false">{{ t('components.ProcessEditor.cancelChange') }}</a-button>
+      </a-space>
+    </div>
+    <a-spin v-if="pending" size="small" />
+    <a-button v-else-if="failed" type="link" @click="loadTypes">{{ t('components.ProcessEditor.retry') }}</a-button>
+    <template v-else-if="types.length">
+      <a-select v-model:value="type" show-search option-filter-prop="label" :options="types"
+        :placeholder="t('components.ProcessEditor.category')" />
+      <ObjectReferenceSelect v-if="type" :key="type" mode="field" :reference="{ targetType: type }" required
+        :label="t('components.ProcessEditor.target')" @select="pickTarget" />
+    </template>
+    <a-empty v-else :description="t('components.ProcessEditor.emptyTargets')" />
+  </div>
+</template>
+
+<style scoped>
+.operation-types, .operation-target { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.target-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 24px; }
+.target-heading :deep(.ant-btn) { padding: 0; }
+</style>

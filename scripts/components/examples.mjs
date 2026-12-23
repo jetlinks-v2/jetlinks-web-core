@@ -75,6 +75,8 @@ export const examples = {
   FormItemRole: '<FormItemRole v-model:value="roleIds" />',
   FormItemPosition: '<FormItemPosition v-model:value="positionIds" />',
   ObjectDataView: '<ObjectDataView :value="value" :metadata="metadata" />',
+  ProcessEditor: '<ProcessEditor :editor="editor" />',
+  ObjectTargetPicker: '<ObjectTargetPicker :target="currentObject" :initial="savedTarget" @change="setTarget" />',
   ObjectOverview: '<ObjectOverview :object="object" />',
   Player: '<Player :url="url" :protocol="protocol" />',
   Image: '<Image :src="url" :alt="label" />',
