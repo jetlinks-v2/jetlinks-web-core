@@ -118,6 +118,19 @@ test('unknown, duplicate and missing placeholders never conceal a value, includi
   assert.equal(operationText(nested, t, presentation('让{target}{action}{field:settings}为{value:settings}')), '让一号泵把转速调到电源为否')
 })
 
+test('nested fields and values stay separately editable when a presentation changes the word order', () => {
+  const nested = { ...step, args: [{ name: '流量', path: ['settings', 'rate'], value: 0, unit: 'l/s' }] }
+  const registry = presentation('将{target}的{field:settings}{action}为{value:settings}')
+  registry.get('pump').members[0].label = () => '设置'
+  const parts = operationParts(nested, t, registry)
+  assert.equal(parts.map(p => p.text).join(''), '将一号泵的流量设置为0 l/s')
+  assert.deepEqual(parts.flatMap(p => p.edit === undefined ? [] : [p.edit]), ['target', 'field:0', 'action', 0])
+  const related = { ...nested, target: { type: 'room', id: 'r1', name: '机房',
+    related: { objectType: 'pump', relation: 'contains' }, relationNames: ['水泵'] } }
+  assert.equal(operationText(related, t, registry), '将机房 › 水泵的流量设置为0 l/s')
+  assert.equal(operationText({ ...nested, provider: 'another' }, t, registry), '让一号泵调速，将流量设为0 l/s')
+})
+
 test('relation and enum labels stay outside execution bindings and use the destination presentation', () => {
   const target = { type: 'room', id: 'r1', name: '机房', related: { objectType: 'pump', relation: 'contains' } }
   const saved = { ...step, target: { ...target, relationNames: ['水泵'] }, args: [{ ...step.args[0], valueLabel: '低速' }] }

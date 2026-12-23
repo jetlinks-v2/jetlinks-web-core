@@ -4,8 +4,8 @@ import type { ObjectPresentation } from '../../types/object-presentation'
 import { SUBJECT, type Operation, type OperationTarget } from './sequence'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
-export type Word = 'target' | 'action' | number
-export type Part = { text: string; edit?: Word; field?: boolean }
+export type Word = 'target' | 'action' | number | `field:${number}`
+export type Part = { text: string; edit?: Word }
 export type UnitLabel = (id: string) => string | undefined
 type Registry = Map<string, ObjectPresentation>
 
@@ -36,11 +36,15 @@ function interpolate(sentence: string, words: Map<string, Part>, required: Set<s
   if ([...required].every(key => seen.has(key))) return parts
 }
 
-export function operationParts(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string): Part[] {
-  const type = step.target.related ? selectionTargetType(step.target.related) : step.target.type
-  const member = type && registry ? objectMemberPresentation({
-    type, kind: 'action', providerId: step.provider, id: step.capability,
+export function actionPresentation(target: OperationTarget, action: Pick<Operation, 'provider' | 'capability'>, registry?: Registry) {
+  const type = target.related ? selectionTargetType(target.related) : target.type
+  return type && registry ? objectMemberPresentation({
+    type, kind: 'action', providerId: action.provider, id: action.capability,
   }, registry) : undefined
+}
+
+export function operationParts(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string): Part[] {
+  const member = actionPresentation(step.target, step, registry)
   const words = new Map<string, Part>([
     ['{target}', { text: targetText(step.target, t, subjectName), edit: 'target' }],
     ['{action}', { text: step.name, edit: 'action' }],
@@ -54,7 +58,7 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
       : arg.value === undefined ? t('components.ProcessEditor.fill')
         : arg.valueLabel || (typeof arg.value === 'boolean' ? t('components.ProcessEditor.' + arg.value)
           : arg.value === '' ? '“”' : [arg.value, unit].filter(item => item !== undefined && item !== '').join(' '))
-    words.set(field, { text: arg.name, field: true, edit: arg.path.length > 1 ? index : undefined })
+    words.set(field, { text: arg.name, edit: arg.path.length > 1 ? `field:${index}` : undefined })
     words.set(value, { text, edit: index })
     required.add(value)
     if (arg.path.length > 1) required.add(field)

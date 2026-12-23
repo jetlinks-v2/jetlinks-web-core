@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { InlineEditSurface, useEditorDismiss } from '../InlineEditSurface'
 import OperationSentence from './OperationSentence.vue'
-import type { UnitLabel, Word } from './sentence'
+import { actionPresentation, type UnitLabel, type Word } from './sentence'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
 import ObjectTargetPicker from './ObjectTargetPicker.vue'
 import { computed, ref, watch, watchEffect } from 'vue'
 import ObjectReferenceSelect from '../ObjectOverview/ObjectReferenceSelect.vue'
@@ -20,14 +21,17 @@ const { t } = useI18n()
 const { target, options, draft, operation, choose, active, optional, addField, dirty, valid, invalid, fields,
   loading, unavailable, refresh, changeField, setValue, useReading } = useOperationEditor(props)
 watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? operation.value : undefined }))
+const registry = useObjectPresentationRegistry()
 const actions = computed(() => {
   const names = new Set<string>(), duplicates = new Set<string>()
-  for (const { name } of options.value) {
-    if (names.has(name)) duplicates.add(name)
-    names.add(name)
-  }
+  const labels = options.value.map(item => {
+    const label = (target.value && actionPresentation(target.value, item, registry.value)?.label?.()) || item.name
+    if (names.has(label)) duplicates.add(label)
+    names.add(label)
+    return label
+  })
   return options.value.map((item, value) => ({
-    value, label: item.name, description: duplicates.has(item.name) && item.providerName !== item.provider ? item.providerName : undefined,
+    value, label: labels[value], description: duplicates.has(labels[value]) && item.providerName !== item.provider ? item.providerName : undefined,
   }))
 })
 const selected = computed(() => active.value && fields.value ? options.value.indexOf(active.value) : undefined)
@@ -45,7 +49,11 @@ useEditorDismiss({
   },
 })
 const focus = ref<Word | undefined>(props.word)
-const index = computed(() => typeof focus.value === 'number' ? focus.value : -1)
+const fieldIndex = computed(() => {
+  const part = focus.value
+  return typeof part === 'string' && part.startsWith('field:') ? Number(part.split(':')[1]) : undefined
+})
+const index = computed(() => typeof focus.value === 'number' ? focus.value : fieldIndex.value ?? -1)
 const field = computed(() => fields.value?.[index.value])
 const arg = computed(() => draft.value?.args[index.value])
 const sentence = computed<Operation>(() => draft.value || {
@@ -53,9 +61,20 @@ const sentence = computed<Operation>(() => draft.value || {
   name: t('components.ProcessEditor.choose'), capability: '', provider: '', args: [],
 })
 const missingIndex = computed(() => invalid.value !== undefined && invalid.value >= 0 ? invalid.value : undefined)
+// 再次点击唯一动作时，直接编辑它的可选成员或值，不展开只有当前动作的菜单。
+const firstInput = computed<Word | undefined>(() => {
+  const inputs = fields.value
+  if (!inputs) return
+  const i = missingIndex.value ?? (inputs.length === 1 && inputs[0].nested ? 0 : undefined)
+  if (i !== undefined) return inputs[i].choices.length > 1 ? `field:${i}` : i
+})
 function selectAction(value: number) {
   choose(options.value[value])
-  focus.value = missingIndex.value
+  focus.value = firstInput.value
+}
+function selectField(id: string) {
+  if (id !== field.value?.input?.id) changeField(index.value, id)
+  focus.value = index.value
 }
 function removeField() {
   draft.value?.args.splice(index.value, 1)
@@ -89,7 +108,9 @@ watch([focus, loading, panel, () => !!arg.value?.reading], ([part, busy, root]) 
   if (busy || !root || part === 'target') return
   // 起点没有动作时仍可沿关系查找，不把只读起点当作配置错误。
   if (part === 'action' && target.value && !target.value.related && !unavailable.value && !options.value.length) focus.value = 'target'
-  else if (part === 'action' && options.value.length === 1 && missing.value) focus.value = invalid.value!
+  else if (part === 'action' && options.value.length === 1 && firstInput.value !== undefined) focus.value = firstInput.value
+  else if (fieldIndex.value !== undefined && field.value?.input && field.value.choices.length === 1) focus.value = index.value
+  else if (typeof part === 'number' && field.value?.nested && !field.value.input) focus.value = `field:${part}`
   else root.querySelector<HTMLElement>('input:not([disabled]),textarea:not([disabled]),.reading-toggle,[role=alert] button')?.focus({ preventScroll: true })
 }, { flush: 'post' })
 watch(target, (next, old) => {
@@ -103,7 +124,7 @@ watch(target, (next, old) => {
       <div class="operation-clause">
         <OperationSentence :subject-name="props.target?.name" :unit-label="unitLabel" :step="sentence"
           :focus="focus" @edit="focus = target ? $event : 'target'">
-          <template #editor="{ field: member, text }">
+          <template #editor="{ text }">
             <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target"
               :exclude-selected="!loading && !unavailable && !options.length" @change="target = $event" />
             <a-spin v-else-if="loading" size="small" />
@@ -114,8 +135,9 @@ watch(target, (next, old) => {
               <template #option="item"><SelectOption :label="item.label" :description="item.description" /></template>
             </a-select>
             <template v-else-if="field && arg">
-              <a-select v-if="member" class="operation-select" :bordered="false" :value="field.input?.id" show-search option-filter-prop="name"
-                :options="field.choices" :field-names="{ value: 'id', label: 'name' }" @change="changeField(index, $event)">
+              <a-select v-if="fieldIndex !== undefined" class="operation-select" :bordered="false" :value="field.input?.id"
+                :aria-label="text" :default-open="true" show-search option-filter-prop="name"
+                :options="field.choices" :field-names="{ value: 'id', label: 'name' }" @select="selectField">
                 <template #option="item"><SelectOption :label="item.name" /></template>
               </a-select>
               <template v-else-if="field.input">

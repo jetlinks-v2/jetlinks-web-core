@@ -34,7 +34,7 @@ const parts = computed(() => {
   <template v-for="(part, i) in parts" :key="i">
     <span v-if="part.edit !== undefined && part.edit === focus && $slots.editor" class="active-word" :class="{ 'active-target': part.edit === 'target' }">
       <span v-if="part.prefix">{{ part.prefix }}</span>
-      <slot name="editor" :field="part.field" :text="part.text" />
+      <slot name="editor" :text="part.text" />
       <span v-if="part.suffix">{{ part.suffix }}</span>
     </span>
     <ProcessPhrase v-else-if="part.edit !== undefined" :prefix="part.prefix" :suffix="part.suffix" :text="part.text" :disabled="disabled"
