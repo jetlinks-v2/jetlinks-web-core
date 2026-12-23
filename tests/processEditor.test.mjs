@@ -325,6 +325,47 @@ test('foreign exit policies, invalid times, alternate comparisons and stale acti
   assert.equal(setup(t, processAction([branch])).editor.editable.value, false)
 })
 
+test('a branch can grow from one action, keep its alternative and return to a single action', t => {
+  const { editor } = setup(t, processAction([{ ...branch, whenTrue: [], whenFalse: [] }]), controls)
+  const condition = () => editor.blocks.value[0]
+  const append = (list, item) => {
+    editor.begin(list, list.length, 'action')
+    editor.apply(item)
+  }
+  append(condition().whenTrue, action)
+  append(condition().whenFalse, step)
+  append(condition().whenTrue, step)
+  editor.move(1, -1, condition().whenTrue)
+  assert.deepEqual(condition().whenTrue, [step, action])
+  editor.remove(0, condition().whenTrue)
+  assert.deepEqual(condition().whenTrue, [action])
+  editor.remove(0, condition().whenTrue)
+  assert.deepEqual(condition().whenFalse, [step])
+  append(condition().whenTrue, action)
+  assert.deepEqual(condition(), { ...branch, whenTrue: [action] })
+})
+
+test('inserting between groups keeps the linked wait with its action and cancelling leaves no insertion behind', t => {
+  const { editor, current } = setup(t, processAction([branch]), controls)
+  const list = () => editor.blocks.value[0].whenTrue
+  editor.begin(list(), list().length, 'action', 1)
+  assert.equal(editor.editing.value, undefined)
+  const saved = current.value
+  editor.begin(list(), list().length, 'action', 2)
+  editor.editing.value = undefined
+  assert.equal(current.value, saved)
+  editor.begin(list(), list().length, 'action')
+  editor.apply(action)
+  assert.deepEqual(list(), [action, waitFor, step, action])
+  editor.begin(list(), list().length, 'action', 2)
+  editor.pending.value = { dirty: true, operation: action }
+  assert.ok(editor.finishEditing())
+  assert.deepEqual(list(), [action, waitFor, action, step, action])
+  const body = current.value.config.template.root.body[0].whenTrue
+  assert.equal(body[1].afterAction, body[0].id)
+  assert.deepEqual(editor.blocks.value[0].whenFalse, [step])
+})
+
 test('moving either linked row moves the pair, preserves sibling branches and rebinds the exact preceding action', t => {
   const { editor, current } = setup(t, processAction([branch, step]), controls)
   const list = () => editor.blocks.value[0].whenTrue

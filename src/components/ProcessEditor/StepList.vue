@@ -4,7 +4,8 @@ import { computed, ref } from 'vue'
 import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus'
 import { useI18n } from 'vue-i18n'
 import ConditionSentence, { type ConditionWord } from './ConditionSentence.vue'
-import { flatten, MAX_DEPTH, type Step, type Control } from './sequence'
+import StepAdd from './StepAdd.vue'
+import { flatten, type Step, type Control } from './sequence'
 import OperationEditor from './OperationEditor.vue'
 import OperationSentence from './OperationSentence.vue'
 import type { UnitLabel, Word } from './sentence'
@@ -19,20 +20,21 @@ const props = withDefaults(defineProps<{
   arm?: 'whenTrue' | 'whenFalse'
 }>(), { depth: 1 })
 const { t } = useI18n()
-const { editing, parent, kind, editable, target, reading, reliable } = props.editor
+const { editing, parent, kind, editable, target, reading, insertBefore } = props.editor
 const display = <T extends Step>(step: T) => (props.labels.get(step) || step) as T
 const active = computed(() => parent.value === props.list ? editing.value : undefined)
 const rows = computed(() => {
   const groups: { step?: Step; index: number }[][] = stepGroups(props.list)
-  if (active.value === props.list.length) groups.push([{ index: props.list.length }])
+  if (active.value === props.list.length) {
+    const position = groups.findIndex(group => group[0].index === insertBefore.value)
+    groups.splice(position < 0 ? groups.length : position, 0, [{ index: props.list.length }])
+  }
   return groups
 })
 const available = computed(() => editable.value && editing.value === undefined)
 const sortable = computed(() => available.value && rows.value.length > 1)
-const addLabel = computed(() => {
-  if (props.arm && !props.list.length) return props.arm + 'Add'
-  return props.list.some(step => 'kind' in step && step.kind === 'branch') ? 'addAfter' : 'addStep'
-})
+const single = computed(() => props.arm && rows.value.length === 1 && rows.value[0].length === 1
+  && (props.list.length ? !('kind' in props.list[0]) : kind.value === 'action'))
 // 只由 move 更新步骤。按真实兄弟节点复位，保留 Vue 列表末尾的文本锚点。
 let nextSibling: ChildNode | null = null
 function rememberPosition({ item }: DraggableEvent) {
@@ -77,18 +79,24 @@ function editTest(index: number, type: Control['kind'], part: ConditionWord) {
   props.editor.begin(props.list, index, type)
 }
 function previousAction(index: number) {
-  const previous = props.list[index - 1]
+  const previous = props.list[(active.value === index ? insertBefore.value ?? index : index) - 1]
   return previous && !('kind' in previous)
 }
 </script>
 
 <template>
-  <div class="step-list" :class="{ nested: arm }">
-    <div v-if="arm && rows.length" class="arm-title">{{ t('components.ProcessEditor.' + arm) }}</div>
+  <div class="step-list" :class="{ nested: arm, single, empty: !rows.length }">
+    <div v-if="arm && rows.length" class="arm-title">
+      {{ t('components.ProcessEditor.' + (single && arm === 'whenTrue' ? 'then' : arm)) }}
+      <StepAdd v-if="!single && list.length" :list="list" :arm="arm" :editor="editor" :depth="depth" />
+    </div>
     <VueDraggable v-if="rows.length" :model-value="rows" :disabled="!sortable" class="process-list"
       draggable=">.process-step" :handle="'.process-grip-' + depth" direction="vertical"
       ghost-class="process-ghost" :animation="150" @start="rememberPosition" :custom-update="restorePosition" @end="reorder">
       <div v-for="(group, position) in rows" :key="position" :data-position="position" class="process-step" :class="{ 'is-editing': group.some(item => item.index === active) }">
+        <span v-if="position > 0 && available && editor.conditions && editor.remaining.value > 0" class="insert-step">
+          <StepAdd :list="list" :before="group[0].index" :editor="editor" :depth="depth" />
+        </span>
         <span v-if="editable && rows.length > 1" class="process-grip" :class="['process-grip-' + depth, { disabled: !sortable }]" aria-hidden="true"
           :title="t('components.ProcessEditor.drag')">
           <AIcon type="HolderOutlined" />
@@ -99,62 +107,73 @@ function previousAction(index: number) {
               <ConditionSentence v-if="(step && 'kind' in step) || (!step && kind !== 'action')" :key="String(active === index)"
                 :initial="step && 'kind' in step ? active === index ? step : display(step) : undefined" :wait="step && 'kind' in step ? step.kind === 'wait' : kind === 'wait'"
                 :target="target" :unit-label="unitLabel" :previous="previousAction(index)" :disabled="!available"
-                :word="active === index ? testWord : undefined" :incomplete="editor.incomplete.value"
+                :word="active === index ? (step ? testWord : 'target') : undefined" :incomplete="editor.incomplete.value"
                 @draft="editor.pending.value = $event" @cancel="editing = undefined" @apply="editor.apply"
-                @edit="editTest(index, step && 'kind' in step ? step.kind : 'branch', $event)" />
+                @edit="editTest(index, step && 'kind' in step ? step.kind : 'branch', $event)">
+                <span v-if="step && 'kind' in step && step.kind === 'branch' && !step.whenTrue.length && parent !== step.whenTrue
+                  && editable && editor.remaining.value > 0" class="first-choice">
+                  {{ t('components.ProcessEditor.thenLead') }}
+                  <StepAdd :list="step.whenTrue" arm="whenTrue" :editor="editor" :depth="depth + 1" />
+                </span>
+              </ConditionSentence>
               <OperationEditor v-else-if="active === index && editable" :incomplete="editor.incomplete.value" :unit-label="unitLabel"
-                :initial="step && !('kind' in step) ? step : undefined" :word="word" :target="target" :reading="reading"
+                :initial="step && !('kind' in step) ? step : undefined" :word="step ? word : 'target'" :target="target" :reading="reading"
                 @draft="editor.pending.value = $event" @cancel="editing = undefined" @apply="editor.apply" />
               <div v-else-if="step && !('kind' in step)">
                 <OperationSentence :subject-name="target?.name" :unit-label="unitLabel" :step="display(step)" :disabled="!available" @edit="edit(index, $event)" />
               </div>
-              <a-dropdown v-if="editable && active !== index" :disabled="!available" :trigger="['click']">
-                <a-button class="process-more" :disabled="!available" type="text" size="small" :aria-label="t('components.ProcessEditor.more')"><AIcon type="EllipsisOutlined" /></a-button>
-                <template #overlay>
-                  <a-menu>
-                    <a-menu-item v-if="position > 0" @click="editor.move(index, -1, list)">{{ t('components.ProcessEditor.' + (group.length > 1 ? 'upTogether' : 'up')) }}</a-menu-item>
-                    <a-menu-item v-if="position + 1 < rows.length" @click="editor.move(index, 1, list)">{{ t('components.ProcessEditor.' + (group.length > 1 ? 'downTogether' : 'down')) }}</a-menu-item>
-                    <a-menu-item v-if="group.length === 1 || index !== group[0].index" danger @click="remove(index)">{{ t('components.ProcessEditor.delete') }}</a-menu-item>
-                    <a-menu-item v-else disabled>{{ t('components.ProcessEditor.bound') }}</a-menu-item>
-                  </a-menu>
-                </template>
-              </a-dropdown>
+              <div v-if="editable && active !== index" class="row-tools">
+                <StepAdd v-if="single" :list="list" :arm="arm" :editor="editor" :depth="depth" />
+                <a-dropdown :disabled="!available" :trigger="['click']">
+                  <a-button class="process-more" :disabled="!available" type="text" size="small" :aria-label="t('components.ProcessEditor.more')"><AIcon type="EllipsisOutlined" /></a-button>
+                  <template #overlay>
+                    <a-menu>
+                      <a-menu-item v-if="position > 0" @click="editor.move(index, -1, list)">{{ t('components.ProcessEditor.' + (group.length > 1 ? 'upTogether' : 'up')) }}</a-menu-item>
+                      <a-menu-item v-if="position + 1 < rows.length" @click="editor.move(index, 1, list)">{{ t('components.ProcessEditor.' + (group.length > 1 ? 'downTogether' : 'down')) }}</a-menu-item>
+                      <a-menu-item v-if="group.length === 1 || index !== group[0].index" danger @click="remove(index)">{{ t('components.ProcessEditor.delete') }}</a-menu-item>
+                      <a-menu-item v-else disabled>{{ t('components.ProcessEditor.bound') }}</a-menu-item>
+                    </a-menu>
+                  </template>
+                </a-dropdown>
+              </div>
             </div>
             <template v-if="step && 'kind' in step && step.kind === 'branch'">
-              <StepList v-for="side in (['whenTrue', 'whenFalse'] as const)" :key="side" :list="step[side]" :labels="labels" :arm="side"
-                :depth="depth + 1" :editor="editor" :unit-label="unitLabel" />
+              <template v-for="side in (['whenTrue', 'whenFalse'] as const)" :key="side">
+                <StepList v-if="step[side].length || parent === step[side] || (side === 'whenFalse' && step.whenTrue.length && editable)"
+                  :list="step[side]" :labels="labels" :arm="side" :depth="depth + 1" :editor="editor" :unit-label="unitLabel" />
+              </template>
             </template>
           </div>
         </div>
       </div>
     </VueDraggable>
-    <a-dropdown v-if="editor.conditions && editable && editor.remaining.value > 0" :disabled="!available" :trigger="['click']" placement="bottomLeft">
-      <a-button type="link" size="small" class="add-step" :disabled="!available">
-        <AIcon type="PlusOutlined" />{{ t('components.ProcessEditor.' + addLabel) }}
-      </a-button>
-      <template #overlay>
-        <a-menu>
-          <a-menu-item @click="edit(list.length, 'target')">{{ t('components.ProcessEditor.add') }}</a-menu-item>
-          <template v-if="!reliable && depth < MAX_DEPTH && editor.remaining.value >= 2">
-            <a-menu-item @click="editTest(list.length, 'branch', 'target')">{{ t('components.ProcessEditor.branch') }}</a-menu-item>
-            <a-menu-item @click="editTest(list.length, 'wait', 'target')">{{ t('components.ProcessEditor.wait') }}</a-menu-item>
-          </template>
-        </a-menu>
-      </template>
-    </a-dropdown>
+    <StepAdd v-if="!arm || !rows.length" :list="list" :arm="arm" :editor="editor" :depth="depth" />
   </div>
 </template>
 
 <style scoped>
 .step-list { min-width: 0; }
-.nested { border-inline-start: 2px solid var(--ant-color-primary-bg); padding-inline-start: 10px; margin-top: 6px; }
-.nested:empty { display: none; }
-.arm-title { font-size: 14px; color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
-.add-step { padding-inline: 2px; }
-.add-step:disabled, .process-more:disabled { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
+.first-choice { display: inline-flex; align-items: center; vertical-align: middle; gap: 4px; max-width: 100%; }
+.nested { margin-top: 4px; }
+.nested:not(.single, .empty) { padding-inline-start: 10px; border-inline-start: 2px solid var(--ant-color-primary-bg); }
+.nested.empty { line-height: 26px; }
+.arm-title { display: flex; align-items: center; gap: 4px; color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); font-size: 14px; }
+.single { display: flex; align-items: flex-start; gap: 6px; }
+.single > .arm-title { flex: none; font: inherit; font-weight: 500; color: inherit; }
+.single > .process-list { flex: 1; min-width: 0; }
+.single > .process-list > .process-step { padding: 0; border: none; }
+.row-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: var(--step-line); }
+.insert-step {
+  position: absolute; z-index: 1; top: -17px; inset-inline-start: 50%; transform: translateX(-50%); display: flex;
+  border-radius: 50%; background: var(--jet-theme-bg-container, var(--ant-color-bg-container, #fff));
+}
+@media (hover: hover) {
+  .insert-step:not(:hover, :focus-within) { opacity: 0; }
+  .process-step:hover:not(:has(.process-step:hover)) > .insert-step { opacity: 1; }
+}
 .process-list { container-type: inline-size; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .process-step {
-  display: flex; align-items: flex-start; gap: 6px; padding: 10px 12px;
+  position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 10px 12px;
   border-radius: var(--radius-jet-sm, 8px);
   border: 1px solid var(--jet-theme-border-color-1, var(--ant-color-border-secondary));
   background: var(--jet-theme-bg-container, var(--ant-color-bg-container, #fff));
@@ -172,5 +191,4 @@ function previousAction(index: number) {
 .process-ghost > * { visibility: hidden; }
 .process-body { min-width: 0; flex: 1; }
 .process-read { display: grid; grid-template-columns: minmax(0, 1fr) var(--step-controls); gap: 4px; align-items: start; }
-.process-more { justify-self: end; margin-top: calc((var(--step-line) - 24px) / 2); }
 </style>

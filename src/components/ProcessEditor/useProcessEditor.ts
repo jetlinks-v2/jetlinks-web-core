@@ -43,6 +43,7 @@ export function useProcessEditor({
   supported = ref(true), hostReliable = ref(false), conditions = false, templateId,
 }: ProcessEditorOptions) {
   const editing = ref<number>()
+  const insertBefore = ref<number>()
   const pending = shallowRef<StepDraft>()
   const incomplete = ref(false)
   const dirty = computed(() => !!pending.value?.dirty)
@@ -52,6 +53,7 @@ export function useProcessEditor({
     pending.value = undefined
     incomplete.value = false
     if (index === undefined) {
+      insertBefore.value = undefined
       parent.value = undefined
       kind.value = 'action'
     }
@@ -115,9 +117,12 @@ export function useProcessEditor({
     }
     update({ ...current.value, config })
   }
-  function begin(list: Step[], index: number, type: typeof kind.value) {
+  function begin(list: Step[], index: number, type: typeof kind.value, before?: number) {
+    // 新步骤沿用尾部的草稿位置。只在确认时插入同级组之间，不拆开动作和等待。
+    if (before !== undefined && (index !== list.length || !list[before] || followsAction(list[before]))) return
     if (index === list.length && remaining.value < (type === 'wait' || type === 'branch' ? 2 : 1)) return
     if (!editable.value || editing.value !== undefined || (type !== 'action' && (!conditions || reliable.value))) return
+    insertBefore.value = before
     parent.value = list
     kind.value = type
     editing.value = index
@@ -143,11 +148,12 @@ export function useProcessEditor({
     const list = parent.value || blocks.value
     if (!list || editing.value === undefined || editing.value > list.length) return
     if ('kind' in operation && (!conditions || reliable.value)) return
-    const previous = list[editing.value - 1]
+    const index = insertBefore.value ?? editing.value
+    const previous = list[index - 1]
     if (followsAction(operation) && (!previous || 'kind' in previous)) return
-    if ('kind' in operation && followsAction(list[editing.value + 1])) return
+    if (insertBefore.value === undefined && 'kind' in operation && followsAction(list[index + 1])) return
     const next = [...list]
-    next[editing.value] = operation
+    next.splice(index, insertBefore.value === undefined ? 1 : 0, operation)
     replace(list, next)
   }
   function finishEditing() {
@@ -212,6 +218,6 @@ export function useProcessEditor({
       return false
     }
   }
-  return { blocks, parent, kind, conditions, remaining, begin, editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
+  return { blocks, parent, kind, insertBefore, conditions, remaining, begin, editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
     reliable, canSubmitReliably, issue, validationIssue, checking, setReliable, setValidity }
 }
