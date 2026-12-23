@@ -64,8 +64,9 @@ watch(open, value => { if (!value) scrollPositions.clear() })
 </script>
 
 <template>
-  <div class="relation-selector" :class="{ 'is-disabled': disabled, 'is-invalid': invalid }">
-    <a-popover :open="open" trigger="click" placement="bottomLeft" :destroy-tooltip-on-hide="true" @open-change="setOpen">
+  <div :class="[readonly && $slots.display ? 'relation-selector-display' : 'relation-selector', { 'is-disabled': disabled, 'is-invalid': invalid }]">
+    <slot v-if="readonly && $slots.display" name="display" :text="summary" :labels="labels" :invalid="invalid" :failed="displayFailed" />
+    <a-popover v-else :open="open" trigger="click" placement="bottomLeft" :destroy-tooltip-on-hide="true" @open-change="setOpen">
       <template #content>
         <section :id="popupId" class="relation-selector__popup" :aria-label="t('placeholder')" @keydown.esc.stop="setOpen(false)">
           <a-select
@@ -130,6 +131,7 @@ watch(open, value => { if (!value) scrollPositions.clear() })
 </template>
 
 <style scoped>
+.relation-selector-display { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .relation-selector { display: flex; align-items: center; min-width: 0; width: 100%; border: 1px solid var(--color-jet-border, #d9d9d9); border-radius: 6px; background: var(--color-jet-bg-container, #fff); transition: border-color .15s; }
 .relation-selector:focus-within, .relation-selector:hover { border-color: var(--color-jet-primary, #1677ff); }
 .relation-selector.is-disabled { background: var(--color-jet-bg-layout, #f5f5f5); }
