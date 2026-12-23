@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
-import { scalarInput, matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
+import { scalarInput, requiredInput, matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
 import { hasCurrentReference, targetReader, type TriggerObject } from './service'
 import { SUBJECT, type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
@@ -59,8 +59,13 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   }, { flush: 'sync' })
   const resolved = computed(() => active.value && hasCurrentReference(active.value) ? bound.value : active.value)
   const fields = computed(() => resolved.value && draft.value && operationFields(resolved.value, draft.value))
-  const optional = computed(() => resolved.value?.fields.filter(field =>
-    !field.required && !draft.value?.args.some(arg => arg.path[0] === field.key)))
+  const optional = computed(() => resolved.value?.fields.flatMap(field => {
+    const selected = draft.value?.args.filter(arg => arg.path[0] === field.key) || []
+    if (!selected.length) return field.required ? [] : [field]
+    if (!field.nested) return []
+    const choices = field.choices.filter(item => !selected.some(arg => arg.path[1] === item.id))
+    return choices.length ? [{ ...field, choices }] : []
+  }))
   const omitted = (arg: Argument, index: number) => fields.value?.[index].required === false
     && !arg.reading && (arg.value == null || arg.value === '')
   const operation = computed(() => draft.value && ({
@@ -68,7 +73,8 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   }))
   const invalid = computed(() => draft.value?.args.findIndex((arg, index) =>
     !omitted(arg, index) && !matchesArgument(arg, fields.value?.[index].input, props.reading, fields.value?.[index].current)))
-  const valid = computed(() => !!target.value && !loading.value && !unavailable.value && !!fields.value && invalid.value === -1)
+  const valid = computed(() => !!target.value && !loading.value && !unavailable.value && invalid.value === -1
+    && !!resolved.value && !!operation.value && !!operationFields(resolved.value, operation.value))
   const dirty = computed(() => {
     if (!props.initial && !draft.value && target.value?.id === SUBJECT && !target.value.related) return false
     return !isEqual(operation.value, props.initial) || (!!target.value && !isEqual(target.value, props.initial?.target))
@@ -77,22 +83,35 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     const choice = field.choices.find(item => item.id === member) || field.choices[0]
     return { name: choice.name!, ...(choice.valueType.unit && { unit: choice.valueType.unit }), path: field.nested ? [field.key, choice.id] : [field.key] }
   }
+  function initialArguments(field: Option['fields'][number]) {
+    const required = field.choices.filter(requiredInput)
+    return required.length ? required.map(item => argument(field, item.id)) : [argument(field)]
+  }
   function choose(option: Option) {
     if (!target.value || (option === active.value && fields.value)) return
     draft.value = { target: target.value, name: option.name, provider: option.provider, capability: option.capability,
       completion: option.completion,
-      args: option.fields.filter(field => field.required).map(field => argument(field)) }
+      args: option.fields.filter(field => field.required).flatMap(initialArguments) }
   }
   function addField(field: Option['fields'][number]) {
-    draft.value?.args.push(argument(field))
+    if (!draft.value) return
+    const position = draft.value.args.length
+    draft.value.args.push(...initialArguments(field))
+    return position
+  }
+  function removeField(index: number) {
+    const field = fields.value?.[index]
+    if (!draft.value || !field) return
+    if (field.removeGroup) draft.value.args = draft.value.args.filter(arg => arg.path[0] !== field.key)
+    else if (!field.required) draft.value.args.splice(index, 1)
   }
   function changeField(index: number, member: string) {
     const field = fields.value?.[index]
-    if (draft.value && field) draft.value.args[index] = argument(field, member)
+    if (draft.value && field?.choices.some(item => item.id === member)) draft.value.args[index] = argument(field, member)
   }
   function setValue(arg: Argument, value: unknown, name?: string) {
     delete arg.reading
-    const field = fields.value?.find(item => item.key === arg.path[0])?.input
+    const field = fields.value?.[draft.value?.args.indexOf(arg) ?? -1]?.input
     const spec = field?.valueType
     if (spec?.unit) arg.unit = spec.unit
     else delete arg.unit
@@ -114,6 +133,6 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
   watch(options, items => {
     if (!draft.value && items.length === 1) choose(items[0])
   })
-  return { target, options, draft, operation, choose, active, optional, addField, dirty, valid, invalid, fields,
+  return { target, options, draft, operation, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
     loading: computed(() => loading.value || binding.value), unavailable, referenceFailed, refresh: () => attempt.value++, changeField, setValue, useReading }
 }

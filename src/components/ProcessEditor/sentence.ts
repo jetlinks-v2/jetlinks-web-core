@@ -51,8 +51,12 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
   ])
   const required = new Set(words.keys())
   const fallback = [t('components.ProcessEditor.phrase', { target: '{target}', action: '{action}' })]
+  const extra: string[] = []
   step.args.forEach((arg, index) => {
-    const field = '{field:' + arg.path[0] + '}', value = '{value:' + arg.path[0] + '}'
+    // 来源语句定位首个成员，其余成员按编辑顺序续写。占位符不拼接成员路径。
+    const repeated = words.has('{value:' + arg.path[0] + '}')
+    const field = repeated ? '{field#' + index + '}' : '{field:' + arg.path[0] + '}'
+    const value = repeated ? '{value#' + index + '}' : '{value:' + arg.path[0] + '}'
     const unit = arg.unit && (unitLabel?.(arg.unit) || arg.unit)
     const text = arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
       : arg.value === undefined ? t('components.ProcessEditor.fill')
@@ -62,13 +66,15 @@ export function operationParts(step: Operation, t: Translate, registry?: Registr
     words.set(value, { text, edit: index })
     required.add(value)
     if (arg.path.length > 1) required.add(field)
-    fallback.push(t('components.ProcessEditor.clause', { field, value }))
+    const clause = t('components.ProcessEditor.clause', { field, value })
+    fallback.push(clause)
+    if (repeated) extra.push(clause)
   })
   const sentence = member?.sentence?.()
   if (typeof sentence === 'string') {
     const custom = new Map(words)
     custom.set('{action}', { text: member?.label?.() || step.name, edit: 'action' })
-    const parts = interpolate(sentence, custom, required)
+    const parts = interpolate(sentence + extra.join(''), custom, required)
     if (parts) return parts
   }
   return interpolate(fallback.join(''), words, required) || [...words.values()]

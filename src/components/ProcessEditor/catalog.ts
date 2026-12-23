@@ -61,7 +61,7 @@ function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMeta
   }
 }
 
-const requiredInput = (field: ObjectPropertyMetadata) =>
+export const requiredInput = (field: ObjectPropertyMetadata) =>
   field.expands?.required === true || field.valueType?.expands?.required === true
 
 // 枚举的数值编码只用于存储和比较相等性。
@@ -108,9 +108,8 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
     }
     const nested = field.valueType.type === 'object'
     const candidates = nested ? field.valueType.properties || [] : [field]
-    // 一个复合输入一次选一个可写成员。需要同时填写多个必填子项的操作不投影到快捷编辑器。
-    const required = candidates.filter(requiredInput)
-    const choices = (required.length ? required : candidates).filter(child => {
+    if (new Set(candidates.map(child => child.id)).size !== candidates.length) return []
+    const choices = candidates.filter(child => {
       const ref = child.expands?.reference
       if (!validFieldKey(child.id) || (nested && !child.name) || !sourceScalarType(child.valueType)) return false
       if (!ref) return true
@@ -118,7 +117,7 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
       return ref.matchCurrent == null || ref.matchCurrent === false
         || (ref.matchCurrent === true && !nested && validFieldKey(ref.relationId))
     }).map(child => nested ? inputField(child) : parameterField(child))
-    if (required.length > 1 || !choices.length) return []
+    if (!choices.length || candidates.filter(requiredInput).length !== choices.filter(requiredInput).length) return []
     fields.push({ key: field.id, name: field.name, choices, nested, required: requiredInput(field) })
   }
   return [{ provider, providerName, capability: member.id, name: member.name, fields,
@@ -133,15 +132,27 @@ export const operationOptions = (models: ObjectProviderModel[], legacy = false) 
 /** 保留步骤参数的展示顺序。来源调整元数据顺序时，仍按命令的参数名匹配。 */
 export function operationFields(option: Option, operation: Operation) {
   if (option.completion !== operation.completion) return
-  const byKey = new Map(option.fields.map(field => [field.key, field]))
-  const fields = []
+  const groups = new Map(option.fields.map(field => [field.key, { field, selected: new Set<string>() }]))
   for (const { path } of operation.args) {
-    const field = byKey.get(path[0])
-    if (!field || path.length !== (field.nested ? 2 : 1)) return
-    byKey.delete(field.key)
-    fields.push({ ...field, input: field.choices.find(item => item.id === path.at(-1)) })
+    const group = groups.get(path[0])
+    const id = path.at(-1)!
+    if (!group || path.length !== (group.field.nested ? 2 : 1) || group.selected.has(id)) return
+    group.selected.add(id)
   }
-  if (![...byKey.values()].some(field => field.required)) return fields
+  for (const { field, selected } of groups.values()) {
+    if (!selected.size) {
+      if (field.required) return
+    } else if (field.choices.some(item => requiredInput(item) && !selected.has(item.id))) return
+  }
+  return operation.args.map(({ path }) => {
+    const { field, selected } = groups.get(path[0])!
+    const input = field.choices.find(item => item.id === path.at(-1))
+    if (!field.nested) return { ...field, input, removeGroup: false }
+    const mandatory = !!input && requiredInput(input)
+    const choices = mandatory ? [input] : field.choices.filter(item => item === input || !selected.has(item.id))
+    return { ...field, input, choices, required: mandatory || (field.required && selected.size === 1),
+      removeGroup: mandatory && !field.required && input.id === field.choices.find(requiredInput)?.id }
+  })
 }
 
 // 比较使用标量类型。赋给整数参数时，来源还必须保证每个可能值都是整数。

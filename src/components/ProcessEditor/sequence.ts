@@ -153,22 +153,11 @@ function encodeProcess(steps: Step[], reliable: boolean | undefined, validForMil
       provider: 'object', ...(!target.related ? { object: { type: target.type, id: target.id } } : {}),
       capability: operation.capability, parameters: { memberProvider: operation.provider },
     }
-    labels[id] = {
-      ...targetLabel(target),
-      fields: operation.args.map(arg => ({
-        parameter: arg.path[0], name: arg.name,
-        ...(arg.referenceType && { referenceType: arg.referenceType }),
-        ...(!arg.reading && arg.unit && { unit: arg.unit }),
-        ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }),
-        ...(arg.reading && {
-          source: arg.reading.name, unit: arg.reading.unit || '',
-          ...readingLabel(arg.reading),
-          ...(arg.reading.integer && { integer: true }),
-        }),
-      })),
-    }
+    const members = new Map<string, Dictionary>()
+    const multiple = new Set<string>()
     for (const [position, arg] of operation.args.entries()) {
       const [key, child] = arg.path
+      if (!arg.path.every(validFieldKey) || arg.path.length < 1 || arg.path.length > 2) throw new Error('Invalid argument path')
       const type = arg.reading?.type || typeof arg.value
       let node: Dictionary
       if (arg.reading) {
@@ -180,8 +169,37 @@ function encodeProcess(steps: Step[], reliable: boolean | undefined, validForMil
         if (!scalar(arg.value)) throw new Error('Invalid operation argument')
         node = { type: 'literal', valueType: type === 'number' ? 'double' : type, value: arg.value }
       }
-      types[key] = child ? 'object' : type
-      args[key] = expression(child ? { type: 'object', entries: { [child]: node } } : node)
+      if (!child) {
+        if (Object.hasOwn(args, key)) throw new Error('Duplicate operation argument')
+        types[key] = type
+        args[key] = expression(node)
+        continue
+      }
+      let entries = members.get(key)
+      if (!entries) {
+        if (Object.hasOwn(args, key)) throw new Error('Conflicting operation argument')
+        entries = {}
+        members.set(key, entries)
+        types[key] = 'object'
+        args[key] = expression({ type: 'object', entries })
+      } else multiple.add(key)
+      if (Object.hasOwn(entries, child)) throw new Error('Duplicate operation member')
+      entries[child] = node
+    }
+    labels[id] = {
+      ...targetLabel(target),
+      fields: operation.args.map(arg => ({
+        parameter: arg.path[0], name: arg.name,
+        ...(multiple.has(arg.path[0]) && { member: arg.path[1] }),
+        ...(arg.referenceType && { referenceType: arg.referenceType }),
+        ...(!arg.reading && arg.unit && { unit: arg.unit }),
+        ...(!arg.reading && arg.valueLabel && { valueLabel: arg.valueLabel }),
+        ...(arg.reading && {
+          source: arg.reading.name, unit: arg.reading.unit || '',
+          ...readingLabel(arg.reading),
+          ...(arg.reading.integer && { integer: true }),
+        }),
+      })),
     }
     actions[id] = { name: operation.name, parameters: types, completion: operation.completion || 'completed', requireAutomation: true }
     return { type: 'action', id, action: id, arguments: args, timeoutMillis: 30000 }
@@ -273,24 +291,29 @@ export function readProcess(config: unknown, options: unknown): Step[] | undefin
     const target = readTarget(root, record(spec) ? spec.related : undefined, labels)
     if (!target) return
     // 数据库可以重排 JSON 对象的键。按保存时的参数顺序取值，避免把字段名套到另一项的值上。
-    if (Object.keys(step.arguments).length !== labels.fields.length) return
     const args: Argument[] = []
     const seen = new Set<string>()
     for (const label of labels.fields) {
-      if (!record(label) || !nonBlank(label.name) || !validFieldKey(label.parameter) || seen.has(label.parameter)) return
+      if (!record(label) || !nonBlank(label.name) || !validFieldKey(label.parameter)) return
       const key = label.parameter
-      seen.add(key)
       const expr = step.arguments[key]
       if (!record(expr) || !record(expr.root)) return
       let node = expr.root
       const path = [key]
       if (node.type === 'object') {
-        if (!record(node.entries) || Object.keys(node.entries).length !== 1) return
-        const [child, nested] = Object.entries(node.entries)[0]
-        if (!validFieldKey(child) || !record(nested)) return
+        if (!record(node.entries)) return
+        // 旧单成员标签没有 member。多个成员始终按标识取值，不依赖 JSON 键顺序。
+        const keys = Object.keys(node.entries)
+        const child = label.member === undefined && keys.length === 1 ? keys[0] : label.member
+        if (!validFieldKey(child)) return
+        const nested = node.entries[child]
+        if (!record(nested)) return
         path.push(child)
         node = nested
-      }
+      } else if (label.member !== undefined) return
+      const identity = JSON.stringify(path)
+      if (seen.has(identity)) return
+      seen.add(identity)
       if (node.type === 'literal' && scalar(node.value)) args.push({
         name: label.name, path, value: node.value,
         ...(nonBlank(label.referenceType) && { referenceType: label.referenceType }),

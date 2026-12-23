@@ -715,8 +715,15 @@ test('object parameters follow the parent declaration independently of child req
     { ...address, valueType: { ...address.valueType, expands: { required: true } } }]) {
     assert.equal(operationFields(inputs(required)[0], { args: [] }), undefined)
   }
-  assert.deepEqual(inputs({ ...address, expands: { required: true },
-    valueType: { ...address.valueType, properties: [child, text] } }), [])
+  const [both] = inputs({ ...address, expands: { required: true },
+    valueType: { ...address.valueType, properties: [child, text] } })
+  const city = { path: ['address', 'city'] }, note = { path: ['address', 'message'] }
+  assert.equal(operationFields(both, { args: [city] }), undefined)
+  assert.equal(operationFields(both, { args: [city, city] }), undefined)
+  assert.deepEqual(operationFields(both, { args: [note, city] }).map(f => f.input.id), ['message', 'city'])
+  for (const properties of [[child, child], [child, { ...text, valueType: { type: 'array' } }]]) {
+    assert.deepEqual(inputs({ ...address, valueType: { ...address.valueType, properties } }), [])
+  }
 })
 
 test('number-coded categories have no implicit order, even for an existing comparison', () => {
@@ -761,4 +768,108 @@ test('only the chosen action resolves a constrained parameter, with failures iso
   edit.choose(edit.options.value.find(option => option.capability === 'reschedule'))
   assert.equal(edit.valid.value, true)
   assert.equal(requests, 2)
+})
+
+test('compound values share one expression and round trip by exact paths, independent of object order', () => {
+  const args = [
+    { name: '流量', path: ['settings', 'rate.now'], value: 0, unit: 'l/s' },
+    { name: '开关', path: ['settings', 'enabled'], value: false, valueLabel: '关' },
+    { name: '负责人', path: ['settings', 'owner'], referenceType: 'user', value: 'u1', valueLabel: '小李' },
+    { name: '目标', path: ['settings', 'goal'], reading: { id: 'value.x', name: '本次值', path: ['properties', 'value.x'], type: 'number', unit: 'l/s' } },
+  ]
+  const group = { ...action, args }
+  const saved = processAction([group])
+  const [command, done] = saved.config.template.root.body
+  assert.equal(done.type, 'end')
+  assert.deepEqual(saved.config.template.actions[command.id].parameters, { settings: 'object' })
+  const root = command.arguments.settings.root
+  assert.equal(root.type, 'object')
+  assert.equal(root.entries['rate.now'].value, 0)
+  assert.equal(root.entries.enabled.value, false)
+  assert.equal(root.entries.goal.type, 'reference')
+  root.entries = Object.fromEntries(Object.entries(root.entries).reverse())
+  assert.deepEqual(readProcessValue(saved), [group])
+  const labels = saved.options.labels[command.id].fields
+  const second = labels[1]
+  labels[1] = labels[0]
+  assert.equal(readProcessValue(saved), undefined)
+  labels[1] = second
+  labels.pop()
+  assert.equal(readProcessValue(saved), undefined)
+  assert.throws(() => processAction([{ ...action, args: [args[0], args[0]] }]))
+  assert.throws(() => processAction([{ ...action, args: [args[0], { ...args[1], path: ['settings'] }] }]))
+  const single = processAction([{ ...action, args: [args[0]] }])
+  assert.equal(Object.values(single.options.labels)[0].fields[0].member, undefined)
+  assert.deepEqual(readProcessValue(single)[0].args, [args[0]])
+})
+
+test('every member stays editable in both registered and generic sentences', () => {
+  const multi = { ...step, args: [
+    { name: '流量', path: ['settings', 'rate'], value: 0 },
+    { name: '开关', path: ['settings', 'enabled'], value: false },
+  ] }
+  const registry = presentation('将{target}的{field:settings}{action}为{value:settings}')
+  assert.deepEqual(operationParts(multi, t, registry).flatMap(p => p.edit === undefined ? [] : [p.edit]),
+    ['target', 'field:0', 'action', 0, 'field:1', 1])
+  assert.equal(operationText(multi, t), '让一号泵调速，将流量设为0，将开关设为否')
+  assert.equal(operationText(multi, t, presentation('{target}{action}')), operationText(multi, t))
+})
+
+test('a selected optional object includes all mandatory children and can be removed together', async t => {
+  const field = { id: 'details', name: '详情', valueType: { type: 'object', properties: [
+    text, { id: 'priority', name: '顺序', valueType: { type: 'int', expands: { required: true } } }, optional,
+  ] } }
+  const source = business([assign.inputs[0], field])
+  const loader = createModuleLoader({ '@jetlinks-web-core/object-capability/api': {
+    objectCapabilitiesApi: () => ({ models: async () => source }),
+  } })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const edit = scope.run(() => loader('components/ProcessEditor/useOperationEditor.ts').useOperationEditor({ initial: { ...assigned, args: [] } }))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(edit.valid.value, true)
+  edit.addField(edit.optional.value[0])
+  assert.deepEqual(edit.draft.value.args.map(arg => arg.path[1]), ['message', 'priority'])
+  assert.equal(edit.valid.value, false)
+  edit.changeField(0, 'notify')
+  assert.equal(edit.draft.value.args[0].path[1], 'message')
+  edit.setValue(edit.draft.value.args[0], '复查')
+  edit.setValue(edit.draft.value.args[1], '0')
+  assert.equal(edit.valid.value, true)
+  edit.addField(edit.optional.value[0])
+  edit.setValue(edit.draft.value.args[2], false)
+  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), ['复查', 0, false])
+  assert.deepEqual(edit.optional.value, [])
+  edit.removeField(2)
+  assert.equal(edit.optional.value[0].choices[0].id, 'notify')
+  edit.removeField(0)
+  assert.deepEqual(edit.operation.value.args, [])
+  assert.equal(edit.valid.value, true)
+})
+
+test('required objects allow multiple distinct choices but cannot be saved empty', async t => {
+  const field = { id: 'settings', name: '设置', expands: { required: true }, valueType: { type: 'object', properties: [
+    { id: 'level', name: '等级', valueType: { type: 'int' } }, optional,
+  ] } }
+  const loader = createModuleLoader({ '@jetlinks-web-core/object-capability/api': {
+    objectCapabilitiesApi: () => ({ models: async () => business([assign.inputs[0], field]) }),
+  } })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const edit = scope.run(() => loader('components/ProcessEditor/useOperationEditor.ts').useOperationEditor({ initial: { ...assigned, args: [] } }))
+  await new Promise(resolve => setImmediate(resolve))
+  edit.choose(edit.options.value[0])
+  assert.equal(edit.valid.value, false)
+  edit.addField(edit.optional.value[0])
+  assert.equal(edit.valid.value, false)
+  edit.setValue(edit.draft.value.args[1], false)
+  assert.equal(edit.valid.value, true)
+  assert.equal(edit.operation.value.args.length, 1)
+  edit.changeField(1, 'level')
+  assert.equal(edit.draft.value.args[1].path[1], 'notify')
+  edit.setValue(edit.draft.value.args[0], '0')
+  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), [0, false])
+  edit.removeField(0)
+  edit.removeField(0)
+  assert.deepEqual(edit.operation.value.args.map(arg => arg.value), [false])
 })

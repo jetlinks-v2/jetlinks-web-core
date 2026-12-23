@@ -10,7 +10,7 @@ import StepValue from './StepValue.vue'
 import StepControls from './StepControls.vue'
 import SelectOption from '../SelectOption/index.vue'
 import { useI18n } from 'vue-i18n'
-import { acceptsReading } from './catalog'
+import { acceptsReading, requiredInput, type Option } from './catalog'
 import { SUBJECT, type Operation, type Reading } from './sequence'
 import { localizedOperation, type TriggerObject } from './service'
 import type { StepDraft } from './useProcessEditor'
@@ -19,7 +19,7 @@ import { useOperationEditor } from './useOperationEditor'
 const props = defineProps<{ incomplete?: boolean; unitLabel?: UnitLabel; initial?: Operation; word: Word; target?: TriggerObject; reading?: Reading }>()
 const emit = defineEmits<{ cancel: []; apply: [operation: Operation]; draft: [value: StepDraft] }>()
 const { t, locale } = useI18n()
-const { target, options, draft, operation, choose, active, optional, addField, dirty, valid, invalid, fields,
+const { target, options, draft, operation, choose, active, optional, addField, removeField, dirty, valid, invalid, fields,
   loading, unavailable, referenceFailed, refresh, changeField, setValue, useReading } = useOperationEditor(props, () => locale.value)
 watchEffect(() => emit('draft', { dirty: dirty.value, operation: valid.value ? operation.value : undefined }))
 const registry = useObjectPresentationRegistry()
@@ -79,8 +79,12 @@ function selectField(id: unknown) {
   if (id !== field.value?.input?.id) changeField(index.value, id)
   focus.value = index.value
 }
-function removeField() {
-  draft.value?.args.splice(index.value, 1)
+function appendField(item: Option['fields'][number]) {
+  const position = addField(item)
+  if (position !== undefined) focus.value = item.choices.length > 1 && !item.choices.some(requiredInput) ? `field:${position}` : position
+}
+function omitField() {
+  removeField(index.value)
   focus.value = missingIndex.value
 }
 const missing = computed(() => fields.value && missingIndex.value !== undefined ? draft.value?.args[missingIndex.value] : undefined)
@@ -147,8 +151,8 @@ watch(target, (next, old) => {
                   :value="changedUnit ? undefined : arg.value" :unit="unit" :required="field.required" :incomplete="incomplete"
                   @change="setValue(arg!, $event)" @enter="finish" />
                 <span v-else>{{ text }}</span>
-                <a-button v-if="!field.required && !field.input.expands?.reference" type="text" size="small"
-                  :aria-label="t('components.ProcessEditor.omit', { name: arg.name })" @click="removeField"><AIcon type="MinusCircleOutlined" /></a-button>
+                <a-button v-if="field.removeGroup || (!field.required && (!field.input.expands?.reference || field.nested))" type="text" size="small"
+                  :aria-label="t('components.ProcessEditor.omit', { name: field.removeGroup ? field.name : arg.name })" @click="omitField"><AIcon type="MinusCircleOutlined" /></a-button>
                 <a-button v-if="arg.reading" class="reading-toggle" type="link" size="small" @click="setValue(arg, undefined)">
                   {{ t('components.ProcessEditor.fixed') }}
                 </a-button>
@@ -164,8 +168,8 @@ watch(target, (next, old) => {
         </OperationSentence>
         <template v-if="fields && focus !== 'target'">
           <a-button v-for="item in optional" :key="item.key" class="reading-toggle" type="link" size="small"
-            @click="addField(item); focus = item.choices.length > 1 ? `field:${draft!.args.length - 1}` : draft!.args.length - 1">
-            <AIcon type="PlusOutlined" />{{ item.name || item.choices[0].name }}
+            @click="appendField(item)">
+            <AIcon type="PlusOutlined" />{{ item.choices.length === 1 ? item.choices[0].name : item.nested && active?.fields.length === 1 ? t('components.ProcessEditor.addField') : item.name }}
           </a-button>
           <div v-if="active?.omitsArrays" class="parameter-note">{{ t('components.ProcessEditor.noArray') }}</div>
         </template>

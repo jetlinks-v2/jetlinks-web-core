@@ -5,6 +5,7 @@
   "components.ProcessEditor.needsUpdates": "Choose a source with live updates or clear the new report requirement.",
   "components.ProcessEditor.deleteBranch": "Delete this condition and all {count} steps in its branches?",
   "components.ProcessEditor.selectReference": "Select",
+  "components.ProcessEditor.addField": "Add another",
   "components.ProcessEditor.omit": "Remove {name}",
   "components.ProcessEditor.noArray": "Optional lists are not supported and will be omitted.",
   "components.ProcessEditor.missingReference": "A record used by {name} is unavailable. Please select it again.",

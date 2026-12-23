@@ -5,6 +5,7 @@
   "components.ProcessEditor.needsUpdates": "新しい報告を取得できません。対象を変更するか、新しい報告の指定を解除してください。",
   "components.ProcessEditor.deleteBranch": "この条件と両方の分岐の {count} ステップを削除しますか？",
   "components.ProcessEditor.selectReference": "選択してください",
+  "components.ProcessEditor.addField": "項目を追加",
   "components.ProcessEditor.omit": "{name}を削除",
   "components.ProcessEditor.noArray": "任意のリスト入力は未対応のため保存時に省略されます。",
   "components.ProcessEditor.missingReference": "「{name}」の参照先が利用できません。選び直してください。",
