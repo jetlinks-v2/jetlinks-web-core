@@ -1,4 +1,5 @@
 import { request } from '@jetlinks-web/core'
+import type { ChangeObjectRelations } from '../types/object-relation'
 import type { RelatedObjectQuery, RelationObjectPage } from '../types/relation'
 
 export interface ObjectCatalogEntry {
@@ -34,13 +35,15 @@ export const objectCatalogApi = {
 }
 
 async function read<T = RelationObjectPage>(operation: Promise<unknown>): Promise<T> {
-  const response = (await operation) as { status: number; result: T; message?: string }
-  if (response.status !== 200) throw new Error(response.message || String(response.status))
+  const response = (await operation) as { status: number; success?: boolean; result: T; message?: string }
+  if (response.status !== 200 || response.success === false) throw new Error(response.message || String(response.status))
   return response.result
 }
 
 /** 来源对象与关系的统一分页入口，保留来源授权及实例语义，不读取本体工作台接口。 */
 export const relationObjectsApi = {
+  change: (change: ChangeObjectRelations, config?: Parameters<typeof request.post>[2]) =>
+    read<void>(request.post('/relation/objects/related/_change', change, config)),
   objects: (type: string, query: Record<string, unknown>) =>
     read(request.post('/relation/objects/_query', { type, query })),
   related: (query: RelatedObjectQuery) => read(request.post('/relation/objects/related/_query', query))
