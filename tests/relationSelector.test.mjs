@@ -271,3 +271,61 @@ test('达到调用方跳数上限后不能继续，仍可回显和重新选择',
   assert.equal(updates[0].related.objectType, 'user')
   stop()
 })
+
+test('按目标选择时保留设备自身与经设施的路径，引用只保存来源和属性', async t => {
+  const fixture = {
+    types: async () => ['device', 'facility', 'space', 'area'].map(id => ({ id, name: id })),
+    relations: async type => type === 'device' ? [
+      { name: '安装空间', relation: 'contains', targetType: 'space', reverse: true },
+      { name: '采集设施', relation: 'reads', targetType: 'facility' }
+    ] : type === 'facility' ? [{ name: '所属空间', relation: 'contains', targetType: 'space', reverse: true }] : [],
+    paths: async (type, target) => ({ paths: target === 'space' ? [
+      { steps: [(await fixture.relations(type))[0]] },
+      { steps: [(await fixture.relations(type))[1], (await fixture.relations('facility'))[0]] }
+    ] : [], limited: false }),
+    resolve: async () => ({ objects: [{ id: 'a' }, { id: 'b' }], limited: false })
+  }
+  const members = ['areaId', 'effectiveAreaId'].map(id => ({
+    name: id, ref: { type: 'space', kind: 'property', providerId: 'space', id },
+    metadata: { expands: { reference: { targetType: 'area', defaultNavigation: id === 'effectiveAreaId' } } }
+  }))
+  const fixed = { ...origin, root: { objectType: 'device', objectId: 'meter' } }
+  const { state, updates, stop } = selector({ options: { origins: [fixed], targetTypes: ['area'], navigation: { members } } }, fixture)
+  t.after(stop)
+  state.setOpen(true)
+  await flush()
+  assert.equal(state.suggestions.value.length, 2)
+  const via = state.suggestions.value[1]
+  assert.equal(via.ambiguous, true)
+  assert.ok(via.label.includes('采集设施'))
+  state.select(via.key)
+  const value = updates[0]
+  assert.deepEqual(value.related.next.next, { objectType: 'area', options: { reference: { providerId: 'space', property: 'effectiveAreaId' } } })
+  assert.equal(path.selectionTargetType(value.related), 'area')
+  assert.equal(path.selectionTargetType({ ...value.related.next.next, relation: 'invalid' }), undefined)
+})
+
+test('一个目标目录或单条预览失败时保留其他已授权路径，不代为选中', async t => {
+  const fixed = { ...origin, root: { objectType: 'device', objectId: 'd1' } }
+  const options = { origins: [fixed], targetTypes: ['missing', 'user'], navigation: { members: [] } }
+  const via = { steps: [org, manager] }
+  const fixture = {
+    ...catalog(),
+    paths: async (_, target) => {
+      if (target === 'missing') throw new Error('unavailable')
+      return { paths: [via, { steps: [manager, { ...manager, targetType: 'device', relation: 'managed', reverse: true }, manager] }], limited: false }
+    },
+    resolve: async spec => {
+      if (spec.related.relation === manager.relation) throw new Error('denied')
+      return { objects: [{ type: 'user', id: 'u' }], limited: false }
+    },
+  }
+  const { state, updates, stop } = selector({ options }, fixture)
+  t.after(stop)
+  state.setOpen(true)
+  await flush()
+  assert.equal(state.truncated.value, true)
+  assert.equal(state.suggestions.value.length, 1)
+  assert.equal(state.suggestions.value[0].steps[0].relation, org.relation)
+  assert.equal(updates.length, 0)
+})

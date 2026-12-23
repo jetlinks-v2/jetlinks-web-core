@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue'
+import { references, suggest, type Suggestion } from './suggestions'
 import { relationApi } from '../../api/relations'
-import { acceptsRelationType, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
+import { OBJECT_SELECTION_MAX_STEPS, acceptsRelationType, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
 import type { RelationInfo, RelationObjectType, RelationSelectorCatalog, RelationSelectorOptions, RelationStep, VariableObjectSpec } from './types'
 
 interface SelectorProps {
@@ -35,6 +36,8 @@ export function useRelationSelector(
   let viewRequest = 0
   let hydration = 0
 
+  const suggestions = shallowRef<Suggestion[]>([])
+  const truncated = ref(false)
   const savedSteps = computed(() => relationSteps(props.value))
   const savedOrigin = computed(() => props.value && props.options.origins.find(item => sameRelationOrigin(props.value!, item)))
   const origin = computed(() => props.options.origins.find(item => item.key === originKey.value))
@@ -46,13 +49,13 @@ export function useRelationSelector(
   const labelAt = (rootType: string, steps: RelationStep[], index: number) => {
     const source = index ? steps[index - 1].objectType : rootType
     const match = catalog.get(source)?.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(steps[index]))
-    return match ? relationName(match) : steps[index].relation
+    return match ? relationName(match) : steps[index].options?.reference?.property || steps[index].relation || steps[index].objectType
   }
   const labels = computed(() => props.value ? [savedOrigin.value?.label || typeName(props.value.objectType),
     ...savedSteps.value.map((_step, index) => labelAt(props.value!.objectType, savedSteps.value, index))] : [])
   const breadcrumbs = computed(() => origin.value ? [origin.value.label,
     ...prefix.value.map((_step, index) => labelAt(origin.value!.root.objectType, prefix.value, index))] : [])
-  const maxSteps = computed(() => props.options.maxSteps ?? Infinity)
+  const maxSteps = computed(() => Math.min(props.options.maxSteps ?? Infinity, props.options.navigation ? OBJECT_SELECTION_MAX_STEPS : Infinity))
   const invalid = computed(() => !!props.value && resolved.value && (!savedOrigin.value
     || savedSteps.value.length > maxSteps.value
     || !acceptsRelationType(savedSteps.value.at(-1)?.objectType || props.value.objectType, props.options.targetTypes)
@@ -83,7 +86,8 @@ export function useRelationSelector(
     if (catalog.has(type)) return Promise.resolve(catalog.get(type)!)
     if (requests.has(type)) return requests.get(type)!
     const version = generation
-    const promise = api.relations(type).then(items => {
+    const promise = api.relations(type).then(values => {
+      const items = [...values, ...references(type, props.options.navigation)]
       if (version === generation) catalog.set(type, items)
       return items
     }).finally(() => { if (version === generation) requests.delete(type) })
@@ -119,9 +123,18 @@ export function useRelationSelector(
     const type = currentType.value
     const version = ++viewRequest
     failed.value = false
+    suggestions.value = []
+    truncated.value = false
     loading.value = true
     try {
       if (type) await Promise.all([ensureTypes(), ensureRelations(type)])
+      const active = () => version === viewRequest
+      if (origin.value && !prefix.value.length && active()) {
+        void suggest(origin.value, props.options, maxSteps.value, api, ensureRelations, typeName, active)
+          .then(({ results, limited }) => {
+            if (active()) { suggestions.value = results; truncated.value = limited }
+          }).catch(() => { if (active()) truncated.value = true })
+      }
     } catch {
       if (version === viewRequest) failed.value = true
     } finally {
@@ -169,6 +182,8 @@ export function useRelationSelector(
   }
   function select(key: string) {
     if (loading.value || failed.value || props.disabled || props.readonly) return
+    const suggestion = suggestions.value.find(item => item.key === key)
+    if (suggestion) { commit(suggestion.steps); return }
     const row = rows.value.find(item => item.key === key)
     if (!row) return
     // 重新选中原终点时保留调用方已有 options，而非仅重建 reverse。
@@ -194,6 +209,7 @@ export function useRelationSelector(
   function clear() { if (!props.disabled && !props.readonly) { submit(undefined); close() } }
   function retry() { void hydrate(); void loadCurrent() }
 
+  watch(() => props.options.navigation, () => { ++generation; catalog.clear(); requests.clear() }, { deep: true })
   watch(() => [props.value, props.options], () => { close(); void hydrate() }, { deep: true, immediate: true })
   watch(() => [props.disabled, props.readonly], () => { if (props.disabled || props.readonly) close() })
   watch(language, () => {
@@ -206,7 +222,7 @@ export function useRelationSelector(
     if (open.value) void loadCurrent()
   })
   onScopeDispose(() => { ++generation; ++viewRequest; ++hydration })
-  return { open, loading, failed, displayFailed, invalid, searchOpen, keyword, originKey, origin, prefix, rows,
+  return { open, loading, failed, displayFailed, invalid, searchOpen, keyword, originKey, origin, prefix, rows, suggestions, truncated,
     labels, breadcrumbs, selectedKey, canContinue, canUseSelf, selfSelected, setOpen, navigate, changeOrigin, select,
     continueFromSaved, useSelf, clear, retry }
 }
