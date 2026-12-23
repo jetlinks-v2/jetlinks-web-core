@@ -1,0 +1,14 @@
+.operation-words { display: grid; grid-template-columns: minmax(0, 1fr) var(--step-controls); gap: 4px; align-items: start; }
+.operation-clause { overflow-wrap: anywhere; }
+.operation-words [role=alert] { grid-column: 1 / -1; font-size: 14px; line-height: 1.6; color: var(--ant-color-error, #cf1322); }
+.operation-select { max-width: 100%; font: inherit; line-height: 1.6; vertical-align: middle; }
+.operation-select :deep(.ant-select-selector) { padding-inline: 2px !important; }
+.operation-select :deep(.ant-select-selection-search) { inset-inline: 2px !important; }
+.operation-select :deep(.ant-select-selection-item) { padding-inline-end: 0 !important; }
+.operation-words :deep(.ant-select-selector), .operation-words :deep(.ant-input-number), .operation-words :deep(.ant-input) {
+  --ink: var(--word-color, var(--jet-theme-primary, var(--ant-color-primary)));
+  background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); border: 0; border-radius: 4px;
+  box-shadow: inset 0 -1px var(--ink); color: var(--ink); font: inherit; line-height: 1.6;
+}
+.operation-words :deep(.ant-input-number-input) { color: inherit; font: inherit; padding-inline: 6px; height: 30px; }
+.operation-words :deep(.ant-input-number-handler-wrap) { display: none; }

@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue'
 import { references, suggest, type Suggestion } from './suggestions'
 import { relationApi } from '../../api/relations'
-import { OBJECT_SELECTION_MAX_STEPS, acceptsRelationType, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
+import { OBJECT_SELECTION_MAX_STEPS, acceptsRelationType, findRelation, relationLabel, relationInfoStep, relationName, relationStepKey, relationSteps, relationValue, sameRelationOrigin } from './path'
 import type { RelationInfo, RelationObjectType, RelationSelectorCatalog, RelationSelectorOptions, RelationStep, VariableObjectSpec } from './types'
 
 interface SelectorProps {
@@ -14,7 +14,7 @@ interface SelectorProps {
 /** 单实例持有目录缓存与草稿；关闭不提交，外部配置与语言变化会使旧请求失效。 */
 export function useRelationSelector(
   props: SelectorProps,
-  submit: (value?: VariableObjectSpec) => void,
+  submit: (value?: VariableObjectSpec, relationNames?: string[]) => void,
   language: Ref<string>,
   api: RelationSelectorCatalog = relationApi,
 ) {
@@ -45,14 +45,15 @@ export function useRelationSelector(
   const savedOrigin = computed(() => props.value && props.options.origins.find(item => sameRelationOrigin(props.value!, item)))
   const origin = computed(() => props.options.origins.find(item => item.key === originKey.value))
   const currentType = computed(() => prefix.value.at(-1)?.objectType || origin.value?.root.objectType)
+  const choices = (type: string) => props.options.scope ? props.options.scope.get(type)?.relations : catalog.get(type)
   const typeName = (id: string) => {
-    const type = types.value.find(item => item.id === id)
+    const type = props.options.scope?.get(id) || types.value.find(item => item.id === id)
     return type?.i18nName || type?.name || id
   }
   const labelAt = (rootType: string, steps: RelationStep[], index: number) => {
     const source = index ? steps[index - 1].objectType : rootType
-    const match = catalog.get(source)?.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(steps[index]))
-    return match ? relationName(match) : steps[index].options?.reference?.property || steps[index].relation || steps[index].objectType
+    const match = findRelation(choices(source), steps[index])
+    return match ? relationLabel(match, typeName(match.targetType)) : steps[index].options?.reference?.property || steps[index].relation || steps[index].objectType
   }
   const labels = computed(() => props.value ? [savedOrigin.value?.label || typeName(props.value.objectType),
     ...savedSteps.value.map((_step, index) => labelAt(props.value!.objectType, savedSteps.value, index))] : [])
@@ -62,29 +63,44 @@ export function useRelationSelector(
   const invalid = computed(() => !!props.value && resolved.value && (!savedOrigin.value
     || savedSteps.value.length > maxSteps.value
     || !acceptsRelationType(savedSteps.value.at(-1)?.objectType || props.value.objectType, props.options.targetTypes)
-    || savedSteps.value.some((step, index) => !catalog.get(index ? savedSteps.value[index - 1].objectType : props.value!.objectType)
-      ?.some(item => relationStepKey(relationInfoStep(item)) === relationStepKey(step)))))
+    || savedSteps.value.some((step, index) => !findRelation(
+      choices(index ? savedSteps.value[index - 1].objectType : props.value!.objectType), step))))
   const matchesSavedPrefix = computed(() => savedOrigin.value?.key === originKey.value
     && prefix.value.every((step, index) => savedSteps.value[index] && relationStepKey(step) === relationStepKey(savedSteps.value[index])))
   const selectedKey = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length + 1
     ? relationStepKey(savedSteps.value[prefix.value.length]) : undefined)
-  const canContinue = computed(() => !!props.value && savedSteps.value.length < maxSteps.value && !invalid.value && (selectedKey.value !== undefined
-    || matchesSavedPrefix.value && savedSteps.value.length === 0 && prefix.value.length === 0))
-  const canUseSelf = computed(() => !!origin.value && !prefix.value.length
-    && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))
-  const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === 0)
+  // 未限定终点时每一层都可选。浏览关系不写入草稿，选用当前层才提交。
+  const unrestricted = computed(() => props.options.targetTypes === undefined)
+  const canContinue = computed(() => !unrestricted.value && selectedKey.value !== undefined
+    && savedSteps.value.length < maxSteps.value && !invalid.value)
+  const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length)
+  const canUseSelf = computed(() => {
+    if (props.options.excludeSelected && selfSelected.value) return false
+    if (!origin.value || !currentType.value || !acceptsRelationType(currentType.value, props.options.targetTypes)) return false
+    if (props.options.scope) {
+      const entry = props.options.scope.get(currentType.value)
+      return entry?.distance === 0 || (!prefix.value.length && !!entry?.rootOnly)
+    }
+    return unrestricted.value || !prefix.value.length
+  })
   const rows = computed(() => {
     if (prefix.value.length >= maxSteps.value) return []
-    return (catalog.get(currentType.value || '') || []).map(info => ({
-      key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
-      more: !acceptsRelationType(info.targetType, props.options.targetTypes),
-    })).filter(row => !row.more || prefix.value.length + 1 < maxSteps.value)
+    const remaining = maxSteps.value - prefix.value.length - 1
+    const items = choices(currentType.value || '') || []
+    return items.filter(info => !props.options.scope || (props.options.scope.get(info.targetType)?.distance ?? Infinity) <= remaining)
+      .map(info => ({
+        key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
+        more: unrestricted.value ? remaining > 0 && (!props.options.scope || !!choices(info.targetType)?.some(next =>
+          (props.options.scope!.get(next.targetType)?.distance ?? Infinity) < remaining))
+          : !acceptsRelationType(info.targetType, props.options.targetTypes),
+      })).filter(row => !row.more || remaining > 0)
       .filter(row => matches(`${row.label} ${row.typeLabel}`))
       .sort((left, right) => Number(left.more) - Number(right.more) || left.label.localeCompare(right.label, language.value))
   })
 
   /** 相同类型并发读取共用一个请求，但不跨语言或组件实例缓存。 */
   function ensureRelations(type: string): Promise<RelationInfo[]> {
+    if (props.options.scope) return Promise.resolve(choices(type) || [])
     if (catalog.has(type)) return Promise.resolve(catalog.get(type)!)
     if (requests.has(type)) return requests.get(type)!
     const version = generation
@@ -97,6 +113,7 @@ export function useRelationSelector(
     return promise
   }
   function ensureTypes() {
+    if (props.options.scope) return Promise.resolve()
     if (!typesRequest) {
       // 导航声明只刷新关系目录，类型名称只在语言变化后重新读取。
       const pending = api.types().then(items => {
@@ -185,7 +202,8 @@ export function useRelationSelector(
   }
   function commit(steps: RelationStep[]) {
     if (!origin.value || props.disabled || props.readonly) return
-    submit(relationValue(origin.value, steps))
+    const type = origin.value.root.objectType
+    submit(relationValue(origin.value, steps), steps.map((_, index) => labelAt(type, steps, index)))
     close()
   }
   function select(key: string) {
@@ -213,7 +231,7 @@ export function useRelationSelector(
     searchOpen.value = false
     void loadCurrent()
   }
-  function useSelf() { if (canUseSelf.value && !loading.value && !failed.value) commit([]) }
+  function useSelf() { if (canUseSelf.value && !loading.value && !failed.value) commit(prefix.value) }
   function clear() { if (!props.disabled && !props.readonly) { submit(undefined); close() } }
   function retry() { void hydrate(); void loadCurrent() }
 

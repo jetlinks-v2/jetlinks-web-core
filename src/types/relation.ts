@@ -26,6 +26,15 @@ export interface RelationObjectType {
   expands?: { catalogVisible?: boolean; [key: string]: unknown }
 }
 
+/** 类型声明是候选提示，选定实例后仍须核对模型和唯一终点。 */
+export interface ObjectCandidate extends RelationObjectType {
+  automatable: boolean
+  readings: boolean
+  instanceActions: boolean
+  instanceReadings: boolean
+  relations: RelationInfo[]
+}
+
 export interface RelationInfo {
   reference?: { providerId: string; property: string }
   relation: string

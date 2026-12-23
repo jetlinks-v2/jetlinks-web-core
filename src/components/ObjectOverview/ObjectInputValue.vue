@@ -14,7 +14,7 @@ import type { ObjectPropertyMetadata, ObjectValueContext } from '../../object-ca
 import FieldRendererEditor from '../../field-renderers/FieldRendererEditor.vue'
 import ObjectDataView from './ObjectDataView.vue'
 import { useFormLocale } from '../Form/locale'
-const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext }>()
+const props = defineProps<{ field: ObjectPropertyMetadata; modelValue?: unknown; context?: ObjectValueContext; preserveNumber?: boolean }>()
 const renderer = useObjectFieldRenderer(() => props.field.valueType, () => ({ ...props.context, field: props.field }))
 const { t: formText } = useFormLocale()
 const { locale } = useI18n()
@@ -78,6 +78,7 @@ function update(id: string, value: unknown) {
   <MetadataValueItem
     v-else
     :item="field"
+    :preserve-number="preserveNumber"
     :model-value="modelValue as InputValue"
     @update:model-value="emit('update:modelValue', $event)"
   />

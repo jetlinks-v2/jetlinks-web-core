@@ -1,5 +1,5 @@
 import { defaultNavigationReference, propertyReference } from '../../object-capability/references'
-import { relationInfoStep, relationName, relationStepKey, relationValue } from './path'
+import { findRelation, relationInfoStep, relationName, relationStepKey, relationValue } from './path'
 import type { ObjectMember } from '../../object-capability/types'
 import type {
   RelationInfo,
@@ -81,7 +81,7 @@ export async function suggest(
         const names = await Promise.all(
           steps.map(async (step, i) => {
             const rows = await catalog(i ? steps[i - 1].objectType : objectType)
-            const row = rows.find(item => relationStepKey(relationInfoStep(item)) === relationStepKey(step))
+            const row = findRelation(rows, step)
             return row && relationName(row) + ' · ' + typeName(step.objectType)
           })
         ).catch(unavailable)

@@ -68,6 +68,16 @@ export const relationName = (info: RelationInfo): string => (
   info.reverse ? info.reverseName || info.name : info.name
 )
 
+export function findRelation(choices: readonly RelationInfo[] | undefined, step: RelationStep) {
+  const key = relationStepKey(step)
+  return choices?.find(info => relationStepKey(relationInfoStep(info)) === key)
+}
+
+export function relationLabel(info: RelationInfo, target?: string) {
+  const label = relationName(info)
+  return !target || target === info.targetType || label.endsWith(target) ? label : `${label} → ${target}`
+}
+
 export const acceptsRelationType = (type: string, targets?: string[]): boolean => (
   targets === undefined || targets.includes(type)
 )

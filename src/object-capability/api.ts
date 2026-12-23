@@ -3,7 +3,7 @@ import { parseJsonResponseWithPrecision } from '../utils/json'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
 import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
-import type { RelationObjectType, RelationObjectPage } from '../types/relation'
+import type { ObjectCandidate, RelationObjectType, RelationObjectPage } from '../types/relation'
 import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
 import type { BusinessTypeDefinition } from './businessTypes'
 
@@ -32,6 +32,7 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
       read<ObjectUsagePage<ObjectUsageMember>>(http.get('/relation/object-usages/_objects', { ...scope, limit: 50 }, { signal, hiddenError: true })),
     associationEndpoints: (signal?: AbortSignal) => read<ObjectAssociationEndpoint[]>(http.get('/relation/object-associations', undefined, { signal, hiddenError: true })),
     associationReferences: (query: Record<string, unknown>, signal?: AbortSignal) => read<ObjectAssociationPage>(http.post('/relation/object-associations/_references', query, { signal, hiddenError: true })),
+    candidates: (signal?: AbortSignal) => read<ObjectCandidate[]>(http.get('/relation/objects/candidates', undefined, { signal, hiddenError: true })),
     types: (signal?: AbortSignal) => read<RelationObjectType[]>(http.get('/relation/types', undefined, { signal, hiddenError: true })),
     /** Existing source query applies its own asset scope; do not add a provider access preflight. */
     objects: async (type: string, ids: string[], signal?: AbortSignal) => {

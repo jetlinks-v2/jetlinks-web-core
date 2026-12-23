@@ -103,7 +103,7 @@ test('回显多起点和反向名称；搜索当前层，继续多跳允许类�
   state.select(state.rows.value[0].key)
   assert.equal(updates[0].related.next.options.reverse, true)
   props.value = updates[0]; await flush()
-  assert.deepEqual(state.labels.value, ['另一个设备', '负责人', '负责的设备'])
+  assert.deepEqual(state.labels.value, ['另一个设备', '负责人 → 人员', '负责的设备'])
   fixture.stop()
 })
 
@@ -297,6 +297,85 @@ test('达到调用方跳数上限后不能继续，仍可回显和重新选择',
   state.select(state.rows.value[0].key)
   assert.equal(updates[0].related.objectType, 'user')
   stop()
+})
+
+test('未限定类型时先逐层浏览，确认当前层才提交完整有向路径', async t => {
+  const { state, updates, stop } = selector({ options: { origins: [origin], maxSteps: 4 } })
+  t.after(stop)
+  state.setOpen(true); await flush()
+  const descend = async type => {
+    const row = state.rows.value.find(item => item.info.targetType === type)
+    assert.ok(row.more)
+    state.select(row.key); await flush()
+  }
+  await descend('org')
+  await descend('user')
+  await descend('device')
+  assert.equal(updates.length, 0)
+  assert.equal(state.canUseSelf.value, true)
+  assert.equal(state.canContinue.value, false)
+  assert.ok(state.rows.value.every(row => !row.more))
+  state.useSelf()
+  assert.equal(updates.length, 1)
+  const steps = path.relationSteps(updates[0])
+  assert.deepEqual(steps.map(s => s.objectType), ['org', 'user', 'device'])
+  assert.equal(steps.at(-1).options.reverse, true)
+  assert.equal(state.open.value, false)
+})
+
+test('任意终点浏览取消不改变旧值，重新选用保留关系选项，达到上限直接确认', async t => {
+  const saved = path.relationValue(origin, [{ objectType: 'user', relation: 'manager', options: { custom: true } }])
+  const { state, updates, stop } = selector({ value: saved, options: { origins: [origin], maxSteps: 2 } })
+  t.after(stop)
+  state.setOpen(true); await flush()
+  state.select(state.selectedKey.value); await flush()
+  assert.equal(state.selfSelected.value, true)
+  state.setOpen(false)
+  assert.equal(updates.length, 0)
+  state.setOpen(true); await flush()
+  state.select(state.selectedKey.value); await flush()
+  state.select(state.rows.value[0].key)
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].related.options.custom, true)
+  assert.equal(updates[0].related.next.options.reverse, true)
+  assert.equal(saved.related.next, undefined)
+})
+
+test('已授权候选图只展示剩余步数内可达的路径，中间层不能直接提交', async t => {
+  const scope = new Map([
+    ['device', { id: 'device', name: '设备', distance: 2, relations: [org, { ...manager, targetType: 'denied' }] }],
+    ['org', { id: 'org', name: '组织', distance: 1, relations: [manager, org] }],
+    ['user', { id: 'user', name: '人员', distance: 0, relations: [] }],
+  ])
+  const unexpected = () => { throw new Error('不应重新请求全量目录') }
+  const fixture = selector({ options: { origins: [origin], maxSteps: 2, scope } }, { types: unexpected, relations: unexpected })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(updates.length, 0)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key)
+  assert.equal(updates[0].related.next.objectType, 'user')
+})
+
+test('当前实例没有可用能力时仍可导航到同类型的其他终点', async t => {
+  const edge = { ...org, targetType: 'device' }
+  const scope = new Map([['device', { id: 'device', name: '设备', distance: 0, relations: [edge] }]])
+  const fixture = selector({ value: origin.root, options: { origins: [origin], maxSteps: 2, scope, excludeSelected: true } })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  state.useSelf()
+  assert.equal(updates.length, 0)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, true)
+  state.useSelf()
+  assert.equal(updates[0].related.objectType, 'device')
 })
 
 test('按目标选择时保留设备自身与经设施的路径，引用只保存来源和属性', async t => {
