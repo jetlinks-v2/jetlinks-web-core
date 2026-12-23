@@ -1,3 +1,4 @@
+import type { CurrentAuthorization } from '../auth'
 import { ndJson, request } from '@jetlinks-web/core'
 import { getToken } from '@jetlinks-web/utils'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
@@ -89,7 +90,7 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
 }
 
 // 修改登录用户信息
-export const updateMeInfo_api = (data:object) => request.put(`/user/detail`,data);
+export const updateMeInfo_api = (data:object): Promise<AxiosResponseRewrite<unknown>> => request.put(`/user/detail`,data);
 // 修改登录用户密码
 export const updateMepsd_api = (data: object) =>
   withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data))
@@ -138,7 +139,7 @@ export const getReceivedNoticeProviders = async () => {
 
 
 // 当前登录用户权限信息
-export const getMe_api = () => request.get<{ user: any, [key : string]: any }>(`/authorize/me`);
+export const getMe_api = (): Promise<AxiosResponseRewrite<CurrentAuthorization>> => request.get(`/authorize/me`);
 // 设置登录用户选择的页面
 export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data);
 // 当前登录用户选择的页面
@@ -168,15 +169,15 @@ export const savePersonalToken_api = (
 export const deletePersonalToken_api = (tokenId: string) => request.remove(`/personal/token/me/${tokenId}`);
 
 /** 用户身份：获取支持的身份提供商（如 email、mobile） */
-export const getIdentityProviders_api = () => request.get<{ id: string; name: string }[]>(`/user/identity/providers`);
+export const getIdentityProviders_api = (): Promise<AxiosResponseRewrite<{ id: string; name: string }[]>> => request.get(`/user/identity/providers`);
 
 /** 用户身份：获取当前用户已绑定的身份列表（邮箱、手机号等） */
-export const getSelfIdentities_api = () =>
-  request.get<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>(`/user/identity/_me`);
+export const getSelfIdentities_api = (): Promise<AxiosResponseRewrite<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>> =>
+  request.get(`/user/identity/_me`);
 
 /** 用户身份：请求验证（如发送验证邮件/短信以绑定新邮箱或手机号） */
-export const requestIdentityValidation_api = (data: { provider: string; identity: string; params?: Record<string, unknown> }) =>
-  request.post<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>(`/user/identity/_validation`, data);
+export const requestIdentityValidation_api = (data: { provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
+  request.post(`/user/identity/_validation`, data);
 
 /** 用户身份：确认验证（如邮箱/手机验证码确认绑定） */
 export const confirmIdentityValidation_api = (
@@ -199,8 +200,8 @@ export interface SecurityLoginRecord {
 }
 
 /** 操作日志接口在服务端强制绑定当前用户；只查询已记录的平台账号登录。 */
-export const getSelfLoginRecords_api = () =>
-  request.post<{ data: SecurityLoginRecord[]; total?: number }>('/logger/operation/user/me/_query', {
+export const getSelfLoginRecords_api = (): Promise<AxiosResponseRewrite<{ data: SecurityLoginRecord[]; total?: number }>> =>
+  request.post('/logger/operation/user/me/_query', {
     pageIndex: 0,
     pageSize: 10,
     sorts: [{ name: 'createTime', order: 'desc' }],
@@ -210,5 +211,5 @@ export const getSelfLoginRecords_api = () =>
   })
 
 /** 使用当前用户设置读取后端维护的密码更新时间，不借用用户资料修改时间。 */
-export const getPasswordChangeSetting_api = () =>
-  request.get<{ content?: string | number }>('/user/settings/userLoginInfo/lastPasswordChangeTime')
+export const getPasswordChangeSetting_api = (): Promise<AxiosResponseRewrite<{ content?: string | number }>> =>
+  request.get('/user/settings/userLoginInfo/lastPasswordChangeTime')

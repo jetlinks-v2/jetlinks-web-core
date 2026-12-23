@@ -6,7 +6,7 @@ const normalize = (locale: string) => locale.replace(/_/g, '-').toLowerCase()
 export function translatedI18nText(messages: I18nTextMessages | undefined, locale: string) {
   const current = normalize(locale)
   for (const language of [current, current.split('-')[0]]) {
-    const entry = Object.entries(messages ?? {}).find(([key, text]) => normalize(key) === language && text.trim())
+    const entry = Object.entries(messages ?? {}).find(([key, text]) => normalize(key) === language && typeof text === 'string' && text.trim())
     if (entry) return entry[1]
   }
 }

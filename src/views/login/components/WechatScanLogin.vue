@@ -81,12 +81,6 @@ const emit = defineEmits<{
   (e: 'bind-success', result: AsyncLoginSuccessResult): void
 }>()
 
-interface AsyncLoginEvent {
-  type?: string
-  message?: string
-  result?: Record<string, unknown> | string
-}
-
 interface AsyncLoginSuccessResult {
   token?: string
   bound?: boolean
@@ -170,7 +164,7 @@ const startAsyncLogin = () => {
   iframeKey.value += 1
 
   streamSub.value = scanLoginAsync(props.record.id, props.forBind).subscribe({
-    next: (payload: AsyncLoginEvent) => {
+    next: payload => {
       if (!payload?.type) {
         return
       }

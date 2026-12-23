@@ -36,7 +36,7 @@ export const initPersonal = () => {
 
   if (_token) {
     PersonalToken.value = _token
-    PersonalToken.aiToken = url.searchParams.get(PersonalAIKey)
+    PersonalToken.aiToken = url.searchParams.get(PersonalAIKey) ?? undefined
   }
 }
 
@@ -97,7 +97,7 @@ function syncFollowingSameRows(rows: Record<string, any>, index: number) {
 /**
  * Helper to convert base64 string to Uint8Array.
  */
-function base64ToUint8Array(base64) {
+function base64ToUint8Array(base64: string) {
   // Handle base64url
   base64 = base64.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
@@ -119,7 +119,7 @@ function base64ToUint8Array(base64) {
  * @param {number} targetHeight The target height.
  * @returns {{width: number, height: number, rgba: Uint8ClampedArray}}
  */
-function thumbHashToRGBA(hash, targetWidth = -1, targetHeight = -1) {
+function thumbHashToRGBA(hash: Uint8Array, targetWidth = -1, targetHeight = -1) {
   const header24 = (hash[0] & 255) | ((hash[1] & 255) << 8) | ((hash[2] & 255) << 16);
   const header16 = (hash[3] & 255) | ((hash[4] & 255) << 8) | ((hash[5] & 255) << 16);
   const l_dc = (header24 & 63) / 63.0;
@@ -163,7 +163,7 @@ function thumbHashToRGBA(hash, targetWidth = -1, targetHeight = -1) {
   const ac_start = hasAlpha ? 7 : 6;
   let ac_index = 0;
 
-  const decodeChannel = (nx, ny, scale) => {
+  const decodeChannel = (nx: number, ny: number, scale: number) => {
     const ac = [];
     for (let cy = 0; cy < ny; cy++) {
       for (let cx = (cy > 0 ? 0 : 1); cx * ny < nx * (ny - cy); cx++) {
@@ -175,7 +175,7 @@ function thumbHashToRGBA(hash, targetWidth = -1, targetHeight = -1) {
     return ac;
   };
 
-  const decodeChannelSquare = (size, scale) => {
+  const decodeChannelSquare = (size: number, scale: number) => {
     const ac = [];
     for (let cy = 0; cy < size; cy++) {
       for (let cx = (cy > 0 ? 0 : 1); cx < size - cy; cx++) {
@@ -229,7 +229,7 @@ function thumbHashToRGBA(hash, targetWidth = -1, targetHeight = -1) {
           q += q_ac[j] * f;
         }
       }
-      if (hasAlpha) {
+      if (a_ac) {
         for (let cy = 0, j = 0; cy < a_size; cy++) {
           const fy2 = fy[cy] * 2.0;
           for (let cx = (cy > 0 ? 0 : 1); cx < a_size - cy; cx++, j++) a += a_ac[j] * fx[cx] * fy2;
@@ -251,12 +251,12 @@ function thumbHashToRGBA(hash, targetWidth = -1, targetHeight = -1) {
 
 /**
  * Decodes a ThumbHash to a base64 Data URL.
- * @param {Uint8Array} hashStr The bytes of the ThumbHash.
+ * @param {string} hashStr The bytes of the ThumbHash.
  * @param {number} targetWidth Target width.
  * @param {number} targetHeight Target height.
  * @returns {string} Base64 Data URL.
  */
-export function thumbHashToDataURL(hashStr, targetWidth = -1, targetHeight = -1) {
+export function thumbHashToDataURL(hashStr: string, targetWidth = -1, targetHeight = -1) {
   const hash = base64ToUint8Array(hashStr);
 
   // 默认按比例缩放，最大边 100
@@ -266,6 +266,7 @@ export function thumbHashToDataURL(hashStr, targetWidth = -1, targetHeight = -1)
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return ''
   const imageData = ctx.createImageData(width, height);
   imageData.data.set(rgba);
   ctx.putImageData(imageData, 0, 0);
