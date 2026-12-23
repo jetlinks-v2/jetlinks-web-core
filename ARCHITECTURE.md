@@ -261,6 +261,10 @@ Changes in this area must preserve parent/sub-app token propagation, module regi
 
 ## AI Client Capability Runtime
 
+`src/layout/components/AiChat/agentConversationContracts.ts` 的单轮文件任务进度可附带 `visionInput`，用于区分当前上传文件的识别开始与已确认读图。原阶段和终态结果契约保持兼容，业务方仍从最终结果的 `visionInputPaths` 核验读图。
+
+该可选字段已通过契约及类型用例的定向类型检查，`node --test tests/agentModuleBoundary.test.mjs tests/agentPagePoints.test.mjs` 共 20 项通过。core 无独立 lint，未运行全量 `pnpm exec vue-tsc --noEmit -p tsconfig.json` 或 `pnpm build`。
+
 The shared AI capability runtime is owned by src/layout/components/AiChat/. Business modules register tools through the shared registry; home and project-general runtimes may install different route capability loaders, but discovery instructions must derive the active loader id from the serialized catalog rather than hard-code a route or tool name.
 
 Semantic catalog updates are published only after the current response reaches its authoritative terminal boundary. Registry revision, active-turn deferral and reconnect refresh are runtime responsibilities; business tools must not depend on WebSocket/session fields.
