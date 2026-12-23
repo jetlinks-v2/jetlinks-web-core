@@ -1,5 +1,5 @@
 <script lang="ts">
-export type ConditionWord = 'target' | 'property' | 'operator' | 'value' | 'stable' | 'timeout' | 'age'
+export type ConditionWord = 'target' | 'property' | 'operator' | 'value' | 'timing'
 </script>
 
 <script setup lang="ts">
@@ -7,13 +7,14 @@ import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
 import { isEqual } from 'lodash-es'
 import { useEditorDismiss } from '../InlineEditSurface'
-import ObjectInputValue from '../ObjectOverview/ObjectInputValue.vue'
+import StepValue from './StepValue.vue'
+import StepControls from './StepControls.vue'
 import ObjectTargetPicker from './ObjectTargetPicker.vue'
 import ProcessPhrase from './ProcessPhrase.vue'
 import { targetText, type UnitLabel } from './sentence'
-import { scalarInput, scalarLabel } from './catalog'
+import { comparisonOperators, scalarInput, scalarLabel } from './catalog'
 import { observation, matchesCondition, targetReader, type ConditionField, type TriggerObject } from './service'
-import { operators, scalar, targetSpec, validDuration, validTiming, type Control, type OperationTarget } from './sequence'
+import { scalar, targetSpec, validDuration, validTiming, type Control, type OperationTarget } from './sequence'
 import type { StepDraft } from './useProcessEditor'
 
 const props = defineProps<{
@@ -57,8 +58,9 @@ const choices = computed(() => fields.value.map((item, index) => ({
   value: index, label: item.providerName && fields.value.some(other => other !== item && other.label === item.label)
     ? item.label + ' (' + item.providerName + ')' : item.label,
 })))
-const comparisons = computed(() => operators(selected.value?.valueType || initial?.type || 'string')
-  .map(key => ({ value: key, label: label(key) })))
+const comparisons = computed(() => field.value ? comparisonOperators(field.value)
+  .map(key => ({ value: key, label: label(key) })) : [])
+const badOperator = computed(() => !!field.value && !comparisons.value.some(option => option.value === operator.value))
 function edit(part: ConditionWord) {
   if (editing) focus.value = part
   else emit('edit', part)
@@ -70,7 +72,7 @@ function select(index: unknown) {
     selected.value = next
     binding = { target: next.object, provider: next.memberProvider, property: next.property, type: next.valueType, unit: next.unit }
     value.value = undefined
-    if (!operators(next.valueType).includes(operator.value)) operator.value = 'eq'
+    if (badOperator.value) operator.value = 'eq'
   }
   focus.value = 'operator'
 }
@@ -107,13 +109,17 @@ function pick(next?: OperationTarget) {
   if (!next) return
   focus.value = 'property'
 }
-const unit = computed(() => editing ? selected.value?.unit : props.initial?.unit)
+const unit = computed(() => editing && !loading.value ? selected.value?.unit : props.initial?.unit)
 const display = computed(() => {
   const text = editing && field.value ? scalarLabel(field.value.valueType, value.value) : props.initial?.valueLabel
   const formatted = text || (typeof value.value === 'boolean' ? label(String(value.value)) : String(value.value))
   return value.value == null ? label('fill') : formatted + (unit.value ? ' ' + (props.unitLabel?.(unit.value) || unit.value) : '')
 })
-const millis = (key: keyof typeof seconds.value) => seconds.value[key] == null ? NaN : Math.round(seconds.value[key] * 1000)
+function millis(key: keyof typeof seconds.value) {
+  const amount = seconds.value[key]
+  const ms = Math.round(amount * 1000)
+  return ms / 1000 === amount ? ms : NaN
+}
 function duration(key: keyof typeof seconds.value) {
   const amount = seconds.value[key]
   if (amount == null) return '…'
@@ -125,7 +131,7 @@ const lostSubscription = computed(() => props.wait && fresh.value && (!props.pre
 const timing = computed(() => validDuration(millis('age')) && (!props.wait || validTiming(millis('stable'), millis('timeout'))))
 const draft = computed<Control | undefined>(() => {
   const item = selected.value
-  if (!timing.value || lostSubscription.value || !target.value || !item || !field.value || !scalar(value.value)) return
+  if (!timing.value || lostSubscription.value || badOperator.value || !target.value || !item || !field.value || !scalar(value.value)) return
   const valueLabel = scalarLabel(field.value.valueType, value.value)
   const updates = source.value?.updates
   const test = { target: target.value, property: item.property, provider: item.memberProvider, name: item.label,
@@ -147,7 +153,7 @@ if (editing) {
   useEditorDismiss({ active: computed(() => !!panel.value), panel, anchor: () => panel.value,
     dismiss(escape) { if (escape) emit('cancel'); else finish() } })
   watch([focus, loading, panel], ([part, busy, root]) => {
-    if (part !== 'target' && !busy) root?.querySelector<HTMLElement>('input:not([disabled]),textarea')?.focus({ preventScroll: true })
+    if (part !== 'target' && part !== 'timing' && !busy) root?.querySelector<HTMLElement>('input:not([disabled]),textarea')?.focus({ preventScroll: true })
   }, { flush: 'post' })
 }
 </script>
@@ -160,53 +166,62 @@ if (editing) {
         :exclude-selected="!loading && !failed && !fields.length" @change="pick" />
       <ProcessPhrase v-else :text="targetText(target, t, props.target?.name)" :disabled="disabled && !editing" @edit="edit('target')" />
       <template v-if="target">
-        <a-spin v-if="loading" size="small" />
-        <span v-else-if="failed" role="alert">{{ label('loadFailed') }}<a-button type="link" size="small" @click="retry++">{{ label('retry') }}</a-button></span>
-        <span v-else-if="editing && !fields.length && focus !== 'target'" role="alert">{{ label('noFields') }}</span>
-        <template v-else-if="!editing || fields.length">
+        <span v-if="failed" role="alert">{{ label('loadFailed') }}<a-button type="link" size="small" @click="retry++">{{ label('retry') }}</a-button></span>
+        <span v-else-if="editing && !loading && !fields.length && focus !== 'target'" role="alert">{{ label('noFields') }}</span>
+        <template v-else-if="!editing || fields.length || (loading && initial)">
           {{ label('possessive') }}
-          <a-select v-if="focus === 'property'" class="operation-select" :bordered="false" show-search option-filter-prop="label"
+          <a-select v-if="!loading && focus === 'property'" class="operation-select" :bordered="false" :show-arrow="false" :dropdown-match-select-width="200" show-search option-filter-prop="label"
             :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" :default-open="true"
             :value="selected ? fields.indexOf(selected) : undefined" @select="select" />
           <ProcessPhrase v-else :text="selected?.label || props.initial?.name || label('chooseField')" :disabled="disabled && !editing" @edit="edit('property')" />
-          <I18nT v-if="!editing || selected" keypath="components.ProcessEditor.comparison" tag="span" class="comparison" scope="global">
+          <I18nT v-if="!editing || selected || (loading && initial)" keypath="components.ProcessEditor.comparison" tag="span" class="comparison" scope="global">
             <template #operator>
-              <a-select v-if="focus === 'operator'" class="operation-select" :bordered="false" :default-open="true"
+              <a-select v-if="!loading && focus === 'operator'" class="operation-select" :bordered="false" :show-arrow="false" :dropdown-match-select-width="200" :default-open="true"
                 :options="comparisons" :value="operator" :aria-label="label('compare')" @select="operator = $event; focus = 'value'" />
               <ProcessPhrase v-else :text="label(operator)" :disabled="disabled && !editing" @edit="edit('operator')" />
             </template>
             <template #value>
-              <span v-if="focus === 'value' && field" class="operation-value" @keydown.enter="!$event.isComposing && finish()">
-                <ObjectInputValue preserve-number :field="field" :model-value="value" @update:model-value="value = scalarInput(field!.valueType.type, $event)" />
-                <span v-if="unit">{{ unitLabel?.(unit) || unit }}</span>
-              </span>
-              <ProcessPhrase v-else :text="display" :disabled="disabled && !editing" @edit="edit('value')" />
+              <StepValue v-if="focus === 'value' && field" :field="field" :value="value" :incomplete="incomplete" required
+                :unit="unit && (unitLabel?.(unit) || unit)" @change="value = scalarInput(field!.valueType.type, $event)" @enter="finish" />
+              <ProcessPhrase v-else :text="display" :class="{ numeric: typeof value === 'number' && !initial?.valueLabel }"
+                :disabled="disabled && !editing" @edit="edit('value')" />
             </template>
           </I18nT>
         </template>
       </template>
-      <div v-if="!editing || selected" class="timing">
-        <template v-for="key in durations" :key="key">
-          <span v-if="editing || (key === 'age' ? seconds.age !== 60 : key !== 'stable' || seconds.stable)" class="duration">
-            {{ label(key) }}
-            <a-input-number v-if="focus === key" v-model:value="seconds[key]" :precision="3" :min="key === 'stable' ? 0 : 0.001"
-              :aria-label="label(key)" :controls="false" @press-enter="finish" />
-            <template v-if="focus === key">{{ label('seconds') }}</template>
-            <ProcessPhrase v-else :text="duration(key)" :disabled="disabled && !editing" @edit="edit(key)" />
-          </span>
-        </template>
-        <span>{{ label(props.wait ? 'onTimeout' : 'noReading') }}</span>
-        <a-checkbox v-if="editing && props.wait && ((previous && source?.live) || fresh)" v-model:checked="fresh">{{ label('fresh') }}</a-checkbox>
-        <span v-else-if="props.wait && fresh">{{ label('fresh') }}</span>
+      <div v-if="!editing || selected || (loading && initial)" class="timing">
+        <a-popover placement="bottomLeft" trigger="click" :open="focus === 'timing' && !loading"
+          @open-change="open => open ? edit('timing') : focus === 'timing' && (focus = undefined)">
+          <button type="button" class="time-summary" :aria-label="label('timing')" :disabled="disabled && !editing">
+            <AIcon type="ClockCircleOutlined" />
+            <template v-for="key in durations" :key="key">
+              <span v-if="key === 'age' ? seconds.age !== 60 : key !== 'stable' || seconds.stable">
+                {{ label(key) }} {{ duration(key) }}
+              </span>
+            </template>
+            <span>{{ label(props.wait ? 'onTimeout' : 'noReading') }}</span>
+            <span v-if="props.wait && fresh">{{ label('fresh') }}</span>
+          </button>
+          <template #content>
+            <div class="time-settings" @keydown.esc.stop.prevent="focus = undefined">
+              <label v-for="key in durations" :key="key" class="duration">
+                <span>{{ label(key) }}</span>
+                <a-input-number v-model:value="seconds[key]" :aria-label="label(key)" :controls="false"
+                  :status="timing ? undefined : 'error'" @press-enter="finish" />
+                <span>{{ label('seconds') }}</span>
+              </label>
+              <a-checkbox v-if="props.wait && ((previous && source?.live) || fresh)" v-model:checked="fresh">{{ label('fresh') }}</a-checkbox>
+              <span v-if="!timing" role="alert">{{ label('badTiming') }}</span>
+            </div>
+          </template>
+        </a-popover>
       </div>
     </div>
-    <span v-if="editing" class="operation-controls">
-      <a-button v-if="draft" type="link" size="small" :aria-label="label('apply')" :title="label('apply')" @click="finish"><AIcon type="CheckOutlined" /></a-button>
-      <a-button type="text" size="small" :aria-label="label('cancel')" :title="label('cancel')" @click="emit('cancel')"><AIcon type="CloseOutlined" /></a-button>
-    </span>
-    <div v-if="editing && !timing" role="alert">{{ label('badTiming') }}</div>
+    <StepControls v-if="editing" :valid="!!draft" @finish="finish" @cancel="emit('cancel')" />
+    <div v-if="editing && !timing && focus !== 'timing'" role="alert">{{ label('badTiming') }}</div>
     <div v-else-if="editing && selected && lostSubscription" role="alert">{{ label('needsUpdates') }}</div>
-    <div v-else-if="editing && !draft && !loading && (incomplete || selected && value != null)" role="alert">{{ label('checkCondition') }}</div>
+    <div v-else-if="editing && badOperator" role="alert">{{ label('comparisonChanged') }}</div>
+    <div v-else-if="editing && !draft && !loading && incomplete && focus !== 'value' && timing" role="alert">{{ label('checkCondition') }}</div>
   </div>
 </template>
 
@@ -215,7 +230,16 @@ if (editing) {
 .condition { min-width: 0; }
 .condition strong { margin-inline-end: 5px; font-weight: 500; }
 .comparison { display: inline-flex; align-items: center; flex-wrap: wrap; max-width: 100%; vertical-align: middle; }
-.timing { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; font-size: 14px; color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
-.duration { display: inline-flex; align-items: center; gap: 2px; }
-.duration .ant-input-number { width: 88px; font: inherit; }
+.timing { display: flex; align-items: center; font-size: 14px; line-height: 1.6; min-height: 30px; }
+.time-summary {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; padding: 2px 0;
+  background: none; border: 0; font: inherit; text-align: start; cursor: pointer;
+  color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary));
+}
+.time-summary:disabled { cursor: default; }
+.time-summary:enabled:hover, .time-summary:focus-visible { color: var(--jet-theme-primary, var(--ant-color-primary)); }
+.time-settings { display: grid; gap: 10px; max-width: min(320px, 76vw); }
+.time-settings [role=alert] { color: var(--ant-color-error, #cf1322); }
+.duration { display: grid; grid-template-columns: 1fr 88px auto; align-items: center; gap: 8px; }
+.duration .ant-input-number { width: 100%; }
 </style>

@@ -3,7 +3,7 @@ import { isEqual } from 'lodash-es'
 import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import { instanceFunctionKind } from '../../object-capability/metadata'
 import type { ObjectReference, ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectProviderModel } from '../../object-capability/types'
-import { LEGACY_AUTOMATION, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
+import { LEGACY_AUTOMATION, operators, readingOrigin, scalar, validFieldKey, type Argument, type Operation, type Reading } from './sequence'
 
 export interface Option {
   provider: string
@@ -13,7 +13,7 @@ export interface Option {
   reliable: boolean
   invalidLookup?: boolean
   completion?: 'accepted'
-  fields: { key: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean; current?: ObjectReference }[]
+  fields: { key: string; name?: string; choices: ObjectPropertyMetadata[]; nested: boolean; required: boolean; current?: ObjectReference }[]
   omitsArrays?: boolean
 }
 
@@ -61,6 +61,23 @@ function protocolFor(member: ObjectFunctionMetadata, members: ObjectFunctionMeta
   }
 }
 
+const requiredInput = (field: ObjectPropertyMetadata) =>
+  field.expands?.required === true || field.valueType?.expands?.required === true
+
+// 枚举的数值编码只用于存储和比较相等性。
+export function comparisonOperators(field: ObjectPropertyMetadata) {
+  return operators(field.valueType.type === 'enum' ? 'string' : sourceScalarType(field.valueType) || 'string')
+}
+
+export function valueHint(field: ObjectPropertyMetadata | undefined, value: unknown) {
+  if (typeof value !== 'number' || !field) return
+  const { min, max, scale } = field.valueType
+  if (min != null && max != null && (value < Number(min) || value > Number(max))) return { key: 'range', args: { min, max } }
+  if (min != null && value < Number(min)) return { key: 'minimum', args: { min } }
+  if (max != null && value > Number(max)) return { key: 'maximum', args: { max } }
+  if (typeof scale === 'number' && !matchesScale(value, scale)) return { key: 'precision', args: { scale } }
+}
+
 // 输入与同名对象属性可以有不同业务含义，只采用输入自身的声明。
 function parameterField(field: ObjectPropertyMetadata) {
   const input = inputField(field)
@@ -85,14 +102,14 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
     if (field.id === protocol.identity) continue
     if (!field.valueType?.type) return []
     // 过程表达式只支持标量和对象。可选数组不生成参数，已保存的非空数组不能被覆盖。
-    if (field.valueType.type === 'array' && field.expands?.required !== true) {
+    if (field.valueType.type === 'array' && !requiredInput(field)) {
       omitsArrays = true
       continue
     }
     const nested = field.valueType.type === 'object'
     const candidates = nested ? field.valueType.properties || [] : [field]
     // 一个复合输入一次选一个可写成员。需要同时填写多个必填子项的操作不投影到快捷编辑器。
-    const required = candidates.filter(child => child.expands?.required === true)
+    const required = candidates.filter(requiredInput)
     const choices = (required.length ? required : candidates).filter(child => {
       const ref = child.expands?.reference
       if (!validFieldKey(child.id) || (nested && !child.name) || !sourceScalarType(child.valueType)) return false
@@ -102,7 +119,7 @@ function option(model: ObjectProviderModel, member: ObjectFunctionMetadata, memb
         || (ref.matchCurrent === true && !nested && validFieldKey(ref.relationId))
     }).map(child => nested ? inputField(child) : parameterField(child))
     if (required.length > 1 || !choices.length) return []
-    fields.push({ key: field.id, choices, nested, required: nested || field.expands?.required === true })
+    fields.push({ key: field.id, name: field.name, choices, nested, required: requiredInput(field) })
   }
   return [{ provider, providerName, capability: member.id, name: member.name, fields,
     ...(omitsArrays && { omitsArrays }),
@@ -157,17 +174,18 @@ export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, r
   return matchesValue(arg.value, field)
 }
 
+function matchesScale(value: number, scale: number) {
+  const [digits, exponent] = String(value).split('e')
+  return (digits.split('.')[1]?.length || 0) - Number(exponent || 0) <= scale
+}
+
 export function matchesValue(value: unknown, field: ObjectPropertyMetadata) {
   const spec = field.valueType
   if (!scalar(value, spec.type) || typeof value !== sourceScalarType(spec) || value === '') return false
-  if (typeof value === 'string' && !value.trim() && (field.expands?.reference || field.expands?.required === true)) return false
+  if (typeof value === 'string' && !value.trim() && (field.expands?.reference || requiredInput(field))) return false
   if (spec.type === 'enum') return spec.elements?.some(item => item.value === value)
   if (typeof value === 'number') {
-    if (typeof spec.scale === 'number') {
-      const [digits, exponent] = String(value).split('e')
-      const decimals = (digits.split('.')[1]?.length || 0) - Number(exponent || 0)
-      if (decimals > spec.scale) return false
-    }
+    if (typeof spec.scale === 'number' && !matchesScale(value, spec.scale)) return false
     return (spec.min == null || value >= Number(spec.min)) && (spec.max == null || value <= Number(spec.max))
   }
   return true

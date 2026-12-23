@@ -629,7 +629,13 @@ test('explicit current references are scoped to the resolved endpoint and never 
   const { targetReader } = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => api } })('components/ProcessEditor/service.ts')
   const { editor, current } = setup(t, processAction([{ ...assigned, target }]))
   const omitted = setup(t, processAction([{ ...assigned, target, args: assigned.args.slice(1) }])).editor
-  assert.deepEqual((await targetReader().actions(target))[0].fields[0].current, { type: 'user', id: 'u1', name: 'User u1' })
+  const selected = async () => {
+    const read = targetReader()
+    const [raw] = await read.actions(target)
+    assert.equal(raw.fields[0].current, undefined)
+    return read.bind(raw, target)
+  }
+  assert.deepEqual((await selected()).fields[0].current, { type: 'user', id: 'u1', name: 'User u1' })
   assert.ok(await editor.validate(targetReader()))
   assert.equal(await omitted.validate(targetReader()), false)
   people = ['u2']
@@ -639,7 +645,7 @@ test('explicit current references are scoped to the resolved endpoint and never 
   assert.ok(await omitted.validate(targetReader()))
   assert.equal(await editor.validate(targetReader()), false)
   people = ['u1', 'u2']
-  assert.deepEqual(await targetReader().actions(target), [])
+  assert.equal(await selected(), undefined)
   constrained = false
   assert.ok(await editor.validate(targetReader()))
 })
@@ -653,4 +659,65 @@ test('numeric editing preserves invalid text and validates precision before comm
   }
   assert.equal(scalarInput('double', '5.2'), 5.2)
   assert.equal(scalarInput('string', '012'), '012')
+})
+
+test('object parameters follow the parent declaration independently of child requirements', () => {
+  const { operationFields } = load('components/ProcessEditor/catalog.ts')
+  const child = { id: 'city', name: 'City', valueType: { type: 'string' }, expands: { required: true } }
+  const address = { id: 'address', name: 'Address', valueType: { type: 'object', properties: [child, optional] } }
+  const inputs = item => operationOptions(business([assign.inputs[0], item]))
+  const [item] = inputs(address)
+  assert.equal(item.fields[0].required, false)
+  assert.deepEqual(operationFields(item, { args: [] }), [])
+  assert.equal(operationFields(item, { args: [{ path: ['address', 'city'] }] })[0].input.id, 'city')
+  for (const required of [{ ...address, expands: { required: true } },
+    { ...address, valueType: { ...address.valueType, expands: { required: true } } }]) {
+    assert.equal(operationFields(inputs(required)[0], { args: [] }), undefined)
+  }
+  assert.deepEqual(inputs({ ...address, expands: { required: true },
+    valueType: { ...address.valueType, properties: [child, text] } }), [])
+})
+
+test('number-coded categories have no implicit order, even for an existing comparison', () => {
+  const { comparisonOperators, valueHint } = load('components/ProcessEditor/catalog.ts')
+  const { matchesCondition } = load('components/ProcessEditor/service.ts')
+  const category = { ...field, metadata: { ...field.metadata, valueType: {
+    type: 'enum', valueType: { type: 'int' }, elements: [{ text: 'Online', value: 5 }, { text: 'Store', value: 7 }] } } }
+  assert.deepEqual(comparisonOperators(category.metadata), ['eq', 'ne'])
+  assert.equal(matchesCondition({ ...measure, kind: 'wait' }, [category]), false)
+  assert.ok(matchesCondition({ ...measure, kind: 'branch', operator: 'eq' }, [category]))
+  assert.ok(comparisonOperators(field.metadata).includes('gt'))
+  assert.equal(valueHint(field.metadata, 12).key, 'range')
+  assert.equal(valueHint(field.metadata, 5.34).key, 'precision')
+})
+
+test('only the chosen action resolves a constrained parameter, with failures isolated from other actions', async t => {
+  const models = business([assign.inputs[0], { ...person, expands: { reference: {
+    targetType: 'user', relationId: 'assigned', matchCurrent: true } } }])
+  models[0].metadata.functions.push({ id: 'reschedule', name: 'Reschedule', expands: { functionKind: 'action', automatable: true } })
+  let requests = 0
+  const loader = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => ({
+    models: async () => models, resolve: async () => { requests++; throw new Error('unavailable') }
+  }) } })
+  const { targetReader, loadCatalogs, targetSetKey } = loader('components/ProcessEditor/service.ts')
+  const other = { ...assigned, capability: 'reschedule', args: [] }
+  assert.equal((await targetReader().actions(other.target)).length, 2)
+  assert.notEqual(targetSetKey([assigned]), targetSetKey([other]))
+  const { editor } = setup(t, processAction([other]))
+  assert.ok(await editor.validate(targetReader()))
+  assert.equal(requests, 0)
+  await assert.rejects(loadCatalogs([assigned], targetReader()), /unavailable/)
+  assert.equal(requests, 1)
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const edit = scope.run(() => loader('components/ProcessEditor/useOperationEditor.ts').useOperationEditor({ initial: other }))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 1)
+  edit.choose(edit.options.value.find(option => option.capability === 'assign'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(edit.referenceFailed.value, true)
+  assert.equal(edit.valid.value, false)
+  edit.choose(edit.options.value.find(option => option.capability === 'reschedule'))
+  assert.equal(edit.valid.value, true)
+  assert.equal(requests, 2)
 })

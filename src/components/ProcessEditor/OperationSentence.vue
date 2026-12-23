@@ -38,12 +38,13 @@ const parts = computed(() => {
       <span v-if="part.suffix">{{ part.suffix }}</span>
     </span>
     <ProcessPhrase v-else-if="part.edit !== undefined" :prefix="part.prefix" :suffix="part.suffix" :text="part.text" :disabled="disabled"
+      :class="{ numeric: typeof part.edit === 'number' && typeof step.args[part.edit]?.value === 'number' && !step.args[part.edit].valueLabel }"
       :expanded="focus === part.edit" @edit="emit('edit', part.edit!)" />
     <template v-else>{{ part.text }}</template>
   </template>
 </template>
 
 <style scoped>
-.active-word { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; column-gap: 3px; max-width: 100%; }
+.active-word { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; column-gap: 2px; max-width: 100%; }
 .active-target { flex-wrap: nowrap; }
 </style>

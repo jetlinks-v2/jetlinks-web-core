@@ -5,7 +5,7 @@ import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/t
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
 import { currentReference, resolveReferenceNames } from '../../object-capability/references'
 import { isEqual } from 'lodash-es'
-import { scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
+import { comparisonOperators, scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, subjectKey, targetSpec, type Reading, type Operation, type OperationTarget, type Control, type Step } from './sequence'
 
 /** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
@@ -38,8 +38,8 @@ export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'readi
 export type TriggerObject = Omit<OperationTarget, 'id' | 'related'> & { id?: string }
 
 // 同一对象共用模型请求，旧步骤的兼容资格不能传递给同目标的新步骤。
-const targetKey = ({ target, legacyAutomation }: Operation) =>
-  JSON.stringify([targetSpec(target), subjectKey(target), target.subjectTypeKey, legacyAutomation])
+const targetKey = ({ target, legacyAutomation, provider, capability }: Operation) =>
+  JSON.stringify([targetSpec(target), subjectKey(target), target.subjectTypeKey, legacyAutomation, provider, capability])
 
 class UnresolvedRelation extends Error {}
 
@@ -99,24 +99,22 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     return object ? load(object.type, object.id) : []
   }
   // 当前关联属于动作的实际终点。既不从字段名猜测，也不把选择结果写回原始元数据。
-  async function constrain(option: Option, target: OperationTarget) {
+  async function bind(option: Option, target: OperationTarget): Promise<Option | undefined> {
+    const fields: Option['fields'] = []
     for (const field of option.fields) {
       const ref = field.choices[0].expands?.reference
-      if (!ref?.matchCurrent) continue
-      const current = await currentReference(api, await selected(target), ref, signal)
-      if (current === undefined) return []
-      if (current === null) {
-        if (field.required) return []
-        option.fields = option.fields.filter(other => other !== field)
+      if (!ref?.matchCurrent) {
+        fields.push(field)
         continue
       }
-      field.required = true
-      field.current = current
+      const current = await currentReference(api, await selected(target), ref, signal)
+      if (current === undefined || (current === null && field.required)) return
+      if (current) fields.push({ ...field, required: true, current })
     }
-    return [option]
+    return { ...option, fields }
   }
   return {
-    path,
+    path, bind,
     // 展示只按来源和成员标识投影本次语言，不重写模板或枚举原值。
     async present(step: Step): Promise<Step> {
       const [available, names] = await Promise.all([models(step.target), path(step.target)])
@@ -158,8 +156,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     },
     async actions(target: OperationTarget, legacy = false) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
-      const options = operationOptions(await models(target), legacy)
-      return (await Promise.all(options.map(option => constrain(option, target)))).flat()
+      return operationOptions(await models(target), legacy)
     },
     async properties(target: OperationTarget, includeMetadata = false) {
       return propertyOptions(target, await models(target), includeMetadata)
@@ -190,7 +187,11 @@ function propertyOptions(target: OperationTarget, models: ObjectProviderModel[],
   }))
 }
 
-/** 操作排序和参数不影响目标的能力目录。 */
+export function hasCurrentReference(option: Option) {
+  return option.fields.some(field => field.choices[0].expands?.reference?.matchCurrent)
+}
+
+/** 调序和改值不影响目录，切换动作需要重新核对该动作的引用。 */
 export function targetSetKey(steps: Operation[]) {
   return JSON.stringify([...new Set(steps.map(targetKey))].sort())
 }
@@ -199,7 +200,11 @@ export async function loadCatalogs(steps: Operation[], read = targetReader()) {
   const targets = new Map(steps.map(step => [targetKey(step), step]))
   return new Map(await Promise.all([...targets].map(async ([key, step]) => {
     try {
-      return [key, await read.actions(step.target, step.legacyAutomation)] as const
+      const options = await read.actions(step.target, step.legacyAutomation)
+      const match = options.find(item => item.provider === step.provider && item.capability === step.capability)
+      if (!match || !hasCurrentReference(match)) return [key, options] as const
+      const bound = await read.bind(match, step.target)
+      return [key, bound ? [bound] : [] as Option[]] as const
     } catch (error) {
       // 无唯一终点时该路径没有可执行动作。目录请求失败仍交由宿主重试。
       if (error instanceof UnresolvedRelation) return [key, [] as Option[]] as const
@@ -244,5 +249,5 @@ export function matchesCondition(step: Control, fields: ConditionField[]) {
   if (!field || field.valueType !== step.type || (field.unit || '') !== (step.unit || '')) return false
   const { updates, live } = observation(field)
   return isEqual(step.updates, updates) && (step.kind !== 'wait' || !step.fresh || live)
-    && !!field.metadata && matchesValue(step.value, field.metadata)
+    && !!field.metadata && comparisonOperators(field.metadata).includes(step.operator) && matchesValue(step.value, field.metadata)
 }

@@ -108,8 +108,8 @@ function previousAction(index: number) {
               <div v-else-if="step && !('kind' in step)">
                 <OperationSentence :subject-name="target?.name" :unit-label="unitLabel" :step="display(step)" :disabled="!available" @edit="edit(index, $event)" />
               </div>
-              <a-dropdown v-if="available" :trigger="['click']">
-                <a-button class="process-more" type="text" size="small" :aria-label="t('components.ProcessEditor.more')"><AIcon type="EllipsisOutlined" /></a-button>
+              <a-dropdown v-if="editable && active !== index" :disabled="!available" :trigger="['click']">
+                <a-button class="process-more" :disabled="!available" type="text" size="small" :aria-label="t('components.ProcessEditor.more')"><AIcon type="EllipsisOutlined" /></a-button>
                 <template #overlay>
                   <a-menu>
                     <a-menu-item v-if="position > 0" @click="editor.move(index, -1, list)">{{ t('components.ProcessEditor.' + (group.length > 1 ? 'upTogether' : 'up')) }}</a-menu-item>
@@ -128,8 +128,8 @@ function previousAction(index: number) {
         </div>
       </div>
     </VueDraggable>
-    <a-dropdown v-if="editor.conditions && available && editor.remaining.value > 0" :trigger="['click']" placement="bottomLeft">
-      <a-button type="link" size="small" class="add-step">
+    <a-dropdown v-if="editor.conditions && editable && editor.remaining.value > 0" :disabled="!available" :trigger="['click']" placement="bottomLeft">
+      <a-button type="link" size="small" class="add-step" :disabled="!available">
         <AIcon type="PlusOutlined" />{{ t('components.ProcessEditor.' + addLabel) }}
       </a-button>
       <template #overlay>
@@ -151,6 +151,7 @@ function previousAction(index: number) {
 .nested:empty { display: none; }
 .arm-title { font-size: 14px; color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
 .add-step { padding-inline: 2px; }
+.add-step:disabled, .process-more:disabled { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
 .process-list { container-type: inline-size; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .process-step {
   display: flex; align-items: flex-start; gap: 6px; padding: 10px 12px;
@@ -164,12 +165,12 @@ function previousAction(index: number) {
 .process-step.is-editing { border-color: var(--jet-theme-primary, var(--ant-color-primary)); }
 .process-grip, .process-more { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
 .process-grip { flex: none; display: grid; place-items: center; width: 24px; height: var(--step-line); cursor: grab; touch-action: none; }
-.process-grip.disabled { visibility: hidden; }
+.process-grip.disabled { opacity: .45; cursor: default; }
 .process-line + .process-line { margin-top: 6px; border-top: 1px solid var(--ant-color-border-secondary); padding-top: 6px; }
 .process-grip:active { cursor: grabbing; }
 .process-ghost { background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); border-style: dashed; }
 .process-ghost > * { visibility: hidden; }
 .process-body { min-width: 0; flex: 1; }
-.process-read { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: start; }
+.process-read { display: grid; grid-template-columns: minmax(0, 1fr) var(--step-controls); gap: 4px; align-items: start; }
 .process-more { justify-self: end; margin-top: calc((var(--step-line) - 24px) / 2); }
 </style>
