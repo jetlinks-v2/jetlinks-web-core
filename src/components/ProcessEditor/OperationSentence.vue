@@ -32,7 +32,7 @@ const parts = computed(() => {
 
 <template>
   <template v-for="(part, i) in parts" :key="i">
-    <span v-if="part.edit !== undefined && part.edit === focus && $slots.editor" class="active-word">
+    <span v-if="part.edit !== undefined && part.edit === focus && $slots.editor" class="active-word" :class="{ 'active-target': part.edit === 'target' }">
       <span v-if="part.prefix">{{ part.prefix }}</span>
       <slot name="editor" :field="part.field" :text="part.text" />
       <span v-if="part.suffix">{{ part.suffix }}</span>
@@ -44,5 +44,6 @@ const parts = computed(() => {
 </template>
 
 <style scoped>
-.active-word { display: inline-flex; flex-wrap: wrap; align-items: baseline; vertical-align: baseline; gap: 3px; max-width: 100%; }
+.active-word { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; column-gap: 3px; max-width: 100%; }
+.active-target { flex-wrap: nowrap; }
 </style>

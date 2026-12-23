@@ -184,3 +184,57 @@ test('save identifies an invalid step and clears the warning once that step is r
   assert.equal(editor.validationIssue.value, undefined)
   assert.ok(await editor.validate(read))
 })
+
+test('reordering a whole step preserves the dynamic relation, parameter values and host settings', t => {
+  const related = { relation: 'locatedIn', objectType: 'room', next: {
+    relation: 'illuminates', objectType: 'lights', options: { reverse: true },
+  } }
+  const lighting = {
+    target: { type: 'panel', id: '$subject', name: '签到屏', related, relationNames: ['所在会议室', '主照明'] },
+    name: '调节照明', provider: 'light', capability: 'set',
+    args: [{ name: '亮度', path: ['brightness'], value: 0, unit: '%' }, { name: '渐变', path: ['fade'], value: false }],
+  }
+  const saved = sequenceAction([action, { ...action, capability: 'start' }, lighting], true, 5000)
+  const { current, editor } = setup(t, saved)
+  const original = editor.steps.value
+  editor.editing.value = 1
+  editor.move(2, -2)
+  assert.equal(current.value, saved)
+  editor.editing.value = undefined
+  editor.move(2, -2)
+  assert.deepEqual(editor.steps.value, [original[2], original[0], original[1]])
+  assert.deepEqual(current.value.config.targets.step1, saved.config.targets.step3)
+  assert.equal(current.value.config.targets.step3, undefined)
+  assert.equal(current.value.config.reliable, true)
+  assert.equal(current.value.config.validForMillis, 5000)
+  editor.move(0, 2)
+  assert.deepEqual(editor.steps.value, original)
+})
+
+test('relation ambiguity identifies the step while transport errors remain retryable', async () => {
+  let result
+  const loadWithCatalog = createModuleLoader({
+    '@jetlinks-web-core/object-capability/api': {
+      objectCapabilitiesApi: () => ({
+        resolve: async () => { if (result instanceof Error) throw result; return result },
+        models: async () => { throw new Error('must not read an ambiguous member') },
+      }),
+    },
+  })
+  const { targetReader, loadCatalogs, groupIssue } = loadWithCatalog('components/ProcessEditor/service.ts')
+  const related = { ...action, target: { ...action.target, related: { relation: 'backup', objectType: 'pump' } } }
+  const group = [action, related]
+  const check = () => {
+    const read = targetReader()
+    return loadCatalogs(group, {
+      actions: target => target.related ? read.actions(target) : [{ provider: 'control', capability: 'stop', fields: [] }],
+    })
+  }
+  const pump = { type: 'pump', id: 'a' }
+  for (result of [{ objects: [] }, { objects: [pump], limited: true }, { objects: [pump, { ...pump, id: 'b' }] }]) {
+    const catalogs = await check()
+    assert.deepEqual(groupIssue(group, catalogs, undefined, false), { reason: 'checkRelation', index: 2, name: '停止' })
+  }
+  result = new Error('offline')
+  await assert.rejects(check(), /offline/)
+})

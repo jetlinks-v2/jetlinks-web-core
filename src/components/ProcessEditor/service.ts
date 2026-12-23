@@ -17,6 +17,8 @@ export type TriggerObject = Omit<OperationTarget, 'id' | 'related'> & { id?: str
 const targetKey = ({ target, legacyAutomation }: Operation) =>
   JSON.stringify([targetSpec(target), target.subjectKey, target.subjectTypeKey, legacyAutomation])
 
+class UnresolvedRelation extends Error {}
+
 /** 预览只读当前可见的唯一终点，执行配置始终保留原起点和关系路径。 */
 async function resolveTarget(target: OperationTarget, subject?: TriggerObject, signal?: AbortSignal) {
   const api = objectCapabilitiesApi({})
@@ -29,7 +31,7 @@ async function resolveTarget(target: OperationTarget, subject?: TriggerObject, s
     if (id) {
       const result = await api.resolve({ ...targetSpec(target), objectId: id }, signal, 2)
       if (result.limited || result.objects.length !== 1 || result.objects[0].type !== type || !result.objects[0].id)
-        throw new Error('Expected one accessible target')
+        throw new UnresolvedRelation('Expected one accessible target')
       id = result.objects[0].id
     }
   }
@@ -83,15 +85,23 @@ export function targetSetKey(steps: Operation[]) {
 
 export async function loadCatalogs(steps: Operation[], read = targetReader()) {
   const targets = new Map(steps.map(step => [targetKey(step), step]))
-  return new Map(await Promise.all([...targets].map(async ([key, step]) =>
-    [key, await read.actions(step.target, step.legacyAutomation)] as const)))
+  return new Map(await Promise.all([...targets].map(async ([key, step]) => {
+    try {
+      return [key, await read.actions(step.target, step.legacyAutomation)] as const
+    } catch (error) {
+      // 无唯一终点时该路径没有可执行动作。目录请求失败仍交由宿主重试。
+      if (error instanceof UnresolvedRelation) return [key, [] as Option[]] as const
+      throw error
+    }
+  })))
 }
 
 export function groupIssue(steps: Operation[], catalogs: Map<string, Option[]>, reading: Reading | undefined, reliable: boolean) {
   for (const [index, step] of steps.entries()) {
     const options = catalogs.get(targetKey(step)) || []
     const option = options.find(item => item.provider === step.provider && item.capability === step.capability)
-    const reason = !option ? 'unavailableStep'
+    const reason = !options.length && step.target.related ? 'checkRelation'
+      : !option ? 'unavailableStep'
       : !matchesOperation(step, [option], reading) ? 'changedInput'
       : reliable && option.invalidLookup ? 'invalidLookup'
       : reliable && !option.reliable ? 'noRecovery' : undefined

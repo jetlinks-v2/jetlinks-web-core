@@ -106,7 +106,7 @@ watch([target, picking], ([value, open]) => emit('change', open ? undefined : va
 
 <style scoped>
 .operation-types, .operation-target { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
-.operation-target.inline, .operation-types.inline { display: inline-flex; max-width: 100%; align-items: center; flex-wrap: wrap; vertical-align: baseline; }
+.operation-target.inline, .operation-types.inline { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; flex-wrap: wrap; vertical-align: baseline; }
 .operation-types.inline > .ant-select { min-width: 96px; max-width: 152px; }
 .operation-types.inline .object-reference-select { width: 160px; max-width: 100%; }
 .operation-types.inline .target-heading { order: 1; }

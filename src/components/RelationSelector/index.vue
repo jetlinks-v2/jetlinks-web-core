@@ -104,7 +104,7 @@ onMounted(() => { if (props.defaultOpen) setOpen(true) })
             </a-alert>
             <a-menu v-else :selected-keys="selectedKey ? [selectedKey] : []" @click="(item: { key: string | number }) => item.key === '$self' ? useSelf() : select(String(item.key))" @keydown.left.prevent="prefix.length && navigate(prefix.length - 1)" @keydown.right="onRight">
               <a-menu-item v-if="canUseSelf && !keyword" key="$self">
-                <div class="relation-selector__option"><ObjectTypeIcon :type-id="origin?.root.objectType" /><span class="relation-selector__label">{{ t('self', { name: origin?.label }) }}</span><CheckOutlined v-if="selfSelected" /></div>
+                <div class="relation-selector__option"><ObjectTypeIcon :type-id="prefix.at(-1)?.objectType || origin?.root.objectType" /><span class="relation-selector__label">{{ t('self', { name: breadcrumbs.at(-1) }) }}</span><CheckOutlined v-if="selfSelected" /></div>
               </a-menu-item>
                 <a-menu-item v-for="(row, index) in rows" :key="row.key" :data-relation-key="row.key" :class="{ 'relation-selector__section-start': index && row.more && !rows[index - 1].more }">
                   <div class="relation-selector__option">
@@ -142,6 +142,7 @@ onMounted(() => { if (props.defaultOpen) setOpen(true) })
 .relation-selector.is-inline { display: inline-flex; width: auto; max-width: 100%; border: none; background: transparent; vertical-align: baseline; }
 .relation-selector.is-inline .relation-selector__trigger { padding: 0 3px; height: auto; gap: 4px; font: inherit; color: var(--color-jet-primary, #1677ff); }
 .relation-selector__summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relation-selector.is-inline .relation-selector__summary { white-space: normal; overflow-wrap: anywhere; line-height: 1.6; text-wrap: balance; }
 .relation-selector__summary.is-placeholder, .relation-selector__down, .relation-selector__clear { color: var(--color-jet-text-description, #8c8c8c); }
 .relation-selector__down { font-size: 11px; }
 .relation-selector__warning { color: var(--color-jet-warning, #faad14); }

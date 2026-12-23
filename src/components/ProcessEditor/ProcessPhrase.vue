@@ -17,12 +17,12 @@ defineEmits<{ edit: []; remove: [] }>()
 </template>
 
 <style scoped>
-.process-phrase { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: baseline; }
+.process-phrase { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: middle; }
 .phrase-prefix { flex: 0 1 auto; min-width: 0; margin-inline-end: 2px; }
 .process-word {
   min-width: 0; max-width: 100%;
   display: inline; background: transparent; cursor: pointer; padding: 2px; border: none; font: inherit; line-height: 1.6; color: var(--jet-theme-primary, var(--ant-color-primary)); text-decoration: underline dotted;
-  text-underline-offset: 5px; text-decoration-thickness: 1px; white-space: normal; overflow-wrap: anywhere; text-align: start;
+  text-underline-offset: 5px; text-decoration-thickness: 1px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; text-align: start;
 }
 .process-word:disabled { color: inherit; cursor: default; text-decoration: none; }
 .process-word:enabled:hover, .process-word[aria-expanded=true] {

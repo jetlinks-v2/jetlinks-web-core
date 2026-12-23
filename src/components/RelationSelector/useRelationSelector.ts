@@ -62,17 +62,19 @@ export function useRelationSelector(
     && prefix.value.every((step, index) => savedSteps.value[index] && relationStepKey(step) === relationStepKey(savedSteps.value[index])))
   const selectedKey = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length + 1
     ? relationStepKey(savedSteps.value[prefix.value.length]) : undefined)
-  const canContinue = computed(() => !!props.value && savedSteps.value.length < maxSteps.value && !invalid.value && (selectedKey.value !== undefined
-    || matchesSavedPrefix.value && savedSteps.value.length === 0 && prefix.value.length === 0))
-  const canUseSelf = computed(() => !!origin.value && !prefix.value.length
-    && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))
-  const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === 0)
+  // 未限定终点时每一层都可选。浏览关系不写入草稿，选用当前层才提交。
+  const unrestricted = computed(() => props.options.targetTypes === undefined)
+  const canContinue = computed(() => !unrestricted.value && selectedKey.value !== undefined
+    && savedSteps.value.length < maxSteps.value && !invalid.value)
+  const canUseSelf = computed(() => !!origin.value && (unrestricted.value || (!prefix.value.length
+    && acceptsRelationType(origin.value.root.objectType, props.options.targetTypes))))
+  const selfSelected = computed(() => matchesSavedPrefix.value && savedSteps.value.length === prefix.value.length)
   const rows = computed(() => {
     if (prefix.value.length >= maxSteps.value) return []
     const search = keyword.value.trim().toLocaleLowerCase(language.value)
     return (catalog.get(currentType.value || '') || []).map(info => ({
       key: relationStepKey(relationInfoStep(info)), info, label: relationName(info), typeLabel: typeName(info.targetType),
-      more: !acceptsRelationType(info.targetType, props.options.targetTypes),
+      more: unrestricted.value ? prefix.value.length + 1 < maxSteps.value : !acceptsRelationType(info.targetType, props.options.targetTypes),
     })).filter(row => !row.more || prefix.value.length + 1 < maxSteps.value)
       .filter(row => !search || `${row.label} ${row.typeLabel}`.toLocaleLowerCase(language.value).includes(search))
       .sort((left, right) => Number(left.more) - Number(right.more) || left.label.localeCompare(right.label, language.value))
@@ -191,7 +193,7 @@ export function useRelationSelector(
     searchOpen.value = false
     void loadCurrent()
   }
-  function useSelf() { if (canUseSelf.value && !loading.value && !failed.value) commit([]) }
+  function useSelf() { if (canUseSelf.value && !loading.value && !failed.value) commit(prefix.value) }
   function clear() { if (!props.disabled && !props.readonly) { submit(undefined); close() } }
   function retry() { void hydrate(); void loadCurrent() }
 

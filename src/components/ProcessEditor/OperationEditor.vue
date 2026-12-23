@@ -82,7 +82,9 @@ function onEnter(event: KeyboardEvent) {
 // 异步目录和当前词组都可能替换输入，聚焦实际控件，不抢先聚焦取消按钮。
 watch([focus, loading, panel, () => !!arg.value?.reading], ([part, busy, root]) => {
   if (busy || !root || part === 'target') return
-  if (part === 'action' && options.value.length === 1 && missing.value) focus.value = invalid.value!
+  // 起点没有动作时仍可沿关系查找，不把只读起点当作配置错误。
+  if (part === 'action' && target.value && !target.value.related && !unavailable.value && !options.value.length) focus.value = 'target'
+  else if (part === 'action' && options.value.length === 1 && missing.value) focus.value = invalid.value!
   else root.querySelector<HTMLElement>('input:not([disabled]),textarea:not([disabled]),.reading-toggle,[role=alert] button')?.focus({ preventScroll: true })
 }, { flush: 'post' })
 watch(target, (next, old) => {
@@ -145,8 +147,8 @@ watch(target, (next, old) => {
         {{ t(target.related ? 'components.ProcessEditor.relationFailed' : 'components.ProcessEditor.loadFailed') }}
         <a-button type="link" size="small" @click="refresh">{{ t('components.ProcessEditor.retry') }}</a-button>
       </div>
-      <div v-else-if="target && !loading && !options.length" role="alert">{{ t('components.ProcessEditor.empty') }}</div>
-      <div v-else-if="target && !loading && draft && !fields" role="alert">{{ t('components.ProcessEditor.check') }}</div>
+      <div v-else-if="focus !== 'target' && target && !loading && !options.length" role="alert">{{ t('components.ProcessEditor.empty') }}</div>
+      <div v-else-if="focus !== 'target' && target && !loading && draft && !fields" role="alert">{{ t('components.ProcessEditor.check') }}</div>
       <div v-else-if="changedUnit" role="alert">{{ t('components.ProcessEditor.changedUnit') }}</div>
       <div v-else-if="missing && focus === invalid && (incomplete || missing.reading || missing.value != null)" role="alert">
         {{ t('components.ProcessEditor.complete', { name: missing.name }) }}
@@ -156,20 +158,20 @@ watch(target, (next, old) => {
 </template>
 
 <style scoped>
-.operation-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: start; }
+.operation-words { display: grid; grid-template-columns: minmax(0, 1fr) var(--step-controls); gap: 4px; align-items: start; }
 .operation-clause { overflow-wrap: anywhere; }
 .operation-words [role=alert] { grid-column: 1 / -1; font-size: 14px; line-height: 1.6; color: var(--ant-color-error, #cf1322); }
-.operation-controls { display: inline-flex; gap: 2px; padding-top: 5px; }
+.operation-controls { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: var(--step-line); }
 .operation-controls .ant-btn { padding-inline: 4px; }
 .operation-controls .ant-btn-text { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
 .operation-select, .operation-value { max-width: 100%; color: var(--jet-theme-primary, var(--ant-color-primary)); }
 .operation-select { min-width: 112px; font: inherit; }
-.operation-value { display: inline-flex; align-items: baseline; gap: 4px; width: 112px; vertical-align: baseline; }
+.operation-value { display: inline-flex; align-items: center; gap: 4px; width: 112px; white-space: nowrap; }
 .operation-value.numeric { width: 100px; }
 .operation-value > :first-child { min-width: 0; flex: 1; }
 .operation-words :deep(.ant-select-selector), .operation-value :deep(.ant-input-number), .operation-value :deep(.ant-input) {
   background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); border: 0; border-radius: 4px;
   box-shadow: inset 0 -1px var(--jet-theme-primary, var(--ant-color-primary)); color: var(--jet-theme-primary, var(--ant-color-primary));
 }
-.reading-toggle { padding-inline: 4px; }
+.reading-toggle { padding-inline: 4px; max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 </style>
