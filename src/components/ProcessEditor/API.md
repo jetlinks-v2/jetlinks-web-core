@@ -31,11 +31,11 @@ import { ObjectTargetPicker } from '@jetlinks-web-core/components'
 <a id="ui-processeditor"></a>
 ## ProcessEditor
 
-按顺序配置对象操作及其参数，确认后只更新宿主草稿。立即调用单个操作用 ObjectOperationPanel。
+按对象声明配置动作、条件分支及等待时限，确认后只更新宿主草稿。立即调用单个操作用 ObjectOperationPanel。
 
 - 通用业务组件 · 保留 · [源码和类型](ProcessEditor.vue) · 全局 —
 - 类型　`InstanceType<typeof ProcessEditor>['$props']`
-- Props　`prefix?: string`、`unitLabel?: UnitLabel`、`editor: { editing: Ref<number | undefined, number | undefined>; pending: ShallowRef<StepDraft | undefined, StepDraft | undefined>; incomplete: Ref<...>; ... 18 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
+- Props　`prefix?: string`、`unitLabel?: UnitLabel`、`editor: { blocks: ComputedRef<Step[] | undefined>; parent: ShallowRef<Step[] | undefined, Step[] | undefined>; kind: Ref<"wait" | "action" | "branch", "wait" | ... 1 more ... | "branch">; ... 24 more ...; setValidity: (seconds?: number | ... 1 more ... | undefined) => void; }`
 - Emits　—
 - Slots　`before`、`tools`
 - Expose　—

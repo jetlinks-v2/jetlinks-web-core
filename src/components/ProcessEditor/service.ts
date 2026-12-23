@@ -2,8 +2,9 @@ import { selectionTargetType } from '@jetlinks-web-core/components/RelationSelec
 import { sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectProviderModel } from '@jetlinks-web-core/object-capability/types'
 import { objectCapabilitiesApi } from '@jetlinks-web-core/object-capability/api'
-import { inputField, matchesOperation, operationOptions, type Option } from './catalog'
-import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget } from './sequence'
+import { isEqual } from 'lodash-es'
+import { inputField, matchesArgument, matchesOperation, operationOptions, type Option } from './catalog'
+import { SUBJECT, targetSpec, type Reading, type Operation, type OperationTarget, type Control } from './sequence'
 
 export async function loadTargetTypes(signal: AbortSignal) {
   const types = await objectCapabilitiesApi({}).types(signal)
@@ -53,7 +54,27 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     requests.set(key, pending)
     return pending
   }
+  const typeModels = new Map<string, ReturnType<typeof read>>()
   return {
+    async conditions(target: OperationTarget) {
+      if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
+      let available: ObjectProviderModel[]
+      try { available = await models(target) }
+      catch (error) {
+        if (error instanceof UnresolvedRelation) return []
+        throw error
+      }
+      const fields = propertyOptions(target, available, true)
+      // 关联来源先按终点类型描述，执行时再读取实例。仅实例私有的属性不能用作关联来源。
+      if (target.related && fields.length) {
+        const type = selectionTargetType(target.related)!
+        if (!typeModels.has(type)) typeModels.set(type, objectCapabilitiesApi({}).models(type, undefined, signal))
+        const declared = propertyOptions(target, await typeModels.get(type)!, false)
+        return fields.filter(field => declared.some(item => item.memberProvider === field.memberProvider
+          && item.property === field.property && item.valueType === field.valueType && item.unit === field.unit))
+      }
+      return fields
+    },
     async actions(target: OperationTarget, legacy = false) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
       return operationOptions(await models(target), legacy)
@@ -71,7 +92,8 @@ function propertyOptions(target: OperationTarget, models: ObjectProviderModel[],
       || Array.isArray(access) || !Object.keys(access).length)) return []
     const valueType = sourceScalarType(property.valueType)
     if (!valueType || !model.providerId || !property.id) return []
-    return [{ ...(includeMetadata && { metadata: inputField(property) }), object: targetSpec(target), memberProvider: model.providerId, property: property.id, valueType,
+    return [{ ...(includeMetadata && { metadata: inputField(property), providerName: model.name !== model.providerId ? model.name : undefined }),
+      object: targetSpec(target), memberProvider: model.providerId, property: property.id, valueType,
       label: property.name || property.id, unit: property.valueType.unit, rootName: target.name,
       ...(target.relationNames?.length && { relationNames: target.relationNames }),
       ...(target.id === SUBJECT && target.subjectKey ? { subjectKey: target.subjectKey } : {}) }]
@@ -111,4 +133,26 @@ export function groupIssue(steps: Operation[], catalogs: Map<string, Option[]>, 
 
 export function matchesGroup(steps: Operation[], catalogs: Map<string, Option[]>, reading: Reading | undefined, reliable: boolean) {
   return !groupIssue(steps, catalogs, reading, reliable)
+}
+
+export type ConditionField = Awaited<ReturnType<ReturnType<typeof targetReader>['conditions']>>[number]
+
+function declaration(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+// 订阅由提供方声明。metricUpdates 由服务端按属性加载，dataAccess.updates 随来源传递。
+export function observation(field: ConditionField) {
+  const expands = field.metadata?.expands
+  const access = expands?.dataAccess
+  const updates = !field.object.related && declaration(access) && declaration(access.updates) ? access.updates : undefined
+  return { updates, live: !field.object.related && (!!updates || declaration(expands?.metricUpdates)) }
+}
+
+export function matchesCondition(step: Control, fields: ConditionField[]) {
+  const field = fields.find(item => item.memberProvider === step.provider && item.property === step.property)
+  if (!field || field.valueType !== step.type || (field.unit || '') !== (step.unit || '')) return false
+  const { updates, live } = observation(field)
+  return isEqual(step.updates, updates) && (step.kind !== 'wait' || !step.fresh || live)
+    && matchesArgument({ name: step.name, path: [step.property], value: step.value }, field.metadata)
 }

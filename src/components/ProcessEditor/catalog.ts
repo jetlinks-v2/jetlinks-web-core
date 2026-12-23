@@ -1,3 +1,4 @@
+import { isNumber, isSafeNumber } from 'lossless-json'
 import { isEqual } from 'lodash-es'
 import { sourceEnumCode, sourceMatchesType, sourceScalarType } from '@jetlinks-web-core/data-capability/sourceSchema'
 import type { ObjectFunctionMetadata, ObjectPropertyMetadata } from '../../object-capability/types'
@@ -22,6 +23,11 @@ export function inputField(field: ObjectPropertyMetadata): ObjectPropertyMetadat
   if (spec.type !== 'enum' || !spec.elements) return field
   const elements = spec.elements.map(item => ({ ...item, value: sourceEnumCode(spec, item.value) }))
   return { ...field, valueType: { ...spec, elements } }
+}
+
+export function scalarInput(type: unknown, value: unknown) {
+  return (type === 'long' || type === 'decimal') && typeof value === 'string' && isNumber(value) && isSafeNumber(value)
+    ? Number(value) : value
 }
 
 export function scalarLabel(spec: ObjectPropertyMetadata['valueType'], value: unknown) {

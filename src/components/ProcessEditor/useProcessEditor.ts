@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
-import { loadCatalogs, groupIssue, targetReader, targetSetKey, type TriggerObject } from './service'
-import { readSequence, sequenceAction, type Operation, type Reading } from './sequence'
+import { loadCatalogs, groupIssue, matchesCondition, targetReader, targetSetKey, type TriggerObject } from './service'
+import { MAX_NODES, flatten, processAction, readProcess, type Step, type Operation, type Reading, type Control } from './sequence'
 
 export interface ProcessValue {
   config?: Record<string, unknown> & { template?: { id?: string }; reliable?: boolean; validForMillis?: number }
@@ -9,7 +9,7 @@ export interface ProcessValue {
 
 export interface StepDraft {
   dirty: boolean
-  operation?: Operation
+  operation?: Step
 }
 
 export interface ProcessEditorOptions {
@@ -19,21 +19,50 @@ export interface ProcessEditorOptions {
   reading?: Readonly<Ref<Reading | undefined>>
   supported?: Readonly<Ref<boolean>>
   hostReliable?: Readonly<Ref<boolean>>
+  /** 仅能保存顺序动作的宿主保持默认关闭。 */
+  conditions?: boolean
   templateId?: string
+}
+
+const followsAction = (step?: Step) => !!step && 'kind' in step && step.kind === 'wait' && step.fresh
+
+/** 编辑器和排序共用同一分组。依赖新上报的等待跟随其前置动作，执行协议仍是两个步骤。 */
+export function stepGroups(list: Step[]) {
+  const groups: { step: Step; index: number }[][] = []
+  list.forEach((step, index) => {
+    const item = { step, index }
+    if (followsAction(step) && groups.length) groups[groups.length - 1].push(item)
+    else groups.push([item])
+  })
+  return groups
 }
 
 /** 只编辑宿主草稿。保存前由宿主调用 validate，复核当前对象和最新能力。 */
 export function useProcessEditor({
   current, update, target = shallowRef<TriggerObject>(), reading = shallowRef<Reading>(),
-  supported = ref(true), hostReliable = ref(false), templateId,
+  supported = ref(true), hostReliable = ref(false), conditions = false, templateId,
 }: ProcessEditorOptions) {
   const editing = ref<number>()
   const pending = shallowRef<StepDraft>()
   const incomplete = ref(false)
   const dirty = computed(() => !!pending.value?.dirty)
-  watch(editing, () => { pending.value = undefined; incomplete.value = false }, { flush: 'sync' })
-  const steps = computed(() => current.value ? readSequence(current.value.config, current.value.options) : [])
-  const editable = computed(() => supported.value && !!steps.value)
+  const parent = shallowRef<Step[]>()
+  const kind = ref<Control['kind'] | 'action'>('action')
+  watch(editing, index => {
+    pending.value = undefined
+    incomplete.value = false
+    if (index === undefined) {
+      parent.value = undefined
+      kind.value = 'action'
+    }
+  }, { flush: 'sync' })
+  const blocks = computed(() => current.value ? readProcess(current.value.config, current.value.options) : [])
+  const all = computed(() => blocks.value && flatten(blocks.value))
+  const steps = computed(() => all.value?.filter((step): step is Operation => !('kind' in step)))
+  const controls = computed(() => all.value?.filter((step): step is Control => 'kind' in step))
+  const remaining = computed(() => MAX_NODES - 2 - (all.value?.length || 0)
+    - (controls.value?.filter(step => step.kind === 'wait').length || 0))
+  const editable = computed(() => supported.value && !!blocks.value && (conditions || !controls.value?.length))
   watch([current, editable], () => { editing.value = undefined }, { flush: 'sync' })
   const reliable = computed(() => current.value?.config?.reliable === true)
   // 能力预览只在目标集合改变时刷新。保存和启用必须独立读取最新声明。
@@ -43,12 +72,13 @@ export function useProcessEditor({
   const checking = ref(false)
   const issue = computed(() => {
     if (!hostReliable.value || !supported.value) return { reason: 'noHost' }
+    if (controls.value?.length) return { reason: 'noLiveRecovery' }
     if (checking.value) return { reason: 'checking' }
     if (!steps.value || !preview.value) return { reason: 'catalogFailed' }
     return groupIssue(steps.value, preview.value, reading.value, true)
   })
   const canSubmitReliably = computed(() => !issue.value)
-  watch(() => hostReliable.value && supported.value && steps.value?.length && JSON.stringify([targetSetKey(steps.value), target.value]), async (targets, _, onCleanup) => {
+  watch(() => hostReliable.value && editable.value && !controls.value?.length && steps.value?.length && JSON.stringify([targetSetKey(steps.value), target.value]), async (targets, _, onCleanup) => {
     preview.value = undefined
     checking.value = false
     if (!targets || !steps.value) return
@@ -85,21 +115,37 @@ export function useProcessEditor({
     }
     update({ ...current.value, config })
   }
-  function replace(next: Operation[]) {
-    if (!editable.value) return
+  function begin(list: Step[], index: number, type: typeof kind.value) {
+    if (index === list.length && remaining.value < (type === 'wait' || type === 'branch' ? 2 : 1)) return
+    if (!editable.value || editing.value !== undefined || (type !== 'action' && (!conditions || reliable.value))) return
+    parent.value = list
+    kind.value = type
+    editing.value = index
+  }
+  function replace(list: Step[], next: Step[]) {
+    if (!editable.value || !blocks.value) return
+    // 每次只替换正在编辑的同级列表，不把其他分支挪到主线上。
+    function rewrite(items: Step[]): Step[] {
+      if (items === list) return next
+      return items.map(step => 'kind' in step && step.kind === 'branch'
+        ? { ...step, whenTrue: rewrite(step.whenTrue), whenFalse: rewrite(step.whenFalse) } : step)
+    }
+    const root = rewrite(blocks.value)
     const config = current.value?.config
-    if (!next.length) update()
+    if (!root.length) update()
     else {
-      const action = sequenceAction(next, config?.reliable, config?.validForMillis, config?.template?.id ?? templateId)
+      const action = processAction(root, config?.reliable, config?.validForMillis, config?.template?.id ?? templateId)
       update({ config: action.config, options: { ...current.value?.options, ...action.options } })
     }
     editing.value = undefined
   }
-  function apply(operation: Operation) {
-    if (!steps.value || editing.value === undefined || editing.value > steps.value.length) return
-    const next = [...steps.value]
+  function apply(operation: Step) {
+    const list = parent.value || blocks.value
+    if (!list || editing.value === undefined || editing.value > list.length) return
+    if ('kind' in operation && (!conditions || reliable.value)) return
+    const next = [...list]
     next[editing.value] = operation
-    replace(next)
+    replace(list, next)
   }
   function finishEditing() {
     if (editing.value === undefined) return true
@@ -111,29 +157,46 @@ export function useProcessEditor({
     else editing.value = undefined
     return editing.value === undefined
   }
-  function move(index: number, by: number) {
-    const next = [...(steps.value || [])]
-    if (editing.value !== undefined || !next[index] || !next[index + by]) return
-    next.splice(index + by, 0, ...next.splice(index, 1))
-    replace(next)
+  function move(index: number, by: number, list = blocks.value) {
+    if (editing.value !== undefined || !list || !by) return
+    const groups = stepGroups(list)
+    const from = groups.findIndex(group => group.some(item => item.index === index))
+    if (from < 0 || !groups[from + by]) return
+    groups.splice(from + by, 0, ...groups.splice(from, 1))
+    replace(list, groups.flat().map(item => item.step))
   }
-  function remove(index: number) {
-    if (editing.value === undefined && steps.value?.[index]) replace(steps.value.filter((_, i) => i !== index))
+  function remove(index: number, list = blocks.value) {
+    if (editing.value !== undefined || !list?.[index] || followsAction(list[index + 1])) return
+    replace(list, list.filter((_, i) => i !== index))
   }
   async function validate(read = targetReader(target.value)) {
     if (editing.value !== undefined) return false
     if (!current.value) return true
-    if (!supported.value || !steps.value) return false
-    if (reliable.value && !hostReliable.value) return false
+    if (!editable.value || !steps.value || !all.value || !controls.value) return false
+    if (reliable.value && (!hostReliable.value || controls.value.length)) return false
     const group = steps.value
+    const ordered = all.value
+    const tests = controls.value
     try {
       const origin = target.value
       const source = reading.value
-      const catalogs = await loadCatalogs(group, read)
+      const [catalogs, checks] = await Promise.all([
+        loadCatalogs(group, read),
+        Promise.all(tests.map(async step => {
+          if (step.kind === 'branch' && !step.whenTrue.length) return 'emptyBranch'
+          if (!matchesCondition(step, await read.conditions(step.target))) return 'invalidCondition'
+        })),
+      ])
       if (editing.value !== undefined || origin !== target.value || source !== reading.value
         || group !== steps.value || !supported.value || (reliable.value && !hostReliable.value)) return false
       preview.value = catalogs
-      validationIssue.value = groupIssue(group, catalogs, reading.value, reliable.value)
+      const error = groupIssue(group, catalogs, reading.value, reliable.value)
+      const index = error ? ordered.indexOf(group[error.index - 1]) : Infinity
+      const test = checks.findIndex(Boolean)
+      const position = test < 0 ? Infinity : ordered.indexOf(tests[test])
+      validationIssue.value = position < index
+        ? { reason: checks[test]!, index: position + 1, name: tests[test].name }
+        : error && { ...error, index: index + 1 }
       return !validationIssue.value
     } catch {
       if (group === steps.value) {
@@ -143,6 +206,6 @@ export function useProcessEditor({
       return false
     }
   }
-  return { editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
+  return { blocks, parent, kind, conditions, remaining, begin, editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
     reliable, canSubmitReliably, issue, validationIssue, checking, setReliable, setValidity }
 }

@@ -45,6 +45,38 @@ export interface Operation {
   // 只用于复核已保存的旧步骤。生成新模板时始终使用 requireAutomation。
   legacyAutomation?: true
 }
+// ProcessTemplateCompiler 的默认预算包含根作用域、正常结束和各个超时出口。
+export const MAX_DEPTH = 16
+export const MAX_NODES = 256
+interface TestInput {
+  target: OperationTarget
+  provider: string
+  property: string
+  name: string
+  type: ScalarType
+  unit?: string
+  updates?: Record<string, unknown>
+  maxAgeMillis: number
+  operator: string
+  value: Scalar
+  valueLabel?: string
+}
+export type Control = TestInput & (
+  | { kind: 'branch'; whenTrue: Step[]; whenFalse: Step[] }
+  | { kind: 'wait'; stableMillis: number; timeoutMillis: number; fresh?: boolean }
+)
+export type Step = Operation | Control
+export const operators = (type: ScalarType) => type === 'number' ? ['eq', 'ne', 'gt', 'ge', 'lt', 'le'] : ['eq', 'ne']
+export const validDuration = (ms: unknown): ms is number => typeof ms === 'number' && Number.isSafeInteger(ms) && ms > 0
+export function validTiming(stable: unknown, timeout: unknown) {
+  return validDuration(timeout) && (stable === 0 || (validDuration(stable) && stable <= timeout))
+}
+
+export function flatten(steps: Step[]): Step[] {
+  return steps.flatMap((step): Step[] => 'kind' in step && step.kind === 'branch'
+    ? [step, ...flatten(step.whenTrue), ...flatten(step.whenFalse)] : [step])
+}
+
 type Dictionary = Record<string, unknown>
 const record = (value: unknown): value is Dictionary => !!value && typeof value === 'object' && !Array.isArray(value)
 // 与 SpelExpressionCompiler 的字面量上限一致，编码和编辑使用同一约束。
@@ -55,8 +87,14 @@ export const validFieldKey = (key: unknown): key is string =>
   nonBlank(key) && !['__proto__', 'constructor', 'prototype'].includes(key)
 const expression = (root: Dictionary) => ({ version: 1, root })
 
-/** 只编码编辑器能完整还原的顺序操作。目标绑定和执行参数只有一份，options 仅存展示名称。 */
+/** 顺序动作宿主保留原入口，不把分支摊平为无条件动作。 */
 export function sequenceAction(operations: Operation[], reliable?: boolean, validForMillis?: number, templateId = 'process-actions') {
+  return processAction(operations, reliable, validForMillis, templateId)
+}
+
+export function processAction(steps: Step[], reliable?: boolean, validForMillis?: number, templateId = 'process-actions') {
+  const operations = flatten(steps)
+  const inputs: Dictionary = {}, sources: Dictionary = {}
   const actions: Dictionary = {}, bindings: Dictionary = {}, parameters: Dictionary = {}, defaults: Dictionary = {}
   const labels: Dictionary = {}, targets: Record<string, ObjectSpec> = {}
   const current = operations.find(step => step.target.id === SUBJECT)?.target
@@ -65,8 +103,43 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
       : { type: 'literal', valueType: 'string', value: current.type },
     id: { type: 'reference', id: 'data', path: [current.subjectKey || 'sourceId'] },
   } }) : undefined
-  const body = operations.map((operation, index) => {
-    const id = 'step' + (index + 1)
+  const aliases = new Map<string, string>()
+  let serial = 0
+  function encode(list: Step[]): Dictionary[] {
+    let previous: string | undefined
+    return list.map(step => {
+      const id = 'step' + ++serial
+      const prior = previous
+      previous = undefined
+      if (!('kind' in step)) {
+        previous = id
+        return action(step, id)
+      }
+      const { target, name, property, provider, unit, type, operator, value, valueLabel, updates, maxAgeMillis } = step
+      const configuration = { providerId: provider, property, ...(updates && { updates }),
+        ...(target.related && { object: { objectType: target.type, related: target.related } }) }
+      const source = { provider: 'objects', sourceType: 'property', subject: { type: target.type, id: target.id }, configuration }
+      // 同一来源和有效期共用一个观测，避免分支与等待分别读取或订阅。
+      const key = JSON.stringify([source, name, type, unit, maxAgeMillis])
+      const alias = aliases.get(key) || 'input' + serial
+      aliases.set(key, alias)
+      sources[alias] = { member: alias, source, maxAgeMillis }
+      inputs[alias] = { name, type, ...(unit && { unit }) }
+      labels[id] = { ...targetLabel(target), ...(valueLabel && { valueLabel }) }
+      const condition = { expression: expression({ type: 'binary', operator,
+        left: { type: 'reference', id: alias, path: [] },
+        right: { type: 'literal', valueType: type === 'number' ? 'double' : type, value },
+      }) }
+      if (step.kind === 'branch') return { type: 'branch', id, condition, whenTrue: encode(step.whenTrue), whenFalse: encode(step.whenFalse) }
+      if (step.fresh && !prior) throw new Error('Missing preceding action')
+      return { type: 'wait', id, condition, stableMillis: step.stableMillis, timeoutMillis: step.timeoutMillis,
+        ...(step.fresh && { afterAction: prior }), onTimeout: [{ type: 'end', id: id + '_timeout', outcome: 'failed' }] }
+    })
+  }
+  function targetLabel(target: OperationTarget) {
+    return { target: target.name || '', ...(target.related && target.relationNames?.length && { relationNames: target.relationNames }) }
+  }
+  function action(operation: Operation, id: string) {
     const types: Dictionary = {}, args: Dictionary = {}
     const target = operation.target
     if (target.related) targets[id] = targetSpec(target)
@@ -75,8 +148,7 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
       capability: operation.capability, parameters: { memberProvider: operation.provider },
     }
     labels[id] = {
-      target: operation.target.name || '',
-      ...(target.related && target.relationNames?.length && { relationNames: target.relationNames }),
+      ...targetLabel(target),
       fields: operation.args.map(arg => ({
         parameter: arg.path[0], name: arg.name,
         ...(!arg.reading && arg.unit && { unit: arg.unit }),
@@ -106,15 +178,16 @@ export function sequenceAction(operations: Operation[], reliable?: boolean, vali
     }
     actions[id] = { name: operation.name, parameters: types, completion: operation.completion || 'completed', requireAutomation: true }
     return { type: 'action', id, action: id, arguments: args, timeoutMillis: 30000 }
-  })
+  }
+  const body = encode(steps)
   const template = {
     id: templateId, version: '1', name: operations.map(item => item.name).join(' → '), mode: 'once',
-    inputs: {}, actions, parameters: defaults,
+    inputs, actions, parameters: defaults,
     root: { type: 'scope', id: 'root', body: [...body, { type: 'end', id: 'done', outcome: 'completed' }] },
   }
   return {
     type: PROCESS_EXECUTOR, options: { labels },
-    config: { operation: 'execute', template, actions: bindings, parameters,
+    config: { operation: 'execute', template, actions: bindings, parameters, ...(Object.keys(sources).length && { inputs: sources }),
       ...(subject ? { subject } : {}), ...(Object.keys(targets).length ? { targets } : {}), ...(reliable === undefined ? {} : { reliable }), ...(reliable && validForMillis !== undefined ? { validForMillis } : {}) },
   } as const
 }
@@ -139,6 +212,11 @@ function legacyField(label: Dictionary, path: unknown[]): Dictionary | undefined
 
 /** 只接受能逐字段往返的模板。高级分支、回调、未知参数或其他执行模式交还原入口。 */
 export function readSequence(config: unknown, options: unknown): Operation[] | undefined {
+  const steps = readProcess(config, options)
+  if (steps?.every((step): step is Operation => !('kind' in step))) return steps
+}
+
+export function readProcess(config: unknown, options: unknown): Step[] | undefined {
   if (!record(config) || !record(config.template) || !record(config.actions) || !record(config.parameters)) return
   if (config.reliable !== undefined && typeof config.reliable !== 'boolean') return
   const validity = config.validForMillis
@@ -149,12 +227,31 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
   if (!record(template.root) || !Array.isArray(template.root.body) || !record(template.actions) || !record(template.parameters)) return
   if (!record(options) || !record(options.labels)) return
   const declarations = { ...template.actions }
-  const operations: Operation[] = []
-  for (const step of template.root.body.slice(0, -1)) {
-    if (!record(step) || !nonBlank(step.id) || !record(step.arguments)) return
-    const binding = actions[step.id], declaration = template.actions[step.id], labels = options.labels[step.id]
+  const subject = config.subject, labelsById = options.labels, inputBindings = config.inputs, inputs = template.inputs
+  const actionDeclarations = template.actions, defaults = template.parameters, targetMap = targets
+  function readTarget(root: unknown, related: unknown, labels: Dictionary) {
+    if (!record(root) || !nonBlank(root.type) || !nonBlank(root.id)) return
+    const target: OperationTarget = { type: root.type, id: root.id, name: typeof labels.target === 'string' ? labels.target : '' }
+    if (root.id === SUBJECT) {
+      if (!record(subject) || !record(subject.root) || !record(subject.root.entries)) return
+      const { type, id } = subject.root.entries
+      if (!record(type) || !record(id) || !Array.isArray(id.path) || !validFieldKey(id.path[0])) return
+      if (type.type === 'reference' && Array.isArray(type.path) && validFieldKey(type.path[0])) target.subjectTypeKey = type.path[0]
+      else if (type.value !== root.type) return
+      if (id.path[0] !== 'sourceId') target.subjectKey = id.path[0]
+    }
+    if (related !== undefined) {
+      if (!selectionTargetType(related)) return
+      target.related = related as RelationSpec
+      if (Array.isArray(labels.relationNames) && labels.relationNames.every(nonBlank)) target.relationNames = labels.relationNames
+    }
+    return target
+  }
+  function readAction(step: Dictionary & { id: string }, labels: Dictionary): Operation | undefined {
+    if (!record(step.arguments)) return
+    const binding = actions[step.id], declaration = actionDeclarations[step.id]
     if (!record(binding) || !record(binding.parameters) || !record(declaration)
-      || !record(labels) || !Array.isArray(labels.fields) || !nonBlank(declaration.name)
+      || !Array.isArray(labels.fields) || !nonBlank(declaration.name)
       || !nonBlank(binding.parameters.memberProvider) || !nonBlank(binding.capability)) return
     // 只迁移旧编辑器生成的精确约束，保留其他字段参与完整回编校验。
     const legacyAutomation = !('requireAutomation' in declaration) && isEqual(declaration.semanticTypes, [LEGACY_AUTOMATION])
@@ -163,25 +260,11 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
       delete current.semanticTypes
       declarations[step.id] = current
     }
-    const spec = targets[step.id]
+    const spec = targetMap[step.id]
     const root = spec === undefined ? binding.object : record(spec) && !binding.object && record(spec.related)
       ? { type: spec.objectType, id: spec.objectId } : undefined
-    if (!record(root) || !nonBlank(root.type) || !nonBlank(root.id)) return
-    const target: OperationTarget = { type: root.type, id: root.id, name: typeof labels.target === 'string' ? labels.target : '' }
-    if (root.id === SUBJECT) {
-      const subject = config.subject
-      if (!record(subject) || !record(subject.root) || !record(subject.root.entries)) return
-      const { type, id } = subject.root.entries
-      if (!record(type) || !record(id) || !Array.isArray(id.path) || !validFieldKey(id.path[0])) return
-      if (type.type === 'reference' && Array.isArray(type.path) && validFieldKey(type.path[0])) target.subjectTypeKey = type.path[0]
-      else if (type.value !== root.type) return
-      if (id.path[0] !== 'sourceId') target.subjectKey = id.path[0]
-    }
-    if (record(spec)) {
-      if (!selectionTargetType(spec.related)) return
-      target.related = spec.related as RelationSpec
-      if (Array.isArray(labels.relationNames) && labels.relationNames.every(nonBlank)) target.relationNames = labels.relationNames
-    }
+    const target = readTarget(root, record(spec) ? spec.related : undefined, labels)
+    if (!target) return
     // 数据库可以重排 JSON 对象的键。按保存时的参数顺序取值，避免把字段名套到另一项的值上。
     if (Object.keys(step.arguments).length !== labels.fields.length) return
     const args: Argument[] = []
@@ -207,7 +290,7 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
         ...(nonBlank(label.valueLabel) && { valueLabel: label.valueLabel }),
       })
       else if (node.type === 'reference' && nonBlank(node.id)) {
-        const param = parameters[node.id], value = template.parameters[node.id]
+        const param = parameters[node.id], value = defaults[node.id]
         if (!record(param) || !record(param.root) || !Array.isArray(param.root.path)
           || !scalar(value) || !nonBlank(label.source)) return
         const field = label.field
@@ -227,14 +310,56 @@ export function readSequence(config: unknown, options: unknown): Operation[] | u
         args.push({ name: label.name, path, reading })
       } else return
     }
-    operations.push({
+    return {
       target,
       provider: binding.parameters.memberProvider, capability: binding.capability, name: declaration.name, args,
       ...(legacyAutomation && { legacyAutomation: true as const }),
       ...(declaration.completion === 'accepted' ? { completion: 'accepted' as const } : {}),
-    })
+    }
   }
+  let count = 2
+  function decode(body: unknown, depth = 1): Step[] | undefined {
+    if (!Array.isArray(body) || depth > MAX_DEPTH) return
+    const steps: Step[] = []
+    for (const row of body) {
+      if (!record(row) || !nonBlank(row.id) || ++count > MAX_NODES) return
+      const labels = labelsById[row.id]
+      if (!record(labels)) return
+      if (row.type === 'action') {
+        const step = readAction({ ...row, id: row.id }, labels)
+        if (!step) return
+        steps.push(step)
+        continue
+      }
+      if (!record(row.condition) || !record(row.condition.expression) || !record(row.condition.expression.root)) return
+      const { left, operator, right } = row.condition.expression.root
+      if (!record(left) || !nonBlank(left.id) || !record(right) || !record(inputBindings) || !record(inputs)) return
+      const binding = inputBindings[left.id], input = inputs[left.id]
+      if (!record(input) || !nonBlank(input.name) || !record(binding) || !validDuration(binding.maxAgeMillis)
+        || !record(binding.source) || !record(binding.source.configuration)) return
+      const { providerId, property, object, updates } = binding.source.configuration
+      const target = readTarget(binding.source.subject, record(object) ? object.related : undefined, labels)
+      const { type, unit } = input
+      if (!target || !nonBlank(providerId) || !nonBlank(property) || (type !== 'number' && type !== 'boolean' && type !== 'string')
+        || !nonBlank(operator) || !operators(type).includes(operator) || !scalar(right.value) || typeof right.value !== type) return
+      const test: TestInput = { target, provider: providerId, property, name: input.name, type, operator, value: right.value,
+        maxAgeMillis: binding.maxAgeMillis, ...(record(updates) && { updates }), ...(nonBlank(unit) && { unit }),
+        ...(nonBlank(labels.valueLabel) && { valueLabel: labels.valueLabel }) }
+      if (row.type === 'branch') {
+        const whenTrue = decode(row.whenTrue, depth + 1), whenFalse = decode(row.whenFalse, depth + 1)
+        if (!whenTrue || !whenFalse) return
+        steps.push({ ...test, kind: 'branch', whenTrue, whenFalse })
+      } else if (row.type === 'wait' && ++count <= MAX_NODES && depth < MAX_DEPTH && typeof row.stableMillis === 'number'
+        && validDuration(row.timeoutMillis) && validTiming(row.stableMillis, row.timeoutMillis)) {
+        if (row.afterAction !== undefined && (!steps.length || 'kind' in steps[steps.length - 1])) return
+        steps.push({ ...test, kind: 'wait', stableMillis: row.stableMillis, timeoutMillis: row.timeoutMillis,
+          ...(row.afterAction !== undefined && { fresh: true }) })
+      } else return
+    }
+    return steps
+  }
+  const operations = decode(template.root.body.slice(0, -1))
   const normalized = { ...config, template: { ...template, actions: declarations } }
-  if (operations.length && nonBlank(template.id)
-    && isEqual(sequenceAction(operations, config.reliable, validity, template.id).config, normalized)) return operations
+  if (operations?.length && nonBlank(template.id)
+    && isEqual(processAction(operations, config.reliable, validity, template.id).config, normalized)) return operations
 }

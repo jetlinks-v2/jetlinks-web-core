@@ -1,0 +1,15 @@
+.operation-words { display: grid; grid-template-columns: minmax(0, 1fr) var(--step-controls); gap: 4px; align-items: start; }
+.operation-clause { overflow-wrap: anywhere; }
+.operation-words [role=alert] { grid-column: 1 / -1; font-size: 14px; line-height: 1.6; color: var(--ant-color-error, #cf1322); }
+.operation-controls { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: var(--step-line); }
+.operation-controls .ant-btn { padding-inline: 4px; }
+.operation-controls .ant-btn-text { color: var(--jet-theme-text-secondary, var(--ant-color-text-secondary)); }
+.operation-select, .operation-value { max-width: 100%; color: var(--jet-theme-primary, var(--ant-color-primary)); }
+.operation-select { min-width: 112px; font: inherit; }
+.operation-value { display: inline-flex; align-items: center; gap: 4px; width: 112px; white-space: nowrap; }
+.operation-value.numeric { width: 100px; }
+.operation-value > :first-child { min-width: 0; flex: 1; }
+.operation-words :deep(.ant-select-selector), .operation-value :deep(.ant-input-number), .operation-value :deep(.ant-input) {
+  background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); border: 0; border-radius: 4px;
+  box-shadow: inset 0 -1px var(--jet-theme-primary, var(--ant-color-primary)); color: var(--jet-theme-primary, var(--ant-color-primary));
+}

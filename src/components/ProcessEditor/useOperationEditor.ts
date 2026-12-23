@@ -1,7 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { cloneDeep, isEqual } from 'lodash-es'
-import { isNumber, isSafeNumber } from 'lossless-json'
-import { matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
+import { scalarInput, matchesArgument, scalarLabel, operationFields, type Option } from './catalog'
 import { targetReader, type TriggerObject } from './service'
 import { SUBJECT, type Argument, type Operation, type OperationTarget, type Reading } from './sequence'
 
@@ -60,8 +59,7 @@ export function useOperationEditor(props: { initial?: Operation; target?: Trigge
     const spec = field?.valueType
     if (spec?.unit) arg.unit = spec.unit
     else delete arg.unit
-    if ((spec?.type === 'long' || spec?.type === 'decimal') && typeof value === 'string' && isNumber(value) && isSafeNumber(value))
-      value = Number(value)
+    value = scalarInput(spec?.type, value)
     const label = spec && scalarLabel(spec, value)
     if (label) arg.valueLabel = label
     else delete arg.valueLabel

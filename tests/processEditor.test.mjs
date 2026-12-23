@@ -238,3 +238,170 @@ test('relation ambiguity identifies the step while transport errors remain retry
   result = new Error('offline')
   await assert.rejects(check(), /offline/)
 })
+
+const { processAction, readProcess } = load('components/ProcessEditor/sequence.ts')
+const measure = { target: action.target, name: '压力', provider: 'meter', property: 'pressure.actual', unit: 'kPa',
+  type: 'number', operator: 'gt', value: 5, maxAgeMillis: 60000 }
+const waitFor = { ...measure, kind: 'wait', operator: 'le', value: 3, stableMillis: 2000, timeoutMillis: 12000, fresh: true }
+const branch = { ...measure, kind: 'branch', whenTrue: [action, waitFor, step], whenFalse: [step] }
+const controls = { conditions: true }
+const readProcessValue = value => readProcess(value.config, value.options)
+const field = { memberProvider: measure.provider, property: measure.property, unit: measure.unit, valueType: measure.type,
+  object: { objectType: 'pump', objectId: 'one' },
+  metadata: { id: measure.property, valueType: { type: 'double', unit: 'kPa', min: 0, max: 10, scale: 1 },
+    expands: { metricUpdates: { eventType: 'measurement' } } } }
+const validRead = { actions: async () => [{ provider: 'control', capability: 'stop', fields: [] }], conditions: async () => [field] }
+
+test('branch and wait round-trip on the native process contract and share a bounded observation', () => {
+  const saved = processAction([branch])
+  const { template, inputs } = saved.config
+  assert.deepEqual(readProcessValue(JSON.parse(JSON.stringify(saved))), [branch])
+  assert.equal(readSequence(saved.config, saved.options), undefined)
+  assert.deepEqual(template.inputs, { input1: { name: '压力', type: 'number', unit: 'kPa' } })
+  assert.deepEqual(inputs.input1, { member: 'input1', maxAgeMillis: 60000, source: {
+    provider: 'objects', sourceType: 'property', subject: { type: 'pump', id: 'one' },
+    configuration: { providerId: 'meter', property: 'pressure.actual' },
+  } })
+  const [test, end] = template.root.body
+  assert.equal(test.type, 'branch')
+  assert.equal(test.onUnavailable, undefined)
+  assert.equal(test.whenFalse.length, 1)
+  const [first, wait] = test.whenTrue
+  assert.equal(wait.afterAction, first.id)
+  assert.equal(wait.condition.expression.root.left.id, 'input1')
+  assert.equal(wait.onTimeout[0].outcome, 'failed')
+  assert.equal(end.outcome, 'completed')
+  assert.equal(Object.keys(processAction([branch, { ...waitFor, fresh: false, maxAgeMillis: 100 }]).config.inputs).length, 2)
+})
+
+test('current subject mapping and a relative relation survive when only a condition uses the subject', () => {
+  const target = { type: 'pump', id: '$subject', name: '现场泵', subjectKey: 'asset.id', subjectTypeKey: 'asset.type',
+    related: { relation: 'sensor', objectType: 'meter' }, relationNames: ['压力计'] }
+  const tree = [{ ...branch, target, whenTrue: [action] }]
+  const saved = processAction(tree)
+  const source = saved.config.inputs.input1.source
+  assert.deepEqual(saved.config.subject.root.entries.id.path, ['asset.id'])
+  assert.deepEqual(source.subject, { id: '$subject', type: 'pump' })
+  assert.deepEqual(source.configuration.object, { objectType: 'pump', related: target.related })
+  assert.deepEqual(readProcessValue(saved), tree)
+})
+
+test('foreign exit policies, invalid times, alternate comparisons and stale action references remain read-only', t => {
+  for (const mutate of [
+    (test, wait) => { wait.timeoutMillis = 0 },
+    (test, wait) => { wait.stableMillis = 12001 },
+    (test, wait) => { wait.stableMillis = -1 },
+    (test, wait) => { wait.afterAction = 'step4' },
+    (test, wait) => { wait.onTimeout = [] },
+    test => { test.condition.expression.root.operator = 'custom' },
+    test => { test.onUnavailable = test.whenFalse },
+    (test, wait, config) => { config.inputs.input1.maxAgeMillis = 0 },
+    (test, wait, config) => { config.inputs.input1.source.provider = 'private' },
+  ]) {
+    const value = processAction([branch])
+    const test = value.config.template.root.body[0]
+    mutate(test, test.whenTrue[1], value.config)
+    const { current, editor } = setup(t, value, controls)
+    assert.equal(editor.editable.value, false)
+    editor.remove(0)
+    assert.equal(current.value, value)
+  }
+  assert.equal(setup(t, processAction([branch])).editor.editable.value, false)
+})
+
+test('moving either linked row moves the pair, preserves sibling branches and rebinds the exact preceding action', t => {
+  const { editor, current } = setup(t, processAction([branch, step]), controls)
+  const list = () => editor.blocks.value[0].whenTrue
+  const saved = current.value
+  editor.remove(0, list())
+  assert.equal(current.value, saved)
+  editor.move(1, 1, list())
+  assert.deepEqual(list(), [step, action, waitFor])
+  assert.deepEqual(editor.blocks.value[0].whenFalse, [step])
+  editor.move(0, 1)
+  assert.deepEqual(editor.blocks.value[1].whenTrue, [step, action, waitFor])
+  const body = current.value.config.template.root.body[1].whenTrue
+  assert.equal(body[2].afterAction, body[1].id)
+  editor.move(1, -1)
+  editor.move(1, -1, list())
+  assert.deepEqual(current.value, { config: saved.config, options: saved.options })
+  editor.begin(list(), 1, 'wait')
+  editor.pending.value = { dirty: true }
+  editor.move(0, 1, list())
+  assert.equal(editor.finishEditing(), false)
+  editor.pending.value = { dirty: true, operation: { ...waitFor, value: 2 } }
+  assert.ok(editor.finishEditing())
+  assert.equal(list()[1].value, 2)
+  editor.remove(1, list())
+  editor.remove(0, list())
+  assert.deepEqual(list(), [step])
+})
+
+test('saving rechecks input type, unit, live capability, bounds, precision, empty branches and in-flight changes', async t => {
+  const minimal = { ...branch, whenTrue: [action, waitFor], whenFalse: [] }
+  const { editor, current } = setup(t, processAction([minimal]), { ...controls, hostReliable: ref(true) })
+  assert.ok(await editor.validate(validRead))
+  assert.equal(editor.canSubmitReliably.value, false)
+  for (const change of [{ unit: 'bar' }, { valueType: 'string' }, { metadata: { ...field.metadata, expands: {} } }]) {
+    assert.equal(await editor.validate({ ...validRead, conditions: async () => [{ ...field, ...change }] }), false)
+    assert.equal(editor.validationIssue.value.reason, 'invalidCondition')
+  }
+  for (const value of [5.21, -1, 12]) {
+    current.value = processAction([{ ...minimal, value }])
+    assert.equal(await editor.validate(validRead), false)
+  }
+  current.value = processAction([{ ...minimal, whenTrue: [] }])
+  assert.equal(await editor.validate(validRead), false)
+  assert.equal(editor.validationIssue.value.reason, 'emptyBranch')
+  current.value = processAction([minimal])
+  const saved = editor.validate(validRead)
+  current.value = processAction([minimal])
+  assert.equal(await saved, false)
+  current.value = processAction([minimal], true)
+  assert.equal(await editor.validate(validRead), false)
+  assert.equal(current.value.config.reliable, true)
+})
+
+test('a related observation needs a unique instance and a type-level source contract and never claims a live feed', async () => {
+  const property = { ...field.metadata, name: '压力', expands: { ...field.metadata.expands, objectSampleAccess: true } }
+  let type = [], objects = [{ type: 'meter', id: 'outlet' }]
+  const loadCatalog = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => ({
+    resolve: async () => ({ objects }),
+    models: async (_, id) => [{ providerId: 'meter', metadata: { properties: id ? [property] : type } }],
+  }) } })
+  const { targetReader, observation } = loadCatalog('components/ProcessEditor/service.ts')
+  const target = { ...action.target, related: { relation: 'instrument', objectType: 'meter' } }
+  const fields = () => targetReader().conditions(target)
+  assert.deepEqual(await fields(), [])
+  type = [property]
+  assert.equal(observation((await fields())[0]).live, false)
+  objects = [...objects, { type: 'meter', id: 'backup' }]
+  assert.deepEqual(await fields(), [])
+})
+
+test('an independent wait sorts alone and its latest property declaration controls subscription and value labels', async t => {
+  const metadata = { id: 'valve.open', name: '阀门开启', expands: { objectSampleAccess: true },
+    valueType: { type: 'boolean', trueText: '已开', falseText: '已关' } }
+  const provider = { providerId: 'meter', name: '现场仪表', metadata: { properties: [metadata] } }
+  const catalog = createModuleLoader({ '@jetlinks-web-core/object-capability/api': { objectCapabilitiesApi: () => ({
+    models: async () => [provider],
+  }) } })
+  const { targetReader, observation } = catalog('components/ProcessEditor/service.ts')
+  const conditions = target => targetReader().conditions(target)
+  const [option] = await conditions(action.target)
+  assert.equal(option.providerName, provider.name)
+  assert.equal(observation(option).live, false)
+  const independent = { kind: 'wait', target: action.target, provider: provider.providerId, property: metadata.id,
+    type: 'boolean', name: metadata.name, operator: 'eq', value: false, valueLabel: '已关',
+    stableMillis: 0, timeoutMillis: 10000, maxAgeMillis: 1000 }
+  const { current, editor } = setup(t, processAction([action, independent]), controls)
+  editor.move(1, -1)
+  assert.deepEqual(readProcessValue(current.value), [independent, action])
+  assert.equal(await editor.validate({ ...validRead, conditions }), true)
+  const updates = { eventType: 'valve', valuePath: ['valve.open'] }
+  metadata.expands.dataAccess = { updates }
+  assert.equal(await editor.validate({ ...validRead, conditions }), false)
+  current.value = processAction([action, { ...independent, updates, fresh: true }])
+  assert.deepEqual(current.value.config.inputs.input2.source.configuration.updates, updates)
+  assert.equal(await editor.validate({ ...validRead, conditions }), true)
+})
