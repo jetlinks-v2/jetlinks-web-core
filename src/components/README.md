@@ -1,6 +1,6 @@
 # JetLinks 公共组件选型与架构
 
-从任务选一行，再打开[基础组件](base/README.md)、[通用业务组件](business/README.md)或[布局](../layout/API.md)中的同名条目。旁边的 `API.md` 给出导入、全局名、Props、Emits、Slots、Expose、最小调用和实际引用。需要追踪使用模块、风险或内部实现时查[逐项治理清单](../../docs/组件治理清单.md)。迁移旧页面先看[兼容与退出清单](../../docs/公共能力迁移清单.md#第二阶段处置与退出条件)。
+从任务选一行，再打开[基础组件](base/README.md)、[通用业务组件](business/README.md)或[布局](../layout/API.md)中的同名条目；整页装配与布局/弹窗蓝图见[标准页面规范](../../docs/design/标准页面规范.md)。旁边的 `API.md` 给出导入、全局名、Props、Emits、Slots、Expose、最小调用和实际引用。需要追踪使用模块、风险或内部实现时查[逐项治理清单](../../docs/组件治理清单.md)。迁移旧页面先看[兼容与退出清单](../../docs/公共能力迁移清单.md#第二阶段处置与退出条件)。
 
 ## 场景选型矩阵
 
@@ -8,7 +8,7 @@
 
 | 开发场景 | 首选 | 可选 | 组合条件与差异 | 避免 |
 | --- | --- | --- | --- | --- |
-| 标准管理列表 | [ProTable](base/ProTable/API.md#ui-protable) + [ConditionFilter](ConditionFilter/API.md) | a-table | 前者复用分页、选择、请求、卡片槽，纯静态少量行直接用 Ant | 新页套用绑定旧权限后缀和弹窗的 CrudTable |
+| 标准管理列表 | [ResponsiveToolbar](ResponsiveToolbar/README.md)（目录） + [ConditionFilter](ConditionFilter/API.md) + [ProTable](base/ProTable/API.md#ui-protable) | a-table | 常规单栏分页优先组合，纯表格显式传 `mode="TABLE"`；纯静态少量行直接用 Ant | 新页套用绑定旧权限后缀和弹窗的 CrudTable |
 | 大数据与树表 | [VirtualTable](base/VirtualTable/API.md) | ProTable 的 TREE 模式 | 已有数据、稳定行键、确定高度时用窗口渲染，树表复用同一实现 | 为几行数据增加虚拟化，或同时自行切片 |
 | 卡片列表 | ProTable 的 CARD 模式 + [CardBox](CardBox/API.md#ui-cardbox) | ResponsiveGrid + EntityCard | 前者共享分页和勾选，后者用槽自排实体摘要 | 在卡片内再次请求整行数据 |
 | 无限滚动与展开 | [StreamList](StreamList/API.md) | [VirtualScroll](VirtualScroll/API.md) | 有下一页、失败重试和初次加载时用前者。固定行高及单条展开用后者 | 用 Scrollbar 代替虚拟渲染 |
@@ -23,13 +23,13 @@
 | 业务详情 | [DetailHeader](DetailHeader/API.md#ui-detailheader) + SectionCard + KvGrid | ObjectOverview、TabsCard | 元信息用 DetailMetaItem，对象扩展用注册视图。图文页签用 TabsCard | 用实体列表卡片代替全部区块 |
 | 摘要和统计 | CardSummary、CardStatus、CardStatistic | CardSuggestion、CardToggle、MetricCards | 明确的数据结构复用 CardBox 子族，推荐动作、开关各有事件。并排数值用 MetricCards | 用一个大卡片的模式开关容纳所有结构 |
 | 描述与容量 | [SectionCard](SectionCard/API.md)、ContentPanel | AmbientCard、BasisSection | 有标题和操作用 SectionCard，填充滚动容器用 ContentPanel，纯背景或表单分段用其余两者 | 多层嵌套带背景的卡片 |
-| 新增编辑 | [EditDialog](EditDialog/API.md) 或 a-form | [JlDrawerShell](JlDrawerShell/API.md)、FormRenderer | 短 schema 弹窗、上下文抽屉、动态布局各自组合校验与提交 | 只为包一层 a-modal 新建组件 |
+| 新增编辑 | `a-modal` + `a-form` 或 [EditDialog](EditDialog/API.md) | [JlDrawerShell](JlDrawerShell/API.md)、FormRenderer | 复合表单与异步回填优先 `a-modal + a-form`（详见[标准页面规范](../../docs/design/标准页面规范.md)）；短 schema 弹窗核验 `EditDialog` 提交锁与会话契约 | 只为包一层 a-modal 新建组件 |
 | 单字段编辑 | [InputEditable](Editable/API.md#ui-inputeditable) | Editable、FormItemEditable、InlineEditForm | 文本用前者，选择或时间用 Editable，FormItemEditable 提供 Form 校验。分组逐项异步保存用 InlineEditForm | 取消和失焦都触发写入 |
 | 多语言输入 | I18nTextField、I18nTextEditable | I18nTextDialog + I18nInputTrigger | 主值和翻译集合同时受控，独立翻译入口用弹窗 | 切换语言时丢掉其他语言 |
 | 权限与操作 | [PermissionButton](PermissionButton/API.md) | [TableActions](TableActions/API.md)、PageActions、BatchDropdown | 权限与确认在按钮。行菜单用 TableActionsItem.common 控制常驻，页头用 PageActions，批量按选行状态处理 | 仅隐藏按钮就视为后端已授权，或给容器重复配权限 |
 | 确认与弹层 | JlConfirmDialog 或 PermissionButton.popConfirm | a-popconfirm、DragModal、ConfirmModal | 统一受控确认、单次按钮确认、局部轻确认、可拖窗口分别使用。ConfirmModal 限旧触发器 | 双重确认、在展示层直接执行删除 API |
 | 图文选择 | [CardSelect](base/CardSelect/API.md) | [IconCardSelect](CardSelect/API.md#ui-iconcardselect)、SelectableListCard | 通用卡片用 itemRender，需图标、副标题、方向与可清空用网格。受控单行用 SelectableListCard | 认定两个卡片的 select 参数相同 |
-| 按钮与复选 | CheckButton、GuardedCheckButton | SwitchGroup、ChipGroup、a-checkbox-group | 可取消单选、异步拦截、视图分段、计数过滤、多选分别处理。CheckboxGroup 限默认含 view 的授权表单 | 把全局 CheckButton 当成具名 CheckButton |
+| 按钮与复选 | `a-segmented`、CheckButton、GuardedCheckButton | SwitchGroup、ChipGroup、a-checkbox-group | 带「全部」项的列表状态分段优先 `a-segmented`（继承项目壳胶囊视觉）；可取消单选、异步拦截、计数切换、多选分别处理。CheckboxGroup 限默认含 view 的授权表单 | 把全局 CheckButton 当成具名 CheckButton |
 | 状态与枚举 | [StatusTag](StatusTag/API.md) | BadgeStatus、StatusPill | status 传展示语义，徽点按 statusNames 映射，固定发布生命周期才用 StatusPill。后端枚举展示 text，比较和提交 value | 直接渲染枚举对象，按翻译文案判色 |
 | 元信息和文本 | MetaChip、Ellipsis | AppTag、SelectionSummary、AutoFitText | 单属性、应用名、名称溢出计数和字号缩放分别有独立约束 | 为一个静态标签新增业务状态枚举 |
 | 加载、失败与空态 | a-spin、a-alert、[CloudEmpty](CloudEmpty/README.md) | PageRouteSkeleton、SkeletonText（目录）、Empty | 异步失败保留重试。成功后按已提交搜索决定新增槽。壳层用路由骨架，组件内用 Empty | 加载或失败时显示空数据和新增 |
@@ -44,35 +44,56 @@
 
 ## 一个管理页如何接线
 
-页面从自己的 hook 获取下列值。权限码、请求、固定归属条件、路由 q 和错误重试均由该模块提供。示例用具名导入，已全局安装的模板可用 JProTable、JPermissionButton。宿主列表有标题槽时将标题放在自己的 PageHeader 中。
+页面从自己的 hook 获取下列值。权限码、请求、固定归属条件、路由 q 和错误重试均由该模块提供。完整分型、工具栏槽位（如单栏刷新须放 `#actions`）与弹窗规范见[标准页面规范](../../docs/design/标准页面规范.md)。示例用具名导入，`ResponsiveToolbar` 按公开目录路径导入，已全局安装的模板可用 `JProTable`、`JPermissionButton`。宿主列表有标题槽时将标题放在自己的 `PageHeader` 中。
 
 ```vue
 <script setup lang="ts">
 import { FullPage, ConditionFilter, ProTable, PermissionButton, CloudEmpty } from '@jetlinks-web-core/components'
+import ResponsiveToolbar from '@jetlinks-web-core/components/ResponsiveToolbar'
 import { useList } from './useList'
 
-const { fields, draft, query, apply, columns, loadPage, error, failed, retry, create, canCreate, labels } = useList()
+const { tableRef, fields, draft, query, fixedScope, submittedTerms, apply, columns, loadPage, loadedSuccessfully, error, failed, retry, create, canCreate, labels } = useList()
 </script>
 
 <template>
-  <FullPage>
-    <ConditionFilter v-model="draft" :fields="fields" @change="apply" />
-    <a-alert v-if="error" type="error" :message="labels.failed">
-      <template #action><a-button @click="retry">{{ labels.retry }}</a-button></template>
+  <FullPage flex>
+    <ResponsiveToolbar>
+      <template #search>
+        <ConditionFilter v-model="draft" :fields="fields" @change="apply" />
+      </template>
+      <template #actions>
+        <PermissionButton type="primary" :has-permission="canCreate" @click="create">{{ labels.create }}</PermissionButton>
+      </template>
+    </ResponsiveToolbar>
+    <a-alert v-if="error" type="error" show-icon :message="labels.failed">
+      <template #action><a-button size="small" @click="retry">{{ labels.retry }}</a-button></template>
     </a-alert>
-    <ProTable :columns="columns" :request="loadPage" :params="query" @request-error="failed">
-      <template #headerLeftRender>
-        <PermissionButton :has-permission="canCreate" @click="create">{{ labels.create }}</PermissionButton>
-      </template>
-      <template #emptyText>
-        <CloudEmpty v-if="!error" :search="query.terms" :search-name="labels.object" />
-      </template>
-    </ProTable>
+    <div class="management-list__results">
+      <ProTable
+        ref="tableRef"
+        mode="TABLE"
+        row-key="id"
+        :columns="columns"
+        :request="loadPage"
+        :params="query"
+        :default-params="fixedScope"
+        :body-style="{ padding: 0, background: 'transparent' }"
+        @request-error="failed"
+      >
+        <template #emptyText>
+          <div>
+            <CloudEmpty v-if="loadedSuccessfully && !error" :search="submittedTerms" :search-name="labels.object">
+              <!-- 无数据且允许新增时复用同源新增按钮模板（筛选无结果时不渲染） -->
+            </CloudEmpty>
+          </div>
+        </template>
+      </ProTable>
+    </div>
   </FullPage>
 </template>
 ```
 
-在模块 hook 中用 `ConditionFilterChangePayload` 约束 apply。仅将 `payload.filter.terms` 作为已提交查询，页码复位到 0。URL 用 `encodeConditionFilterQuery` 和 `decodeConditionFilterQuery` 保存与恢复可编辑条件。固定条件放 `defaultParams`，不要计入搜索空态。让 `ProTableRequest` 的第二参数 `signal` 传至模块 API。表格已监听参数变化并管理 loading，避免 watch 再请求一次。失败时只展示一次错误，retry 清理错误后触发表格 reload。页面的新增入口需要同时出现在空态时用可复用模板共享按钮和权限。
+在模块 hook 中用 `ConditionFilterChangePayload` 约束 apply。仅将 `payload.filter.terms` 作为已提交查询，页码复位到 0。URL 用 `encodeConditionFilterQuery` 和 `decodeConditionFilterQuery` 保存与恢复可编辑条件。固定条件放 `defaultParams`，不要计入搜索空态。让 `ProTableRequest` 第二参数中的 `{ signal }` 传至模块 API。结果容器设置 `flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden;` 将滚动收敛在表体内部；表格已监听参数变化并管理 loading，避免 watch 再请求一次。`#emptyText` 外包一层 `<div>` 防止加载或失败时回退默认空态；失败时只展示一次错误，retry 清理错误后区分当前页刷新（调用 `tableRef.value?.reload()`）与新筛选首页失败重试（重新触发首页查询，避免 `reload()` 沿用上次成功页码）。有勾选与外部批量条时补充 `:row-selection` 与 `:alert-show="false"`；新增入口需要同时出现在空态时用可复用模板共享按钮和权限。
 
 ## 文件、依赖和注册边界
 
