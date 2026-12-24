@@ -179,7 +179,7 @@ const createProjectSecondaryMenu = (
 export const useOptionalProjectSecondaryMenu = (
   options: UseProjectSecondaryMenuOptions,
 ): UseProjectSecondaryMenuResult | undefined => {
-  const context = inject(PROJECT_SECONDARY_MENU_KEY)
+  const context = inject(PROJECT_SECONDARY_MENU_KEY, undefined)
   return context ? createProjectSecondaryMenu(context, options) : undefined
 }
 

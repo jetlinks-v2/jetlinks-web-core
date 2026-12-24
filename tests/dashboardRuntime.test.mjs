@@ -78,16 +78,17 @@ test('dashboard images stay synchronous and preserve local, project and personal
   const { getDashboardImageUrl } = load('../src/components/DashBoardCanvas/runtime/dashboardImage.ts', {
     '@jetlinks-web/utils': { getImage: path => `static:${path}`, getToken: () => token, LocalStore: { get: key => key === 'personal_release-1' ? 'personal-value' : null } },
     '@jetlinks-web/constants': { TOKEN_KEY_URL: 'token' },
+    '@jetlinks-web-core/utils/file-url': load('../src/utils/file-url.ts'),
     '@jetlinks-web-core/utils': { getBaseApi: () => '/api', getProjectIdFromLocation: () => 'project-1', getProjectStorage: () => storage, isProjectStorageEnabled: () => !!storage },
   }, { window: { location: { search: '?releaseId=release-1' } } })
   const url = (thumbnailUrl, thumb) => getDashboardImageUrl('thumbnail', { thumbnailUrl, thumb })
   assert.equal(url(''), '/images/login/login.png')
   assert.equal(url('localhost/images/icon.png'), 'static:/images/icon.png')
-  assert.equal(url('file-id', '100_100'), '/api/file/file-id?token=system&thumb=100_100')
+  assert.equal(url('file-id', '100_100'), '/api/file/_read?fileId=file-id&token=system&thumb=100_100')
   assert.equal(url('vis/image'), '/api/ui/vis/image?token=system')
   storage = { apiUrl: '/project-api', token: 'project-token' }
-  assert.equal(url('file-id'), '/project-api/file/file-id?token=project-token')
+  assert.equal(url('file-id'), '/project-api/file/_read?fileId=file-id&token=project-token')
   storage = undefined
   token = undefined
-  assert.equal(url('file-id'), '/api/file/file-id?personalToken=personal-value')
+  assert.equal(url('file-id'), '/api/file/_read?fileId=file-id&personalToken=personal-value')
 })

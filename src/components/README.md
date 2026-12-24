@@ -1,71 +1,122 @@
-# @jetlinks-web-core/components 组件映射
+# JetLinks 公共组件选型与架构
 
-声明式/动态实体字段与模块贡献式表单宿主使用 [entity-form](../entity-form/README.md) 公开入口；字段组件协议在 field-renderers，动态 schema 定义草稿在 entity-extension。它们组合 Form，不在全局组件列表另注册页面宿主。
+从任务选一行，再打开[基础组件](base/README.md)、[通用业务组件](business/README.md)或[布局](../layout/API.md)中的同名条目。旁边的 `API.md` 给出导入、全局名、Props、Emits、Slots、Expose、最小调用和实际引用。需要追踪使用模块、风险或内部实现时查[逐项治理清单](../../docs/组件治理清单.md)。迁移旧页面先看[兼容与退出清单](../../docs/公共能力迁移清单.md#第二阶段处置与退出条件)。
 
-本文件是 `@jetlinks-web-core/components` 的 AI 导航入口。先按业务场景定位 1～3 个候选组件，再打开对应目录下的使用说明核验 Props、事件、插槽、Expose 和 Rules；不要仅凭目录名推断公开 API。
+## 场景选型矩阵
 
-## 使用流程
+表中写具名导出。默认从 `@jetlinks-web-core/components` 导入。标有“目录”的能力按链接中的公开路径使用。Ant 标签沿用宿主注册。下表同时给出同类组件保留、可合并和不再扩展的理由。
 
-1. 根据当前页面场景，从下方映射表选择候选组件。
-2. 打开候选目录中的 `README.md`（少数历史文档为 `readme.md`），确认真实用法和限制。
-3. 核验 [`index.ts`](index.ts) 的全局注册与具名导出；注册名、目录名和导出名可能不同。
-4. 核验目标页面已有的相邻用法和当前 core 版本；文档与生产代码冲突时，以源码和生产代码为准。
-5. 只有在根入口没有满足需求的能力时，才使用组件目录路径；优先使用明确文档化的按需公开入口，内部子路径需要已有稳定生产用法。
+| 开发场景 | 首选 | 可选 | 组合条件与差异 | 避免 |
+| --- | --- | --- | --- | --- |
+| 标准管理列表 | [ProTable](base/ProTable/API.md#ui-protable) + [ConditionFilter](ConditionFilter/API.md) | a-table | 前者复用分页、选择、请求、卡片槽，纯静态少量行直接用 Ant | 新页套用绑定旧权限后缀和弹窗的 CrudTable |
+| 大数据与树表 | [VirtualTable](base/VirtualTable/API.md) | ProTable 的 TREE 模式 | 已有数据、稳定行键、确定高度时用窗口渲染，树表复用同一实现 | 为几行数据增加虚拟化，或同时自行切片 |
+| 卡片列表 | ProTable 的 CARD 模式 + [CardBox](CardBox/API.md#ui-cardbox) | ResponsiveGrid + EntityCard | 前者共享分页和勾选，后者用槽自排实体摘要 | 在卡片内再次请求整行数据 |
+| 无限滚动与展开 | [StreamList](StreamList/API.md) | [VirtualScroll](VirtualScroll/API.md) | 有下一页、失败重试和初次加载时用前者。固定行高及单条展开用后者 | 用 Scrollbar 代替虚拟渲染 |
+| 独立分页 | [CorePagination](CorePagination/API.md) | a-pagination | 跨页大小、未知总量和默认值与表格一致。纯局部控件用 Ant | 外层分页与表格同时请求 |
+| 表格内编辑 | EditTable + EditTableFormItem | InlineEditForm | 行内多列校验用前者，单对象分组保存用后者 | 复用 Metadata 目录的同名表单项 |
+| 树形数据 | [AutoTree](AutoTree/API.md) | a-tree、[NavigationTree](NavigationTree/API.md) | 前者适配可用高度并转发 Tree 能力。需要关键字、路径保留和节点动作时用导航树 | 在每页重复计算树高 |
+| 自动执行对象操作 | [ProcessEditor](ProcessEditor/API.md) | ObjectTargetPicker、RelationSelector | 由宿主提供当前对象和可引用值，步骤确认后更新草稿，保存前复核 | 用即时执行弹窗代替配置 |
+| 业务对象定位 | [ObjectNavigator](ObjectNavigator/API.md) | ObjectReferenceSelect、RelationSelector | 对象类型与来源驱动导航，字段引用用选择器，关系链需要方向与端点 | 普通树依赖对象查询协议 |
+| 通用条件与回显 | [ConditionFilter](ConditionFilter/readme.md) | QuickFilterSidebar、ConditionOptionPanel（目录） | 筛选条统一字段、操作符、远程补值。侧栏同步快捷条件，特殊输入用 value-editor | 用查询态覆盖用户输入，重复拼接 like 通配符 |
+| 历史搜索与规则 | 维护旧列协议用 [ProSearch](Search/API.md#ui-prosearch) | AdvancedSearch、TermsCascaderGroup | ProSearch 提供用户历史，AdvancedSearch 接收自定义历史回调。规则用 TermsCascader 编辑操作符和值来源 | 直接互换历史分组、筛选草稿和规则表达式 |
+| 资产归属 | AssetOwnershipCondition 或 createAssetOwnershipField | AssetDimensionPicker | 查询上下文由模块声明，维护绑定需显式注册 assetRelationMaintainer | 把可读范围推断成可维护范围 |
+| 业务详情 | [DetailHeader](DetailHeader/API.md#ui-detailheader) + SectionCard + KvGrid | ObjectOverview、TabsCard | 元信息用 DetailMetaItem，对象扩展用注册视图。图文页签用 TabsCard | 用实体列表卡片代替全部区块 |
+| 摘要和统计 | CardSummary、CardStatus、CardStatistic | CardSuggestion、CardToggle、MetricCards | 明确的数据结构复用 CardBox 子族，推荐动作、开关各有事件。并排数值用 MetricCards | 用一个大卡片的模式开关容纳所有结构 |
+| 描述与容量 | [SectionCard](SectionCard/API.md)、ContentPanel | AmbientCard、BasisSection | 有标题和操作用 SectionCard，填充滚动容器用 ContentPanel，纯背景或表单分段用其余两者 | 多层嵌套带背景的卡片 |
+| 新增编辑 | [EditDialog](EditDialog/API.md) 或 a-form | [JlDrawerShell](JlDrawerShell/API.md)、FormRenderer | 短 schema 弹窗、上下文抽屉、动态布局各自组合校验与提交 | 只为包一层 a-modal 新建组件 |
+| 单字段编辑 | [InputEditable](Editable/API.md#ui-inputeditable) | Editable、FormItemEditable、InlineEditForm | 文本用前者，选择或时间用 Editable，FormItemEditable 提供 Form 校验。分组逐项异步保存用 InlineEditForm | 取消和失焦都触发写入 |
+| 多语言输入 | I18nTextField、I18nTextEditable | I18nTextDialog + I18nInputTrigger | 主值和翻译集合同时受控，独立翻译入口用弹窗 | 切换语言时丢掉其他语言 |
+| 权限与操作 | [PermissionButton](PermissionButton/API.md) | [TableActions](TableActions/API.md)、PageActions、BatchDropdown | 权限与确认在按钮。行菜单用 TableActionsItem.common 控制常驻，页头用 PageActions，批量按选行状态处理 | 仅隐藏按钮就视为后端已授权，或给容器重复配权限 |
+| 确认与弹层 | JlConfirmDialog 或 PermissionButton.popConfirm | a-popconfirm、DragModal、ConfirmModal | 统一受控确认、单次按钮确认、局部轻确认、可拖窗口分别使用。ConfirmModal 限旧触发器 | 双重确认、在展示层直接执行删除 API |
+| 图文选择 | [CardSelect](base/CardSelect/API.md) | [IconCardSelect](CardSelect/API.md#ui-iconcardselect)、SelectableListCard | 通用卡片用 itemRender，需图标、副标题、方向与可清空用网格。受控单行用 SelectableListCard | 认定两个卡片的 select 参数相同 |
+| 按钮与复选 | CheckButton、GuardedCheckButton | SwitchGroup、ChipGroup、a-checkbox-group | 可取消单选、异步拦截、视图分段、计数过滤、多选分别处理。CheckboxGroup 限默认含 view 的授权表单 | 把全局 CheckButton 当成具名 CheckButton |
+| 状态与枚举 | [StatusTag](StatusTag/API.md) | BadgeStatus、StatusPill | status 传展示语义，徽点按 statusNames 映射，固定发布生命周期才用 StatusPill。后端枚举展示 text，比较和提交 value | 直接渲染枚举对象，按翻译文案判色 |
+| 元信息和文本 | MetaChip、Ellipsis | AppTag、SelectionSummary、AutoFitText | 单属性、应用名、名称溢出计数和字号缩放分别有独立约束 | 为一个静态标签新增业务状态枚举 |
+| 加载、失败与空态 | a-spin、a-alert、[CloudEmpty](CloudEmpty/README.md) | PageRouteSkeleton、SkeletonText（目录）、Empty | 异步失败保留重试。成功后按已提交搜索决定新增槽。壳层用路由骨架，组件内用 Empty | 加载或失败时显示空数据和新增 |
+| 页面、标题与布局 | [FullPage](../layout/API.md) + PageHeader | PageChrome、PageContainer、PageBack | FullPage 管可用高度。标题投放宿主用 PageChrome。PageContainer 依赖 ProLayout 路由上下文。区块短标题用 TitleComponent | 重复套壳、两个返回键、多个整页滚动容器 |
+| 主从工作区 | ResponsiveSplitter + SplitterPane | EqualHeightColumns、Splitter、SegmentPanel、SlantedTabs | 窄屏折叠、等高工具栏、固定分栏、分段、工作区页签按需组合 | 仅切换内容就创建新的全局布局 |
+| 图标与图片 | AIcon、SvgIcon | IconValueView、IconValueEditor（目录）、IconLibrary、Image | 字体、打包 SVG、持久化图标值、图标选择、普通图片各有不同输入 | 将任意外部 URL 当作字体脚本加载 |
+| 文件与图片上传 | [FileUpload](Upload/API.md#ui-fileupload)、ImageUpload | ProUpload、a-upload | 文件列表与下载、图片裁剪分别保留。旧单图 modelValue 用 ProUpload，两条裁剪路径共享上传 hook | 绕过项目、边端请求头和上传进度机制 |
+| 批量导入导出 | [BatchImport](BatchImport/API.md) | downloadBlob、downloadFileByUrl、downloadJson | CSV/XLSX 模板和流式进度用导入弹窗。导出由模块服务准备文件，utils 触发下载 | 把导出也塞进上传控件，复制 Blob 生命周期 |
+| Markdown 与代码 | [MarkdownPreview](MarkdownPreview/API.md) | MarkdownEditor（目录）、Markdown、CodeBlock、MonacoEditor | 只读正文经清洗。编辑器含附件上传。依赖 source 插件时保留 Markdown。代码阅读与编辑分开 | 把不可信 HTML 直接交给展示槽 |
+| 图表、时间与数值 | Echarts、DashboardTimeSelect、ObjectDataView | a-date-picker、v-time-format、ValueItem、MetadataValueItem | Echarts 已管理尺寸与销毁。时间范围、单日期与时间戳显示分开。对象值依元数据处理精度、单位和枚举 | 引入未迁入的 TimeFormat，或把 0 和 false 当空值 |
+| 动态表单与运行时扩展 | FormRenderer、[entity-form](../entity-form/README.md) | RegistryComponent、RemoteComponent、DashBoardCanvas（目录） | 声明式表单、模块贡献字段、本地插槽、远端组件、仪表盘目录各有注册协议 | 直接导入其他模块的私有组件、API 或 store |
 
-## 使用方式
+## 一个管理页如何接线
 
-### 应用入口一次安装
-
-core 组件插件只需要在应用入口安装一次；当前工作区的 [`main.ts`](../main.ts) 已完成此操作：
-
-```ts
-import components from './components'
-
-app.use(components)
-```
-
-安装后，页面模板直接使用 `index.ts` 注册的全局标签，不需要在每个页面再次 `import`：
+页面从自己的 hook 获取下列值。权限码、请求、固定归属条件、路由 q 和错误重试均由该模块提供。示例用具名导入，已全局安装的模板可用 JProTable、JPermissionButton。宿主列表有标题槽时将标题放在自己的 PageHeader 中。
 
 ```vue
+<script setup lang="ts">
+import { FullPage, ConditionFilter, ProTable, PermissionButton, CloudEmpty } from '@jetlinks-web-core/components'
+import { useList } from './useList'
+
+const { fields, draft, query, apply, columns, loadPage, error, failed, retry, create, canCreate, labels } = useList()
+</script>
+
 <template>
-  <PageHeader title="设备管理" />
-  <ConditionFilter v-model="terms" :fields="fields" />
-  <ProUpload v-model:value="files" />
+  <FullPage>
+    <ConditionFilter v-model="draft" :fields="fields" @change="apply" />
+    <a-alert v-if="error" type="error" :message="labels.failed">
+      <template #action><a-button @click="retry">{{ labels.retry }}</a-button></template>
+    </a-alert>
+    <ProTable :columns="columns" :request="loadPage" :params="query" @request-error="failed">
+      <template #headerLeftRender>
+        <PermissionButton :has-permission="canCreate" @click="create">{{ labels.create }}</PermissionButton>
+      </template>
+      <template #emptyText>
+        <CloudEmpty v-if="!error" :search="query.terms" :search-name="labels.object" />
+      </template>
+    </ProTable>
+  </FullPage>
 </template>
 ```
 
-全局标签名以 `index.ts` 的 `.component(name, component)` 为准，例如 `PageHeader`、`ConditionFilter`、`ProUpload`、`TitleValue`。组件目录存在但未在入口注册时，不会自动成为全局组件。
+在模块 hook 中用 `ConditionFilterChangePayload` 约束 apply。仅将 `payload.filter.terms` 作为已提交查询，页码复位到 0。URL 用 `encodeConditionFilterQuery` 和 `decodeConditionFilterQuery` 保存与恢复可编辑条件。固定条件放 `defaultParams`，不要计入搜索空态。让 `ProTableRequest` 的第二参数 `signal` 传至模块 API。表格已监听参数变化并管理 loading，避免 watch 再请求一次。失败时只展示一次错误，retry 清理错误后触发表格 reload。页面的新增入口需要同时出现在空态时用可复用模板共享按钮和权限。
 
-### 需要脚本调用或类型时再导入
+## 文件、依赖和注册边界
 
-只有以下情况才需要 `import`：
+| 层 | 当前位置和新代码落点 | 约束 |
+| --- | --- | --- |
+| 基础组件 | [base/index.ts](base/index.ts) 是轻量控件，[base/controls.ts](base/controls.ts) 收口宿主通用控件。新实现放 base/名称 | 受控输入、槽、状态和语义事件。可组合 Ant、样式、i18n、纯转换和局部 hook，不读业务 API、store、菜单编码或 business |
+| 平台业务 | [business/index.ts](business/index.ts) 按平台职责导出，新增放 business/名称 | 可组合基础层。通过 hook、显式回调、上下文或注册表获取平台能力。编辑、权限、历史、资产和对象协议不下放到通用输入 |
+| 旧平铺目录 | 现有 CardBox、ConditionFilter、TableActions 等保留原路径，按两层索引唯一归属 | 现有目录有生产深导入、动态注册、测试和异步边界。不复制实现，不增加只转发参数的 Vue 包装。代码内部引用叶子文件，避免回引 components 根 |
+| 业务私有 | modules/所属模块/components、hooks、services、api | 单领域规则、权限码、页面数据源、设备接入与产品引导留在模块。跨模块能力在模块入口或注册表发布 |
+| hooks | [响应式行为](../hooks/README.md)，单组件 hook 就近维护 | 管理草稿、请求代次、订阅、失活、卸载与 DOM 交互。跨组件通用逻辑才提升到 hooks |
+| utils、services、api | [工具](../utils/README.md)、[服务](../services)、[请求](../api) | 纯转换放 utils。用户设置、文件 URL 等有环境依赖的操作归 services，HTTP 端点归 api。旧存储、提示、下载工具保留显式的兼容出口 |
+| types、constants、store | [平台协议](../types)、组件同目录 types.ts、局部常量与 @jetlinks-web/constants、[共享状态](../store/README.md) | 类型导入使用 import type。跨应用注入键保持同一 Symbol。没有跨域消费时不建空的 constants 层，页面草稿不写全局 store |
+| layout、directive | [布局入口](../layout/index.ts)、[指令](../directive/README.md) | 应用壳负责菜单、路由上下文、可用高度和页头投放。v-time-format 处理时间戳，v-has-menu 沿用编译与运行时限制，按钮鉴权仍由 PermissionButton 负责 |
 
-- 在 `<script setup>` 中直接调用组件实例、使用具名组件或类型。
-- 使用未注册的目录组件、子组件、hooks 或工具函数。
+安装关系以 [main.ts](../main.ts) 的 `app.use(components)` 为准。[根插件](index.ts) 先安装 [base.ts](base.ts) 的兼容集合，再按 [hostGlobals](hostGlobals.ts) 注册宿主标签。独立播放器和旧包根入口只用兼容集合，不拉入宿主插件。业务权限按钮从兼容装配层接入，纯 base/index 不依赖它。既有根具名 install 继续保留轻量语义。每个 Vue 应用按实现身份去重，不缓存跨应用可变状态。
 
-当前根入口稳定公开的具名组件和类型包括：
+- 具名 `CardSelect` 对应 `JCardSelect`。图标网格明确导入 `IconCardSelect`。同一页面不要把二者都局部命名成 CardSelect。
+- 具名 `CheckButton` 对应 `JCheckButton`，具名 `GuardedCheckButton` 对应未加 J 的全局 `CheckButton`。在 script setup 中同名局部导入优先。需要区分时写 `import { CheckButton as ClearableChoice, GuardedCheckButton } from '@jetlinks-web-core/components'`。
+- 具名 `Echarts` 对应 `JEcharts`，`DashboardTimeSelect` 对应 `JDashboardTimeSelect`。RegistryComponent 按 pageCode、code 和槽 key 找扩展。RemoteComponent 走联邦加载。保留对象展示、字段渲染器、仪表盘清单、菜单及路由注入点。
+- 旧 `@jetlinks-web/components`、hooks、utils 仅为迁移映射。[清单](../../docs/公共能力迁移清单.md)记录精确深路径。SaaS、私有化、边端和微应用都使用宿主请求上下文，禁止组件重新拼项目路径或持久化 Token。
 
-```ts
-import {
-  CardBox,
-  CardSummary,
-  DetailHeader,
-  IconBadge,
-  MarketplaceInstallStream,
-  MatrixGrid,
-  MenuAssetPermissionEditor,
-  MetricCards,
-  ModelParameterEditor,
-  PageHeader,
-  PanelCollapseButton,
-  PanelResizeHandle,
-  StatusPill,
-} from '@jetlinks-web-core/components'
+## 何时允许新增
+
+1. 查矩阵、分层索引、组件旁的契约，以及相邻生产用法。能通过已有配置、插槽、字段转换或标准 Ant 控件表达时复用原能力。
+2. 写明缺少的交互或数据契约。只有单领域消费者的实现先放模块。两个场景出现同构结构时提取共同视图、hook 或转换函数。若差异是查询模型、提交时机、权限或布局责任，保留独立入口。
+3. 使用 TypeScript。超过三个 props 先评估按语义分组，保留既有公开签名。Vue、JSX、TSX 不超过 300 行，按职责拆分，组合深度不超过五层。递归数据交给树、作用域槽或明确的上下文。展示层不发请求、不改输入对象、不写业务 store。
+4. 定义 loading、失败与重试、成功空态和禁用。沿用 Ant 与 JetLinks 主题变量、翻译键和可访问交互。先定义实例 API 和返回值，再决定是否确实需要全局名。默认具名导出，重型编辑器保留目录按需或异步入口。
+5. 在 [guidance.mjs](../../scripts/components/guidance.mjs) 写职责和边界，为特殊契约在 [examples.mjs](../../scripts/components/examples.mjs) 写接线示例。补单测后执行下方命令。不要手改生成的索引与 API.md。
+
+## 验证与更新
+
+在 core 根执行。完整盘点需要当前工作区的 modules，`--json` 中 refs 按文件给出优先模板位置和命中类型。只检出部分模块时不要把残缺的调用统计回写到主清单。
+
+```sh
+pnpm docs:components
+pnpm check:components
+pnpm typecheck:components
+pnpm test:components
+node scripts/audit-components.mjs --json
 ```
 
-`CardStatistic`、`CardStatus`、`CardSuggestion`、`CardToggle` 以及 CardBox 相关类型也由根入口导出；完整列表以 [`index.ts`](index.ts) 为准。不要把目录内的默认导出、内部子组件或类型文件自动当作根入口 API。
+严格检查先运行迁移范围 vue-tsc，再按相同 Vue 语言插件建立项目，验证组件目录、共享 hook 和工具、新服务、关联 API 及 FullPage 的语法和语义诊断。架构检查核对全局名、分层、直接 API、模块私有依赖、同步循环、文件行数与生成文档。未迁移的 JS 脚本、服务端动态组件、外部账号权限及任意运行时表达式需额外验证。
 
-## 场景映射
+## 专题入口
 
 [`Metadata`](Metadata/README.md) 提供 `MetadataEditor`、`MetadataSectionEditor`、`MetadataFieldsEditor`、`MetadataTypeEditor` 和 `MetadataTypeView`：按需启用属性、功能、事件和标签，或单独编辑/展示对象字段与类型。复用原 metadata 结构、原位组件和嵌套字段树；保存、权限、继承及业务扩展由宿主持有。五个组合组件提供根入口具名导出及目录按需入口，不全局注册。实际业务值继续使用 `FormRenderer / createMetadataForm` 或 `MetadataValueItem`。
 
@@ -103,111 +154,3 @@ import type { I18nMessages } from '@jetlinks-web-core/components'
 ### 独立仪表盘画布
 
 [`DashBoardCanvas`](DashBoardCanvas/README.md) 从历史 `LoadingBoard` 抽离网格与抽屉交互，按 `@jetlinks-web-core/components/DashBoardCanvas` 目录入口导入。调用方通过 `catalog` 注入符合 BusinessAlarm 协议的业务组件，通过 `v-model` 接收配置；core 使用实例内状态承载渲染与配置，不绑定项目管理或 designer store。接入方式、迁移对应关系与验证限制见组件说明。
-
-| 场景 | 候选能力 | 文档 | 根入口 / 全局名 |
-| --- | --- | --- | --- |
-| 带数量的圆角斜边页签 | `SlantedTabs` | [SlantedTabs](SlantedTabs/README.md) | 具名导出、全局注册：`SlantedTabs` |
-| 页面标题、返回和操作区 | `PageHeader`、`DetailHeader`、`PageActions`、`PageChrome`、`TitleComponent` | [PageHeader](PageHeader/README.md)、[DetailHeader](DetailHeader/README.md)、[PageActions](PageActions/README.md)、[PageChrome](PageChrome/README.md)、[TitleComponent](TitleComponent/README.md) | 具名导出：`PageHeader`、`DetailHeader`；全局注册：`PageActions`、`PageChrome`、`TitleComponent` |
-| 详情摘要字段与语义图标 | `DetailMetaItem` | [DetailMetaItem](DetailMetaItem/README.md) | 全局注册及具名导出，类型 `DetailMetaKind`；配合 `DetailHeader` 摘要模式 |
-| 卡片上方的返回列表入口 | `PageBack` | [PageChrome](PageChrome/README.md#统一返回入口) | 全局注册及具名导出；`label` 文案、`back` 事件；放在独立 `PageChrome` 中 |
-| 页面容器、区块和布局 | `FullPage`、`HomeView`、`SectionCard`、`ContentPanel`、`AmbientCard`、`JlDrawerShell`、`StickyActionBar`、`EqualHeightColumns`、`Splitter`、`ResponsiveGrid`、`KvGrid`、`PanelCollapseButton`、`PanelResizeHandle` | [HomeView](HomeView/README.md)、[SectionCard](SectionCard/README.md)、[ContentPanel](ContentPanel/README.md)、[AmbientCard](AmbientCard/README.md)、[JlDrawerShell](JlDrawerShell/README.md)、[StickyActionBar](StickyActionBar/README.md)、[EqualHeightColumns](EqualHeightColumns/README.md)、[Splitter](Splitter/README.md)、[ResponsiveGrid](ResponsiveGrid/README.md)、[KvGrid](KvGrid/README.md)、[PanelCollapseButton](PanelCollapseButton/README.md)、[PanelResizeHandle](PanelResizeHandle/README.md) | `FullPage`（来自 `@jetlinks-web-core/layout`）、`HomeView`、`SectionCard`、`ContentPanel`、`AmbientCard`、`JlDrawerShell`、`StickyActionBar`、`EqualHeightColumns`、`ResponsiveGrid`、`KvGrid`；`Splitter`、`PanelCollapseButton` 与 `PanelResizeHandle` 仅具名导出，不全局注册 |
-| 路由加载和页面空态 | `PageRouteView`、`PageRouteSkeleton`、`CloudEmpty` | [PageRouteView](PageRouteView/README.md)、[PageRouteSkeleton](PageRouteSkeleton/README.md)、[CloudEmpty](CloudEmpty/README.md) | `PageRouteView`、`PageRouteSkeleton`、`CloudEmpty` |
-| 独立分页 | `CorePagination` | [CorePagination](CorePagination/README.md) | 与 `JProTable` 同源；受控页码从 1 开始，换容量回首页 |
-| 列表、表格和分页 | `CrudTable`、`Search`（全局名 `ProSearch`）、`ConditionFilter`、`QuickFilterSidebar`、`VirtualScroll`、`MatrixGrid`、`SwitchGroup` | [CrudTable](CrudTable/README.md)、[Search](Search/README.md)、[ConditionFilter](ConditionFilter/readme.md)、[QuickFilterSidebar](QuickFilterSidebar/README.md)、[VirtualScroll](VirtualScroll/README.md)、[MatrixGrid](MatrixGrid/README.md)、[SwitchGroup](SwitchGroup/README.md) | `CrudTable`、`ProSearch`、`ConditionFilter`、`QuickFilterSidebar`、`VirtualScroll`、`MatrixGrid`、`SwitchGroup` |
-| 自适应高度与虚拟滚动树 | `AutoTree` | [AutoTree](AutoTree/README.md) | 具名导出、全局注册：`AutoTree`；兼容 Tree 属性、事件和插槽，未指定高度时自动适配 |
-| 侧栏目录、原行搜索与节点徽标 | `NavigationTree` | [NavigationTree](NavigationTree/README.md) | 具名导出、全局注册；两层初始目录、选中路径揭示、名称全文提示与底部原生滚动 |
-| 资产归属筛选、维度目标及绑定查询 | `AssetOwnershipCondition`、`createAssetOwnershipField` | [AssetOwnershipCondition](AssetOwnershipCondition/README.md) | `AssetOwnershipCondition` |
-| 卡片选择和指标摘要 | `CardBox` 及变体、`CardSelect`、`EntityCard`、`MetricCards`、`IconBadge`、`MetaChip`、`TabsCard` | [CardBox](CardBox/README.md)、[CardSelect](CardSelect/README.md)、[EntityCard](EntityCard/README.md)、[MetricCards](MetricCards/README.md)、[IconBadge](IconBadge/README.md)、[MetaChip](MetaChip/README.md)、[TabsCard](TabsCard/README.md) | CardBox/变体、`MetricCards`、`IconBadge` 具名导出；`CardSelect` 见非根入口 |
-| 状态、标签和轻量展示 | `StatusTag`、`StatusPill`、`AppTag`、`Avatar`、`ChipGroup`、`Image`、`CodeBlock` | [StatusTag](StatusTag/README.md)、[StatusPill](StatusPill/README.md)、[AppTag](AppTag/README.md)、[Avatar](Avatar/README.md)、[ChipGroup](ChipGroup/README.md)、[Image](Image/README.md)、[CodeBlock](CodeBlock/README.md) | `StatusTag`、`StatusPill`、`AppTag`、`Avatar`、`ChipGroup`、`Image`、`CodeBlock` |
-| 分组详情与逐字段异步保存 | `InlineEditForm` | [InlineEditForm](InlineEditForm/README.md) | 根入口 / 目录具名导出，不全局注册；支持首次表单、失败恢复、取消与自定义编辑器 |
-| 表单字段和条件编辑 | `FormRenderer`、`FormDesigner`、`CheckButton`、`CheckboxGroup`、`Editable`、`EditDialog`、`MetadataValueItem`、`OutputSchemaEditor`、`TermsCascader` | [Form](Form/README.md)、[CheckButton](CheckButton/README.md)、[CheckboxGroup](CheckboxGroup/README.md)、[Editable](Editable/README.md)、[EditDialog](EditDialog/README.md)、[MetadataValueItem](MetadataValueItem/README.md)、[OutputSchemaEditor](OutputSchemaEditor/README.md)、[TermsCascader](TermsCascader/readme.md) | Form两组件具名导出，设计器按需加载、不全局注册；其余保留既有入口 |
-| 上传、导入和验证码 | `FileUpload`、`ProUpload`、`ImageUpload`、`BatchImport`、`Captcha`、`ChatTextArea` | [Upload](Upload/README.md)、[BatchImport](BatchImport/README.md)、[Captcha](Captcha/README.md)、[ChatTextArea](ChatTextArea/README.md) | `FileUpload` 为根入口具名导出，其余沿用同名全局注册 |
-| 图标和富文本 | `IconLibrary`、`IconValue`、`MarkdownEditor`、`MonacoEditor` | [IconLibrary](IconLibrary/README.md)、[IconValue](IconValue/README.md)、[MarkdownEditor](MarkdownEditor/README.md)、[MonacoEditor](MonacoEditor/README.md) | `IconLibrary`、`MonacoEditor`；`IconValue` 的编辑/展示子组件见非根入口 |
-| 地图、日历和图表 | `AMapComponent`、`SelectAMap`、`FullCalendar`、`Echarts`、`Dashboard`、`MCarousel` | [AMapComponent](AMapComponent/README.md)、[SelectAMap](SelectAMap/README.md)、[FullCalendar](FullCalendar/README.md)、[Echarts](Echarts/README.md)、[Dashboard](Dashboard/README.md)、[MCarousel](MCarousel/README.md) | `AMapComponent`、`SelectAMap`、`FullCalendar`、ECharts 插件、`TimeSelect`、`MCarousel` |
-| 媒体播放和设计预览 | `Player`、`DesignerPreview` | [Player](Player/README.md)、[DesignerPreview](DesignerPreview/README.md) | `Player`、`DesignerPreview` |
-| 菜单、资产和标签权限 | `MenuAssetPermissionEditor`、`TagManagerSidebar` | [MenuAssetPermissionEditor](MenuAssetPermissionEditor/README.md)、[TagManagerSidebar](TagManagerSidebar/README.md) | 具名导出 / `MenuAssetPermissionEditor`；全局注册 `TagManagerSidebar` |
-| 业务配置和市场资源 | `ModelConfig`、`ModelParameterEditor`、`MarketplaceResourcePicker`、`MarketplaceInstallStream` | [ModelConfig](ModelConfig/README.md)、[ModelParameterEditor](ModelParameterEditor/README.md)、[MarketplaceResourcePicker](MarketplaceResourcePicker/README.md)、[MarketplaceInstallStream](MarketplaceInstallStream/README.md) | `ModelConfig`、`ModelParameterEditor`、`MarketplaceInstallStream`；`MarketplaceResourcePicker` 见非根入口 |
-| 弹窗、远程组件和运行时扩展 | `ConfirmModal`、`JlConfirmDialog`、`RemoteComponent`、`RegisterComponents`、`BatchDropdown` | [ConfirmModal](ConfirmModal/README.md)、[JlConfirmDialog](JlConfirmDialog/README.md)、[RemoteComponent](RemoteComponent/README.md)、[RegisterComponents](RegisterComponents/README.md)、[BatchDropdown](BatchDropdown/README.md) | `ConfirmModal`、`JlConfirmDialog`、`RemoteComponent`、`RegistryComponent`、`BatchDropdown` |
-
-### 表格行操作
-
-[`TableActions`](TableActions/README.md) 将标记 `common` 的 `TableActionsItem` 放在行内，其余放入可承载按钮、开关和确认交互的更多面板。二者均有根入口具名导出和同名全局注册，也支持目录导入后的 `TableActions.Item`。权限、业务请求、加载和错误反馈由插槽内的现有控件负责。
-
-## 非根入口能力
-
-以下能力有实现或文档，但不是 `@jetlinks-web-core/components` 根入口的具名导出；使用前必须核验当前版本和生产代码中的导入路径：
-
-| 目录 / 能力 | 用途 | 文档 | 使用边界 |
-| --- | --- | --- | --- |
-| `DashBoardCanvas` | 独立仪表盘网格渲染与配置承载 | [DashBoardCanvas/README.md](DashBoardCanvas/README.md) | 明确公开的按需目录入口；具名导出 `DashBoardCanvas` 和配置类型，不全局注册 |
-| `CardSelect` | 网格卡片选择器 | [CardSelect/README.md](CardSelect/README.md) | core 插件未注册；目录默认导出可被业务按深层路径使用 |
-| `IconValue` | 图标值展示、编辑 | [IconValue/README.md](IconValue/README.md) | `IconValueView` / `IconValueEditor` 通过目录深层路径使用 |
-| `MarketplaceResourcePicker` | 市场资源选择器 | [MarketplaceResourcePicker/README.md](MarketplaceResourcePicker/README.md) | core 插件未注册；需按目录入口导入 |
-| `Dashboard` | 仪表盘内部组件族 | [Dashboard/README.md](Dashboard/README.md) | 入口只注册 `TimeSelect`，其余卡片和图表按目录内部使用 |
-| `FormItem` | 组织、职位、角色表单项 | [FormItem/README.md](FormItem/README.md) | 入口通过对象遍历注册 `FormItemOrg`、`FormItemRole`、`FormItemPosition`，父目录不是组件标签 |
-| `Upload/Cropper.vue` | 图片裁剪 | [Upload/README.md](Upload/README.md) | 仅在已有上传场景中按深层路径使用，不等同于 `ImageUpload` |
-| `AMapComponent/DistrictSearch`、`GeoJson` | 地图行政区和 GeoJSON 图层 | [AMapComponent/README.md](AMapComponent/README.md) | 目录导出能力；入口只注册 `AMapComponent` 与 `PathSimplifier` |
-| `Editable/FormItemEditable`、`InputEditable` | 可编辑字段子组件 | [Editable/README.md](Editable/README.md) | 入口注册了全局标签，但不作为根入口具名导出 |
-| `TermsCascader` hooks/utils/types | 条件树解析、类型和工具函数 | [TermsCascader/readme.md](TermsCascader/readme.md) | 不是组件根 API；仅在需要构造 Terms 数据时按目录路径导入 |
-
-## 附属导出与注册名
-
-- `CardBox` 目录同时导出 `CardStatistic`、`CardStatus`、`CardSuggestion`、`CardSummary`、`CardToggle` 和对应数据类型。
-- `TitleComponent` 目录同时提供 `TitleValue`，全局注册名为 `TitleValue`。
-- `Search` 目录的组件全局注册名是 `ProSearch`，不能据此反推存在名为 `Search` 的全局标签。
-- `Upload` 目录的默认上传组件全局注册名是 `ProUpload`，图片组件全局注册名是 `ImageUpload`。
-- `RegisterComponents` 的目录默认导出全局注册名是 `RegistryComponent`。
-- `FormItem` 的默认对象会注册 `FormItemOrg`、`FormItemRole`、`FormItemPosition`，它们不是 `index.ts` 的具名导出。
-- `Echarts` 通过插件安装，不要把它与普通 `.component()` 注册组件混用；图表实例和按需 library 注册见 [Echarts/README.md](Echarts/README.md)。
-- `CardSelect`、`IconValue`、`MarketplaceResourcePicker` 等目录存在不等于根入口公开；除明确文档化的按需公开入口外，深层能力必须有当前生产代码证据。
-
-### 业务指标
-
-`MetricResult`、`MetricValueView` 与共享指标类型从 `@jetlinks-web-core/components` 具名导出，公共层提供只读计算图、历史与汇总查询。配置管理、模板设计和工作区由 `rule-engine-manager-ui` 提供，业务对象通过模块注册的 `MetricScopePanel` 接入；目录与边界见 `Metric/README.md`。
-
-公式编辑、只读反显和计算过程共用 `Expression` 的数学投影。静态 LaTeX 说明使用具名导出 `LatexView`，共用 MathLive 静态排版，不创建编辑器或求值。`MathExpressionView` 按公式自然高度布局，只对超宽内容提供横向滚动；`ExpressionWorkspace` 的放大预览在达到窗口可用高度后才整体纵向滚动，避免公式内部产生独立纵向滚动条。
-
-指标概览的“添加指标”与查看时段、刷新控件放在同一工具栏，不单独占用标题行；空列表仍保留居中的创建入口。指标概览卡片以结果与趋势为主，标题旁的 `ƒx` 在悬停、聚焦或点击时展示原公式，不让公式撑高卡片。同一行卡片等高，标题、结果及底部入口对齐；停用且无历史时不叠加空趋势、等待提示或辅助空值，仍保留查看入口。状态起点不明时显示“从某时开始记录”和“至少持续”，说明真实开始时间可能更早，不将记录时间表示为上线时间。
-
-指标详情的历史与过程工具栏统一控件尺寸；过程标题和计算时间在左，节点显隐、刷新及缩放在右。过程图自动布局保留可读比例，超宽时在画布内滚动，显式“适应画布”仍可查看全图；刷新同一布局不重置视口。切换历史时段保留已显示的数据和组件，查询期间局部提示加载，新请求完成后替换数据；对象或输出改变时仍隔离旧数据，时段切换重置历史选择与局部缩放。运行诊断沿用详情的折叠区和统一时间格式。
-
-来源诊断消费后端有界的 `quality.attributes.inputIssues/inputIssueCount`，按当前计算的输入别名解析直接输入和上游计算名称。卡片显示一条具体原因，摘要仅显示简短状态，“查看原因”进入现有结果详情并展开问题及对应处理建议；只有可定位的直接输入提供检查来源动作。缺数、过期、上游失败分别解释，未知原因保持“未能取得有效数据”，不推断离线、绑定错误或读取失败；不为解释原因再次请求来源，也不按具体模板改写状态名称。
-
-部分结果没有具体来源诊断、但服务端携带未满的 `quality.coverage` 时，结果质量提示直接展示覆盖率和说明，保留已确认的数值；不将未覆盖部分补成零或正常。没有覆盖率时保留一般缺数提示。
-
-成员输出由 `MetricCollectionPicker` 按模板分组，支持搜索、多列多选和统一应用；草稿选择不发请求。范围概览复用 `MetricCardShell`，按兼容模板口径展示聚合卡片，卡内切换输出和后端允许的统计，查看成员时按设备分页并合并其多个输出。多输出由同一集合请求筛选后分页，单输出才允许合法统计。模板/输出选择及卡内统计偏好只保存在浏览器，按 `MetricContext.preferenceScope`（宿主提供用户/项目/租户身份）、根对象和成员类型隔离，缺少身份不保存；恢复时与本轮授权目录及允许操作取交集，记忆不授予数据访问权限。
-
-`MetricLatest` 的 `{ configId, outputs, runtime? }` 中，`runtime` 是当前节点对当前配置身份的只读装载反馈：`pending` 等待装载、`loaded` 已装载、`failed` 装载失败，缺省表示本节点暂无反馈。它与输出质量独立；已有结果保留原值、质量和来源时间，未装载时另标“上次结果”。只有已装载且没有输出时显示“等待数据”。概览已有值时弱化正常装载反馈，详情展示反馈节点、最近成功/失败时间和安全错误码，具有维护权限的用户可用原配置的保存启用动作重试；不创建新配置。卡片和详情消费同一面板的既有批量轮询，不增加逐卡轮询或客户端 TTL；过期状态只消费服务端 `quality.stale`。 最新值的可读性、数值和运行反馈按同一快照版本接受；迟到详情响应不能撤销较新的授权快照或阻断其合法历史读取，新的拒权会清理当前值和历史。
-
-工作区记忆键继续以调用方提供的用户/项目/租户 `scopeKey` 隔离，只保存所选维度及各 `ownerType` 的对象 ID。恢复 ID 必须经过 navigator 的授权查询确认后才能创建指标上下文；对象失效或维度卸载只清理对应维度的记忆。
-
-## 与 `@jetlinks-web/components` 的边界
-
-| 能力层 | 适合承载 | 查找入口 |
-| --- | --- | --- |
-| `@jetlinks-web/components` | 跨项目共享的基础表格、搜索、图标、布局、权限按钮和输入控件 | 目标项目依赖版本 → 包根入口 → 组件文档 |
-| `@jetlinks-web-core/components` | JetLinks 项目级业务组件、公共页面壳、权限/i18n/路由适配和运行时组合 | 本文件 → [`index.ts`](index.ts) → 组件源码 |
-| 业务模块局部组件 | 单一业务域的字段、流程、接口和状态编排 | 当前模块 `components/`、`api/`、相邻页面 |
-
-当两层都能满足需求时，优先使用当前页面已经稳定使用的 core 封装；core 没有对应能力时，再直接复用 `@jetlinks-web/components`，不要在业务模块复制一层无职责包装。
-
-## AI 自检
-
-- 是否先按场景选择组件，再打开对应目录文档，而不是全文阅读所有组件实现。
-- 是否区分目录名、具名导出名和全局注册名（例如 `Search` / `ProSearch`、`RegisterComponents` / `RegistryComponent`）。
-- 是否核验 [`index.ts`](index.ts)，没有把未注册或未导出的目录当成根 API。
-- 是否优先复用 core 的项目级封装，并确认目标页面已有的权限、i18n、路由和上传约定。
-- 是否优先使用明确文档化的按需公开入口，只在有真实生产导入证据时使用内部子组件或工具函数。
-- 是否按组件文档中的 Props、事件、插槽、Expose 和 Rules 编写调用代码，没有凭目录名发明 API。
-
-## 详细文档索引
-
-按目录查看每个组件的独立说明：
-
-`AMapComponent` · `AmbientCard` · `AppTag` · `Avatar` · `BatchDropdown` · `BatchImport` · `Captcha` · `CardBox` · `CardSelect` · `ChatTextArea` · `CheckboxGroup` · `CheckButton` · `ChipGroup` · `CloudEmpty` · `CodeBlock` · `ConditionFilter` · `ConfirmModal` · `ContentPanel` · `CorePagination` · `CrudTable` · `Dashboard` · `DesignerPreview` · `DetailHeader` · `DetailMetaItem` · `Echarts` · `Editable` · `EditDialog` · `EntityCard` · `EqualHeightColumns` · `FormItem` · `FullCalendar` · `HomeView` · `IconBadge` · `IconLibrary` · `IconValue` · `Image` · `JlConfirmDialog` · `JlDrawerShell` · `KvGrid` · `MarkdownEditor` · `MarketplaceInstallStream` · `MarketplaceResourcePicker` · `MatrixGrid` · `MCarousel` · `MenuAssetPermissionEditor` · `MetaChip` · `MetadataValueItem` · `MetricCards` · `ModelConfig` · `ModelParameterEditor` · `MonacoEditor` · `OutputSchemaEditor` · `PageActions` · `PageBack` · `PageChrome` · `PageHeader` · `PageRouteSkeleton` · `PageRouteView` · `Player` · `QuickFilterSidebar` · `RegisterComponents` · `RemoteComponent` · `ResponsiveGrid` · `Search` · `SectionCard` · `SelectAMap` · `StatusPill` · `StatusTag` · `StickyActionBar` · `SwitchGroup` · `TabsCard` · `TagManagerSidebar` · `TermsCascader` · `TitleComponent` · `Upload` · `VirtualScroll`
-
-- 仪表盘存量业务卡片运行支持：`DashBoardCanvas/runtime`（目录公开导出），提供数据订阅、网格布局、同步图片地址及时间筛选/标题组件，见 [画布说明](DashBoardCanvas/README.md#业务组件运行支持)。
-
-## 功能点文档帮助
-
-`DocumentHelp` 已全局注册并具名导出，提供问号、说明与可点击的帮助文档气泡，复用 auth 顶栏浮窗。Props、相对文章地址及模块接收条件见 [DocumentHelp](DocumentHelp/README.md)。

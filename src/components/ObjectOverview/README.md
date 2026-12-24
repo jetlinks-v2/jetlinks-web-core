@@ -2,11 +2,17 @@
 
 ## 模块扩展消费
 
-业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册 component/editor，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约，编辑器沿原 runtime 执行并转发 close/operation。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
+业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册内容组件，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约；参数使用字段渲染器，执行始终由公共面板沿原 runtime 完成。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
 
 整页扩展沿 `@jetlinks-web-core/components/ObjectPage` 的注册与生命周期契约，不替代数据能力和原操作协议。
 
-嵌套字段复用 `objectPresentations.values`：按字段或值类型明确声明的 `semanticTypes` 匹配 `{ semanticType, component, editor? }`，传递原对象、成员、字段和分段路径；多个匹配冲突时回退通用组件。`sections.layout` 可选 auto/fields/readings/table，`sections.component` 只替换正文，外壳、授权读取、失败状态及操作仍由宿主负责。自定义组件收到的值先按原 schema 递归脱敏，未知字段保留在通用详情中。
+细粒度展示支持 `ObjectPresentation.businessTypes`，只匹配宿主明确选择的业务类别，不改变原对象身份或权限。成员、字段、分区、参数、结果和整页共享 `ObjectValueContext`：包含原对象、当前类别、模型、分段路径、实际读取模式及 active/preview/readonly。关联到另一对象不继承原类别，后代不能放宽宿主的预览、只读或暂停状态。纯呈现组件不额外读取或自行订阅。
+
+业务模块在原注册中心组合原子渲染器与语义选择，例如 `fieldRenderers: { reading: { valueTypes: ['double'], display: Reading, editor: ReadingEditor } }`，以及 `objectPresentations: { meter: { typeId: 'device', businessTypes: ['waterMeter'], fields: [], values: [{ semanticType: 'metering:reading', renderer: 'metering/reading' }] } }`。来源字段必须明确声明语义；字段名和显示名称不参与推断。
+
+`ObjectRecordContent` 提供原 record 扩展的公共宿主及标准回退，保留原记录身份与业务主体，元数据可用时先脱敏。`ObjectPresentation.links` 按规范关系两端类型及关系 ID 注册只读内容，`ObjectLinkView` 保留默认身份、角色、上下文、原记录和有效期；不要求注册关系维护器。图摘要使用同一解析器，失败只回退局部内容。事件声明与发生记录分别展示，这些入口不新增实时订阅、存储或业务状态机。
+
+嵌套字段复用 `objectPresentations.values`：按字段或值类型明确声明的 `semanticTypes` 匹配 `{ semanticType, renderer: 'moduleId/key' }`，值展示和编辑统一使用 `fieldRenderers`。`sections.layout` 可选 auto/fields/readings/table，`sections.component` 只替换正文，外壳、授权读取、失败状态及操作仍由宿主负责。自定义组件收到的值先按原 schema 递归脱敏，未知字段保留在通用详情中。显式编辑器缺失、不兼容或失败时保留草稿并阻止提交；只读内容仍可回退标准展示。
 
 操作配置沿成员的 `configuration` 声明可选组件、输入及 `describe`；`describeObjectOperation` 只细化已选原成员的结果模型，不执行动作、不修改原 Provider 或成员身份。业务模块只注册自己的配置与展示，消费者引用公共对象能力。
 
@@ -18,7 +24,7 @@
 
 `ObjectParameters` 接收原字段模型和本次 `modelValue`，直接使用 FormRenderer 的阅读、原位编辑及整组校验。普通文本和数字沿 Enter/失焦接受、Esc 取消，不铺整行输入及取消/完成；日期和枚举使用标准选择器。只有引用、数组/结构和密码等真实差异使用原扩展。局部完成通过 `update:modelValue` 接受本次参数；`accept()` 调用公共 collect 接受尚在编辑的值，成功返回原协议参数，失败返回 undefined 并保留错误，宿主必须停止查询或 prepare。组件不执行业务写入。布尔原始值、枚举翻译、时间及高精度数值通过原元数据适配保留；已授权候选仍由来源提供。
 
-`ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；整项自定义交互仍沿原 `presentation.editor`。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
+`ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；特殊参数沿字段渲染器扩展，结果沿成员组件扩展，不替换公共执行面板。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
 
 `ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；completed 只表示原操作流结束。关闭释放 UI 观察，不承诺撤销已下发动作。
 

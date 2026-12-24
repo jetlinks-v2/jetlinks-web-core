@@ -1,0 +1,168 @@
+.notification-record-container {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+
+  &.is-initial-loading :deep(.jtable-content-spin .ant-spin-spinning),
+  &.is-initial-loading :deep(.jtable-content-spin .ant-spin-blur::after) { display: none; }
+  &.is-initial-loading :deep(.jtable-content-spin .ant-spin-blur) { opacity: 1; }
+  // 表格横向滚动或视口缩小时，空态操作始终跟随可见区域。
+  :deep(.ant-table-empty .ant-table-content) { container-type: inline-size; }
+  :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) {
+    min-width: 100cqi;
+    max-width: 100cqi;
+  }
+  &.is-initial-loading :deep(.ant-table-placeholder > td),
+  &.is-initial-loading :deep(.ant-table-placeholder .ant-table-expanded-row-fixed) {
+    margin: 0;
+    padding: 0;
+  }
+
+  :deep(.jtable-body-header) { align-items: flex-start; }
+  &__tools, &__quick, &__batch {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  &__filter { flex: 1 1 16rem; max-width: min(100%, 26.25rem); }
+  &__quick {
+    gap: 0;
+    font-size: var(--fs-14);
+    padding: var(--space-1);
+    background: var(--shell-surface-subtle);
+    border-radius: var(--r-pill);
+
+    button {
+      min-height: var(--space-7);
+      padding: 0 var(--space-3);
+      border: 0;
+      border-radius: var(--r-pill);
+      background: transparent;
+      color: var(--text-color-secondary);
+      font: inherit;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      color: var(--shell-status-info-text);
+      background: var(--shell-status-info-bg);
+      font-weight: 500;
+    }
+  }
+  &__batch {
+    width: fit-content;
+    max-width: 100%;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-1) var(--space-3);
+    background: var(--shell-status-info-bg);
+    color: var(--shell-status-info-text);
+    border-radius: var(--r-pill);
+    font-size: var(--fs-13);
+
+    :deep(.ant-btn-text:not(:disabled)) { color: inherit; }
+    :deep(.ant-btn-default:not(:disabled)) { background: var(--bg); }
+  }
+  :deep(.ant-btn-round) { border-radius: var(--r-pill); }
+  :deep(.ant-table-thead > tr > th) {
+    background: transparent;
+    border-bottom: 1px solid var(--line);
+    color: var(--shell-ink-muted);
+    font-size: var(--fs-13);
+    font-weight: 500;
+  }
+  :deep(.ant-table-thead > tr > th::before) { display: none; }
+  :deep(.ant-table-tbody > tr > td) {
+    border-bottom: 1px solid var(--line);
+    transition: background-color 160ms var(--ease-out);
+  }
+  :deep(.ant-table-tbody > tr:last-child > td) { border-bottom: 0; }
+  :deep(.ant-table-tbody > tr.notification-record--unread > td) {
+    background: color-mix(in srgb, var(--shell-status-info-bg) 32%, transparent);
+  }
+  :deep(.notification-record--unread) {
+    --message-title-color: var(--text-color);
+    --message-title-weight: 600;
+    --message-summary-color: var(--text-color-secondary);
+  }
+  :deep(.table-actions) {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    white-space: nowrap;
+  }
+  :deep(.table-actions .ant-btn-link) { font-size: var(--fs-13); padding-inline: 0; }
+  &:lang(en) {
+    :deep(.ant-table-cell:last-child) { padding-inline: var(--space-1); }
+    :deep(.table-actions) { gap: var(--space-1); }
+    :deep(.table-actions .ant-btn-link) { font-size: var(--fs-12); }
+  }
+  &__type {
+    display: inline-block;
+    max-width: 100%;
+    padding: var(--space-1) var(--space-2);
+    background: var(--shell-surface-subtle);
+    border-radius: var(--r-2);
+    color: var(--text-color-secondary);
+    font-size: var(--fs-13);
+    vertical-align: middle;
+  }
+  &__content { display: flex; flex-direction: column; min-width: 0; gap: var(--space-1); }
+  &__title {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--message-title-color, var(--text-color-secondary));
+    font: inherit;
+    font-weight: var(--message-title-weight, 400);
+    text-align: start;
+    cursor: pointer;
+  }
+  &__summary { color: var(--message-summary-color, var(--shell-ink-muted)); font-size: var(--fs-12); }
+  &__time {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-13);
+    color: var(--shell-ink-muted);
+    white-space: nowrap;
+  }
+
+  :deep(button) {
+    transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 160ms var(--ease-out);
+  }
+  :deep(.ant-btn:active:not(:disabled)) { scale: none; }
+  :deep(button:focus-visible), :deep(.ant-checkbox-input:focus-visible + .ant-checkbox-inner) {
+    outline: 2px solid var(--shell-status-info-text);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    &__title:hover, &__quick button:hover { color: var(--shell-status-info-text); }
+    :deep(.ant-table-tbody > tr.ant-table-row:hover > td),
+    :deep(.ant-table-tbody > tr.ant-table-row > td.ant-table-cell-row-hover) {
+      background: var(--shell-surface-subtle);
+    }
+  }
+  :deep(.ant-table-tbody > tr.ant-table-row.ant-table-row-selected > td) {
+    background: var(--shell-status-info-bg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :deep(button:active:not(:disabled)) { transform: scale(var(--press-scale-btn)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :deep(button), :deep(.ant-table-tbody > tr > td), :deep(.condition-filter__shell) { transition: none; }
+  }
+  @media (max-width: 48rem) {
+    :deep(.jtable-body-header) { flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+    :deep(.jtable-body-header-left), &__tools { display: contents; }
+    &__filter { order: 1; flex-basis: 100%; max-width: 100%; }
+    &__batch {
+      --shell-action-padding: var(--space-2);
+      order: 2;
+      justify-content: center;
+      gap: var(--space-1);
+      padding: var(--space-2) var(--space-3);
+      margin-top: 0;
+      :deep(.ant-btn-sm) { font-size: var(--fs-13); }
+    }
+  }
+}

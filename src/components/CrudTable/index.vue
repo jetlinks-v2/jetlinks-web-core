@@ -15,7 +15,7 @@
         :mode="mode"
         :gridColumns="gridColumns"
     >
-      <template v-for="(_, key) in _slots" :key="key" #[key]="slotProps">
+      <template v-for="(_, key) in forwarded" :key="key" #[key]="slotProps">
         <slot :name="key" v-bind="slotProps"></slot>
       </template>
       <template #headerLeftRender>
@@ -41,37 +41,37 @@
               :statusText="handleFuncValue(statusText, slotProps)"
               :statusNames="statusNames"
               :imgUrl="handleFuncValue(imgUrl, slotProps)"
-              :contentList="contentList(slotProps)"
-              :actions="_actions.filter(i => i.key !== 'view')"
-              :active="selectedRowKeys?.includes?.(slotProps[props.rowKey])"
+              :contentList="contentList?.(slotProps)"
+              :actions="rowActions.filter(i => i.key !== 'view')"
+              :active="selectedRowKeys?.includes?.(typeof props.rowKey === 'function' ? props.rowKey(slotProps) : slotProps[props.rowKey])"
           />
         </slot>
       </template>
       <template #actions="slotProps">
         <a-space>
           <template
-              v-for="i in _actions.filter((item) => handleFuncValue(item.show === undefined ? true : item.show, slotProps))"
+              v-for="i in rowActions.filter((item) => handleFuncValue(item.show === undefined ? true : item.show, slotProps))"
               :key="i.key"
           >
             <j-permission-button
                 :disabled="handleFuncValue(i.disabled, slotProps)"
                 :popConfirm="i.popConfirm ? {
                   title: handleFuncValue(i.popConfirm.title, slotProps),
-                  onConfirm: (e) => {
-                    i.popConfirm.onConfirm?.(slotProps, e)
+                  onConfirm: (e: MouseEvent) => {
+                    i.popConfirm?.onConfirm?.(slotProps, e)
                   }
                 }: null"
                 :tooltip="i.tooltip ? {
                   title: handleFuncValue(i.tooltip.title, slotProps)
                 } : null"
-                @click="(e) => i.onClick?.(slotProps, e)"
+                @click="(e: MouseEvent) => i.onClick?.(slotProps, e)"
                 type="link"
                 style="padding: 0 0.3125rem"
                 :danger="i.key === 'delete'"
                 :hasPermission="i.hasPermission"
             >
               <template #icon>
-                <AIcon :type="handleFuncValue(i.icon, slotProps)"/>
+                <AIcon :type="actionIcon(i.icon, slotProps)"/>
               </template>
             </j-permission-button>
           </template>
@@ -91,118 +91,14 @@
   />
 </template>
 
-<script setup>
-import {useI18n} from "vue-i18n";
-import {crudTableProps, handleFuncValue} from "./utils";
-import {omit} from "lodash-es";
-import {useTableSelection} from '@jetlinks-web/components/es/ProTable/hooks'
+<script setup lang="ts">
+import { actionIcon, handleFuncValue } from '../../utils/action-value'
+import { crudTableProps, type CrudRow } from './utils'
+import { useCrudTable } from './useCrudTable'
 
-const props = defineProps({...crudTableProps})
-
-const emits = defineEmits(['itemClick'])
-
-const {t: $t} = useI18n();
-const params = ref({})
-const tableRef = ref()
-
-const slots = useSlots()
-
-const current = reactive({
-  visible: false,
-  data: {}
-})
-
-const isCheck = computed(() => {
-  return props.showSelect
-})
-
-const _slots = computed(() => {
-  return shallowReactive(omit(slots, ['headerLeftRender', 'card', 'actions']))
-})
-
-const _actions = computed(() => {
-  const arr = []
-  if (props.showView) {
-    arr.push({
-      key: 'view',
-      text: $t('CrudTable.index.150716-0'),
-      tooltip: {
-        title: $t('CrudTable.index.150716-0'),
-      },
-      icon: 'EyeOutlined',
-      hasPermission: true,
-      onClick: (data) => {
-        handleView(data);
-      },
-    })
-  }
-  if (props.showEdit) {
-    arr.push({
-      key: 'update',
-      text: $t('CrudTable.index.150716-2'),
-      tooltip: {
-        title: $t('CrudTable.index.150716-2'),
-      },
-      hasPermission: `${props.permission}:update`,
-      icon: 'EditOutlined',
-      onClick: (data) => {
-        handleAdd(data)
-      },
-    })
-  }
-  arr.push(...props.actions)
-  if (props.showDelete) {
-    arr.push({
-      key: 'delete',
-      text: $t('CrudTable.index.150716-3'),
-      tooltip: {
-        title: $t('CrudTable.index.150716-3'),
-      },
-      hasPermission: `${props.permission}:delete`,
-      popConfirm: {
-        title: $t('CrudTable.index.150716-4'),
-        onConfirm: async (data) => {
-          if (props.deleteRequest) {
-            const res = await props.deleteRequest(data.id);
-            if (res.success) {
-              tableRef.value.reload?.()
-            }
-          }
-        }
-      },
-      icon: 'DeleteOutlined',
-    })
-  }
-  return arr
-})
-
-const {selectedRowKeys, selectedRows} = useTableSelection({isCheck: isCheck})
-
-const handleSearch = (e) => {
-  params.value = e;
-}
-
-const handleAdd = (data) => {
-  current.visible = true;
-  current.data = data;
-}
-
-const onSave = () => {
-  current.visible = false;
-  tableRef.value.reload?.()
-}
-
-const handleView = (data) => {
-  emits('itemClick', data)
-}
-
-const reload = () => {
-  tableRef.value.reload?.();
-}
-
-defineExpose({
-  reload,
-  selectedRowKeys: selectedRowKeys || [],
-  selectedRows: selectedRows || []
-})
+const props = defineProps(crudTableProps)
+const emit = defineEmits<{ itemClick: [row: CrudRow] }>()
+const { params, tableRef, current, forwarded, actions: rowActions, handleSearch,
+  handleView, handleAdd, onSave, selectedRowKeys, exposed } = useCrudTable(props, emit)
+defineExpose(exposed)
 </script>

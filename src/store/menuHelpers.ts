@@ -35,15 +35,14 @@ const transformCoreRouteToMenu = (
   const routeMeta = (route.meta || {}) as Record<string, any>
   const children = (route.children || [])
     .map(item => transformCoreRouteToMenu(item, context))
-    .filter(Boolean) as RouteRecordRaw[]
+    .filter((item): item is RouteRecordRaw => item !== null)
 
   if (!shouldShowOverrideRoute(route, context)) return null
   if (!routeMeta.title && !children.length) return null
 
-  return {
-    ...route,
-    children: children.length ? children : undefined,
-  }
+  const menu = { ...route }
+  if (menu.children) menu.children = children
+  return menu
 }
 
 export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
@@ -64,19 +63,33 @@ export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
   return [...overrideMenuMap.values()]
 }
 
-export const getFirstMenuPath = (routes: RouteRecordRaw[]) => {
+export const getFirstMenuPath = (
+  routes: RouteRecordRaw[],
+  isRegisteredPage?: (path: string) => boolean,
+) => {
   const findPath = (items: RouteRecordRaw[]): string | undefined => {
     for (const item of items) {
-      if (item.path === '/' || item.meta?.hideInMenu) continue
+      if (item.path === '/' || item.meta?.hideInMenu || item.meta?.disabled) continue
       const childPath = item.children?.length ? findPath(item.children) : undefined
       if (childPath) return childPath
-      if (!item.redirect && item.path && hasMenuPageComponent(item)) {
+      // 授权树也能引用模块已注册的页面，此时菜单本身只有布局组件。
+      if (!item.redirect && item.path && (hasMenuPageComponent(item)
+        || (!item.children?.length && isRegisteredPage?.(item.path)))) {
         return item.path
       }
     }
   }
 
   return findPath(routes)?.replace('/:page*', '')
+}
+
+// 工作台的静态路由还承担未同步菜单时的直达。动态分组只复用它，不能在切换项目时一并卸载。
+export function reuseWorkbenchRoute(route: RouteRecordRaw): RouteRecordRaw {
+  if (!route.children?.length) return route
+  const children = route.children
+    .filter(child => child.name !== 'project/Workbench' || child.path !== '/workbench')
+    .map(reuseWorkbenchRoute)
+  return { ...route, children }
 }
 
 export const prepareMicroApplicationMenus = (

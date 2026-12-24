@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onErrorCaptured, ref, watch } from 'vue'
+import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 import { useI18n } from 'vue-i18n'
 import { useObjectPageRegistry } from '../../object-capability/useObjectPageRegistry'
 import { objectPageApplies } from '../../object-capability/pages'
@@ -10,6 +11,7 @@ import type { ObjectBusinessProfilePageContext } from '../../object-capability/b
 
 const props = withDefaults(defineProps<{ pageRef: string; object: ObjectReference; businessTypeId?: string; parameters?: Record<string, unknown>; active?: boolean; preview?: boolean; profile?: ObjectBusinessProfilePageContext; showHeaderItems?: boolean }>(), { active: true, preview: false, showHeaderItems: true })
 const emit = defineEmits<{ open: [object: ObjectReference]; fallback: []; 'dirty-change': [dirty: boolean] }>()
+const presentation = useObjectPresentationContext(() => ({ object: props.object, businessTypeId: props.businessTypeId, active: props.active, preview: props.preview }))
 const { t } = useI18n({ useScope: 'local', messages: {
   zh: { unavailable: '此业务页面当前不可用', failed: '页面加载失败，请重试', retry: '重试', fallback: '使用通用概览' },
   en: { unavailable: 'This business page is currently unavailable', failed: 'The page could not be loaded', retry: 'Retry', fallback: 'Use generic overview' },
@@ -22,7 +24,8 @@ const available = computed(() => !!page.value && objectPageApplies(page.value, {
 const canFallback = computed(() => !props.profile || !!props.profile.profile.typeBinding)
 const child = ref<ObjectPageHandle>(), failed = ref(false), attempt = ref(0), refreshKey = ref(0)
 const context = computed<ObjectPageProps>(() => ({ object: props.object, businessTypeId: props.businessTypeId, parameters: props.parameters || {},
-  active: props.active, preview: props.preview, refreshKey: refreshKey.value, profile: props.profile }))
+  active: presentation.value.active !== false, preview: !!(presentation.value.preview || presentation.value.readonly),
+  refreshKey: refreshKey.value, profile: props.profile }))
 const headerItems = computed(() => available.value && !failed.value ? page.value?.headerItems || [] : [])
 const identity = computed(() => JSON.stringify([props.pageRef, props.object.type, props.object.id, props.businessTypeId]))
 watch([identity, () => page.value?.component], () => { failed.value = false; attempt.value = 0; refreshKey.value = 0 })
@@ -35,12 +38,15 @@ defineExpose({ beforeLeave, refresh, context, headerItems, save: () => child.val
 </script>
 <template>
   <section class="object-page-host">
-    <ObjectPageHeader v-if="showHeaderItems && headerItems.length" :items="headerItems" :context="context" @open="emit('open', $event)" />
-    <a-alert v-if="!available || failed" type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
-      <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="!preview && canFallback" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
+    <ObjectPageHeader v-if="showHeaderItems && headerItems.length" :items="headerItems" :context="context" @open="!context.preview && context.active && emit('open', $event)" />
+    <template v-if="!available || failed">
+    <slot name="unavailable" />
+    <a-alert type="warning" show-icon :message="t(failed ? 'failed' : 'unavailable')">
+      <template #action><a-space><a-button v-if="failed" type="link" @click="retry">{{ t('retry') }}</a-button><a-button v-if="context.active && !context.preview && canFallback" type="link" @click="emit('fallback')">{{ t('fallback') }}</a-button></a-space></template>
     </a-alert>
+    </template>
     <Suspense v-else :key="`${identity}:${attempt}`">
-      <component ref="child" :is="page!.component" v-bind="context" @open="!preview && emit('open', $event)" @dirty-change="emit('dirty-change', $event)" />
+      <component ref="child" :is="page!.component" v-bind="context" @open="!context.preview && context.active && emit('open', $event)" @dirty-change="emit('dirty-change', $event)" />
       <template #fallback><a-skeleton active :paragraph="{ rows: 4 }" /></template>
     </Suspense>
   </section>

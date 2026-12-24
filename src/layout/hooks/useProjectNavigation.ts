@@ -68,7 +68,7 @@ const findMenuByKey = (
   return undefined
 }
 
-const isNavigationDisabled = (menu: ProjectNavigationRoute) => (
+export const isNavigationDisabled = (menu: ProjectNavigationRoute) => (
   menu.meta?.disabled === true || isComingSoonMenuMeta(menu.meta)
 )
 
@@ -300,7 +300,7 @@ export const useProjectNavigation = ({
     }
 
     if (targetPath && targetPath !== normalizeMenuKey(route.path)) {
-      void router.push(targetPath)
+      void router.push(targetPath).catch(() => undefined)
     }
   }
 

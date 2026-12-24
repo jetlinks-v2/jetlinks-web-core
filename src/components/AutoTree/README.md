@@ -23,16 +23,20 @@ import { AutoTree } from '@jetlinks-web-core/components'
 </template>
 ```
 
+## 行高与连线
+
+使用 `density="compact"` 切换紧凑模式，默认值为 `default`。组件在原树上合并 `jet-tree` 类名，虚拟列表的预估高度包含行间距，显式 `itemHeight` 优先。传入 `:show-line="{ showLeafIcon: false }"` 显示圆角分支。未自定义展开图标时使用旋转箭头，原有 `switcherIcon` 属性、`#switcherIcon`、`#title` 和加载图标保持可用。
+
 ## 兼容与高度契约
 
-- 直接复用当前 Ant Tree 的完整运行时 props 定义及默认值，转发所有事件和插槽；公开类型为同版本 Tree 类型。支持 `fieldNames`、勾选、多选、拖拽、懒加载、默认值与各类 `v-model`，以及原实例的 `scrollTo`、`treeRef` 和 keys 读取。
+- 直接复用当前 Ant Tree 的完整运行时 props 定义及默认值，转发所有事件和插槽；公开类型 `AutoTreeProps` 在同版本 `TreeProps` 上增加可选 `density`。支持 `fieldNames`、勾选、多选、拖拽、懒加载、默认值与各类 `v-model`，以及原实例的 `scrollTo`、`treeRef` 和 keys 读取。
 - 不添加 DOM 包装层，不改祖先样式；`class`、`style`、`aria-*` 保留 Ant Tree 原有的 DOM 落点，原 CSS 选择器继续生效。
 - 未传 `height`（或为 `undefined` / `null`）时，根据当前容器边界、后续同列区块、padding / margin 与可视区域计算正数高度，随相关容器和窗口变化更新。首次测量前使用最小正高度，避免万级节点短暂全量挂载；隐藏时保留最后有效高度，重新显示后补测。
 - 显式 `height` 和 `virtual` 保持 Ant Tree 原语义；`virtual` 未指定时继续继承 ConfigProvider 与 Tree 的默认行为。不新增 `fit`、`variant` 或页面必须填写的尺寸参数。
 - 未声明 `motion/openAnimation` 时显式关闭空过渡，直接渲染展开后的虚拟节点；避免 Ant 4.x 创建临时展开节点并短暂锁定后续展开操作。调用者显式提供的动画继续沿原契约执行。
-- 项目连线树样式支持继承 `--jet-tree-indent-size` 调整层级缩进，默认 `1.5rem`，祖先连线随缩进同步定位，展开控件与行高保持原尺寸。需要完整名称横向滚动时，显式使用 `virtual=false` 的原生滚动，节点内容保留自然宽度、允许内容溢出，由原生树视口承接滚动。当前 Ant 4.x 的虚拟模式不支持按内容自然宽度横向滚动；大规模目录应权衡全量展开的节点渲染成本。
+- 项目连线树样式支持继承 `--jet-tree-indent-size` 调整层级缩进，默认 `1.5rem`，祖先连线随缩进同步定位，默认行高 36px，紧凑模式 32px，行间距 2px。需要完整名称横向滚动时，显式使用 `virtual=false` 的原生滚动，节点内容保留自然宽度、允许内容溢出，由原生树视口承接滚动。当前 Ant 4.x 的虚拟模式不支持按内容自然宽度横向滚动；大规模目录应权衡全量展开的节点渲染成本。
 - 无请求、路由、Store 或持久化副作用。DOM 监听随组件销毁释放，KeepAlive 恢复后重新测量。
-- Ant Design Vue 4.2.6 在 pending `Suspense` 中可能漏绑虚拟列表滚轮；当前依赖没有安装相关修复。该限制属于依赖的事件注册，不能仅靠容器高度或空过渡修复；升级依赖时需验证首次异步挂载与刷新后的滚轮。
+- Ant Design Vue 4.2.6 在异步页面首次挂载时可能漏绑虚拟列表滚轮。全局树样式通过相邻的虚拟滚动条识别该列表，允许浏览器原生滚动并由 Ant 的 scroll 事件同步位置。正常绑定时由 Ant 阻止默认滚动，避免重复位移。升级依赖时需验证首次挂载与刷新后的滚轮。
 - DirectoryTree 后续单独验证；`AutoTree.DirectoryTree` 仅保留 Ant 原静态成员，不宣称该成员已增加自动高度。
 
 首次业务接入：`modules/jetlinks-space-ui/views/space/AreaManagement/components/AreaTreePanel.vue`。设计与验证记录见聚合仓库 `docs/plans/runtime-tree-virtual-scroll.md`。

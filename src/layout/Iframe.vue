@@ -56,7 +56,7 @@ const handle = async (appId, url) => {
       const params = new URLSearchParams()
       result.page.parameters.forEach((item) => {
         if (item?.key) {
-          params.set(item.key,item.value)
+          params.set(item.key, item.value ?? '')
         }
       })
       const urlParams = params.toString()

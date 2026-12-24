@@ -19,8 +19,7 @@ export function resolveCoreRoutes(
   const overrideLogs: string[] = []
 
   for (const override of overrides) {
-    // 仅重定向的路由也是有效覆盖；只有不含组件和重定向的声明才表示移除。
-    if (override.component || override.redirect) {
+    if (override.component || override.components || (override.path && (override.redirect || override.children?.length))) {
       if (shouldApplyOverride(override, context)) {
         registry.set(override.name, override)
         overrideLogs.push(`  - ${String(override.name)}: ${override.description || 'module override'}`)

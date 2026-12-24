@@ -12,6 +12,8 @@ export interface AgentConversationProvider {
   components: Partial<Record<AgentConversationComponentKind, Component>>;
   /** One isolated text turn through the deployed agent's configured runtime. */
   runText?: (request: AgentConversationTextRequest) => Promise<string>;
+  /** One isolated headless turn that may return session-file artifacts. */
+  runTask?: (request: AgentConversationTaskRequest) => Promise<AgentConversationTaskResult>;
 }
 
 export interface AgentConversationTextProgress {
@@ -29,6 +31,54 @@ export interface AgentConversationTextRequest {
   signal: AbortSignal;
   maxOutputBytes?: number;
   onProgress?: (progress: AgentConversationTextProgress) => void;
+}
+
+/** A file that is uploaded into the session container before a task starts. */
+export interface AgentConversationTaskSessionFile {
+  path: string;
+  body: ArrayBuffer | Blob | string;
+  mimeType?: string;
+}
+
+/** Canonical artifact reference returned by a headless task. */
+export interface AgentConversationTaskArtifact {
+  blockId: string;
+  source: string;
+  path: string;
+  mediaType?: string;
+  label?: string;
+  blob?: Blob;
+}
+
+export interface AgentConversationTaskProgress {
+  phase: AgentConversationTextProgress['phase'] | 'uploading' | 'downloading' | 'completed';
+  characters: number;
+  artifact?: AgentConversationTaskArtifact;
+  bytes?: number;
+  /** Optional server-side activity for an uploaded file. Only the task result confirms the final inputs. */
+  visionInput?: { path: string; status: 'reading' | 'verified' };
+}
+
+export interface AgentConversationTaskRequest {
+  agentId: string;
+  clientType: string;
+  clientId: string;
+  payload: AgentConversationChatPayload;
+  /** Disable these built-in groups for this session; omitted groups keep the agent's configuration. */
+  disabledBuiltinToolGroups?: readonly string[];
+  sessionFiles?: AgentConversationTaskSessionFile[];
+  downloadArtifacts?: boolean | ((artifact: AgentConversationTaskArtifact) => boolean);
+  signal: AbortSignal;
+  maxOutputBytes?: number;
+  onProgress?: (progress: AgentConversationTaskProgress) => void;
+}
+
+export interface AgentConversationTaskResult {
+  sessionId: string;
+  text: string;
+  artifacts: AgentConversationTaskArtifact[];
+  /** Uploaded paths verified by the provider's vision tool for this response. Never inferred from assistant text. */
+  visionInputPaths?: readonly string[];
 }
 
 export type AgentConversationProviderManifest = Record<string, AgentConversationProvider>;
@@ -493,7 +543,13 @@ export interface AgentConversationSessionState {
   error?: string;
 }
 
+export interface AgentConversationChatModel {
+  providerId: string;
+  modelId: string;
+}
+
 export interface AgentConversationInitResult {
+  chatModel?: AgentConversationChatModel;
   sessionId?: string;
   protocol?: Record<string, any>;
   commands?: AgentConversationCommand[];

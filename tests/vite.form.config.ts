@@ -1,6 +1,5 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 import { getThemeConfigPath } from '../vite.setting'
 
@@ -10,7 +9,7 @@ const sourceRoot = fileURLToPath(new URL('../src', import.meta.url))
 export default defineConfig({
   root: fileURLToPath(new URL('..', import.meta.url)),
   cacheDir: '../node_modules/.vite-form',
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue()],
   resolve: {
     dedupe: ['vue', 'vue-i18n'],
     alias: {

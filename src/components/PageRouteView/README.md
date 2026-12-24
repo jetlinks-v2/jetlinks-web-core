@@ -23,5 +23,5 @@
 
 #### Rules
 
-- 路由 meta 可提供 routeLoadingComponent；组件会优先复用 store 中的加载组件。
+- `layout` 层保留外壳，仅接管显式全屏遮罩。`content` 层切换异步页面时立即显示骨架；若路由提供 `routeLoadingComponent`，优先使用对应的内容加载组件。
 - showRouteLoading=false 时直接渲染默认插槽。

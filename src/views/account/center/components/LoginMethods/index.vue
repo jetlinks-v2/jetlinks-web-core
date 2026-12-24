@@ -4,7 +4,7 @@ import { USER_CENTER_MENU_CODE, USER_CENTER_MENU_BUTTON_CODE } from '@jetlinks-w
 import type { AccountCardProfile, AccountEditTarget } from '../../types'
 import LoginMethodRow from './LoginMethodRow.vue'
 import SsoAuthorization from '../BindThirdAccount/SsoAuthorization.vue'
-import { useLoginMethods } from './useLoginMethods'
+import { useLoginMethods, type LoginMethodEntry } from './useLoginMethods'
 
 const props = defineProps({ profile: { type: Object as PropType<AccountCardProfile>, required: true } })
 const emit = defineEmits<{ (event: 'edit', target: AccountEditTarget): void; (event: 'password'): void; (event: 'notification-settings'): void }>()
@@ -13,20 +13,23 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
 
 <template>
   <ContentPanel id="login-methods" :background="false" :padding="0" fill class="login-methods">
-    <template #title><a-typography-title :level="2" class="login-methods__heading">{{ $t('PersonalCenter.loginMethods') }}</a-typography-title></template>
-    <div class="login-methods__note">
-        {{ $t('PersonalCenter.loginMethodsNoteBoth') }}<i18n-t keypath="PersonalCenter.loginMethodsSsoNote" tag="span">
-          <template #settings>
-            <a-typography-link v-if="canManageSso" @click="openSsoSettings">{{ ssoSettings.label }}</a-typography-link>
-            <span v-else>{{ ssoSettings.label }}</span>
-          </template>
-        </i18n-t>
-    </div>
-      <a-alert v-if="failed" type="warning" show-icon :message="$t('PersonalCenter.bindingFailed')" class="login-methods__alert">
-        <template #action><a-button type="link" @click="load">{{ $t('AccountCenter.retry') }}</a-button></template>
-      </a-alert>
-    <a-list :data-source="entries" :loading="loading" bordered class="login-methods__list">
-      <template #renderItem="{ item: entry }">
+    <template #title>
+      <h2 class="login-methods__heading">
+        <AIcon type="SafetyCertificateOutlined" aria-hidden="true" />
+        {{ $t('PersonalCenter.loginMethods') }}
+      </h2>
+    </template>
+    <i18n-t keypath="PersonalCenter.loginMethodsNote" tag="div" class="login-methods__note">
+      <template #settings>
+        <a-typography-link v-if="canManageSso" @click="openSsoSettings">{{ ssoSettings.label }}</a-typography-link>
+        <span v-else>{{ ssoSettings.label }}</span>
+      </template>
+    </i18n-t>
+    <a-alert v-if="failed" type="warning" show-icon :message="$t('PersonalCenter.bindingFailed')" class="login-methods__alert">
+      <template #action><a-button type="link" @click="load">{{ $t('AccountCenter.retry') }}</a-button></template>
+    </a-alert>
+    <a-list :data-source="entries" :loading="loading" :bordered="false" :split="false" class="login-methods__list">
+      <template #renderItem="{ item: entry }: { item: LoginMethodEntry }">
         <LoginMethodRow :entry="entry">
           <template v-if="entry.kind === 'mobile' || entry.kind === 'email'" #description>
             <i18n-t :keypath="entry.descriptionKey || ''" tag="span">
@@ -35,8 +38,8 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
           </template>
           <j-permission-button
             v-if="entry.kind === 'password'"
-            size="small"
-            :has-permission="`${USER_CENTER_MENU_CODE}:${USER_CENTER_MENU_BUTTON_CODE}`"
+            shape="round"
+            :has-permission="profile.passwordByIdentity ? undefined : `${USER_CENTER_MENU_CODE}:${USER_CENTER_MENU_BUTTON_CODE}`"
             :aria-label="$t('AccountInfo.editPassword')"
             @click="emit('password')"
           >
@@ -44,9 +47,8 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
           </j-permission-button>
           <a-button
             v-else-if="entry.kind === 'mobile' || entry.kind === 'email'"
-            size="small"
+            shape="round"
             :type="profile.contacts?.[entry.kind]?.value ? 'default' : 'primary'"
-            :ghost="!profile.contacts?.[entry.kind]?.value"
             :disabled="!profile.canEdit"
             :aria-label="$t(profile.contacts?.[entry.kind]?.value ? 'PersonalCenter.editContact' : 'PersonalCenter.bindContact', { contact: entry.label })"
             @click="emit('edit', entry.kind === 'mobile' ? 'phone-section' : 'email-section')"
@@ -55,12 +57,12 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
           </a-button>
           <template v-else-if="entry.binding">
             <a-popconfirm v-if="entry.binding.bound" :title="$t('BindThirdAccount.index.483756-3')" @confirm="unbind(entry.binding.id)">
-              <a-button size="small" :loading="unbinding === entry.binding.id" :disabled="!!unbinding">
+              <a-button shape="round" :loading="unbinding === entry.binding.id" :disabled="!!unbinding">
                 {{ $t('PersonalCenter.unbind') }}
               </a-button>
             </a-popconfirm>
             <a-tooltip v-else :title="!canBindSso(entry.binding) ? $t('PersonalCenter.bindingUnsupported') : undefined">
-              <a-button size="small" type="primary" ghost :disabled="!canBindSso(entry.binding)" :aria-label="$t('PersonalCenter.bindContact', { contact: entry.label })" @click="bind(entry.binding)">
+              <a-button shape="round" type="primary" :disabled="!canBindSso(entry.binding)" :aria-label="$t('PersonalCenter.bindContact', { contact: entry.label })" @click="bind(entry.binding)">
                 {{ $t('PersonalCenter.bind') }}
               </a-button>
             </a-tooltip>
@@ -73,10 +75,27 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
 </template>
 
 <style scoped>
-.login-methods { min-width: 0; flex: none; overflow: visible; }
-.login-methods :deep(> .content-panel__header) { padding-bottom: var(--space-3); margin-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
-.login-methods__heading { margin: 0; font-size: var(--fs-18); font-weight: 600; line-height: var(--lh-normal); }
-.login-methods__note { margin-bottom: var(--space-4); font-size: var(--fs-13); line-height: var(--lh-relaxed); color: var(--account-hint-color, var(--text-color-secondary)); }
-.login-methods__list { min-width: 0; border-color: var(--line); border-radius: var(--r-3); overflow: hidden; }
+.login-methods :deep(> .content-panel__header) { margin-bottom: var(--space-1); }
+.login-methods__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-17);
+  font-weight: 600;
+  line-height: var(--lh-normal);
+  color: var(--text-color);
+}
+.login-methods__note {
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-13);
+  line-height: var(--lh-relaxed);
+  color: var(--text-color-secondary);
+}
 .login-methods__alert { margin-bottom: var(--space-3); }
+.login-methods__list { min-width: 0; margin-inline: calc(-1 * var(--space-3)); }
+.login-methods__list :deep(.ant-list-item-action .ant-btn-round) {
+  min-width: 4rem;
+  border-radius: var(--r-pill);
+}
 </style>

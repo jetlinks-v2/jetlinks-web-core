@@ -22,9 +22,7 @@ const layoutComponents = {
 
 const layoutVariant = useBasicLayoutVariant()
 const controller = useBasicLayoutController(layoutVariant)
-const layoutComponent = computed(() => {
-  return layoutComponents[layoutVariant.value]
-})
+const layoutComponent = computed(() => layoutComponents[layoutVariant.value])
 
 provideBasicLayoutController(controller)
 </script>

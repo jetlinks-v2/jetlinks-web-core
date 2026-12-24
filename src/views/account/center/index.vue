@@ -1,15 +1,29 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, defineComponent, useSlots } from 'vue'
 import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ProjectSecondaryMenu from '@jetlinks-web-core/layout/components/ProjectSecondaryMenu.vue'
 import BasicInfo from './components/BasicInfo.vue'
-import { useCenter } from './useCenter'
+import { useCenter, type AccountCenterTab } from './useCenter'
 
 defineOptions({ name: 'Center' })
+const props = defineProps<{ embedded?: boolean; hideNavigation?: boolean; extensionTab?: AccountCenterTab }>()
 
+const fullPageProps = { transparentBackground: true, fixed: false, padding: 0, margin: '0' }
+
+const slots = useSlots()
 const StationMessage = defineAsyncComponent(() => import('./components/StationMessage/index.vue'))
-const Subscribe = defineAsyncComponent(() => import('./components/Subscribe/index.vue'))
-const PersonalToken = defineAsyncComponent(() => import('./components/PersonalToken/index.vue'))
+const Subscribe = defineAsyncComponent({
+  loader: () => import('./components/Subscribe/index.vue'),
+  suspensible: !slots['loading-subscriptions'],
+  loadingComponent: slots['loading-subscriptions'] && defineComponent({ setup: () => () => slots['loading-subscriptions']?.() }),
+  delay: 0,
+})
+const PersonalToken = defineAsyncComponent({
+  loader: () => import('./components/PersonalToken/index.vue'),
+  suspensible: !slots['loading-tokens-page'],
+  loadingComponent: slots['loading-tokens-page'] && defineComponent({ setup: () => () => slots['loading-tokens-page']?.() }),
+  delay: 0,
+})
 const ContactDialog = defineAsyncComponent(() => import('./components/ContactDialog/index.vue'))
 const HomeView = defineAsyncComponent(() => import('./components/HomeView/index.vue'))
 const EditPassword = defineAsyncComponent(() => import('./components/EditPassword/index.vue'))
@@ -19,15 +33,15 @@ const {
   profile, loading, loadError, contactVerificationState, contactTarget, confirmedContactValue,
   accountInfoVisible, homeViewVisible, editPasswordVisible,
   selectContent, loadAccount, openAccountInfo, closeAccountInfo,
-} = useCenter()
+} = useCenter(() => props.extensionTab)
 
 </script>
 
 <template>
-  <j-page-container>
-    <FullPage transparent-background :fixed="false" :padding="0" margin="0" class="personal-center">
+  <j-page-container :pure="embedded">
+    <component :is="embedded ? 'div' : FullPage" v-bind="embedded ? {} : fullPageProps" class="personal-center">
       <ProjectSecondaryMenu
-        v-if="!hasFrameworkNavigation"
+        v-if="!hideNavigation && !hasFrameworkNavigation"
         grouped
         :items="frameworkItems"
         :selected-key="activeKey"
@@ -43,7 +57,7 @@ const {
         }"
       >
         <PageHeader
-          v-if="activeKey === 'BasicInfo' || activeKey === 'Subscribe'"
+          v-if="(!embedded && activeKey === 'BasicInfo') || activeKey === 'Subscribe'"
           variant="plain"
           :class="{ 'personal-center__basic-header': activeKey === 'BasicInfo' }"
           :title="activeKey === 'Subscribe' ? $t('PersonalCenter.notificationReceivingMethods') : (activeTitle || '')"
@@ -51,13 +65,20 @@ const {
         <a-alert v-if="loadError && activeKey === 'BasicInfo'" type="warning" show-icon :message="$t('AccountCenter.loadError')">
           <template #action><a-button type="link" @click="loadAccount">{{ $t('AccountCenter.retry') }}</a-button></template>
         </a-alert>
-        <a-spin v-if="loading && activeKey === 'BasicInfo'" />
+        <slot v-if="loading && activeKey === 'BasicInfo'" name="loading-profile"><a-spin /></slot>
         <BasicInfo v-else-if="activeKey === 'BasicInfo'" :profile="profile" @edit="openAccountInfo" @password="editPasswordVisible = true" @notification-settings="selectContent('Subscribe')" />
-        <PersonalToken v-else-if="activeKey === 'PersonalToken'" />
-        <StationMessage v-else-if="activeKey === 'StationMessage'" @notification-settings="selectContent('Subscribe')" />
-        <Subscribe v-else-if="activeKey === 'Subscribe'" :can-edit-profile="profile.canEdit" @edit-contact="openAccountInfo" />
+        <PersonalToken v-else-if="activeKey === 'PersonalToken'">
+          <template v-if="$slots['loading-tokens']" #loading><slot name="loading-tokens" /></template>
+        </PersonalToken>
+        <StationMessage v-else-if="activeKey === 'StationMessage'" :inline-tabs="embedded" @notification-settings="selectContent('Subscribe')" />
+        <Subscribe v-else-if="activeKey === 'Subscribe'" :can-edit-profile="profile.canEdit" @edit-contact="openAccountInfo">
+          <template v-if="$slots['loading-subscriptions']" #loading><slot name="loading-subscriptions" /></template>
+        </Subscribe>
+        <template v-else-if="extensionTab && activeKey === extensionTab.key">
+          <slot name="extension-tab" />
+        </template>
       </div>
-    </FullPage>
+    </component>
     <ContactDialog
       v-if="accountInfoVisible"
       :key="contactTarget"
@@ -71,7 +92,7 @@ const {
     <a-modal v-if="homeViewVisible" open :title="$t('center.data.756829-2')" width="64rem" :footer="null" @cancel="homeViewVisible = false">
       <HomeView />
     </a-modal>
-    <EditPassword v-if="editPasswordVisible" @close="editPasswordVisible = false" />
+    <EditPassword v-if="editPasswordVisible" :type="profile.passwordByIdentity" @close="editPasswordVisible = false" />
   </j-page-container>
 </template>
 

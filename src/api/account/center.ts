@@ -1,4 +1,9 @@
+import type { CurrentAuthorization } from '../auth'
 import { ndJson, request } from '@jetlinks-web/core'
+import { getToken } from '@jetlinks-web/utils'
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
+import { useAuthStore } from '@jetlinks-web-core/store/auth'
+import { useUserStore } from '@jetlinks-web-core/store/user'
 import { mergeRegisteredNoticeProviders } from '@jetlinks-web-core/layout/components/noticeListHandler'
 import type { NotificationSubscriptionRequestOptions } from './notificationSubscription'
 import type { Observable } from 'rxjs'
@@ -17,14 +22,81 @@ export type SsoBindingEvent =
 export const getSsoBindingEvents_api = (appId: string): Observable<SsoBindingEvent> =>
   ndJson.get('/application/sso/' + encodeURIComponent(appId) + '/login/_async?forBind=true&autoCreateUser=false')
 
+type PasswordContext = { permissions: { id: string; actions: string[] }[] }
 
+function hasAction(permissions: PasswordContext['permissions'], resource: string, action: string) {
+  return permissions.some(({ id, actions }) =>
+    Array.isArray(actions) && (id === resource || id === '*') && (actions.includes(action) || actions.includes('*')))
+}
+
+async function querySelfProfile(isPlatformAdmin: boolean) {
+  try {
+    const response: AxiosResponseRewrite<PasswordContext> = await request.get(
+      '/authorize/context', {}, { projectContext: false, hiddenError: true },
+    )
+    const permissions = response.result?.permissions
+    if (response.success && Array.isArray(permissions)) {
+      const selfProfile = permissions.some(({ id, actions }) => id === 'self-profile' && Array.isArray(actions) && actions.length > 0)
+      if (!selfProfile) return false
+      return !isPlatformAdmin || !hasAction(permissions, 'user', 'update-self-pwd')
+    }
+  } catch {
+    return undefined
+  }
+}
+
+const passwordRoutes = new WeakMap<object, {
+  userId: string
+  token: string
+  isSuperAdmin: boolean
+  isPlatformAdmin: boolean
+  permissions: ReturnType<typeof useAuthStore>['permissions']
+  probe: ReturnType<typeof querySelfProfile>
+}>()
+
+async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Promise<AxiosResponseRewrite<Result>>) {
+  let user, auth, token
+  try {
+    user = useUserStore()
+    auth = useAuthStore()
+    token = getToken()
+  } catch {
+    return send(false)
+  }
+  const { userInfo } = user
+  const userId = userInfo?.id
+  const isSuperAdmin = user.isSuperAdmin === true
+  const isPlatformAdmin = user.isPlatformAdmin === true
+  if (isSuperAdmin || !userId || !token) return send(false)
+  const { permissions } = auth
+  let route = passwordRoutes.get(userInfo)
+  if (
+    !route || route.userId !== userId || route.token !== token
+    || route.isSuperAdmin !== isSuperAdmin || route.isPlatformAdmin !== isPlatformAdmin
+    || route.permissions !== permissions
+  ) {
+    route = { userId, token, isSuperAdmin, isPlatformAdmin, permissions, probe: querySelfProfile(isPlatformAdmin) }
+    passwordRoutes.set(userInfo, route)
+  }
+  const consoleProfile = await route.probe
+  if (
+    user.userInfo !== userInfo || user.userInfo.id !== userId || getToken() !== token
+    || user.isSuperAdmin === true || auth.permissions !== permissions
+  ) {
+    throw new Error('')
+  }
+  if (consoleProfile === undefined && passwordRoutes.get(userInfo) === route) passwordRoutes.delete(userInfo)
+  return send(consoleProfile === true)
+}
 
 // 修改登录用户信息
-export const updateMeInfo_api = (data:object) => request.put(`/user/detail`,data);
+export const updateMeInfo_api = (data:object): Promise<AxiosResponseRewrite<unknown>> => request.put(`/user/detail`,data);
 // 修改登录用户密码
-export const updateMepsd_api = (data:object) => request.put(`/user/passwd`,data);
+export const updateMepsd_api = (data: object) =>
+  withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data))
 // 重置登录用户密码（忘记密码）
-export const resetPassword_api = (data: { password: string }) => request.post(`/user/passwd/_reset`, data);
+export const resetPassword_api = (data: { password: string }) =>
+  withPasswordRoute<void>(consoleProfile => request.post(consoleProfile ? '/console/profile/password/_reset' : '/user/passwd/_reset', data))
 // 第三方账号解绑
 export const unBind_api = (appId: string) => request.post(`/application/sso/${appId}/unbind/me`,[]);
 /**
@@ -41,11 +113,12 @@ export const validateField_api =  (type: 'username' | 'password', name: string) 
  * 校验旧密码是否正确
  * @param password 旧密码
  */
-export const checkOldPassword_api = (password:string) => request.post(`/user/me/password/_validate`,password,{
-    headers: {
-        'Content-Type': 'text/plain'
-    }
-});
+export const checkOldPassword_api = (password: string) =>
+  withPasswordRoute<{ passed: boolean; reason?: string }>(consoleProfile => request.post(
+    consoleProfile ? '/console/profile/password/_validate' : '/user/me/password/_validate',
+    password,
+    { headers: { 'Content-Type': 'text/plain' } },
+  ))
 
 // 我的订阅
 // 查询当前用户可访问的通道配置
@@ -66,7 +139,7 @@ export const getReceivedNoticeProviders = async () => {
 
 
 // 当前登录用户权限信息
-export const getMe_api = () => request.get<{ user: any, [key : string]: any }>(`/authorize/me`);
+export const getMe_api = (): Promise<AxiosResponseRewrite<CurrentAuthorization>> => request.get(`/authorize/me`);
 // 设置登录用户选择的页面
 export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data);
 // 当前登录用户选择的页面
@@ -96,15 +169,15 @@ export const savePersonalToken_api = (
 export const deletePersonalToken_api = (tokenId: string) => request.remove(`/personal/token/me/${tokenId}`);
 
 /** 用户身份：获取支持的身份提供商（如 email、mobile） */
-export const getIdentityProviders_api = () => request.get<{ id: string; name: string }[]>(`/user/identity/providers`);
+export const getIdentityProviders_api = (): Promise<AxiosResponseRewrite<{ id: string; name: string }[]>> => request.get(`/user/identity/providers`);
 
 /** 用户身份：获取当前用户已绑定的身份列表（邮箱、手机号等） */
-export const getSelfIdentities_api = () =>
-  request.get<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>(`/user/identity/_me`);
+export const getSelfIdentities_api = (): Promise<AxiosResponseRewrite<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>> =>
+  request.get(`/user/identity/_me`);
 
 /** 用户身份：请求验证（如发送验证邮件/短信以绑定新邮箱或手机号） */
-export const requestIdentityValidation_api = (data: { provider: string; identity: string; params?: Record<string, unknown> }) =>
-  request.post<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>(`/user/identity/_validation`, data);
+export const requestIdentityValidation_api = (data: { provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
+  request.post(`/user/identity/_validation`, data);
 
 /** 用户身份：确认验证（如邮箱/手机验证码确认绑定） */
 export const confirmIdentityValidation_api = (
@@ -127,8 +200,8 @@ export interface SecurityLoginRecord {
 }
 
 /** 操作日志接口在服务端强制绑定当前用户；只查询已记录的平台账号登录。 */
-export const getSelfLoginRecords_api = () =>
-  request.post<{ data: SecurityLoginRecord[]; total?: number }>('/logger/operation/user/me/_query', {
+export const getSelfLoginRecords_api = (): Promise<AxiosResponseRewrite<{ data: SecurityLoginRecord[]; total?: number }>> =>
+  request.post('/logger/operation/user/me/_query', {
     pageIndex: 0,
     pageSize: 10,
     sorts: [{ name: 'createTime', order: 'desc' }],
@@ -138,5 +211,5 @@ export const getSelfLoginRecords_api = () =>
   })
 
 /** 使用当前用户设置读取后端维护的密码更新时间，不借用用户资料修改时间。 */
-export const getPasswordChangeSetting_api = () =>
-  request.get<{ content?: string | number }>('/user/settings/userLoginInfo/lastPasswordChangeTime')
+export const getPasswordChangeSetting_api = (): Promise<AxiosResponseRewrite<{ content?: string | number }>> =>
+  request.get('/user/settings/userLoginInfo/lastPasswordChangeTime')

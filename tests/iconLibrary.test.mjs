@@ -62,7 +62,13 @@ test('IconLibrary uses the loaded SVG symbols throughout the selection lifecycle
     app.component('AIcon', AIcon)
     app.mount('#app')
   `
+  const fileContext = join(coreRoot, 'tests/fixtures/iconFileContext.ts')
   const bundle = await build({
+    alias: {
+      '@jetlinks-web-core/utils/request-context': fileContext,
+      '@jetlinks-web/constants': fileContext,
+      '@jetlinks-web/utils': fileContext,
+    },
     absWorkingDir: coreRoot,
     stdin: { contents: fixture, resolveDir: coreRoot, loader: 'ts' },
     bundle: true, write: false, format: 'iife', platform: 'browser',

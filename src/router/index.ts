@@ -3,14 +3,20 @@ import {
   createWebHashHistory,
   START_LOCATION,
   type RouteLocationNormalized,
+  type RouteLocationResolved,
   type NavigationGuardNext
 } from 'vue-router'
-import { getToken, removeToken, onlyMessage } from '@jetlinks-web/utils'
+import { getToken, LocalStore, removeToken, onlyMessage } from '@jetlinks-web/utils'
+import { isAxiosError } from 'axios'
+import { userDetail } from '@jetlinks-web-core/api/login'
+import { clearVerifyCacheState } from '@jetlinks-web-core/utils/api-error-handler'
+import { getRequestTenantDomain } from '@jetlinks-web-core/utils/request-context'
 import i18n from '@jetlinks-web-core/locales'
 import microApp from '@micro-zoe/micro-app'
 import { collectCoreRouteOverrides } from './globModules'
 import { resolveCoreRoutes } from './coreRoutes'
 import { RouteSecurityLevel, usesShareSession } from './types'
+import { platformEntryRedirect, shouldUseDefaultEntry } from './platform-entry'
 import { DefaultApplicationEntryError } from './default-entry'
 import { shallowRef, toValue } from 'vue'
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
@@ -23,7 +29,8 @@ import {
   resetSessionStores
 } from './startup'
 import {
-  createProjectRuntimeHref,
+  createCurrentRuntimeHref,
+  getApplicationIdFromLocation,
   getProjectCodeFromLocation,
   getProjectRuntimeConfig,
   redirectLegacyProjectHash,
@@ -37,21 +44,30 @@ import {
   getRouteQueryParam,
   isProjectApplicationScope,
   preserveApplicationScopeQuery,
+  setApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
 import { getProjectStorage, removeProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { useRouteLoadingStore } from '@jetlinks-web-core/store/route-loading'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { clearLoginTransientState } from '@jetlinks-web-core/views/login/utils/redirect'
+import {
+  canUsePlatformEntry,
+  clearLoginRedirect,
+  clearLoginTransientState,
+  consumeLoginRedirectNavigation,
+  rememberLoginRedirect,
+} from '@jetlinks-web-core/views/login/utils/redirect'
 import {
   ACTIVE_LOGOUT_LOGIN_REASON,
   createLoginNavigationHref,
+  isActiveLogoutLoginReason,
   LOGIN_REASON_QUERY_KEY,
   resolveLoginSourcePage,
   type LoginNavigationReason,
 } from './login-navigation'
 import { completeLoginNavigation, requestLoginNavigation } from './login-transition'
 import { FORBIDDEN_PATH, NO_MENU_REASON, forbiddenLocation } from './forbidden'
+import { showResourceLoadErrorDialog } from '@jetlinks-web-core/utils/resource-load-error'
 
 const NOT_FOUND_PATH = '/404'
 const PROJECT_RUNTIME_ROOT_PATH = '/'
@@ -87,6 +103,8 @@ const router = createRouter({
 })
 
 microApp.router.setBaseAppRouter(router)
+const hasPlatformEntry = isCloudTenantRuntime() && canUsePlatformEntry(router)
+const hasTenantEntry = isCloudTenantRuntime() && router.hasRoute('saas-tenant-root')
 
 // ============ 路由守卫优化 ============
 
@@ -135,7 +153,7 @@ function shouldSkipMenuFetch(to: RouteLocationNormalized): boolean {
 }
 
 const isForbiddenRoute = (to: RouteLocationNormalized) => to.path === FORBIDDEN_PATH
-const isNotFoundRoute = (to: RouteLocationNormalized) => to.name === 'error'
+const isNotFoundRoute = (to: Pick<RouteLocationResolved, 'name'>) => to.name === 'error'
 
 /** Application bootstrap failures stop at 403; project-menu fallback would change the entry identity. */
 const handleApplicationStartupError = (
@@ -152,16 +170,28 @@ const handleApplicationStartupError = (
   return true
 }
 
-const getAdministratorRouteRedirect = (to: RouteLocationNormalized) => {
+const getSessionRouteRedirect = (
+  to: RouteLocationNormalized,
+  loginRedirect: ReturnType<typeof consumeLoginRedirectNavigation>,
+) => {
   const user = useUserStore()
+  if (loginRedirect?.owner && loginRedirect.owner !== user.userInfo?.id) {
+    return { path: '/', replace: true }
+  }
+
+  const redirect = hasPlatformEntry && platformEntryRedirect(to, user.isPlatformAdmin)
+
   const denied = to.matched.some(({ meta }) => (
     (meta.security === RouteSecurityLevel.SUPER_ADMIN && !user.isSuperAdmin)
     || (meta.security === RouteSecurityLevel.ADMINISTRATOR && !user.isAdmin)
+    || (meta.security === RouteSecurityLevel.PLATFORM_ADMIN && !user.isPlatformAdmin)
   ))
 
-  if (!denied) {
+  if (!denied && !redirect) {
     return
   }
+
+  if (loginRedirect) return { path: '/', replace: true }
 
   // 404 fallback normally waits for menu routes; register it now so denied routes never render briefly.
   addFallbackRoute(router)
@@ -195,8 +225,7 @@ const getSubAccountRedirect = (to: RouteLocationNormalized) => {
     }
 
     // 项目端入口由服务端菜单决定，避免继续跳转到已下线的旧项目个人中心壳。
-    const projectCode = getProjectCodeFromLocation()
-    window.location.href = createProjectRuntimeHref(projectCode, PROJECT_RUNTIME_ROOT_PATH)
+    window.location.href = createCurrentRuntimeHref(PROJECT_RUNTIME_ROOT_PATH)
     return false
   }
 
@@ -233,13 +262,45 @@ const NoTokenJump = (
   }
 }
 
+let loginCheck: AbortController | undefined
+
+const checkLoginSession = async (token: string, next: NavigationGuardNext) => {
+  const controller = new AbortController()
+  loginCheck = controller
+  let expired = false
+  try {
+    await userDetail({ token, tenantDomain: getRequestTenantDomain() || '', signal: controller.signal })
+  } catch (error) {
+    expired = isAxiosError(error) && error.response?.status === 401
+  }
+  if (controller.signal.aborted) return next()
+  loginCheck = undefined
+  const currentToken = getToken()
+  if (expired && token === currentToken) {
+    clearVerifyCacheState()
+    resetSessionStores()
+    removeToken()
+    return next()
+  }
+  resetRouteStartupState()
+  if (currentToken) next({ path: '/' })
+  else next()
+}
+
 // 首次导航提交前 currentRoute 仍为 START_LOCATION；由目标守卫持有回跳地址。
 let initialTenantSession: { to: RouteLocationNormalized; token: string; expired: boolean } | undefined
+
+// 用户 Store 重置后本地 userId 也会被删除，必须在两种失效路径中提前记录。
+const rememberExpiredRoute = (to: RouteLocationNormalized) => {
+  clearLoginRedirect()
+  rememberLoginRedirect(to.fullPath, useUserStore().userInfo?.id || LocalStore.get('userId'))
+}
 
 function redirectExpiredInitialSession(to: RouteLocationNormalized, next: NavigationGuardNext) {
   const session = initialTenantSession
   if (!session?.expired || session.to !== to || session.token !== getToken()) return false
 
+  rememberExpiredRoute(to)
   resetSessionStores()
   removeToken()
   next({ name: 'Login', query: { redirect: to.fullPath }, replace: true })
@@ -251,20 +312,35 @@ function redirectExpiredInitialSession(to: RouteLocationNormalized, next: Naviga
  */
 const getRoutesByServer = async (
   to: RouteLocationNormalized,
-  next: NavigationGuardNext
+  next: NavigationGuardNext,
+  loginRedirect: boolean,
 ) => {
   try {
-    const hasAddedMenuRoutes = await ensureMenuRoutes(router, shouldSkipMenuFetch(to))
+    const skipMenu = shouldSkipMenuFetch(to)
+    const hasAddedMenuRoutes = await ensureMenuRoutes(router, skipMenu)
     if (redirectExpiredInitialSession(to, next)) return
-    if (hasAddedMenuRoutes) {
+    const menu = useMenuStore()
+    if (hasTenantEntry && !skipMenu && menu.initialized && shouldUseDefaultEntry(to, menu)) {
+      const path = menu.defaultEntryPath
+      next(path ? { path, replace: true } : forbiddenLocation(to.query, true))
+      return
+    }
+    // 动态菜单注册后再判定，普通手动深链继续使用原有 404 规则。
+    if (loginRedirect && to.path !== '/' && isNotFoundRoute(router.resolve(to.path))) {
+      next({ path: '/', replace: true })
+      return
+    }
+    if (hasAddedMenuRoutes || to.query.loginRedirect !== undefined) {
       // 按路径重新匹配，避免沿用菜单加载前命中的 error 路由名而继续显示 404。
-      next({ path: to.path, query: to.query, hash: to.hash, replace: true })
+      const { loginRedirect: _marker, ...query } = to.query
+      next({ path: to.path, query, hash: to.hash, replace: true })
       return
     }
 
-    if (to.path !== NOT_FOUND_PATH && !shouldSkipMenuFetch(to) && !isPublicRoute(to)
-      && (to.name === 'account/center' || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
-      && useMenuStore().hasNoAccessibleMenu) {
+    if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to)
+      && ((to.name === 'account/center' && isProjectRuntime())
+        || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
+      && (menu.hasNoAccessibleMenu || (hasTenantEntry && !menu.hasResponeMenu))) {
       next(forbiddenLocation(to.query, true))
       return
     }
@@ -274,6 +350,10 @@ const getRoutesByServer = async (
     if (redirectExpiredInitialSession(to, next)) return
     console.error('[Router] 获取服务端路由失败:', error)
     if (handleApplicationStartupError(error, to, next)) return
+    if (hasTenantEntry && !isPublicRoute(to) && to.path !== NOT_FOUND_PATH) {
+      next(forbiddenLocation(to.query))
+      return
+    }
     next()
   }
 }
@@ -283,7 +363,7 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
   const menu = useMenuStore()
   try {
     if (!menu.initialized) {
-      await bootstrapSession(false)
+      await bootstrapSession(false, hasPlatformEntry)
       if (redirectExpiredInitialSession(to, next)) return
       await ensureMenuRoutes(router, false)
       if (redirectExpiredInitialSession(to, next)) return
@@ -312,6 +392,8 @@ const needsSessionDocument = (to: RouteLocationNormalized) =>
 
 // ============ 全局守卫 ============
 router.beforeEach((to, from, next) => {
+  loginCheck?.abort()
+  loginCheck = undefined
   initialTenantSession = undefined
   documentIsShare ??= usesShareSession(to.meta)
   if (needsSessionDocument(to)) {
@@ -326,11 +408,24 @@ router.beforeEach((to, from, next) => {
     return
   }
 
+  const loginEntry = from === START_LOCATION || from.name === 'Login'
+  // 跨源交接返回同一项目时，原标签页可能仍缓存旧应用。须在解析入口之前清除。
+  if (loginEntry && (to.query.loginRedirect === '1' || Boolean(to.query.token)) && to.query.pCode && !(APPLICATION_SCOPE_QUERY_KEY in to.query)) {
+    setApplicationScope()
+  }
+  const activeLogout = to.name === 'Login' && isActiveLogoutLoginReason(to.query.reason)
+  if (activeLogout && APPLICATION_SCOPE_QUERY_KEY in to.query) {
+    const { [APPLICATION_SCOPE_QUERY_KEY]: _oldScope, ...query } = to.query
+    next({ path: to.path, query, hash: to.hash, replace: true })
+    return
+  }
   const entry = getApplicationRuntimeEntry()
   const locationScope = getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY)
   const navigationScope = entry.applicationId
     ?? (locationScope === '' || isProjectApplicationScope(locationScope) ? locationScope ?? undefined : undefined)
-  const applicationQuery = preserveApplicationScopeQuery(to.query, navigationScope)
+  const applicationQuery = activeLogout || getApplicationIdFromLocation()
+    ? to.query
+    : preserveApplicationScopeQuery(to.query, navigationScope)
   if (applicationQuery !== to.query) {
     next({ path: to.path, query: applicationQuery, hash: to.hash, replace: true })
     return
@@ -348,14 +443,11 @@ router.beforeEach((to, from, next) => {
     return
   }
   const routeLoading = useRouteLoadingStore()
-  const reuseManualRouteLoading = Boolean(
-    to.meta.routeLoadingManualFinish
-    && to.name === from.name
-    && to.path === from.path
-  )
-  // AI 编辑器会清理一次性 query；复用页面时不会重发 ready，必须沿用当前手动覆盖层。
-  if (!reuseManualRouteLoading) {
-    routeLoading.start(to.meta)
+  const samePage = to.name === from.name && to.path === from.path
+  // 手动遮罩和页内加载各自管理同页参数切换，避免重新挂载正在处理参数的页面。
+  const usePageLoading = samePage && (to.meta.routeLoadingManualFinish || to.meta.routeLoadingOnQueryChange === false)
+  if (!usePageLoading) {
+    routeLoading.start(to.meta, to.query, to.path)
   }
 
   if (redirectLegacyProjectHash()) {
@@ -364,8 +456,21 @@ router.beforeEach((to, from, next) => {
   }
 
   const token = getToken()
+  // 仅公开授权中间页可延迟会话初始化。
+  if (isPublicRoute(to) && to.meta.deferSessionBootstrap) {
+    routeLoading.finish()
+    next()
+    return
+  }
+  const loginRedirect = token && loginEntry
+    ? consumeLoginRedirectNavigation(to.path, to.query.loginRedirect)
+    : undefined
   if (token && from === START_LOCATION && isCloudTenantRuntime() && !isPublicRoute(to)) {
     initialTenantSession = { to, token, expired: false }
+  }
+  if (loginRedirect && isForbiddenRoute(to)) {
+    next({ path: '/', replace: true })
+    return
   }
   if (token && isForbiddenRoute(to)) {
     if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next)
@@ -378,10 +483,17 @@ router.beforeEach((to, from, next) => {
 
   if (token) {
     if (isLoginRoute) {
-      resetRouteStartupState()
-      next({ path: '/' })
+      const { loginMode } = to.query
+      if (Array.isArray(loginMode) ? loginMode.includes('register') : loginMode === 'register') {
+        clearLoginRedirect()
+        resetSessionStores()
+        removeToken()
+        next()
+        return
+      }
+      return checkLoginSession(token, next)
     } else {
-      bootstrapSession(!shouldSkipMenuFetch(to))
+      bootstrapSession(!shouldSkipMenuFetch(to), hasPlatformEntry)
         .then(redirected => {
           if (redirectExpiredInitialSession(to, next)) return
           if (redirected) {
@@ -389,9 +501,9 @@ router.beforeEach((to, from, next) => {
             next(false)
             return
           }
-          const administratorRouteRedirect = getAdministratorRouteRedirect(to)
-          if (administratorRouteRedirect) {
-            next(administratorRouteRedirect)
+          const sessionRedirect = getSessionRouteRedirect(to, loginRedirect)
+          if (sessionRedirect) {
+            next(sessionRedirect)
             return
           }
 
@@ -406,7 +518,7 @@ router.beforeEach((to, from, next) => {
           }
 
           if (!isPublicRoute(to)) void ensureSystemBulletinSubscription(token)
-          getRoutesByServer(to, next)
+          getRoutesByServer(to, next, !!loginRedirect)
         })
         .catch(error => {
           if (redirectExpiredInitialSession(to, next)) return
@@ -416,14 +528,14 @@ router.beforeEach((to, from, next) => {
             return
           }
           if (handleApplicationStartupError(error, to, next)) return
-          const administratorRouteRedirect = getAdministratorRouteRedirect(to)
-          if (administratorRouteRedirect) {
-            next(administratorRouteRedirect)
+          const sessionRedirect = getSessionRouteRedirect(to, loginRedirect)
+          if (sessionRedirect) {
+            next(sessionRedirect)
             return
           }
 
           // 初始化接口失败不代表页面无权限；继续加载菜单，让根路由仍可按实际菜单重定向。
-          getRoutesByServer(to, next)
+          getRoutesByServer(to, next, !!loginRedirect)
         })
     }
   } else {
@@ -450,8 +562,10 @@ router.afterEach((to, _from, failure) => {
   useRouteLoadingStore().finishNavigation()
 })
 
-router.onError((_error, to) => {
+router.onError((error, to) => {
   if (initialTenantSession?.to === to) initialTenantSession = undefined
+  // 动态路由模块加载失败时补齐 App 只在生产 preload 事件中提供的恢复提示。
+  showResourceLoadErrorDialog(error)
   useRouteLoadingStore().reset()
 })
 
@@ -465,8 +579,6 @@ export interface JumpLoginOptions {
 const navigateToSourcePageOrLogin = (loginPath: string) => {
   const { location, history } = window
   const source = resolveLoginSourcePage(localStorage.getItem('pFrom'))
-  clearLoginTransientState()
-
   if (!source) {
     // 保留当前入口路径，避免登录页清除独立的平台主账号会话。
     location.href = `${location.origin}${location.pathname}#${loginPath}?${LOGIN_REASON_QUERY_KEY}=${ACTIVE_LOGOUT_LOGIN_REASON}`
@@ -498,6 +610,12 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
       ? getProjectStorage(projectCode)?.domain || ''
       : projectCode
 
+    if (reason === 'logout') {
+      clearLoginTransientState()
+      setApplicationScope()
+    } else {
+      rememberExpiredRoute(currentRoute)
+    }
     resetSessionStores()
     removeToken()
 

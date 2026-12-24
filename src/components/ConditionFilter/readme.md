@@ -1,5 +1,7 @@
 # ConditionFilter
 
+[组件契约与真实用法](API.md) · [场景选型](../README.md) · [提交调度](useConditionSubmission.ts) · [选项回显](useConditionLookups.ts) · [值转换](termEditing.ts)
+
 原生 `QueryParamEntity/Term` 的叶条件可能包含空 `terms: []`。有列名且子条件为空时仍按叶条件回显；真实分组和空白编辑分组保持分组语义。回读有效条件不会因这类序列化字段差异改写宿主模型。
 
 远程候选可携带标准字段 `field`，其 `dataIndex` 用作条件的稳定查询列；通过 `search.resolveFields(columns, { signal })` 批量恢复动态字段名称、类型与操作符。候选可显示图标、来源说明及示例，失效或解析失败的字段不能静默丢弃。操作符菜单采用平铺选项、含义图标和简短示例，数值示例沿用字段单位，展示文案随中、英、日文切换。
@@ -88,7 +90,7 @@
 </template>
 
 <script setup lang="ts">
-import ConditionFilter from '@jetlinks-web-core/components/ConditionFilter'
+import { ConditionFilter } from '@jetlinks-web-core/components'
 
 const terms = ref([])
 const where = ref('')
@@ -278,6 +280,8 @@ const fields = [
 ### 自动搜索与编辑态
 
 自动搜索仅在有效查询条件变化时触发。新增或调整未填值条件、取消空条件只更新编辑态；填入有效值、修改或清空已生效条件，以及选择 `isnull` / `notnull` 等无值条件仍会触发搜索。手动搜索按钮仍可重复执行查询。
+
+多选面板允许连续勾选。取消最后一项后可以继续选择，关闭面板时移除仍为空的条件。若剩余条件与上次提交不同，自动查询一次。
 
 实现入口为 `ConditionFilter.vue` 的自动搜索监听：比较 `payload.terms` 的前后值，沿用现有查询转换与防抖机制。验证：组件脚本、模板编译与 20 项交互事件检查通过，覆盖文本、选项、范围、`0` / `false`、无值条件、删除、清空及防抖；本地设备列表选择设备名称后保持编辑框，提交“测试”后从 4 条筛选为 1 条，清空后恢复 4 条；`git diff --check` 通过。工作区无 lint 脚本；在 `jetlinks-web-core` 执行 `pnpm exec vue-tsc -p tsconfig.json --noEmit` 仍有 557 个既有错误，与修改前基线诊断完全一致（忽略行号位移），未新增错误。生产构建 `pnpm build` 在转换 23,956 个模块后触及配置的 8 GB Node 堆内存上限，以 `JavaScript heap out of memory` 退出（134）；完整生产打包尚未验证，需在资源充足的环境重跑该命令。
 

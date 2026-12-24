@@ -399,6 +399,7 @@ export interface ClientToolStringArgumentAuthoring<TArgs extends Record<string, 
 
 interface ClientToolStringArgumentAuthoringDefinition {
   argument: string
+  explicitOnly?: boolean
   contextSource?: {
     kind: 'subject'
     selection: 'primary'
@@ -415,9 +416,10 @@ const clientToolStringArgumentAuthoringDefinitions = new WeakMap<
 /** Binds one canonical catalog value to an exact top-level string input without exposing the routing DTO. */
 export const defineClientToolStringArgumentBinding = <TArgs extends Record<string, unknown>>(
   argument: Extract<keyof TArgs, string>,
+  options?: { explicitOnly?: boolean },
 ): ClientToolStringArgumentAuthoring<TArgs> => {
   const authoring = Object.freeze({}) as ClientToolStringArgumentAuthoring<TArgs>
-  clientToolStringArgumentAuthoringDefinitions.set(authoring, { argument })
+  clientToolStringArgumentAuthoringDefinitions.set(authoring, { argument, explicitOnly: options?.explicitOnly })
   return authoring
 }
 
@@ -578,6 +580,7 @@ interface ClientToolOutputBase<TResult> {
     result: TResult,
     selectedValue: unknown,
     fields: readonly AiClientToolOutputField[],
+    locale?: string,
   ) => string | undefined
   optional?: boolean
   /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
@@ -922,6 +925,7 @@ type CompiledClientToolConsumedResources = {
   status: 'valid' | 'malformed'
   canonical: AiClientToolConsumerPort[]
   legacy: ClientToolLegacyConsumedResource[]
+  explicitArguments?: string[]
 }
 
 const isSingleStringInput = (input: ClientToolInput | undefined) => {
@@ -939,6 +943,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
   if (canonical.length !== consumes.length && legacy.length !== consumes.length) {
     throw new Error('Client tool consumers must use either canonical descriptors or legacy name-only declarations')
   }
+  const explicitArguments: string[] = []
   const compiled = canonical.map((resource): AiClientToolConsumerPort | undefined => {
     const port: AiClientToolConsumerPort = {
       name: normalizedText(resource.name),
@@ -964,6 +969,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
       || (resource.sourcePolicy === 'TOOL' && contextSource)
       || (resource.sourcePolicy === 'CONTEXT' && !contextSource)
       || (authoring?.contextSource && !contextSource)) return undefined
+    if (authoring?.explicitOnly && !resource.required) explicitArguments.push(matches[0].id)
     return {
       ...port,
       argumentBinding: {
@@ -985,6 +991,7 @@ const compileConsumedResources = <TArgs extends Record<string, unknown>>(
     })
   return {
     status: malformed ? 'malformed' : 'valid',
+    explicitArguments,
     canonical: malformed
       ? canonical.map((resource): AiClientToolConsumerPort => ({
           name: normalizedText(resource.name),
@@ -1691,7 +1698,7 @@ const compileAnalyticalSemanticIntentBindings = (
       ? (rawScopeSelection as Record<string, unknown>).outputBinding : undefined
     const outputScopeValid = typeof outputBinding === 'string' && !!outputBinding.trim()
       && compiledScope === undefined
-      && inputs.filter(input => input.id === 'scope' && input.required && input.valueType?.type === 'object').length === 1
+      && inputs.filter(input => input.id === 'scope' && input.required && typeof input.valueType !== 'string' && input.valueType?.type === 'object').length === 1
       && outputs.filter(output => output.name === outputBinding && output.kind === 'detail').length === 1
     const scopeSelection = !hasScopeSelection
       ? undefined
@@ -1751,11 +1758,11 @@ const compileClosedEnumSelector = <TArgs extends Record<string, unknown>>(
       || !isExactAnalyticalToken(rawCase.criterion)
       || !Array.isArray(rawCase.measures)
       || !rawCase.measures.length
-      || rawCase.measures.some(item => !isExactAnalyticalToken(item))
+      || rawCase.measures.some((item: unknown) => !isExactAnalyticalToken(item))
       || new Set(rawCase.measures).size !== rawCase.measures.length
       || !Array.isArray(rawCase.dimensions)
       || !rawCase.dimensions.length
-      || rawCase.dimensions.some(item => !isExactAnalyticalToken(item))
+      || rawCase.dimensions.some((item: unknown) => !isExactAnalyticalToken(item))
       || new Set(rawCase.dimensions).size !== rawCase.dimensions.length
       || !rawCase.ordering || typeof rawCase.ordering !== 'object'
       || Array.isArray(rawCase.ordering)
@@ -2437,7 +2444,7 @@ const adaptExecutionResult = async <TResult>(
     let label = output.label
     if (output.resolveLabel) {
       try {
-        label = normalizedText(output.resolveLabel(execution.data, value, fields || [])) || label
+        label = normalizedText(output.resolveLabel(execution.data, value, fields || [], locale)) || label
       } catch (error) {
         if (executionAuthoredAnalyticalOutput) continue
         throw createSelectionError(toolId, output.name, error)
@@ -2740,6 +2747,12 @@ export const defineClientTool = <
   const resolveTemporal = definition.temporal
     ? clientToolTemporalAuthoringDefinitions.get(definition.temporal)?.resolveArguments
     : undefined
+  // Keep the closed v1 argumentBinding wire object readable by older hosts.
+  const expands: Record<string, unknown> = {}
+  if (definition.effect.kind === 'READ' && definition.effect.cacheableWithinTurn) expands.cacheableWithinTurn = true
+  if (publishedConsumes.status === 'valid' && publishedConsumes.explicitArguments?.length) {
+    expands['x-explicit-resource-arguments'] = publishedConsumes.explicitArguments
+  }
   const compiled: AiClientToolDefinition<TContext> = {
     id,
     name: id,
@@ -2756,9 +2769,7 @@ export const defineClientTool = <
     output: { type: 'object' } as AiClientToolValueType,
     annotations: effect.annotations,
     risk: effect.risk,
-    ...(definition.effect.kind === 'READ' && definition.effect.cacheableWithinTurn
-      ? { expands: { cacheableWithinTurn: true } }
-      : {}),
+    ...(Object.keys(expands).length ? { expands } : {}),
     ...(effect.confirm ? { confirm: effect.confirm } : {}),
     ...contract,
     _meta: {

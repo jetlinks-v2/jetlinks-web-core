@@ -1,12 +1,15 @@
-﻿<template>
+<template>
   <div class="radio-button" :style="styles">
-    <div v-for="item in options" @click="onClick(item)"  class="radio-button-item" :class="{'active': myValue === item.value }">
+    <div v-for="item in options" :key="item.value" @click="onClick(item)"  class="radio-button-item" :class="{'active': myValue === item.value }">
       {{ item.label }}
     </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { computed, ref, watch, type PropType } from 'vue'
+import type { Choice } from '../../hooks/shared/useChoiceState'
+
 defineOptions({
   name: 'RadioButton',
 })
@@ -17,7 +20,7 @@ const props = defineProps({
     default: undefined
   },
   options: {
-    type: Array,
+    type: Array as PropType<Choice[]>,
     default: () => []
   },
   columns: {
@@ -26,7 +29,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:value'])
+const emit = defineEmits(['update:value', 'select'])
 
 const myValue = ref(props.value)
 
@@ -36,7 +39,7 @@ const styles = computed(() => {
   }
 })
 
-const onClick = (record) => {
+const onClick = (record: Choice) => {
   if (myValue.value !== record.value) {
     myValue.value = record.value
     emit('update:value', record.value)

@@ -40,7 +40,16 @@ const storage = () => {
 }
 
 // Mount the production login, password form and login hooks; replace HTTP and component-library primitives.
-const fixture = async (t, { pathname = '/ht_device/', environment = 'saas', page = false, front = {}, base = '/' } = {}) => {
+const fixture = async (t, {
+  pathname = '/ht_device/',
+  environment = 'saas',
+  page = false,
+  front = {},
+  base = '/',
+  providers = [{ id: 'mobile' }, { id: 'email' }],
+  bindings = [{ id: 'enterprise', name: '企业 SSO', provider: 'oauth2' }],
+  realCodeLogin = false,
+} = {}) => {
   const previous = Object.fromEntries(['window', 'location', 'localStorage', 'sessionStorage'].map(key => [key, globalThis[key]]))
   const location = { origin: 'https://runtime.example.com', pathname, hash: '#/login', replace: () => assert.fail('login must preserve its entry URL') }
   globalThis.location = location
@@ -58,12 +67,12 @@ const fixture = async (t, { pathname = '/ht_device/', environment = 'saas', page
   const api = {
     captchaConfig: () => response({ enabled: true, type: 'image', loginWithVerify: false }),
     encryptionConfig: () => response({ encrypt: { enabled: false } }),
-    getIdentityProviders: () => response([{ id: 'mobile' }, { id: 'email' }]),
-    bindInfoWithoutProjectContext: () => response([{ id: 'enterprise', name: '企业 SSO', provider: 'oauth2' }]),
+    getIdentityProviders: () => response(providers),
+    bindInfoWithoutProjectContext: () => response(bindings),
     codeUrlWithoutProjectContext: () => { calls.push({ type: 'captcha' }); return response({ key: 'image-key', base64: 'data:image/png;base64,dGVzdA==' }) },
     loginWithoutProjectContext: data => { calls.push({ type: 'login', data }); return response({ token: 'new-token' }) },
-    identityRequest: data => { calls.push({ type: 'identity', data }); return response({ intervalSeconds: 60 }) },
-    identityConfirm: () => response({ token: 'identity-token' }),
+    identityRequest: data => { calls.push({ type: 'identity', data }); return response({ intervalSeconds: 60, requestId: 'request', token: 'challenge', context: { channel: data.provider } }) },
+    identityConfirm: data => { calls.push({ type: 'confirm', data }); return response({ token: 'identity-token' }) },
   }
   const control = type => Vue.defineComponent({
     inheritAttrs: false, props: ['value'], emits: ['update:value'],
@@ -71,7 +80,10 @@ const fixture = async (t, { pathname = '/ht_device/', environment = 'saas', page
       return () => Vue.h('input', { ...attrs, type, value: props.value, onInput: event => emit('update:value', event.target.value) }, slots.addonAfter?.())
     },
   })
-  const box = tag => Vue.defineComponent({ setup: (_props, { slots }) => () => Vue.h(tag, slots.default?.()) })
+  const box = tag => Vue.defineComponent({
+    inheritAttrs: false,
+    setup: (_props, { attrs, slots }) => () => Vue.h(tag, attrs, slots.default?.()),
+  })
   const ui = {
     Form: Vue.defineComponent({ props: ['model', 'rules'], emits: ['finish'], setup: (_props, { emit, slots }) => () => Vue.h('form', { onSubmit: () => emit('finish') }, slots.default?.()) }),
     FormItem: box('form-item'), Input: control('text'), InputPassword: control('password'),
@@ -86,7 +98,8 @@ const fixture = async (t, { pathname = '/ht_device/', environment = 'saas', page
     '@jetlinks-web-core/utils/consts': { langKey: 'lang', ruleEditorKey: 'rule-lang' },
     '@jetlinks-web/utils': { encrypt: value => value, onlyMessage() {}, LocalStore: { set() {} } },
     '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => environment ? pathname.split('/').filter(Boolean)[0] || '' : '' },
-    '@jetlinks-web-core/utils/sso-icon': { resolveSsoIcon: () => '/sso.svg' },
+    '@jetlinks-web-core/utils/request-context': { getApplicationAccessContext: () => ({ apiUrl: '/current-api' }) },
+    '@jetlinks-web/constants': { TOKEN_KEY_URL: ':token' },
     '@jetlinks-web-core/components/Captcha': box('captcha'),
     '@jetlinks-web/hooks': {
       useRequest(fn, options = {}) {
@@ -115,7 +128,7 @@ const fixture = async (t, { pathname = '/ht_device/', environment = 'saas', page
     new Function('require', 'module', 'exports', code)(name => {
       if (name in dependencies) return dependencies[name]
       if (name.endsWith('/useLoginSuccess') || name === './useLoginSuccess') return { useLoginSuccess: () => ({ handleLoginSuccess: async (...args) => successes.push(args) }) }
-      if (name.endsWith('/CodeLogin.vue')) return Vue.defineComponent({ props: ['type'], setup: props => () => Vue.h('code-login', { type: props.type }) })
+      if (name.endsWith('/CodeLogin.vue') && !realCodeLogin) return Vue.defineComponent({ props: ['providers', 'type'], setup: props => () => Vue.h('code-login', { providers: props.providers, type: props.type }) })
       if (name.endsWith('/WechatScanLogin.vue') || name.endsWith('/MobileWechatLogin.vue')) return box('wechat')
       if (name.endsWith('.png')) return '/login-image.png'
       if (name.startsWith('@jetlinks-web-core/')) return load(resolve(root, 'src', `${name.slice('@jetlinks-web-core/'.length)}.ts`))
@@ -173,7 +186,7 @@ for (const entry of [
     assert.ok(f.all().some(element => element.type === 'h2' && element.text === messages['Login.passwordTitle']))
     assert.equal(f.calls.filter(call => call.type === 'captcha').length, 1)
     assert.ok(f.all().some(element => element.type === 'img' && element.props.src.startsWith('data:image/')))
-    assert.ok(f.all().some(element => element.props['aria-label'] === messages['Login.mobileMethod']))
+    assert.ok(f.all().some(element => element.props['aria-label'] === messages['Login.codeTab']))
     const redirect = f.redirect()
     f.route.value = { fullPath: '/login?redirect=%2Foverview' }
     await flush()
@@ -182,18 +195,103 @@ for (const entry of [
   })
 }
 
+test('login background and SSO icon use the current API before sign-in without changing public URLs', async t => {
+  const background = 'http://old.example/proxy/file/login.jpg?accessKey=a%2Bb'
+  const ssoLogo = 'http://old.example/file/provider.png'
+  const bindings = [{ id: 'enterprise', name: 'SSO', provider: 'oauth2', logoUrl: ssoLogo }]
+  const f = await fixture(t, { page: true, front: { background }, bindings })
+  const layout = f.all().find(element => element.props.class?.includes('login-container'))
+  const expected = url => '/current-api/file/_read?' + new URLSearchParams({ url })
+  assert.equal(layout.props.style['--login-bg-image'], 'url("' + expected(background) + '")')
+  assert.ok(f.all().some(element => element.type === 'img' && element.props.src === expected(ssoLogo)))
+  assert.equal(f.system.systemInfo.front.background, background)
+  assert.equal(f.calls.some(call => call.type === 'login'), false)
+})
+
 test('switching login methods keeps the project entry and its saved redirect', async t => {
-  const f = await fixture(t)
+  const f = await fixture(t, {
+    bindings: [
+      { id: 'wx-main', name: '主公众号', provider: 'wechat-official-account', config: { appId: 'wx123' } },
+      { id: 'enterprise', name: '企业 SSO', provider: 'oauth2' },
+    ],
+  })
   const redirect = f.redirect()
-  f.all().find(element => element.props['aria-label'] === messages['Login.mobileMethod']).props.onClick()
+  f.all().find(element => element.props['aria-label'] === messages['Login.codeTab']).props.onClick()
   await flush()
-  assert.ok(f.all().some(element => element.type === 'code-login' && element.props.type === 'mobile'))
+  assert.ok(f.all().some(element => element.type === 'code-login' && element.props.providers?.mobile && element.props.providers?.email))
+  f.all().find(element => element.props['aria-label'] === messages['Login.wechatScanAction']).props.onClick()
+  await flush()
+  assert.ok(f.all().some(element => element.type === 'wechat'))
   f.all().find(element => element.type === 'button' && element.props.class === 'back-button').props.onClick()
   await flush()
   assert.equal(f.all().filter(element => element.type === 'form').length, 1)
   assert.equal(f.redirect(), redirect)
   assert.equal(location.pathname, '/ht_device/')
 })
+
+test('code login auto-detects mobile and email providers and submits the resolved provider', async t => {
+  const f = await fixture(t, { realCodeLogin: true })
+  f.all().find(element => element.props['aria-label'] === messages['Login.codeTab']).props.onClick()
+  await flush()
+
+  const identityInput = f.all().find(element => element.type === 'input' && element.props.name === 'login-identity')
+  identityInput.props.onInput({ target: { value: '13800138000' } })
+  await flush()
+  const sendBtn = f.all().find(element => element.type === 'button' && element.props.class?.includes('code-btn'))
+  sendBtn.props.onClick()
+  await flush()
+  assert.deepEqual(f.calls.find(call => call.type === 'identity')?.data, { provider: 'mobile', identity: '13800138000' })
+
+  identityInput.props.onInput({ target: { value: 'ops@jetlinks.cn' } })
+  await flush()
+  sendBtn.props.onClick()
+  await flush()
+  const identityCalls = f.calls.filter(call => call.type === 'identity')
+  assert.deepEqual(identityCalls.at(-1)?.data, { provider: 'email', identity: 'ops@jetlinks.cn' })
+})
+
+test('code login submits the current challenge and does not send an expired one', async t => {
+  const f = await fixture(t, { realCodeLogin: true })
+  f.all().find(element => element.props['aria-label'] === messages['Login.codeTab']).props.onClick()
+  await flush()
+  const enter = (name, value) => f.all().find(element => element.props.name === name).props.onInput({ target: { value } })
+  enter('login-identity', 'ops@jetlinks.cn')
+  await flush()
+  f.all().find(element => element.type === 'button' && element.props.class?.includes('code-btn')).props.onClick()
+  await flush()
+  enter('login-code', '123456')
+  await flush()
+  const submit = () => f.all().find(element => element.type === 'form').props.onSubmit()
+  const challenge = sessionStorage.getItem('identity')
+  sessionStorage.removeItem('identity')
+  submit()
+  await flush()
+  assert.equal(f.calls.some(call => call.type === 'confirm'), false)
+  sessionStorage.setItem('identity', challenge)
+  submit()
+  await flush()
+  assert.deepEqual(f.calls.filter(call => call.type === 'confirm').map(call => call.data), [{
+    requestId: 'request', token: 'challenge', context: { channel: 'email' }, params: { code: '123456' }, provider: 'email',
+  }])
+  assert.deepEqual(f.successes, [['identity-token', { username: undefined }]])
+})
+
+for (const [count, expectedLayout] of [[0, null], [1, '1'], [2, '2'], [3, '3'], [5, 'more']]) {
+  test(`other login methods adapt centered grid layout for ${count} SSO bindings`, async t => {
+    const bindings = Array.from({ length: count }, (_, idx) => ({
+      id: `sso-${idx + 1}`,
+      name: `SSO-${idx + 1}`,
+      provider: 'oauth2',
+    }))
+    const f = await fixture(t, { bindings })
+    const list = f.all().find(element => element.props.class === 'method-list')
+    if (expectedLayout === null) {
+      assert.equal(list, undefined)
+    } else {
+      assert.equal(list?.props['data-layout'], expectedLayout)
+    }
+  })
+}
 
 for (const username of ['operator', 'operator@ht_device']) {
   test(`unified password login submits ${username} with its image verification`, async t => {

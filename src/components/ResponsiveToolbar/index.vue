@@ -31,7 +31,7 @@ watch(docked, value => emit('docked-change', value), { immediate: true })
 </script>
 <style scoped>
 .responsive-toolbar { position:relative; z-index:10; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; width:100%; min-width:0; container-type:inline-size; }
-.responsive-toolbar.is-undocked { flex:none; padding:12px 16px; border-bottom:1px solid var(--line); box-sizing:border-box; }
+.responsive-toolbar.is-undocked { flex:none; padding:var(--responsive-toolbar-undocked-padding, 12px 16px); box-sizing:border-box; }
 .responsive-toolbar__context, .responsive-toolbar__leading, .responsive-toolbar__actions, .responsive-toolbar__utilities { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
 .responsive-toolbar__context, .responsive-toolbar__utilities { flex:none; width:max-content; }
 .responsive-toolbar__context.is-hidden, .responsive-toolbar__utilities.is-hidden { position:absolute; visibility:hidden; pointer-events:none; }

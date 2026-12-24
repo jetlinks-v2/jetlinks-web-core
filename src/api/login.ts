@@ -1,6 +1,8 @@
 import { Request, ndJson, request, type NdJsonRequestConfig } from '@jetlinks-web/core'
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 import { getToken } from '@jetlinks-web/utils'
 import { beginLogoutRequest } from '@jetlinks-web-core/router/login-transition'
+import { bindingRequest, type BindingContext } from './system/bind'
 
 // 登录前尚未确认项目身份，URL 中的应用 ID 不能作为租户域名发送。
 const loginRequestConfig = { projectContext: false, tenantDomain: false } as const
@@ -24,6 +26,11 @@ export const logout = async () => {
     complete(response.success === true)
     return response
   } catch (error) {
+    // 注销时服务端会话已经结束，不能让并发 401 恢复退出前页面。
+    if ((error as { response?: { status?: number } } | null)?.response?.status === 401) {
+      complete(true)
+      return { success: true }
+    }
     complete(false)
     throw error
   }
@@ -32,31 +39,43 @@ export const logout = async () => {
 /**
  * 获取验证码
  */
-export const codeUrl = () => request.get<{ base64: string, key: string }>(`/authorize/captcha/image?width=130&height=30`, {}, loginRequestConfig)
+const imageUrl = '/authorize/captcha/image?width=130&height=30'
+type CaptchaImage = { base64: string; key: string }
+export const codeUrl = (context?: BindingContext) => context
+  ? bindingRequest<CaptchaImage>(context, imageUrl)
+  : codeUrlWithoutProjectContext()
 
 /**
  * 登录加密信息
  * @returns
  */
-export const encryptionConfig = () => request.get(`/authorize/login/configs`, {}, loginRequestConfig)
+export const encryptionConfig = (context?: BindingContext) => context
+  ? bindingRequest<{ encrypt?: { enabled: boolean; publicKey: string; id: string } }>(context, '/authorize/login/configs')
+  : request.get('/authorize/login/configs', {}, loginRequestConfig)
 
 /**
  * 验证码配置
  * @returns
  */
-export const captchaConfig = () => request.get(`/authorize/captcha/config`, {}, loginRequestConfig)
+export const captchaConfig = (context?: BindingContext) => context
+  ? bindingRequest<{ enabled: boolean }>(context, '/authorize/captcha/config')
+  : request.get('/authorize/captcha/config', {}, loginRequestConfig)
 
 
 /**
  * 登录
  * @returns
  */
-export const authLogin = (data: any) => request.post(`/authorize/login`, data, loginRequestConfig)
+export const authLogin = (data: any, context?: BindingContext) => context
+  ? bindingRequest<{ token: string }>(context, '/authorize/login', data)
+  : request.post('/authorize/login', data, loginRequestConfig)
 
 /**
  * 获取当前登录用户信息
  */
-export const userDetail = () => request.get<any>('/user/detail')
+export const userDetail = (context?: BindingContext) => context
+  ? bindingRequest<{ username: string; name?: string; avatar?: string }>(context, '/user/detail')
+  : request.get('/user/detail')
 
 /**
  * 查询初始化配置信息
@@ -77,7 +96,8 @@ export const bindInfo = () => request.get(`/application/sso/_all`, {}, loginRequ
 
 export const getOAuth2 = (params: any) => request.get('/oauth2/authorize', params)
 
-export const initApplication = (clientId: string | number) => request.get<{name: string}>(`/application/${clientId}/info`)
+export const initApplication = (clientId: string | number): Promise<AxiosResponseRewrite<{ name: string }>> =>
+  request.get(`/application/${clientId}/info`)
 
 // ---------------------------------------------------------------------------
 // 运行时登录页（src/views/login/）专用端点
@@ -98,12 +118,8 @@ export const loginWithoutProjectContext = (data: any) =>
 /**
  * 获取图片验证码（不复用本地项目会话和租户头）
  */
-export const codeUrlWithoutProjectContext = () =>
-  request.get<{ base64: string; key: string }>(
-    `/authorize/captcha/image?width=130&height=30`,
-    {},
-    loginRequestConfig
-  )
+export const codeUrlWithoutProjectContext = (): Promise<AxiosResponseRewrite<CaptchaImage>> =>
+  request.get(imageUrl, {}, loginRequestConfig)
 
 /**
  * 获取支持的 SSO 应用（不复用本地项目会话和租户头）
@@ -141,7 +157,7 @@ export interface IdentityConfirmParams extends IdentityResponseResult {
  * 获取登录方式
  */
 export const getIdentityProviders = () =>
-  userIdentityRequest.get<IdentityProvider[]>(`/providers`, {}, loginRequestConfig)
+  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, loginRequestConfig)
 
 /**
  * 验证邮箱或者手机号等
@@ -155,6 +171,12 @@ export const identityRequest = (data: IdentityRequestParams) =>
 export const identityConfirm = (data: IdentityConfirmParams) =>
   userIdentityRequest.post<any>(`/login/_confirm`, data, loginRequestConfig)
 
+interface AsyncLoginEvent {
+  type?: string
+  message?: string
+  result?: Record<string, unknown> | string
+}
+
 /**
  * SSO 扫码异步登录（NDJSON 流）
  * @param appId SSO 应用 ID
@@ -164,7 +186,7 @@ export const scanLoginAsync = (appId: string, forBind = false) => {
   const query = forBind ? '?forBind=true' : ''
   // 登录后的账号绑定仍使用当前项目和应用上下文。
   const options: Partial<NdJsonRequestConfig> = forBind ? {} : loginRequestConfig
-  return ndJson.get(`/application/sso/${appId}/login/_async${query}`, undefined, options)
+  return ndJson.get<AsyncLoginEvent>(`/application/sso/${appId}/login/_async${query}`, undefined, options)
 }
 
 export interface ApplicationSsoLoginResult {

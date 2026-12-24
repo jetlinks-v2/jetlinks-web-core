@@ -1,3 +1,11 @@
+import { isPrivateDeployment } from './deployment'
+import {
+  createApplicationPathRuntimeHref,
+  getApplicationIdFromPathname,
+  normalizeBasePath,
+  normalizeProjectHashPath,
+} from './project-path'
+
 export const APPLICATION_SCOPE_HEADER = 'X-Asset-Scope'
 export const APPLICATION_SCOPE_QUERY_KEY = 'applicationScope'
 export const PROJECT_APPLICATION_SCOPE = '__jetlinks_project__'
@@ -87,7 +95,8 @@ const statusOf = (value: unknown) => {
   return Number.isFinite(status) ? status : undefined
 }
 
-export const isBusinessApplicationEndpointMissing = (value: unknown) => {
+/** 同时兼容请求异常和 HTTP 成功但业务失败的响应。 */
+export const hasBusinessApplicationStatus = (value: unknown, status: number) => {
   const source = value as {
     status?: unknown
     response?: {
@@ -98,10 +107,12 @@ export const isBusinessApplicationEndpointMissing = (value: unknown) => {
     }
   }
 
-  return statusOf(source?.status) === 404
-    || statusOf(source?.response?.status) === 404
-    || statusOf(source?.response?.data?.status) === 404
+  return statusOf(source?.status) === status
+    || statusOf(source?.response?.status) === status
+    || statusOf(source?.response?.data?.status) === status
 }
+
+export const isBusinessApplicationEndpointMissing = (value: unknown) => hasBusinessApplicationStatus(value, 404)
 
 export const selectApplicationScope = <T extends ApplicationIdentity>(
   applications: T[],
@@ -119,15 +130,13 @@ const hasApplicationId = (value: unknown): value is ApplicationIdentity => (
   isRecord(value) && typeof value.id === 'string' && !!value.id
 )
 
-export const normalizeBusinessApplications = <T extends ApplicationIdentity>(
+/** 启动时必须区分查询异常和有效空名单，后者才表示服务端没有返回可选应用。 */
+export const parseBusinessApplications = <T extends ApplicationIdentity>(
   response: unknown,
-): T[] => {
+): T[] | undefined => {
+  if (!isRecord(response) || response.success === false || Number(response.status) >= 400) return
   if (Array.isArray(response)) {
     return response.filter(hasApplicationId) as T[]
-  }
-
-  if (!isRecord(response)) {
-    return []
   }
 
   const result = response.result
@@ -149,8 +158,13 @@ export const normalizeBusinessApplications = <T extends ApplicationIdentity>(
     return response.data.filter(hasApplicationId) as T[]
   }
 
-  return hasApplicationId(response) ? [response as T] : []
+  return hasApplicationId(response) ? [response as T] : undefined
 }
+
+/** 兼容只消费可选项的调用方，异常响应不提供任何可选应用。 */
+export const normalizeBusinessApplications = <T extends ApplicationIdentity>(response: unknown): T[] => (
+  parseBusinessApplications<T>(response) ?? []
+)
 
 const trimUrlEnd = (value: string) => value.endsWith('/') ? value.slice(0, -1) : value
 
@@ -161,7 +175,7 @@ export const createApplicationCodeUrl = (
   const code = normalizeApplicationScope(applicationCode).replace(/^\/+|\/+$/g, '')
   if (!code) return ''
 
-  return new URL(`/${encodeURIComponent(code)}`, baseUrl).toString()
+  return new URL(`/app/${encodeURIComponent(code)}/`, baseUrl).toString()
 }
 
 export const resolveApplicationAccessUrl = (
@@ -204,6 +218,9 @@ export const getApplicationScopeFromLocation = (
     return scope || undefined
   }
 
+  const applicationId = getApplicationIdFromPathname(location.pathname || '')
+  if (applicationId) return applicationId
+
   if (location.pathname !== undefined
     && storage.getItem(APPLICATION_SCOPE_ENTRY_KEY) !== location.pathname) return undefined
   return normalizeApplicationScope(storage.getItem(APPLICATION_SCOPE_STORAGE_KEY)) || undefined
@@ -217,6 +234,8 @@ export const resolveApplicationRuntimeEntry = (
   location: RouteQueryLocation = window.location,
   storage: ApplicationScopeStorage = window.sessionStorage,
 ): ApplicationRuntimeEntry => {
+  const applicationId = getApplicationIdFromPathname(location.pathname || '')
+  if (!subApp && applicationId) return { type: 'application', applicationId }
   if (subApp || !projectRuntime) return { type: projectRuntime ? 'project' : 'tenant' }
 
   const queryScope = getRouteQueryParam(location, APPLICATION_SCOPE_QUERY_KEY)
@@ -253,7 +272,14 @@ export const applyApplicationScopeHeaders = (
   const scopeKeys = Object.keys(headers).filter(key => key.toLowerCase() === APPLICATION_SCOPE_HEADER.toLowerCase())
   const explicitHeader = scopeKeys.map(key => headers[key]).find(value => typeof value === 'string' && value.trim())
   scopeKeys.forEach(key => delete headers[key])
-  if (applicationScope === false || projectContext === false || isProjectApplicationScope(applicationScope)) return
+  if (applicationScope === false || isProjectApplicationScope(applicationScope)) return
+  if (projectContext === false) {
+    // 关闭项目上下文时仅保留调用方显式指定的非应用范围。
+    if (typeof explicitHeader === 'string' && /^(?!business_application:)[a-z][a-z0-9_-]*:.+/.test(explicitHeader)) {
+      headers[APPLICATION_SCOPE_HEADER] = explicitHeader
+    }
+    return
+  }
 
   if (applicationScope) {
     headers[APPLICATION_SCOPE_HEADER] = getApplicationScopeHeader(applicationScope)
@@ -299,6 +325,19 @@ export const setApplicationScope = (
   }
   storage.removeItem(APPLICATION_SCOPE_STORAGE_KEY)
   storage.removeItem(APPLICATION_SCOPE_ENTRY_KEY)
+}
+
+/** 私有化安装目录固定，只有此时需要通过 hash 查询参数携带应用身份。 */
+export const createApplicationRuntimeHref = (applicationId: string, path = '/') => {
+  if (!isPrivateDeployment()) return createApplicationPathRuntimeHref(applicationId, path)
+
+  const base = normalizeBasePath(import.meta.env.BASE_URL)
+  const normalized = normalizeProjectHashPath(path)
+  const queryIndex = normalized.indexOf('?')
+  const route = queryIndex < 0 ? normalized : normalized.slice(0, queryIndex)
+  const query = new URLSearchParams(queryIndex < 0 ? '' : normalized.slice(queryIndex + 1))
+  query.set(APPLICATION_SCOPE_QUERY_KEY, applicationId)
+  return `${base}#${route}?${query}`
 }
 
 export const createApplicationScopeUrl = (

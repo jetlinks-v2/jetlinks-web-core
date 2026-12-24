@@ -43,7 +43,7 @@ const expanded = ref<string[]>([])
           {{ $t('PersonalToken.empty.create') }}
         </j-permission-button>
       </div>
-      <a-spin v-if="loading" class="personal-token__loading" />
+      <slot v-if="loading" name="loading"><a-spin class="personal-token__loading" /></slot>
       <a-list v-else-if="tokenGroups.active.length" :data-source="tokenGroups.active" bordered class="personal-token__list">
         <template #renderItem="{ item: token }"><TokenCard :token="token" :busy="deleting === token.id" @view="handleView" @delete="handleDelete" /></template>
       </a-list>

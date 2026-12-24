@@ -98,7 +98,7 @@ const mountFilter = (initialProps = {}, storage = new Map()) => {
   const instance = app._instance.subTree.component
   let stopped = false
   return {
-    props, changes, models, timers, state: instance.setupState, api: instance.exposed,
+    props, changes, models, timers, state: vue.proxyRefs(instance.setupState.editor), api: instance.exposed,
     drain: () => { const tasks = [...timers.values()]; timers.clear(); tasks.forEach(task => task.fn()) },
     stop: () => {
       if (stopped) return
@@ -809,6 +809,29 @@ test('same-turn external changes coalesce, incomplete edits stay quiet and manua
   } finally { h.stop() }
 })
 
+test('closing a cleared multi-select submits the remaining conditions exactly once', async () => {
+  const selected = { column: 'status', termType: 'in', value: [0] }
+  const h = mountFilter({ modelValue: [url('/kept'), selected] })
+  try {
+    await vue.nextTick()
+    const term = h.state.termsModel.find(item => item.column === 'status')
+    const change = value => h.state.onApplyPanelValue(term.key, { ...selected, value }, { close: false, allowEmpty: true })
+    change([])
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0)
+    change([0])
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0, 'reselecting before closing leaves the applied query unchanged')
+    change([])
+    await vue.nextTick()
+    h.state.onValuePanelOpenChange(term.key, false)
+    await vue.nextTick()
+    assert.equal(h.changes.length, 1)
+    assert.deepEqual(h.changes[0].terms.map(({ column, value }) => [column, value]), [['url', '/kept']])
+    assert.equal(h.timers.size, 0)
+  } finally { h.stop() }
+})
+
 test('switching a nullary condition to a comparison retains the draft until its value is complete', async () => {
   const h = mountFilter({ modelValue: [{ column: 'count', termType: 'isnull' }] })
   try {
@@ -1220,4 +1243,21 @@ test('set rows render the existing scalar editor with its field props and never 
     assert.deepEqual(controls.map(control => control.props.value), ['001', 'a b', '0'])
     assert.ok(controls.every(control => control.type === 'a-input'))
   } finally { app.unmount() }
+})
+
+test('a stale option result cannot replace the new field context with the same column key', async () => {
+  let finish
+  const pending = new Promise(resolve => { finish = resolve })
+  const original = { dataIndex: 'org', title: '组织', search: { type: 'select', options: () => pending } }
+  const next = { dataIndex: 'org', title: '新组织', search: { type: 'select', options: [{ value: 1, label: '新名称' }] } }
+  const view = mountFilter({ fields: [original] })
+  try {
+    const load = view.state.createOptionsLoader(original)
+    view.props.fields = [next]
+    await vue.nextTick()
+    await view.state.createOptionsLoader(next)
+    finish([{ value: 1, label: '旧名称' }])
+    await load
+    assert.equal(view.state.getOptionLabel(next, 1), '新名称')
+  } finally { view.stop() }
 })

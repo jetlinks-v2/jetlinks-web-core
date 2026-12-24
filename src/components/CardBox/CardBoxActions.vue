@@ -31,7 +31,7 @@
           @click="(event: MouseEvent) => item.onClick?.(value, event)"
         >
           <AIcon v-if="item.key === 'delete'" type="DeleteOutlined" />
-          <AIcon v-else-if="item !== primaryAction" :type="handleFuncValue(item.icon, value)" />
+          <AIcon v-else-if="item !== primaryAction" :type="actionIcon(item.icon, value)" />
           <span v-if="layout === 'split' || item.key !== 'delete'">
             {{ handleFuncValue(item.text, value) }}
           </span>
@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
-import { handleFuncValue } from '@jetlinks-web-core/components/CrudTable/utils'
+import { actionIcon, handleFuncValue } from '../../utils/action-value'
 import type { CardBoxAction, CardBoxActionButtonType, CardBoxActionKey, CardBoxActionLayout } from './types'
 
 const props = defineProps({

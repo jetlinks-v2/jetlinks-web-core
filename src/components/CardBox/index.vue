@@ -42,7 +42,7 @@
                   :width="80"
                   :height="80"
                   v-if="imgUrl"
-                  :src="imgUrl"
+                  :src="getFileReadUrl(imgUrl)"
               />
             </slot>
           </div>
@@ -95,7 +95,8 @@
 </template>
 
 <script setup lang="ts">
-import {getHexColor} from '@jetlinks-web/components/es/BadgeStatus/color';
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
+import {getHexColor} from '@jetlinks-web-core/components/base/BadgeStatus/color';
 import {useSlots, type PropType} from 'vue';
 import i18n from '@jetlinks-web-core/locales';
 import { cardAppearanceProps, useCardAppearanceStyle } from './appearance';
@@ -105,7 +106,6 @@ import type { CardBoxAction, CardBoxActionKey, CardBoxActionLayout } from './typ
 defineOptions({ name: 'CardBox' })
 
 type EmitProps = {
-  // (e: 'update:modelValue', data: Record<string, any>): void;
   (e: 'click', data: Record<string, any>): void;
 };
 
@@ -166,22 +166,12 @@ const props = defineProps({
     type: String
   },
   contentList: {
-    type: Array,
-    default: []
+    type: Array as PropType<Array<{ text?: string; value?: unknown }>>,
+    default: () => []
   }
 });
 
 const appearanceStyle = useCardAppearanceStyle(() => props.backgroundOpacity);
-
-const getBackgroundColor = (code: string) => {
-  const _color1 = getHexColor(code, 0.03);
-  const _color2 = getHexColor(code, 0);
-  return `linear-gradient(
-                188.4deg,
-                ${_color1} 30%,
-                ${_color2} 80%
-            )`;
-};
 
 const handleClick = () => {
   emit('click', props.value);

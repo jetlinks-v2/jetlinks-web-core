@@ -5,14 +5,14 @@
       <span class="model-count" role="status">{{ state.filtering?t('ThingModelEditor.searchCount',{count:state.count,total:state.total}):t('ThingModelEditor.count',{count:state.total}) }}</span>
     </div>
     <div class="model-toolbar-actions">
-      <a-button v-if="!state.empty && context.canAdd && !context.readonly" type="text" class="model-add" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="emit('add')"><template #icon><AIcon type="PlusOutlined" /></template><span class="model-add-full">{{ t(`ThingModelEditor.add.${context.kind}`) }}</span><span class="model-add-short">{{ t('ThingModelEditor.addShort') }}</span></a-button>
+      <a-button v-if="!state.empty && context.canAdd && !context.readonly" type="default" class="model-add" :aria-label="t(`ThingModelEditor.add.${context.kind}`)" @click="emit('add')"><template #icon><AIcon type="PlusOutlined" /></template><span class="model-add-full">{{ t(`ThingModelEditor.add.${context.kind}`) }}</span><span class="model-add-short">{{ t('ThingModelEditor.addShort') }}</span></a-button>
       <a-dropdown v-if="$slots['import-options'] && !context.readonly" :trigger="['click']">
-        <a-button type="text" class="model-import" :aria-label="t('ThingModelEditor.import')" :title="t('ThingModelEditor.import')"><AIcon class="model-import-icon" type="ImportOutlined" /><span class="model-import-label">{{ t('ThingModelEditor.import') }}</span><AIcon type="DownOutlined" /></a-button>
+        <a-button type="default" class="model-import" :aria-label="t('ThingModelEditor.import')" :title="t('ThingModelEditor.import')"><AIcon class="model-import-icon" type="ImportOutlined" /><span class="model-import-label">{{ t('ThingModelEditor.import') }}</span><AIcon type="DownOutlined" /></a-button>
         <template #overlay><a-menu><slot name="import-options" /></a-menu></template>
       </a-dropdown>
       <slot name="toolbar" :is-fullscreen="state.fullscreen" :toggle-fullscreen="()=>emit('fullscreen')" />
       <a-dropdown :trigger="['click']">
-        <a-button type="text" :aria-label="t('ThingModelEditor.modelActions')"><template #icon><AIcon type="MoreOutlined" /></template></a-button>
+        <a-button type="default" :aria-label="t('ThingModelEditor.modelActions')"><template #icon><AIcon type="MoreOutlined" /></template></a-button>
         <template #overlay><a-menu>
           <a-menu-item v-if="context.kind==='properties' && context.canAdd && !context.readonly" @click="emit('addGroup')"><AIcon type="FolderAddOutlined" />{{ t('ThingModelEditor.addGroup') }}</a-menu-item>
           <slot name="more-options" />
@@ -20,7 +20,7 @@
           <a-menu-item @click="showKeyboardHelp"><AIcon type="QuestionCircleOutlined" />{{ t('ThingModelEditor.shortcuts') }}</a-menu-item>
         </a-menu></template>
       </a-dropdown>
-      <a-button class="model-fullscreen" type="text" :aria-label="t('ThingModelEditor.fullscreen')" @click="emit('fullscreen')"><template #icon><AIcon :type="state.fullscreen?'FullscreenExitOutlined':'FullscreenOutlined'" /></template></a-button>
+      <a-button class="model-fullscreen" type="default" :aria-label="t('ThingModelEditor.fullscreen')" @click="emit('fullscreen')"><template #icon><AIcon :type="state.fullscreen?'FullscreenExitOutlined':'FullscreenOutlined'" /></template></a-button>
       <div v-if="!context.readonly && (!state.empty || state.dirty)" class="model-primary-action"><slot name="primary-action" /></div>
     </div>
   </div>
@@ -53,7 +53,6 @@ function showKeyboardHelp() {
 .model-toolbar-actions {display:flex;align-items:center;gap:4px;flex:none;margin-inline-start:auto}
 .model-toolbar :deep(.ant-btn) {height:32px;flex-shrink:0}
 .model-toolbar :deep(.ant-btn-icon-only) {width:32px;padding:0}
-.model-toolbar-actions > :deep(.ant-btn-text) {padding-inline:8px}
 .model-toolbar-actions > :deep(.ant-btn-icon-only) {padding:0}
 .model-import :deep(.anticon:last-child) {font-size:10px}
 .model-import-icon {display:none;font-size:14px}

@@ -10,7 +10,7 @@ import type { ContactVerificationState } from '../../types'
 export function useContactDialog(provider: IdentityProvider, verificationState: Ref<ContactVerificationState>, pendingConfirmation?: Ref<string>) {
   const { t } = useI18n()
   const contact = useContactInfo({ prefill: false })
-  const field = provider === 'mobile' ? 'telephone' : 'email'
+  const field: 'telephone' | 'email' = provider === 'mobile' ? 'telephone' : 'email'
   const value = toRef(contact.contactForm, field)
   const verificationReady = computed(() => verificationState.value === 'ready')
   const binding = useIdentityBinding(provider, verificationReady, value)

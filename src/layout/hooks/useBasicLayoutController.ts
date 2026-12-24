@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch, watchEffect, type ComputedRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMediaQuery, useWindowScroll } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { useResponsiveLayoutDimensions } from '@jetlinks-web-core/hooks'
@@ -11,51 +11,25 @@ import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
 import { useGlobalHomeAgent } from '@jetlinks-web-core/layout/components/AiChat/useGlobalHomeAgent'
 import {
-  PROJECT_SETTINGS_MENU_CODE,
   PROJECT_SETTINGS_ROUTE_NAME,
 } from '../navigation.constants'
 import type { BasicLayoutVariant } from '../runtime/layoutVariant'
 import { filterMenusByKeyword } from '../utils/menuSearch'
 import { renderPrimaryMenuGroup } from '../utils/projectMenuRender'
 import { getProjectSidebarOpenKeys } from '../utils/projectSidebarOpenKeys'
+import {
+  getBreadcrumbSelectedPaths,
+  getLayoutMicroApp,
+  getRouteLayoutClassName,
+  type PrimaryMenuClickEvent,
+} from './basicLayoutHelpers'
 import { getMenuKey, useProjectNavigation } from './useProjectNavigation'
 import { provideProjectSecondaryMenu } from './useProjectSecondaryMenu'
 import { useProjectSecondaryMenuExtensions } from './useProjectSecondaryMenuExtensions'
 
-type ProjectBreadcrumbRoute = {
-  path?: string
-}
-
-type PrimaryMenuClickEvent = {
-  key: string | number
-  item?: {
-    path?: string
-    key?: string | number
-  }
-}
-
-type LayoutMicroAppData = {
-  layoutType?: unknown
-}
-
-type LayoutMicroApp = {
-  addDataListener?: (
-    listener: (data: LayoutMicroAppData) => void,
-    autoTrigger?: boolean,
-  ) => void
-  getGlobalData?: () => {
-    api?: {
-      routerFallback?: () => void
-    }
-  }
-}
-
-const getLayoutMicroApp = () => (
-  (window as Window & { microApp?: LayoutMicroApp }).microApp
-)
-
 export const useBasicLayoutController = (
   layoutVariant: ComputedRef<BasicLayoutVariant>,
+  getLayoutMenus?: () => RouteRecordRaw[] | undefined,
 ) => {
   const router = useRouter()
   const route = useRoute()
@@ -92,14 +66,7 @@ export const useBasicLayoutController = (
 
   const themeLayout = computed(() => themeStyleToken.value.layout)
   const menuVariant = computed(() => themeLayout.value?.menuVariant || 'classic')
-  const routeLayoutClassName = computed(() => {
-    const className = [...route.matched]
-      .reverse()
-      .find(record => record.meta.layoutClassName)
-      ?.meta.layoutClassName
-
-    return typeof className === 'string' ? className : ''
-  })
+  const routeLayoutClassName = computed(() => getRouteLayoutClassName(route))
   const headerScrolled = computed(() => scrollY.value > 0)
   const showMenuSearch = computed(() => !!themeLayout.value?.showMenuSearch && !state.collapsed)
   const narrow = useMediaQuery('(max-width: 767px)')
@@ -121,7 +88,7 @@ export const useBasicLayoutController = (
 
   const isProjectLayout = computed(() => layoutVariant.value === 'project')
   const isProjectWorkspaceHome = computed(() => isProjectLayout.value && isWorkspaceHomePath(route.path))
-  const projectAppMenus = computed(() => menuStore.siderMenus)
+  const projectAppMenus = computed(() => getLayoutMenus?.() ?? menuStore.siderMenus)
 
   const filteredSiderMenus = computed(() => filterMenusByKeyword(
     projectAppMenus.value,
@@ -135,7 +102,6 @@ export const useBasicLayoutController = (
     primarySelectedKeys,
     projectSidebarMenus,
     projectSidebarSelectedKeys,
-    mixSelectedKeys,
     projectMixSelectedKeys,
     topSelectedKeys,
     secondaryItems,
@@ -178,12 +144,12 @@ export const useBasicLayoutController = (
         ? projectMixSelectedKeys.value
         : topSelectedKeys.value
     }
-    if (layoutMode.value === 'mix') return mixSelectedKeys.value
+    if (layoutMode.value === 'mix') return projectMixSelectedKeys.value
     return layoutMode.value === 'top' ? topSelectedKeys.value : primarySelectedKeys.value
   })
-  // 项目端 side/mix 保留完整树，让二、三级菜单在同一左侧导航内展开。
+  // mix/top 均需保留完整树，确保顶部一级域与左侧多级菜单联动。
   const layoutMenuData = computed(() => (
-    layoutMode.value === 'top' || isProjectLayout.value
+    layoutMode.value === 'top' || layoutMode.value === 'mix' || isProjectLayout.value
       ? projectSidebarMenus.value
       : primaryMenus.value
   ))
@@ -251,7 +217,7 @@ export const useBasicLayoutController = (
   const visibleSecondaryItems = computed(() => {
     if (settingsActive.value) return settingsSecondaryItems.value
     if (pageSecondaryMenuActive.value) return pageSecondaryMenu.items.value
-    if (isProjectLayout.value) return []
+    if (isProjectLayout.value || layoutMode.value === 'mix') return []
     return layoutMode.value === 'top' ? [] : secondaryItems.value
   })
   const visibleSecondarySelectedKey = computed(() => {
@@ -275,7 +241,7 @@ export const useBasicLayoutController = (
 
   const config = computed(() => ({
     ...layoutConfig.value,
-    headerHeight: 52,
+    headerHeight: 56,
     siderWidth: 240,
     collapsedWidth: 76,
     fixSiderbar: !overlaySidebar.value,
@@ -323,14 +289,7 @@ export const useBasicLayoutController = (
   }, true)
 
   watchEffect(() => {
-    const paths = (
-      route.meta.breadcrumb || route.meta.breadcrumbCache || []
-    ) as ProjectBreadcrumbRoute[]
-    const selectedPaths = paths
-      .map(item => item.path)
-      .filter((path): path is string => !!path)
-
-    state.selectedKeys = selectedPaths
+    state.selectedKeys = getBreadcrumbSelectedPaths(route)
     if (route.query?.layout === 'false') state.pure = true
   })
 
@@ -351,6 +310,7 @@ export const useBasicLayoutController = (
     layoutModeOverride,
     layoutOpenKeys,
     layoutSelectedKeys,
+    navigationMenus: projectAppMenus,
     layoutType,
     layoutVariant,
     logoWidth,

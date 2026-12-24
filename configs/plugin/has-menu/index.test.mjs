@@ -247,6 +247,7 @@ test('Vite dev and production pipelines apply the transform before plugin-vue', 
   await writeFile(fixture, '<script setup lang="ts">const code = "alpha"</script><template><div v-has-menu="code" /></template>')
   const config = {
     configFile: false, root: temporary, logLevel: 'silent',
+    cacheDir: join(temporary, 'vite-cache'),
     optimizeDeps: { noDiscovery: true, include: [] },
     plugins: [hasMenuPlugin(), vuePlugin()],
   }

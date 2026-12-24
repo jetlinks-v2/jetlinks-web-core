@@ -3,6 +3,7 @@
     :open="open"
     :width="drawerWidth"
     :content-wrapper-style="wrapperStyle"
+    :root-class-name="fullscreen ? 'jl-drawer--fullscreen' : undefined"
     placement="right"
     :body-style="{ padding: 0, background: 'var(--bg)' }"
     :header-style="{ display: 'none' }"
@@ -27,7 +28,7 @@
           </slot>
         </div>
         <slot name="head-extra" />
-        <button class="close" type="button" @click="$emit('update:open', false)">
+        <button class="close" type="button" :aria-label="closeLabel" @click="$emit('update:open', false)">
           <AIcon type="CloseOutlined" />
         </button>
       </header>
@@ -46,7 +47,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import type { CSSProperties } from 'vue'
+import { useI18n } from 'vue-i18n'
 /**
  * JlDrawerShell —— 平台级抽屉骨架（v2.9 · 大 vision 需求开工前 C 阶段抽出）
  *
@@ -90,6 +93,15 @@ const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
   (e: 'submit'): void
 }>()
+
+let resolveCloseLabel = () => 'Close'
+try {
+  const { t } = useI18n()
+  resolveCloseLabel = () => t('components.DocumentHelp.close')
+} catch {
+  // Standalone test harnesses may mount JlDrawerShell without vue-i18n.
+}
+const closeLabel = computed(() => resolveCloseLabel())
 
 const viewportWidth = ref<number>(typeof window === 'undefined' ? 0 : window.innerWidth)
 
@@ -138,7 +150,7 @@ function onFormSubmit(e: Event) {
   align-items: center;
   gap: var(--space-3);
   padding: 0.9375rem 1rem;
-	background: linear-gradient(118deg, #fff, #fff 43%, #9bbfff);
+  background: var(--shell-surface-solid);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -178,10 +190,20 @@ function onFormSubmit(e: Event) {
   border-radius: var(--r-3);
   color: var(--ink-3);
   flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
 }
 .close:hover {
   background: var(--bg-sunken);
   color: var(--ink-1);
+}
+.close:active {
+  transform: scale(var(--press-scale-btn));
+}
+.close:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 .close :deep(svg) {
   width: 1rem;
@@ -195,6 +217,7 @@ function onFormSubmit(e: Event) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .drawer-foot {
   display: flex;

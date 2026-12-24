@@ -1,8 +1,22 @@
 import type { Component } from 'vue'
 
+export type RelationOperation = 'bind' | 'unbind' | 'transfer'
+
+export type ChangeObjectRelations = {
+  subjectType: string
+  relationId: string
+  relatedType: string
+  reverse: boolean
+  operation: RelationOperation
+  items: Array<{ subjectId: string; relatedIds: string[]; expectedRelatedIds?: string[] }>
+}
+
 /** 来源声明维护入口；扩展参数由对应维护组件解释，宿主不执行来源业务规则。 */
 export interface ObjectRelationMaintenance {
   provider: string
+  forward?: RelationOperation[]
+  reverse?: RelationOperation[]
+  maxBatchSize?: number
   [key: string]: unknown
 }
 

@@ -110,30 +110,33 @@ export const ensureSystemBulletinSubscription = (token: string) => {
   })
 }
 
-export const bootstrapSession = async (resolveDefaultEntry = true) => {
+export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatformIdentity = false) => {
   const userStore = useUserStore()
   const systemStore = useSystemStore()
   const applicationStore = useApplication()
 
-  // 先确认入口，避免首次用户/系统请求把裸应用路径作为租户域名而被拒绝。
-  const selected = isBusinessApplicationRuntime()
-    ? await initializeBusinessApplicationEntry()
-    : undefined
+  if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
 
-  if (!Object.keys(userStore.userInfo).length) {
+  if (!Object.keys(userStore.userInfo).length || (resolvePlatformIdentity && !userStore.isCurrentSession())) {
     await userStore.getUserInfo()
   }
+  if (resolvePlatformIdentity) await userStore.resolvePlatformAdmin()
 
   if (resolveDefaultEntry && await enterDefaultApplication()) return true
 
   const userKey = userStore.userInfo.id || userStore.userInfo.username
 
   if (!systemStore.isSessionInitializedFor(userKey)) {
-    await systemStore.queryVersion()
-    await systemStore.getShowThreshold()
-    await systemStore.queryInfo()
-    await systemStore.setMircoData()
-    systemStore.markSessionInitialized(userKey)
+    try {
+      await systemStore.queryVersion()
+      await systemStore.getShowThreshold()
+      await systemStore.queryInfo()
+      await systemStore.setMircoData()
+      systemStore.markSessionInitialized(userKey)
+    } catch (error) {
+      // 辅助系统配置失败不应阻断应用菜单加载；401 仍由外层会话失效逻辑处理。
+      console.error('[Router] 初始化系统配置失败:', error)
+    }
   }
 
   if (!isSubApp && !applicationStore.appList.length && OpenMicroApp) {
@@ -141,12 +144,6 @@ export const bootstrapSession = async (resolveDefaultEntry = true) => {
     await applicationStore.queryApplication().catch(() => undefined)
   }
 
-  if (isBusinessApplicationRuntime()) {
-    if (getApplicationRuntimeEntry().type === 'application' && selected) {
-      systemStore.layout.title = selected.name
-      systemStore.changeTitle(selected.name)
-    }
-  }
   return false
 }
 
@@ -182,14 +179,11 @@ export const ensureMenuRoutes = async (
   menuRoutePromise = (async () => {
     const businessApplicationStore = useBusinessApplicationStore()
     const entry = getApplicationRuntimeEntry()
-    if (entry.type === 'application'
-      && (!businessApplicationStore.initialized
-        || !businessApplicationStore.scopeSupported
-        || businessApplicationStore.currentApplication?.id !== entry.applicationId)) {
+    if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
       throw new ApplicationEntryUnavailableError()
     }
 
-    // 项目和租户菜单显式禁用应用 Scope，应用菜单只使用已确认的目标。
+    // 权限由当前入口的服务端菜单决定，应用入口始终携带自己的 Scope。
     await menuStore.queryMenus(entry.applicationId || false)
 
     if (menuStore.initialized) {

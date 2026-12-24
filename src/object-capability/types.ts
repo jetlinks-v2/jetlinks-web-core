@@ -10,7 +10,7 @@ export interface ObjectReference {
 
 /** 原来源的可选上下文角色投影；不表示已执行或获得权限。 */
 export interface ObjectLink {
-  relationId: string
+  relationId?: string | null
   semantic?: string
   related: ObjectReference
   reverse?: boolean
@@ -33,8 +33,11 @@ export interface ObjectAssociationPage { data: ObjectAssociationReference[]; nex
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
   targetType: string
+  defaultNavigation?: boolean
   relationId?: string
   reverse?: boolean
+  /** Scalar input must match the selected target's current relation. */
+  matchCurrent?: boolean
   labelProperty?: string
   /** Property of the target object; labelProperty remains a companion on the source. */
   displayProperty?: { providerId: string; id: string }
@@ -75,20 +78,19 @@ export interface ObjectValueType {
 }
 export interface ObjectValueContext {
   object?: ObjectReference
+  businessTypeId?: string
+  active?: boolean
+  preview?: boolean
+  readonly?: boolean
+  mode?: 'current' | 'history' | 'aggregate' | 'query'
   member?: ObjectMember
   field?: ObjectPropertyMetadata | ObjectFunctionMetadata
   path?: ReadonlyArray<string | number>
 }
 export interface ObjectValuePresentation {
   semanticType: string
-  component: Component<{ value: unknown; metadata?: ObjectValueType; context: ObjectValueContext; compact?: boolean }>
-  /** Edits only the host's draft; business execution stays with the member operation runtime. */
-  editor?: Component<ObjectValueEditorProps>
-}
-export interface ObjectValueEditorProps {
-  field: ObjectPropertyMetadata
-  modelValue?: unknown
-  context?: ObjectValueContext
+  /** Uses the same registered atomic display/editor as forms and operation parameters. */
+  renderer: string
 }
 /** Ordered predicates describe a candidate. The originating service decides instance membership. */
 export interface ObjectApplicability { terms: Array<Record<string, unknown>> }
@@ -156,6 +158,18 @@ export interface ObjectContentEntry {
   state: ObjectMemberState
   related?: boolean
 }
+/** 与对象服务的 ObjectMemberReference 对应。 */
+export interface ObjectActionReference {
+  objectType: string
+  providerId: string
+  kind: 'action'
+  memberId: string
+  objectId?: string
+}
+export interface ObjectCreationRef extends ObjectActionReference {
+  objectId?: never
+}
+
 export interface ObjectMemberRef {
   type: string
   providerId: string
@@ -179,21 +193,26 @@ export interface ObjectOperationViewProps {
   object?: ObjectReference
   binding?: PersistedOperationBinding
   runtime: () => DataCapabilityRuntime | undefined
+  context?: ObjectValueContext
 }
 export interface ObjectMemberViewProps {
   member?: ObjectMember
   value: unknown
   live?: boolean
+  metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata
+  context: ObjectValueContext
 }
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
+  /** Verb inside the sentence only. Menus keep the full action label. */
+  verb?: () => string
+  /** Localized action text with {target}, {action}, {value:inputId} and optional {field:inputId}. */
+  sentence?: () => string
   /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */
   component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */
   isEmpty?: (value: unknown) => boolean
-  /** Emits close/operation; execution and authorization use the supplied original runtime. */
-  editor?: Component<ObjectOperationViewProps>
   /** Configuration contributes arguments and their declared result model; it never executes the operation. */
   configuration?: {
     component?: Component<ObjectOperationConfigurationProps>

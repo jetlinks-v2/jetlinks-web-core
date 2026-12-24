@@ -10,13 +10,17 @@
   --chrome-header-height: var(--project-header-height);
   --shell-control-size: var(--project-control-size);
 
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   background: var(--shell-canvas);
   color: var(--shell-ink-1);
 }
 
 .project-shell__pure {
-  min-height: 100vh;
+  height: 100%;
+  overflow: auto;
   display: flex;
   flex-direction: column;
 }
@@ -25,7 +29,9 @@
   --project-workspace-offset: calc(var(--project-sider-width) + var(--project-sider-inset) * 2);
 
   position: relative;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   background: transparent;
 
@@ -34,27 +40,44 @@
   }
 
   &--narrow {
-    --project-workspace-offset: 0px;
+    --project-workspace-offset: var(--project-sider-inset);
   }
 }
 
 .project-shell__workspace {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 100vh;
+  min-height: 0;
+  height: calc(100% - var(--project-sider-inset) * 2);
   display: flex;
   flex-direction: column;
-  padding: var(--project-sider-inset) var(--project-sider-inset) var(--project-sider-inset) var(--project-workspace-offset);
-  transition: padding-left var(--duration-base) var(--ease-out);
+  margin: var(--project-sider-inset);
+  margin-left: var(--project-workspace-offset);
+  overflow: hidden;
+  border-radius: var(--project-radius-shell);
+  background: var(--shell-surface-solid);
+  transition: margin-left var(--duration-base) var(--ease-out);
 }
 
 .project-shell__main {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
+  min-height: 0;
+  overflow: auto;
+
+  &:has(> :is(.project-layout__content--panel, .project-layout__content--grouped-page-navigation)) {
+    overflow: hidden;
+  }
+}
+
+.project-shell__main,
+.project-shell__main :deep(.route-content-surface__panel),
+.project-shell__main :deep(.project-secondary-menu),
+.project-layout__content--grouped-page-navigation > .project-layout__route-content:not(.project-layout__route-content--panel) {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--shell-border) transparent;
 }
 
 /* ==================== 左侧全高浮岛侧栏 ==================== */
@@ -105,6 +128,7 @@
   }
 }
 
+:root[data-theme-style="dark"] .project-shell__workspace,
 :root[data-theme-style="dark"] .project-shell :deep(.project-shell-sider) {
   box-shadow: 0 0 0 1px var(--shell-border);
 }
@@ -488,8 +512,7 @@
 /* ==================== 一体化工作区顶栏及三级页签 ==================== */
 
 .project-shell :deep(.project-shell-header) {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 30;
   flex: none;
   height: var(--project-header-height);
@@ -501,35 +524,14 @@
   background: var(--shell-surface-solid);
   border-radius: var(--project-radius-shell) var(--project-radius-shell) 0 0;
   box-shadow: inset 0 -1px 0 var(--shell-border);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
 
   &.is-scrolled {
-    border-radius: 0;
     box-shadow: 0 4px 12px rgb(40 35 66 / 0.05), inset 0 -1px 0 var(--shell-border);
   }
 }
 
-/* 描边沿卡片外沿绘制，顶栏与内容的接缝只保留顶栏内侧分割线。 */
 :root[data-theme-style="dark"] {
-  .project-shell :deep(.project-shell-header::before),
-  .project-shell__main::before {
-    content: '';
-    position: absolute;
-    pointer-events: none;
-    border: 1px solid var(--shell-border);
-  }
-
-  .project-shell :deep(.project-shell-header::before) {
-    inset: -1px -1px 0;
-    border-bottom: 0;
-    border-radius: inherit;
-  }
-
-  .project-shell__main::before {
-    inset: 0 -1px -1px;
-    border-top: 0;
-    border-radius: 0 0 var(--project-radius-shell) var(--project-radius-shell);
-  }
-
   .project-shell :deep(.project-shell-header.is-scrolled) {
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.28), inset 0 -1px 0 var(--shell-border);
   }
@@ -783,30 +785,65 @@
   color: var(--shell-ink-1);
 }
 
-.project-shell :deep(.header-context-tabs__detail) {
-  flex: 0 1 9.25rem;
+/* 详情窄屏仍保留菜单入口，返回键排在它前面。 */
+.project-shell--has-topbar-back :deep(.header-context-tabs) {
+  order: -1;
+}
+
+.project-shell :deep(.header-context-breadcrumb) {
+  min-width: 0;
   align-self: center;
-  margin-left: 0.75rem;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--shell-ink-1);
   font-size: var(--fs-15);
-  font-weight: 600;
-}
 
-.project-shell :deep(.header-context-tabs__detail-sep) {
-  flex: none;
-  color: var(--shell-ink-muted);
-  font-weight: 400;
-}
+  ol, li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
 
-.project-shell :deep(.header-context-tabs__detail-text) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  button, [aria-current] {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 4px 6px;
+    background: transparent;
+    font: inherit;
+    color: var(--shell-ink-2);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background: var(--shell-control-bg);
+      color: var(--shell-ink-1);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--shell-input-focus-border, #1677ff);
+      outline-offset: 1px;
+    }
+  }
+
+  [aria-current] {
+    padding-inline-start: 6px;
+    color: var(--shell-ink-1);
+    font-weight: 600;
+  }
+
+  .header-context-breadcrumb__separator {
+    flex: none;
+    margin-inline: 4px;
+    color: var(--shell-ink-muted);
+    opacity: 0.65;
+  }
 }
 
 /* 顶栏入口包含注册组件注入的文档按钮。 */
@@ -893,16 +930,28 @@
 .project-layout-page .project-shell.ant-pro-basicLayout.cloud-project .project-layout__content {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: calc(100vh - var(--project-header-height) - var(--project-sider-inset) * 2);
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   padding: 0;
-  border-radius: 0 0 var(--project-radius-shell) var(--project-radius-shell);
+  border-radius: 0;
   background: var(--shell-surface-solid) !important;
   border: 0;
   box-shadow: none;
-  overflow: clip;
+  overflow: visible;
+
+  // 普通路由按内容自然撑高，其余路由把剩余高度交给内部滚动区。
+  &.project-layout__content--panel,
+  &.project-layout__content--grouped-page-navigation {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  &.project-layout__content--grouped-page-navigation > .project-layout__route-content:not(.project-layout__route-content--panel) {
+    overflow: auto;
+  }
 
   &:focus {
     outline: 0;
@@ -917,29 +966,39 @@
   }
 }
 
-/* 项目端表格采用 WQ1 圆角浅雾灰表头与紫墨粗体字，去竖向分割刺 */
+/* 表头仅保留底部分隔线，固定列滚动时由实色衬底遮住下方文字。 */
 .project-shell :deep(.ant-table-thead > tr > th),
 .project-shell :deep(.ant-table-thead > tr > td) {
-  background: var(--shell-table-head-bg, var(--shell-surface-solid));
-  color: var(--shell-table-head-ink, var(--shell-ink-1));
-  font-weight: 600;
-  border-bottom-color: var(--shell-border);
-
-  &::before {
-    display: none;
-  }
+  background: var(--shell-table-head-bg, transparent);
+  color: var(--shell-table-head-ink, var(--shell-ink-muted));
+  font-size: 0.78125rem;
+  font-weight: 500;
+  border-bottom: 1px solid var(--shell-divider, #eff0f1);
 }
 
-.project-shell :deep(.ant-table-thead > tr:first-child > th:first-child) {
-  border-start-start-radius: 0.625rem;
+.project-shell :deep(.ant-table-thead > tr > :is(th, td)::before) {
+  display: none;
 }
 
-.project-shell :deep(.ant-table-thead > tr:first-child > th:last-child) {
-  border-start-end-radius: 0.625rem;
+.project-shell :deep(.ant-table-container table > thead > tr:first-child > :is(th, td):first-child) {
+  border-start-start-radius: 0;
+}
+
+.project-shell :deep(.ant-table-container table > thead > tr:first-child > :is(th, td):last-child) {
+  border-start-end-radius: 0;
+}
+
+.project-shell :deep(.ant-table-thead > tr > :is(.ant-table-cell-fix-left, .ant-table-cell-fix-right)),
+.project-shell :deep(.ant-table-footer) {
+  background: var(--shell-surface-solid);
 }
 
 .project-shell :deep(.ant-table-tbody > tr > td) {
   border-bottom-color: var(--shell-border);
+}
+
+.project-shell :deep(.ant-table-tbody > tr:last-child > td) {
+  border-bottom-color: transparent;
 }
 
 .project-layout-page .project-shell.ant-pro-basicLayout.cloud-project .project-layout__route-content {
@@ -963,7 +1022,7 @@
     gap: 0;
   }
 
-  .route-content-surface__chrome:not(:empty):not(:has(> .page-chrome--flush)) {
+  .route-content-surface__chrome:has(> :not(:empty)):not(:has(> .page-chrome--flush)) {
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--shell-border);
   }
@@ -994,6 +1053,22 @@
   }
 }
 
+.project-shell--has-topbar-back :deep(.ant-pro-page-container-wrap > .ant-page-header) {
+  .ant-page-header-back {
+    display: none;
+  }
+
+  &:not(:has(
+    .ant-page-header-heading-title,
+    .ant-page-header-heading-sub-title,
+    .ant-page-header-heading-extra,
+    .ant-page-header-content,
+    .ant-page-header-footer
+  )) {
+    display: none;
+  }
+}
+
 .project-shell :deep(.ant-pro-page-container-children-content) {
   margin: 0 !important;
 }
@@ -1004,6 +1079,8 @@
     width: var(--project-secondary-menu-width);
     min-width: 0;
     flex: 0 0 var(--project-secondary-menu-width);
+    min-height: 0;
+    overflow: auto;
     padding: var(--space-4);
     border-right: 1px solid var(--shell-border);
     background: transparent;
@@ -1099,6 +1176,7 @@
     > .project-secondary-menu {
       width: 100%;
       flex-basis: auto;
+      max-height: 35%;
       border-right: 0;
       border-bottom: 1px solid var(--shell-border);
     }
@@ -1106,6 +1184,10 @@
 }
 
 @media (max-width: 47.9375rem) {
+  .project-layout-page .project-shell.ant-pro-basicLayout.cloud-project .project-layout__route-content:not(.project-layout__route-content--panel) {
+    padding: var(--space-3);
+  }
+
   .project-shell :deep(.project-shell-header) {
     padding: 0 var(--space-3);
     gap: 0.25rem;
@@ -1116,8 +1198,7 @@
     gap: 1rem;
   }
 
-  .project-shell :deep(.header-context-tabs__more > span:first-child),
-  .project-shell :deep(.header-context-tabs__detail) {
+  .project-shell :deep(.header-context-tabs__more > span:first-child) {
     display: none;
   }
 }
@@ -1137,6 +1218,13 @@
 
   .project-shell :deep(.header-context-tabs__back) {
     margin-right: 0.25rem;
+  }
+
+  .project-shell :deep(.header-context-breadcrumb) {
+    font-size: var(--fs-13);
+
+    button, [aria-current] { padding-inline: 3px; }
+    .header-context-breadcrumb__separator { margin-inline: 1px; }
   }
 
   .project-shell :deep(.header-context-tabs__capsule),

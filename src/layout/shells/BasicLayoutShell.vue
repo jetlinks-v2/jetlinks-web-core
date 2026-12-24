@@ -34,10 +34,16 @@
           :style="variant === 'project' || layoutMode === 'top' ? undefined : logoWidth"
         >
           <AppQuickSwitcher v-if="variant === 'project'" />
-          <div v-else class="project-layout__brand-main">
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+          <RouterLink
+            v-else
+            class="project-layout__brand-main"
+            :to="brandHomePath"
+            :aria-label="layout.title"
+            :title="layout.title"
+          >
+            <img v-if="layout.logo" class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
-          </div>
+          </RouterLink>
           <a-button
             v-if="narrow && (variant !== 'project' || projectHasSider)"
             class="project-layout__brand-collapse"
@@ -75,26 +81,20 @@
       <template #rightContentRender>
         <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
-            <MenuSource />
+            <RouterLink
+              v-if="variant === 'tenant' && !menu.hasResponeMenu && menu.defaultEntryPath"
+              class="project-layout__back-workbench"
+              :to="brandHomePath"
+            >
+              <AIcon type="AppstoreOutlined" aria-hidden="true" />
+              <span>{{ $t('Error404.backToWorkbench') }}</span>
+            </RouterLink>
+            <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
               <Language key="Language" />
               <Notice key="notice" />
             </template>
-<!--            <a-tooltip-->
-<!--              v-if="variant === 'project' && settingsVisible"-->
-<!--              :title="$t('layout.project.settings')"-->
-<!--            >-->
-<!--              <a-button-->
-<!--                class="project-layout__header-action"-->
-<!--                :class="{ 'project-layout__header-action&#45;&#45;active': settingsActive }"-->
-<!--                type="text"-->
-<!--                :aria-label="$t('layout.project.settings')"-->
-<!--                @click="enterSettings"-->
-<!--              >-->
-<!--                <template #icon><AIcon type="SettingOutlined" /></template>-->
-<!--              </a-button>-->
-<!--            </a-tooltip>-->
             <LayoutSidebarUser key="user" :collapsed="state.collapsed" />
           </RegistryComponent>
         </div>
@@ -131,17 +131,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, toRef, watchEffect, type PropType, type VNode } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, toRef, watchEffect, type PropType, type VNode } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useElementSize } from '@vueuse/core'
 import type { RouteRecordRaw } from 'vue-router'
 import type { LayoutMode } from '@jetlinks-web-core/store/system'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useMenuAppStore } from '@jetlinks-web-core/store/menuApp'
 import {
   AiChat,
   AppQuickSwitcher,
-  BusinessApplicationSwitcher,
   Language,
   LayoutSidebarUser,
   Notice,
@@ -189,6 +189,9 @@ const props = defineProps({
   },
 })
 
+const menu = useMenuStore()
+const brandHomePath = computed(() => props.variant === 'tenant' ? menu.defaultEntryPath || '/' : '/')
+
 const controller = useBasicLayoutControllerContext(props.layout)
 
 // 面板只在项目布局生效（见 `isContentPanelLayout`），项目布局内再由模块的
@@ -203,9 +206,7 @@ watchEffect(() => {
 const renderMenuItem = createLayoutMenuItemRenderer(path => controller.handlePrimaryMenuClick({ key: path }))
 
 const {
-  businessApplicationRuntime,
   config,
-  enterSettings,
   goBack,
   handleOpenKeysChange,
   headerScrolled,
@@ -227,7 +228,6 @@ const {
   projectHasSider,
   state,
   settingsActive,
-  settingsVisible,
   systemInfo,
   visibleSecondaryItems,
   visibleSecondaryGrouped,
@@ -243,7 +243,7 @@ useShellMenuSlider(shellRootRef, {
   deps: () => [
     route.fullPath,
     layoutSelectedKeys.value.join('|'),
-    layoutOpenKeys.value.join('|'),
+    layoutOpenKeys.value?.join('|'),
     locale.value,
   ],
   snapDeps: () => [

@@ -1,49 +1,45 @@
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
 import { useSystemStore } from '@jetlinks-web-core/store'
 
 export const PROJECT_SHELL_THEME_ATTR = 'projectShellTheme'
 export const PROJECT_SHELL_THEME_VALUE = 'wq1'
 
-/**
- * 项目端 WQ1 莫兰迪柔雾色系：
- * - 画布采用极浅薰衣草柔雾白 (#F6F5FA)，卡片与侧栏纯白无硬边框
- * - 深梅紫墨 (#282342) 仅作为顶栏与侧栏的导航激活锚点
- * - 业务主操作按钮采用柔和浅天蓝 (#EAF2FD / #3F6DA4)，AntD 交互主色采用清透蓝 (#3B82F6)
- * - 顶栏右侧快捷图标按钮保持纯净白底 (#FFFFFF)
- * 仅在 ProjectLayoutPage 浅色模式下生效，不影响租户中台、独立应用壳与暗色模式。
- */
+// 项目端浅色主题。导航和主操作共用深墨，交互蓝保留给链接、焦点和勾选。
 export const PROJECT_WQ1_PALETTE = {
-  canvas: '#F6F5FA',
+  canvas: '#F5F6F7',
   surface: '#FFFFFF',
-  controlBg: '#EEF0F2',
-  controlHover: '#E4E7EB',
-  controlActive: '#DADFE5',
-  inputBg: '#F0F2F4',
-  inputHover: '#E8EBEF',
+  controlBg: '#F2F3F5',
+  controlHover: '#E5E6EB',
+  controlActive: '#DCE0EA',
+  inputBg: '#F2F3F5',
+  inputHover: '#E8EBF0',
   navActiveBg: '#282342',
   navActiveInk: '#FFFFFF',
   primary: '#1677FF',
   primaryHover: '#4096FF',
   primaryActive: '#0958D9',
-  actionBg: '#E6F4FF',
-  actionHover: '#D6ECFF',
-  actionActive: '#BAE0FF',
-  actionInk: '#1677FF',
-  tintBg: '#E6F4FF',
+  actionBg: '#282342',
+  actionHover: '#383259',
+  actionActive: '#1D1933',
+  actionInk: '#FFFFFF',
+  tintBg: '#E8F3FF',
   tintHover: '#D6ECFF',
   tintBadge: '#BAE0FF',
-  tableHeadBg: '#EEF0F2',
-  tableHeadInk: '#292544',
-  textPrimary: '#292544',
-  textSecondary: '#72768E',
-  textMuted: '#9A9CAF',
-  border: '#E8E7F0',
-  divider: '#F0EFF5',
-  rowHover: '#FAF9FD',
-  success: '#579C80',
-  warning: '#D48806',
-  error: '#CF1322',
+  tableHeadBg: 'transparent',
+  tableHeadInk: '#8F959E',
+  textPrimary: '#1F2329',
+  textSecondary: '#4E5969',
+  textMuted: '#8F959E',
+  border: '#E5E6EB',
+  divider: '#F2F3F5',
+  rowHover: '#FAFBFC',
+  rowSelected: '#F7FAFF',
+  rowSelectedHover: '#EDF4FF',
+  treeSelected: '#EFF0F1',
+  success: '#00803A',
+  warning: '#B25900',
+  error: '#CB2634',
   lavenderBg: 'rgb(152 106 217 / 0.14)',
   lavenderInk: '#7854AE',
 } as const
@@ -54,7 +50,16 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
   if (isDark) return undefined
 
   const p = PROJECT_WQ1_PALETTE
-  return {
+  // 状态文字使用深墨色，容器和图标独立指定，避免由文字色推导出偏褐的底色。
+  const statusContainers = {
+    colorWarningBg: '#FFF7E8',
+    colorWarningBorder: '#FFE4BA',
+    colorSuccessBg: '#E8FFEA',
+    colorSuccessBorder: '#AFF0B5',
+    colorErrorBg: '#FFECE8',
+    colorErrorBorder: '#FDCDC5',
+  }
+  const theme = {
     token: {
       colorPrimary: p.primary,
       colorPrimaryHover: p.primaryHover,
@@ -73,6 +78,10 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
       colorLinkActive: p.primaryActive,
       colorSuccess: p.success,
       colorWarning: p.warning,
+      ...statusContainers,
+      colorWarningBgHover: '#FFEFD4',
+      colorWarningBorderHover: '#FFCF8B',
+      colorWarningText: p.warning,
       colorError: p.error,
       colorTextBase: p.textPrimary,
       colorText: p.textPrimary,
@@ -89,29 +98,49 @@ export const buildProjectShellAntdTheme = (isDark: boolean): ThemeConfig | undef
       controlItemBgHover: p.rowHover,
     },
     components: {
+      Alert: {
+        ...statusContainers,
+        colorWarning: '#FF7D00',
+        colorSuccess: '#00B42A',
+        colorError: '#F53F3F',
+      },
+      Button: {
+        borderRadius: 999,
+        borderRadiusSM: 999,
+        borderRadiusLG: 999,
+      },
       Table: {
         headerBg: p.tableHeadBg,
         headerColor: p.tableHeadInk,
         headerSplitColor: 'transparent',
         rowHoverBg: p.rowHover,
-        rowSelectedBg: p.tintBg,
-        rowSelectedHoverBg: p.tintHover,
+        rowSelectedBg: p.rowSelected,
+        rowSelectedHoverBg: p.rowSelectedHover,
         borderColor: p.divider,
         footerBg: p.surface,
+        // Ant Design Vue 4 的行样式读取通用别名。
+        colorFillAlter: p.rowHover,
+        controlItemBgActive: p.rowSelected,
+        controlItemBgActiveHover: p.rowSelectedHover,
+        colorBorderSecondary: p.divider,
       },
       Tree: {
-        nodeSelectedBg: p.tintBg,
-        nodeHoverBg: p.rowHover,
-        directoryNodeSelectedBg: p.tintBg,
-        directoryNodeSelectedColor: p.actionInk,
+        nodeSelectedBg: p.treeSelected,
+        nodeHoverBg: p.canvas,
+        directoryNodeSelectedBg: p.treeSelected,
+        directoryNodeSelectedColor: p.textPrimary,
+        controlItemBgActive: p.treeSelected,
+        controlItemBgHover: p.canvas,
       },
       Segmented: {
         itemSelectedBg: p.surface,
         itemSelectedColor: p.textPrimary,
-        trackBg: p.inputBg,
+        trackBg: p.controlBg,
+        colorBgLayout: p.controlBg,
       },
     },
   }
+  return theme
 }
 
 const syncRootThemeAttr = (active: boolean) => {
@@ -134,12 +163,8 @@ export const useProjectShellTheme = () => {
   onMounted(() => {
     mounted = true
     activeProjectShellCount += 1
-    syncRootThemeAttr(!isDark.value)
-  })
-
-  watch(isDark, (dark) => {
-    if (!mounted) return
-    syncRootThemeAttr(!dark)
+    // 传送到 body 的浮层在两种模式下都需要识别项目壳。
+    syncRootThemeAttr(true)
   })
 
   onBeforeUnmount(() => {

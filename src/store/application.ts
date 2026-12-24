@@ -2,10 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { uiList } from "@jetlinks-web-core/api/application";
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
-import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
-import { createApplicationCodeUrl } from '@jetlinks-web-core/utils/application-scope'
 
-type ApplicationItemType = {
+export type ApplicationItemType = {
   id: string
   path: string
   name: string
@@ -23,7 +21,10 @@ type ApplicationItemType = {
 
 const normalizeApplicationPath = (item: ApplicationItemType) => {
   const configuredPath = typeof item.path === 'string' ? item.path.trim() : ''
-  return configuredPath || createApplicationCodeUrl(item.id)
+  // 优先保留后端配置的独立资源目录路径，未配置时回退到同源应用前缀。
+  if (configuredPath) return configuredPath
+  const id = item.id?.trim().replace(/^\/+|\/+$/g, '')
+  return id ? new URL(`/${encodeURIComponent(id)}`, window.location.origin).toString() : ''
 }
 
 export const useApplication = defineStore('application', () => {
@@ -34,7 +35,7 @@ export const useApplication = defineStore('application', () => {
   let generation = 0
 
   /**
-   * 合并当前上下文的应用发现与模块加载；失败向调用方传播，下一次调用可重试。
+   * 合并当前上下文的应用发现请求；由 generation 隔离重置后的过期响应，失败不缓存且可重试。
    */
   const queryApplication = (): Promise<void> => {
     if (loaded) return Promise.resolve()
@@ -57,28 +58,7 @@ export const useApplication = defineStore('application', () => {
           ...item,
           path: normalizeApplicationPath(item),
         }))
-        // 应用发现成功不依赖远程资源加载成功，部分失败时仍保留完整目录。
         appList.value = result
-        const failures: unknown[] = []
-
-        // remote 共用注册入口，保持顺序并隔离单模块失败，避免阻断后续模块。
-        for (const item of result) {
-          if (currentGeneration !== generation) return
-          const name = item.id + '-ui'
-          if (!moduleRegistry.hasModule(name)) { // 没有本地模块注册，获取微前端模块进行注册
-            if (!item.path) continue
-            const path = [item.path, item.path.endsWith('/') ? '' : '/', 'assets/remoteEntry.js' ].join('')
-            try {
-              await moduleRegistry.loadRemoteModule(name, path, () => currentGeneration === generation)
-            } catch (error) {
-              failures.push(error)
-            }
-          }
-        }
-
-        if (currentGeneration !== generation) return
-        // 尝试完整列表后传播首个原始错误；失败批次不缓存成功，重试跳过已注册模块。
-        if (failures.length) throw failures[0]
         loaded = true
       } catch (error) {
         // reset 前的失败不属于当前上下文，也不能清除新一轮的加载状态。

@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang='ts'>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { TOKEN_KEY } from '@jetlinks-web/constants'
 import { captchaConfig, codeUrl, getOAuth2, initApplication, authLogin, encryptionConfig } from '@jetlinks-web-core/api/login'
 import { settingDetail } from '@jetlinks-web-core/api/system/basis'
@@ -109,9 +110,9 @@ type LoginParam = {
   verifyKey?: string;
 };
 
-const formModel = reactive({
-  username: undefined,
-  password: undefined,
+const formModel = reactive<LoginParam>({
+  username: '',
+  password: '',
   verifyCode: undefined
 })
 
@@ -162,7 +163,7 @@ const getLoginUser = async (data?: any) => {
     const res = await getMe_api()
     console.log(params.value, data)
     if (res.success) {
-      userName.value = res.result?.user?.name
+      userName.value = res.result?.user?.name ?? '-'
       isLogin.value = true
       getApplication(data?.client_id || params.value.client_id)
       // if (data?.internal === 'true' || internal.value === 'true') { // 是否走oauth2
@@ -209,7 +210,7 @@ const RsaConfig = reactive<any>({
 })
 
 const doLogin = () => {
-  formRef.value.validate().then( async data => {
+  formRef.value.validate().then(async () => {
     const resq:any = await encryptionConfig()
       if(resq.status === 200){
           if(resq.result?.encrypt){
@@ -259,7 +260,7 @@ const initPage = async () => {
     redirectUrl = items.redirect_uri
   }
 
-  internal.value = item
+  internal.value = item ?? 'false'
   params.value = {
     ...items,
     redirect_uri: redirectUrl,
@@ -276,8 +277,8 @@ const getSettingDetail = () => {
   settingDetail('front').then((res: any) => {
     if (res.success) {
       const ico: any = document.querySelector('link[rel="icon"]');
-      ico.href = resolvePublicAssetUrl(res.result.ico);
-      headerImg.value = resolvePublicAssetUrl(res.result.logo)
+      ico.href = getFileReadUrl(resolvePublicAssetUrl(res.result.ico));
+      headerImg.value = getFileReadUrl(resolvePublicAssetUrl(res.result.logo))
       if (res.result.title) {
         document.title = $t('auth.index.559799-6', [res.result.title]);
       } else {

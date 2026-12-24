@@ -3,15 +3,16 @@
     v-model:open="visible"
     :title="type === 'captcha' ? undefined : title"
     :maskClosable="isAutoSubmitCaptcha"
-    :closable="type !== 'captcha'"
-    :keyboard="true"
-    :width="type === 'captcha' ? captchaModalWidth : type === 'identity' ? 420 : modalWidth"
-    :centered="type === 'captcha'"
-    :wrapClassName="isAltchaCaptcha ? 'altcha-verification-modal' : captchaConfig?.type === 'image' ? 'image-captcha-modal' : undefined"
+    :closable="type !== 'captcha' && !isSubmitting"
+    :keyboard="!isSubmitting"
+    :width="type === 'captcha' ? captchaModalWidth : type === 'identity' ? 440 : modalWidth"
+    :centered="type === 'captcha' || type === 'identity'"
+    :wrapClassName="modalWrapClassName"
     :footer="modalFooter"
     @cancel="onCancel"
     @ok="onSubmit"
-    :okButtonProps="{ loading: submitting, disabled: submitDisabled }"
+    :okButtonProps="{ loading: isSubmitting, disabled: submitDisabled }"
+    :cancelButtonProps="{ disabled: isSubmitting }"
     :okText="submitText"
     :cancelText="t('verify.cancel')"
   >
@@ -74,101 +75,57 @@
       </div>
     </template>
 
-    <!-- 身份校验 -->
-    <template v-else-if="type === 'identity'">
-      <!-- 空状态：没有身份信息 -->
-      <div v-if="identityListRaw.length === 0" class="identity-empty">
-        <div class="empty-icon">📧</div>
-        <div class="empty-text">{{ t('verify.noIdentity') }}</div>
-        <div class="empty-desc">{{ t('verify.noIdentityDesc') }}</div>
-        <Button
-          type="primary"
-          @click="goToBindIdentity"
-          @mousedown.stop
-          @mouseup.stop
-        >
-          {{ t('verify.goToBindIdentity') }}
-        </Button>
-      </div>
-      <!-- 有身份信息 -->
-      <Form v-else ref="formRef" layout="vertical" :model="identityForm" :rules="identityRules">
-        <FormItem :label="t('verify.identityLabel')" name="identityId">
-          <Select
-            v-model:value="identityForm.identityId"
-            :placeholder="t('verify.identityPlaceholder')"
-            :options="identityOptions"
-            :field-names="{ label: 'identityLabel', value: 'id' }"
-            @change="onIdentityChange"
-          />
-        </FormItem>
-        <FormItem
-          v-if="identityForm.identityId && isMobileProvider && !validationSent"
-          :label="t('verify.phoneLabel')"
-          name="identityValue"
-        >
-          <Input
-            v-model:value="identityForm.identityValue"
-            :placeholder="t('verify.phonePlaceholder')"
-            :maxlength="20"
-            autocomplete="off"
-          />
-        </FormItem>
-        <FormItem v-if="identityForm.identityId && !validationSent" :label="t('verify.sendCode')">
-          <Button type="primary" :loading="sendingCode" block @click="sendIdentityCode">
-            {{ t('verify.sendCodeButton') }}
-          </Button>
-        </FormItem>
-        <FormItem v-if="validationSent" :label="t('verify.codeLabel')" name="code">
-          <Input
-            ref="identityCodeInputRef"
-            v-model:value="identityForm.code"
-            :placeholder="t('verify.codePlaceholder')"
-            :maxlength="16"
-            autocomplete="off"
-            @keyup.enter="onSubmit"
-          />
-          <div style="margin-top: 0.5rem;">
-            <Button
-              type="link"
-              :disabled="countdown > 0"
-              :loading="sendingCode"
-              @click="resendIdentityCode"
-              style="padding: 0;"
-            >
-              {{ countdown > 0 ? `${countdown}秒后重新发送` : t('AccountInfo.resendCode') }}
-            </Button>
-          </div>
-        </FormItem>
-      </Form>
-    </template>
+    <!-- 身份验证 -->
+    <IdentityVerifyPanel
+      v-else-if="type === 'identity'"
+      ref="identityPanelRef"
+      :loading-identities="identityVerify.loadingIdentities.value"
+      :load-error="identityVerify.loadError.value"
+      :is-empty="identityVerify.isEmpty.value"
+      :identity-options="identityVerify.identityOptions.value"
+      :selected-identity="identityVerify.selectedIdentity.value"
+      :has-multiple-identities="identityVerify.hasMultipleIdentities.value"
+      :is-mobile-provider="identityVerify.isMobileProvider.value"
+      :form-state="identityVerify.formState"
+      :sending-code="identityVerify.sendingCode.value"
+      :busy="identityVerify.busy.value"
+      :countdown="identityVerify.countdown.value"
+      :code-input-disabled="identityVerify.codeInputDisabled.value"
+      :can-send-code="identityVerify.canSendCode.value"
+      :send-button-text="identityVerify.sendButtonText.value"
+      :sent-target-display="identityVerify.sentTargetDisplay.value"
+      :phone-changed-after-send="identityVerify.phoneChangedAfterSend.value"
+      :feedback-error="identityVerify.feedbackError.value"
+      @retry-load="identityVerify.loadIdentities"
+      @bind-identity="identityVerify.goToBindIdentity"
+      @identity-change="identityVerify.handleIdentityChange"
+      @phone-input="identityVerify.handlePhoneInputChange"
+      @code-input="identityVerify.handleCodeInputChange"
+      @send-code="identityVerify.sendCode"
+      @submit="onSubmit"
+    />
   </Modal>
 </template>
 
 <script setup lang="ts">
-import { nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { SafetyCertificateOutlined } from '@ant-design/icons-vue'
-import { Modal, Form, FormItem, Input, Select, Button } from 'ant-design-vue'
+import { Modal, Form, FormItem, Input } from 'ant-design-vue'
 import type { FormInstance } from 'ant-design-vue'
 import {
   getVerifyCaptchaConfig,
   getVerifyCaptchaImage,
   confirmCaptcha,
   isValidAltchaCaptchaProof,
-  requestIdentityVerify,
-  confirmIdentityVerify,
-  getSelfIdentitiesForVerify
 } from '@jetlinks-web-core/api/verify'
-import { getIdentityProviders_api } from '@jetlinks-web-core/api/account/center'
-import type { VerifyRequiredResult } from '@jetlinks-web-core/api/verify'
+import type { AltchaCaptchaConfig, AltchaCaptchaProof, VerifyRequiredResult } from '@jetlinks-web-core/api/verify'
 import i18n from '@jetlinks-web-core/locales'
 import Captcha from '@jetlinks-web-core/components/Captcha'
 import AltchaCaptcha from '@jetlinks-web-core/components/AltchaCaptcha/index.vue'
-import type { AltchaCaptchaConfig, AltchaCaptchaProof } from '@jetlinks-web-core/api/verify'
+import IdentityVerifyPanel from './IdentityVerifyPanel.vue'
+import { useIdentityVerify } from './useIdentityVerify'
 
 const { t } = i18n.global
-const router = useRouter()
-const route = useRoute()
 
 const props = defineProps<{
   verifyResult: VerifyRequiredResult
@@ -189,28 +146,14 @@ const submitText = computed(() =>
 )
 
 const formRef = ref<FormInstance>()
-const captchaInputRef = ref()
-const identityCodeInputRef = ref()
+const captchaInputRef = ref<{ focus?: () => void }>()
+const identityPanelRef = ref<InstanceType<typeof IdentityVerifyPanel>>()
 const submitting = ref(false)
-const sendingCode = ref(false)
-const validationSent = ref(false)
-const validationData = ref<{ requestId: string; token: string; context?: Record<string, unknown> } | null>(null)
-const countdown = ref(0)
 const modalWidth = ref(448)
-let countdownTimer: ReturnType<typeof setInterval> | null = null
-const identityListRaw = ref<Array<{ id: string; provider: string; identity: string }>>([])
-const identityOptions = computed(() =>
-  identityListRaw.value.map((item) => ({
-    id: item.id,
-    provider: item.provider,
-    identity: item.identity,
-    identityLabel: `${t('verify.provider.' + item.provider)}: ${item.identity}`
-  }))
-)
 
 const captchaForm = reactive({
   verifyCode: '',
-  imageKey: ''
+  imageKey: '',
 })
 const captchaImage = ref('')
 const captchaConfig = ref<{ type?: string; tianai?: Record<string, unknown>; altcha?: AltchaCaptchaConfig } | null>(null)
@@ -218,34 +161,28 @@ const tianaiCaptchaId = ref('')
 const altchaProof = ref<AltchaCaptchaProof>()
 const captchaRenderKey = ref(0)
 
-const identityForm = reactive({
-  identityId: '',
-  identityValue: '',
-  code: ''
-})
-
-const mobileProviders = ['mobile', 'phone', 'sms', 'phoneNumber']
-const selectedIdentityOption = computed(() =>
-  identityForm.identityId ? identityListRaw.value.find((o) => o.id === identityForm.identityId) : null
-)
-const isMobileProvider = computed(() =>
-  selectedIdentityOption.value ? mobileProviders.includes(selectedIdentityOption.value.provider) : false
-)
-
 const captchaRules = {
-  verifyCode: [{ required: true, message: t('verify.verifyCodeRequired') }]
+  verifyCode: [{ required: true, message: t('verify.verifyCodeRequired') }],
 }
-const identityRules = {
-  identityId: [{ required: true, message: t('verify.identityRequired') }],
-  identityValue: [{ required: true, message: t('verify.phoneRequired') }],
-  code: [{ required: true, message: t('verify.codeRequired') }]
-}
+
+const identityVerify = useIdentityVerify({
+  getVerifyKey: () => props.verifyResult.key,
+  onCodeSent: () => {
+    nextTick(() => {
+      identityPanelRef.value?.focusCodeInput()
+    })
+  },
+  onBindClose: () => {
+    visible.value = false
+    emit('cancel')
+  },
+})
 
 const isTianaiCaptcha = computed(() => captchaConfig.value?.type === 'tianai')
 const isAltchaCaptcha = computed(() => captchaConfig.value?.type === 'altcha')
 const captchaModalWidth = computed(() =>
   isAltchaCaptcha.value
-    ? 'min(360px, calc(100vw - 48px))'
+    ? 'fit-content'
     : isTianaiCaptcha.value
     ? `min(${modalWidth.value}px, calc(100vw - 32px))`
     : captchaConfig.value?.type === 'image'
@@ -253,10 +190,23 @@ const captchaModalWidth = computed(() =>
     : modalWidth.value
 )
 const isAutoSubmitCaptcha = computed(() => type.value === 'captcha' && (isTianaiCaptcha.value || isAltchaCaptcha.value))
-const modalFooter = computed(() => isAutoSubmitCaptcha.value ? null : undefined)
+const modalWrapClassName = computed(() => {
+  if (isAltchaCaptcha.value) return 'altcha-verification-modal'
+  if (captchaConfig.value?.type === 'image') return 'image-captcha-modal'
+  if (type.value === 'identity') return 'identity-verification-modal'
+  return undefined
+})
+const modalFooter = computed(() => {
+  if (isAutoSubmitCaptcha.value) return null
+  if (type.value === 'identity' && !identityVerify.isReady.value) return null
+  return undefined
+})
+const isSubmitting = computed(() =>
+  type.value === 'identity' ? identityVerify.submitting.value : submitting.value
+)
 const submitDisabled = computed(() => {
   if (type.value === 'identity') {
-    return identityListRaw.value.length === 0
+    return !identityVerify.canConfirm.value
   }
   if (type.value !== 'captcha') return false
   if (isTianaiCaptcha.value) return !tianaiCaptchaId.value
@@ -345,237 +295,89 @@ function onCaptchaImageWidth(width: number) {
   modalWidth.value = width + 48
 }
 
-async function loadIdentities() {
-  try {
-    const res = await getSelfIdentitiesForVerify()
-    const list = res?.result ?? res ?? []
-    identityListRaw.value = Array.isArray(list)
-      ? list.map((item: { id: string; provider: string; identity: string }) => ({
-          id: item.id,
-          provider: item.provider,
-          identity: item.identity
-        }))
-      : []
-
-    // 如果有身份信息，自动选择第一个（优先选择邮箱）
-    if (identityListRaw.value.length > 0) {
-      // 优先选择邮箱
-      const emailIdentity = identityListRaw.value.find(item => item.provider === 'email')
-      if (emailIdentity) {
-        identityForm.identityId = emailIdentity.id
-      } else {
-        // 如果没有邮箱，选择第一个
-        identityForm.identityId = identityListRaw.value[0].id
-      }
-    }
-  } catch {
-    identityListRaw.value = []
-  }
-}
-
-function goToBindIdentity() {
-  // 先关闭弹窗
+async function emitVerifiedSuccess(token: string) {
   visible.value = false
-  emit('cancel')
-
-  // 在新窗口打开账号信息页面
-  const currentOrigin = window.location.origin
-  const targetUrl = `${currentOrigin}/#/account/center?tabKey=BindThirdAccount&anchor=email-section`
-  const newWindow = window.open(targetUrl, '_blank')
-
-  if (newWindow) {
-    // 监听来自新窗口的消息
-    const handleMessage = (e: MessageEvent) => {
-      if (e.origin !== window.location.origin) return
-      if (e.data?.type === 'identity_bind_completed') {
-        // 收到绑定完成的消息，刷新当前页面
-        window.removeEventListener('message', handleMessage)
-        window.location.reload()
-      }
-    }
-    window.addEventListener('message', handleMessage)
-
-    // 备用方案：使用轮询检查新窗口是否关闭
-    const checkWindowClosed = setInterval(() => {
-      if (newWindow.closed) {
-        clearInterval(checkWindowClosed)
-        // 新窗口已关闭，刷新当前页面（无论是否完成绑定）
-        window.removeEventListener('message', handleMessage)
-        window.location.reload()
-      }
-    }, 1000)
-  }
+  await nextTick()
+  emit('success', {
+    key: props.verifyResult.key,
+    token,
+    disposable: props.verifyResult.disposable,
+  })
 }
 
-function onIdentityChange() {
-  validationSent.value = false
-  validationData.value = null
-  identityForm.code = ''
-  identityForm.identityValue = ''
-  // 清除倒计时
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-  countdown.value = 0
-}
+async function submitIdentity() {
+  if (!identityVerify.canConfirm.value) return
+  const valid = await identityPanelRef.value?.validateForm()
+  if (!valid) return
 
-async function sendIdentityCode() {
-  if (!identityForm.identityId) return
-  const item = identityOptions.value.find((o) => o.id === identityForm.identityId)
-  if (!item) return
-  if (isMobileProvider.value && !identityForm.identityValue?.trim()) {
-    await formRef.value?.validateFields(['identityValue'])
+  const token = await identityVerify.confirm()
+  if (token) {
+    await emitVerifiedSuccess(token)
     return
   }
-  // 如果倒计时中，不允许重新发送
-  if (countdown.value > 0) {
-    return
-  }
-
-  sendingCode.value = true
-  try {
-    const identityToSend = isMobileProvider.value ? identityForm.identityValue?.trim() ?? '' : item.identity
-    const res = await requestIdentityVerify(identityForm.identityId, {
-      provider: item.provider,
-      identity: identityToSend
-    })
-    const data = res?.result ?? res
-    validationData.value = data
-      ? { requestId: (data as any).requestId, token: (data as any).token, context: (data as any).context }
-      : null
-    validationSent.value = true
-    // 启动倒计时
-    const intervalSeconds = (data as any)?.intervalSeconds ?? 60
-    startCountdown(intervalSeconds)
-    // 自动focus到验证码输入框
+  if (identityVerify.hasActiveValidation.value) {
     nextTick(() => {
-      identityCodeInputRef.value?.focus()
+      identityPanelRef.value?.focusCodeInput(true)
     })
-  } finally {
-    sendingCode.value = false
   }
 }
 
-function startCountdown(seconds: number) {
-  // 清除之前的定时器
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-  countdown.value = seconds
-  countdownTimer = setInterval(() => {
-    countdown.value--
-    if (countdown.value <= 0) {
-      if (countdownTimer) {
-        clearInterval(countdownTimer)
-        countdownTimer = null
-      }
-    }
-  }, 1000)
-}
-
-async function resendIdentityCode() {
-  // 如果倒计时中，不允许重新发送
-  if (countdown.value > 0) {
-    return
-  }
-  await sendIdentityCode()
-}
-
-async function onSubmit() {
-  if (submitting.value) {
-    return
-  }
-  // 如果没有身份信息，不允许提交
-  if (type.value === 'identity' && identityListRaw.value.length === 0) {
-    return
-  }
-
+async function submitCaptcha() {
+  if (submitting.value) return
   try {
     await formRef.value?.validate()
   } catch {
     return
   }
 
-  if (type.value === 'identity' && !validationSent.value) {
-    return
-  }
-  if (type.value === 'identity' && !identityForm.code?.trim()) {
-    formRef.value?.validateFields(['code'])
-    return
-  }
-
   submitting.value = true
   try {
-    let res: { result?: { token: string } }
-    if (type.value === 'captcha') {
-      const provider = captchaConfig.value?.type
-      if (!provider) {
-        throw new Error('Captcha provider is unavailable')
-      }
-      if (provider === 'tianai' && !tianaiCaptchaId.value) {
+    const provider = captchaConfig.value?.type
+    if (!provider) {
+      throw new Error('Captcha provider is unavailable')
+    }
+    if (provider === 'tianai' && !tianaiCaptchaId.value) {
+      submitting.value = false
+      return
+    }
+    let params: Record<string, unknown>
+    if (provider === 'tianai') {
+      params = { 'captcha-id': tianaiCaptchaId.value }
+    } else if (provider === 'altcha') {
+      const proof = altchaProof.value
+      if (!isValidAltchaCaptchaProof(proof)) {
+        altchaProof.value = undefined
         submitting.value = false
         return
       }
-      let params: Record<string, unknown>
-      if (provider === 'tianai') {
-        params = { 'captcha-id': tianaiCaptchaId.value }
-      } else if (provider === 'altcha') {
-        const proof = altchaProof.value
-        if (!isValidAltchaCaptchaProof(proof)) {
-          altchaProof.value = undefined
-          submitting.value = false
-          return
-        }
-        params = { proof: proof.proof.trim() }
-      } else if (provider === 'image') {
-        params = {
-          verifyKey: captchaForm.imageKey,
-          verifyCode: captchaForm.verifyCode
-        }
-      } else {
-        throw new Error(`Unsupported captcha provider: ${provider}`)
+      params = { proof: proof.proof.trim() }
+    } else if (provider === 'image') {
+      params = {
+        verifyKey: captchaForm.imageKey,
+        verifyCode: captchaForm.verifyCode,
       }
-      res = await confirmCaptcha({
-        key: props.verifyResult.key,
-        provider,
-        params
-      })
     } else {
-      if (!validationData.value) throw new Error('Validation not sent')
-      const item = identityOptions.value.find((o) => o.id === identityForm.identityId)
-      res = await confirmIdentityVerify({
-        key: props.verifyResult.key,
-        provider: item?.provider ?? '',
-        requestId: validationData.value.requestId,
-        token: validationData.value.token,
-        context: validationData.value.context,
-        params: { code: identityForm.code }
-      })
+      throw new Error(`Unsupported captcha provider: ${provider}`)
     }
-    const token = (res?.result ?? (res as any))?.token
+    const res = await confirmCaptcha({
+      key: props.verifyResult.key,
+      provider,
+      params,
+    })
+    const token = (res?.result ?? (res as unknown as { token?: string }))?.token
     if (token) {
-      visible.value = false
-      await nextTick()
-      emit('success', {
-        key: props.verifyResult.key,
-        token,
-        disposable: props.verifyResult.disposable
-      })
+      await emitVerifiedSuccess(token)
     }
   } catch (e) {
     console.error(e)
-    if (type.value === 'captcha') {
-      if (isTianaiCaptcha.value) {
-        tianaiCaptchaId.value = ''
-        captchaRenderKey.value += 1
-      } else if (isAltchaCaptcha.value) {
-        altchaProof.value = undefined
-      } else {
-        captchaForm.verifyCode = ''
-        await loadCaptchaImage()
-      }
+    if (isTianaiCaptcha.value) {
+      tianaiCaptchaId.value = ''
+      captchaRenderKey.value += 1
+    } else if (isAltchaCaptcha.value) {
+      altchaProof.value = undefined
+    } else {
+      captchaForm.verifyCode = ''
+      await loadCaptchaImage()
     }
     submitting.value = false
     return Promise.reject(e)
@@ -583,7 +385,16 @@ async function onSubmit() {
   submitting.value = false
 }
 
+async function onSubmit() {
+  if (type.value === 'identity') {
+    await submitIdentity()
+    return
+  }
+  await submitCaptcha()
+}
+
 async function onCancel() {
+  if (isSubmitting.value) return
   visible.value = false
   await nextTick()
   emit('cancel')
@@ -596,56 +407,31 @@ watch(
     if (val.type === 'captcha') {
       loadCaptchaConfig()
     } else {
-      loadIdentities()
-      validationSent.value = false
-      validationData.value = null
-      // 清除倒计时
-      if (countdownTimer) {
-        clearInterval(countdownTimer)
-        countdownTimer = null
-      }
-      countdown.value = 0
+      identityVerify.loadIdentities().then(() => {
+        if (visible.value && identityVerify.hasActiveValidation.value) {
+          nextTick(() => {
+            identityPanelRef.value?.focusCodeInput()
+          })
+        }
+      })
     }
   },
   { immediate: true }
 )
 
-// 监听visible变化，自动focus到对应输入框
 watch(
   () => visible.value,
   (val) => {
     if (!val) return
     nextTick(() => {
       if (type.value === 'captcha' && captchaConfig.value?.type === 'image') {
-        // 图片验证码：focus到验证码输入框
-        captchaInputRef.value?.focus()
-      } else if (type.value === 'identity' && validationSent.value) {
-        // 身份验证：如果已发送验证码，focus到验证码输入框
-        identityCodeInputRef.value?.focus()
+        captchaInputRef.value?.focus?.()
+      } else if (type.value === 'identity' && identityVerify.hasActiveValidation.value) {
+        identityPanelRef.value?.focusCodeInput()
       }
     })
   }
 )
-
-// 监听validationSent变化，当验证码输入框出现时自动focus
-watch(
-  () => validationSent.value,
-  (val) => {
-    if (val && visible.value && type.value === 'identity') {
-      nextTick(() => {
-        identityCodeInputRef.value?.focus()
-      })
-    }
-  }
-)
-
-// 组件卸载时清理定时器
-onUnmounted(() => {
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-})
 </script>
 
 <style scoped lang="less">
@@ -665,7 +451,7 @@ onUnmounted(() => {
 }
 .captcha-loading {
   font-size: var(--fs-12);
-  color: #999;
+  color: var(--text-color-secondary);
 }
 .image-captcha {
   padding-top: var(--space-2);
@@ -675,7 +461,7 @@ onUnmounted(() => {
 }
 .captcha-verification-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
 }
@@ -689,14 +475,17 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
+  min-width: 3rem;
   color: var(--text-color-secondary);
   font-size: var(--fs-12);
+  white-space: nowrap;
 }
 .captcha-verification-panel__icon :deep(.anticon) {
   font-size: var(--fs-24);
 }
 .captcha-verification-panel__content {
   width: 100%;
+  min-width: 0;
 }
 .captcha-verification-panel :deep(.altcha-captcha) {
   --altcha-border-width: 0;
@@ -706,6 +495,13 @@ onUnmounted(() => {
   --altcha-checkbox-size: 24px;
   font-size: var(--fs-14);
 }
+.captcha-verification-panel :deep(.altcha-checkbox-wrap label) {
+  white-space: nowrap;
+}
+:global(.altcha-verification-modal .ant-modal) {
+  min-width: min(22.5rem, calc(100vw - 3rem));
+  max-width: calc(100vw - 3rem);
+}
 :global(.altcha-verification-modal .ant-modal-content) {
   background: var(--bg-2);
   border: 1px solid var(--line);
@@ -714,27 +510,22 @@ onUnmounted(() => {
 :global(.altcha-verification-modal .ant-modal-body) {
   padding: 0 !important;
 }
+@media (max-width: 30rem) {
+  .captcha-verification-panel__icon,
+  .captcha-verification-panel :deep(.altcha-checkbox-wrap label) {
+    white-space: normal;
+  }
+}
 :global(.image-captcha-modal .ant-modal-content .ant-modal-footer) {
   margin-top: 0;
   padding: var(--space-2) var(--space-6) var(--space-4);
   box-shadow: none;
 }
-.identity-empty {
-  text-align: center;
-  padding: var(--space-6) 0;
-  .empty-icon {
-    font-size: var(--fs-48);
-    margin-bottom: var(--space-4);
-  }
-  .empty-text {
-    font-size: var(--fs-16);
-    font-weight: 500;
-    color: #262626;
-    margin-bottom: var(--space-2);
-  }
-  .empty-desc {
-    font-size: var(--fs-14);
-    color: #8c8c8c;
-    margin-bottom: var(--space-6);
-  }
-}</style>
+:global(.identity-verification-modal .ant-modal-body) {
+  overscroll-behavior: contain;
+}
+:global(.identity-verification-modal .ant-modal-content .ant-modal-footer) {
+  margin-top: 0;
+  padding: var(--space-3) var(--space-6) var(--space-5);
+}
+</style>

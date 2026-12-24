@@ -28,6 +28,10 @@ Metric templates, configuration, source discovery, results, history, aggregation
 - 只在私有化形态下存在的入口必须在 core 内部自行门控，例如 `src/views/relogin/`（会话失效后的就地重登录弹窗）只服务私有化部署，开关点是 `src/package.ts` 里对 `settings.isCreateTokenRefresh` 的最终赋值，见下节。
 - SaaS 通过 `createHiddenBasisFormFields()`（`modules/saas-runtime-ui/index.ts`）隐藏的「基础配置」字段代表该能力在 SaaS 不开放，典型是 `RECORD_NUMBER`、`BACKGROUND`、`ICO`、`BASE_PATH`。注意隐藏只作用于表单 UI：`useBasisForm` 的 `submit()` 提交的是整个表单模型，被隐藏字段的值仍会写回后端，因此不能假设被隐藏字段在后端为空。
 
+### SaaS 项目扩容联系
+
+运行端用量页和项目首页复用 `src/components/ProjectSupportPopover.vue`，在扩容按钮旁展示服务支持二维码及 JetLinks 官方联系入口。`src/hooks/useProjectExpansionContact.ts` 限制入口仅对 SaaS 项目的所有者和管理员可见。
+
 ## 会话失效处理与重登录弹窗
 
 入口链路：
@@ -102,6 +106,7 @@ Important details:
 - `getSortModules()` eagerly scans `../../../modules/*/index.ts` and sorts by `default.priority`.
 - A module is skipped when it has no default export or `default.filter === true`.
 - `getModulesMenu()` scans `../../../modules/*/baseMenu.ts` and resolves each default export as a function, array, or single menu object.
+- During initialization, `src/views/init-home/data/index.ts` merges sibling menus by effective `owner` and `code`. Roots default to `OWNER_KEY` (`iot`), and children inherit their parent's owner unless explicitly set. After permission filtering, `Menu/index.vue` submits each root owner separately.
 - `registerModule()` calls each active module's `default.register?.()`.
 
 ## Routing And Menus
@@ -255,6 +260,10 @@ Micro-app and remote loading entry points:
 Changes in this area must preserve parent/sub-app token propagation, module registry sharing, and router fallback behavior.
 
 ## AI Client Capability Runtime
+
+`src/layout/components/AiChat/agentConversationContracts.ts` 的单轮文件任务进度可附带 `visionInput`，用于区分当前上传文件的识别开始与已确认读图。原阶段和终态结果契约保持兼容，业务方仍从最终结果的 `visionInputPaths` 核验读图。
+
+该可选字段已通过契约及类型用例的定向类型检查，`node --test tests/agentModuleBoundary.test.mjs tests/agentPagePoints.test.mjs` 共 20 项通过。core 无独立 lint，未运行全量 `pnpm exec vue-tsc --noEmit -p tsconfig.json` 或 `pnpm build`。
 
 The shared AI capability runtime is owned by src/layout/components/AiChat/. Business modules register tools through the shared registry; home and project-general runtimes may install different route capability loaders, but discovery instructions must derive the active loader id from the serialized catalog rather than hard-code a route or tool name.
 

@@ -1,0 +1,38 @@
+// StatusTag 与旧表格 Badge 只在状态类名前缀上有差异。
+.status-pill(@prefix) {
+  --status-tag-color: var(--shell-status-disabled-ink, #646a73);
+  --status-tag-bg: var(--shell-status-disabled-bg, #f2f3f5);
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--r-pill, 999px);
+  background: var(--status-tag-bg);
+  color: var(--status-tag-color);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+
+  &.@{prefix}success {
+    --status-tag-color: var(--shell-status-success-ink, #00803a);
+    --status-tag-bg: var(--shell-status-success-bg, #e8ffea);
+  }
+
+  &.@{prefix}warning {
+    --status-tag-color: var(--shell-status-warning-ink, #b25900);
+    --status-tag-bg: var(--shell-status-warning-bg, #fff7e8);
+  }
+
+  &.@{prefix}error {
+    --status-tag-color: var(--shell-status-error-ink, #cb2634);
+    --status-tag-bg: var(--shell-status-error-bg, #ffece8);
+  }
+
+  &.@{prefix}info,
+  &.@{prefix}processing {
+    --status-tag-color: var(--shell-status-info-text, #0958d9);
+    --status-tag-bg: var(--shell-status-info-bg, #e8f3ff);
+  }
+}

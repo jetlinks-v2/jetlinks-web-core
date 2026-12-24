@@ -1328,16 +1328,21 @@ const mergeArtifactResult = <TPreview>(
   const displayedCount = sourcePreview?.displayedCount
   const returnedCount = recordSet?.returnedCount ?? displayedCount
   const modelSample = artifact.modelSample ?? sourcePreview?.modelSample
-  const materializedOutputBindings: AiClientToolOutputBinding[] = delivery.producedFile && delivery.fileRef
+  const carrier = delivery.producedFile && delivery.fileRef
+    ? {
+        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
+        ref: delivery.fileRef,
+        ...(delivery.path ? { path: delivery.path } : {}),
+      }
+    : bindableInlineSource ? { path: '$.data.presentationSource' } : undefined
+  const materializedOutputBindings: AiClientToolOutputBinding[] = carrier
     ? [{
         name: binding.name,
         ...(binding.type ? { type: binding.type } : {}),
         ...(binding.label ? { label: binding.label } : {}),
         ...(binding.audience ? { audience: binding.audience } : {}),
         ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-        ...(delivery.sourceDigestProfile ? { sourceDigestProfile: delivery.sourceDigestProfile } : {}),
-        ref: delivery.fileRef,
-        ...(delivery.path ? { path: delivery.path } : {}),
+        ...carrier,
         ...(recordPath ? { recordPath } : {}),
         shape: binding.shape,
         mediaType: artifact.mimeType,
@@ -1349,32 +1354,11 @@ const mergeArtifactResult = <TPreview>(
         requestSatisfied,
         exhaustive,
         displayTruncated,
+        ...(artifact.requestedRange ? { requestedRange: artifact.requestedRange } : {}),
         ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
         ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
       }]
-    : bindableInlineSource
-      ? [{
-          name: binding.name,
-          ...(binding.type ? { type: binding.type } : {}),
-          ...(binding.label ? { label: binding.label } : {}),
-          ...(binding.audience ? { audience: binding.audience } : {}),
-          ...(delivery.sourceDigest ? { sourceDigest: delivery.sourceDigest } : {}),
-          path: '$.data.presentationSource',
-          ...(recordPath ? { recordPath } : {}),
-          shape: binding.shape,
-          mediaType: artifact.mimeType,
-          ...(recordCount === undefined ? {} : { recordCount }),
-          ...(totalCount === undefined ? {} : { totalCount }),
-          ...(displayedCount === undefined ? {} : { displayedCount }),
-          complete,
-          truncated,
-          requestSatisfied,
-          exhaustive,
-          displayTruncated,
-          ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
-          ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
-        }]
-      : []
+    : []
   // Materialized presentation is an additional carrier; preserve producer-authored invocation bindings first.
   const existingBindingNames = new Set<string>()
   const existingOutputBindings = normalizeAiClientToolOutputBindings([
@@ -1573,6 +1557,19 @@ const withoutInlineSource = (result: JsonRecord, path: string): JsonRecord => {
   return copy
 }
 
+const replaceSourceBinding = (result: JsonRecord, binding: AiClientToolOutputBinding): JsonRecord => {
+  const replace = (values: unknown) => Array.isArray(values)
+    ? values.map(value => isRecord(value) && value.name === binding.name ? binding : value)
+    : values
+  const evidence = result.evidence
+  return {
+    ...result,
+    outputBindings: replace(result.outputBindings),
+    ...(isRecord(evidence) && Array.isArray(evidence.outputBindings)
+      ? { evidence: { ...evidence, outputBindings: replace(evidence.outputBindings) } } : {}),
+  }
+}
+
 /** Backs an explicitly permitted typed source before the reply guard can discard its records. */
 const materializeDeclaredStructuredSources = async (
   result: unknown,
@@ -1589,36 +1586,45 @@ const materializeDeclaredStructuredSources = async (
     const outputs = options.outputs?.filter(output => output.name === binding.name) || []
     const output = outputs.length === 1 ? outputs[0] : undefined
     const path = binding.path
+    const inline = output?.delivery === 'inline' && output.audience === 'reusable-source'
     if (!output || output.type !== 'structured-data'
-      || (output.delivery !== 'auto' && output.delivery !== 'file')
+      || (!inline && output.delivery !== 'auto' && output.delivery !== 'file')
       || binding.type !== output.type || binding.shape !== output.shape
       || binding.mediaType !== output.mediaType || binding.audience !== output.audience
-      || !/\bjson\b/i.test(output.mediaType) || !binding.fields?.length
+      || !/\bjson\b/i.test(output.mediaType)
       || binding.ref || !path || !/^\$(?:\.[A-Za-z_][A-Za-z0-9_-]*)+$/.test(path)
-      || !normalizeAiClientToolRecordPath(binding.recordPath)
+      || (!inline && (!binding.fields?.length || !normalizeAiClientToolRecordPath(binding.recordPath)))
       || bindings.filter(candidate => candidate.name === binding.name).length !== 1
       || bindings.some(candidate => candidate !== binding && candidate.path && (
         candidate.path === path || candidate.path.startsWith(`${path}.`) || path.startsWith(`${candidate.path}.`)
       ))) continue
-    if (output.audience !== 'model-evidence'
+    if (!inline && output.audience !== 'model-evidence'
       && !resolveMaterializedDeliveryPolicy(output, options.call.presentationCapabilities).allowFile) continue
     if (output.delivery === 'auto' && replyBudget === undefined) continue
     const selected = resolveAiClientToolBindingPath(delivered, path)
     if (!selected.resolved || selected.values.length !== 1) continue
     const logicalSource = selected.values[0]
-    if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
+    if (inline) {
+      if (binding.sourceDigest || binding.complete !== true || binding.truncated || logicalSource == null) continue
+    } else if (!resolveAiClientToolBindingPath(logicalSource, binding.recordPath).resolved) continue
     let content: string | undefined
     try {
       content = JSON.stringify(logicalSource)
     } catch {
       continue
     }
+    if (content === undefined) continue
+    if (inline) {
+      // Hash the exact JSON value at the carrier path, including quotes around string values.
+      const sourceDigest = await createSha256SourceDigest(new TextEncoder().encode(content))
+      if (sourceDigest) delivered = replaceSourceBinding(delivered, { ...binding, sourceDigest })
+      continue
+    }
     const requiresFile = output.delivery === 'file'
     const exceedsAutoReplyBudget = output.delivery === 'auto'
       && replyBudget !== undefined
-      && content !== undefined
       && content.length > replyBudget
-    if (content === undefined || (!requiresFile && !exceedsAutoReplyBudget)) continue
+    if (!requiresFile && !exceedsAutoReplyBudget) continue
     const artifact = createAiClientToolArtifact({
       content,
       mimeType: output.mediaType,
@@ -1640,19 +1646,7 @@ const materializeDeclaredStructuredSources = async (
     const { path: inlinePath, ...sourceBinding } = binding
     const backedBinding = { ...sourceBinding, ref: delivery.fileRef, sourceDigest: digest,
       sourceDigestProfile: delivery.sourceDigestProfile }
-    const replace = (values: unknown) => Array.isArray(values)
-      ? values.map(value => isRecord(value) && value.name === binding.name ? backedBinding : value)
-      : values
-    delivered = withoutInlineSource(delivered, inlinePath!)
-    delivered.outputBindings = replace(delivered.outputBindings)
-    if (isRecord(delivered.evidence)) {
-      delivered.evidence = {
-        ...delivered.evidence,
-        ...(Array.isArray(delivered.evidence.outputBindings)
-          ? { outputBindings: replace(delivered.evidence.outputBindings) }
-          : {}),
-      }
-    }
+    delivered = replaceSourceBinding(withoutInlineSource(delivered, inlinePath!), backedBinding)
   }
   return delivered
 }

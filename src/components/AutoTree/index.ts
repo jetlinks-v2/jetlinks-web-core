@@ -1,4 +1,4 @@
-import { Tree } from 'ant-design-vue'
+import { Tree, type TreeProps } from 'ant-design-vue'
 import type { App as VueApp } from 'vue'
 import AutoTreeComponent from './index.vue'
 
@@ -9,10 +9,10 @@ const AutoTree = Object.assign(AutoTreeComponent, {
     app.component('AutoTree', AutoTree)
     return app
   },
-}) as typeof Tree
+}) as typeof Tree & typeof AutoTreeComponent
 
 export default AutoTree
-export type { TreeProps as AutoTreeProps } from 'ant-design-vue'
+export type AutoTreeProps = TreeProps & { density?: 'default' | 'compact' }
 export type AutoTreeInstance = InstanceType<typeof Tree>
 
 declare module 'vue' {

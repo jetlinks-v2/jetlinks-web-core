@@ -1,5 +1,5 @@
 import type { CapabilitySchema } from '../data-capability/types'
-import type { ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
+import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
 
 /** Keep the original model alongside this execution-only conversion. */
 export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | undefined {
@@ -25,6 +25,16 @@ export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | un
   }
 }
 
+export function actionMemberRef(ref: ObjectActionReference): ObjectMemberRef {
+  return { type: ref.objectType, providerId: ref.providerId, id: ref.memberId, kind: ref.kind }
+}
+
+/** 创建入口属于类型，只有实例功能可以绑定到已选目标。 */
+export function instanceFunctionKind(member: ObjectFunctionMetadata) {
+  const kind = member.expands?.functionKind
+  if (member.expands?.objectCreate == null && (kind === 'action' || kind === 'query')) return kind
+}
+
 export function objectMembers(type: string, providers: ObjectProviderModel[]): ObjectMember[] {
   return providers.flatMap(provider => [
     ...(provider.metadata.properties || []).map(metadata => ({
@@ -34,8 +44,8 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
       metadata, sourceSemanticTypes: provider.metadata.expands?.semanticTypes, schema: objectValueSchema(metadata.valueType),
     })),
     ...(provider.metadata.functions || []).flatMap(metadata => {
-      const kind = metadata.expands?.functionKind
-      return kind !== 'query' && kind !== 'action' ? [] : [{
+      const kind = instanceFunctionKind(metadata)
+      return !kind ? [] : [{
         ref: { type, providerId: provider.providerId, kind, id: metadata.id },
         name: metadata.name || metadata.id, description: metadata.description, sourceName: provider.name,
         ...(provider.metadata.expands?.appliesTo && { sourceAppliesTo: provider.metadata.expands.appliesTo }),

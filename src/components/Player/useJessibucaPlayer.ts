@@ -1,3 +1,4 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
 import { computed, nextTick, ref, watch, type Ref } from 'vue';
 
 import {
@@ -26,14 +27,14 @@ export function useJessibucaPlayer(
   let jessibucaConfigKey = '';
   let resizeObserver: ResizeObserver | null = null;
   let resizeFrame = 0;
-  let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  let resizeTimer: number | null = null;
   const aiOverlayVideoInfo = ref<AiOverlayVideoInfo | null>(null);
   const clearAiOverlayVideoInfo = () => {
     aiOverlayVideoInfo.value = null;
   };
 
   const normalizedUrl = computed(() =>
-    typeof props.url === 'string' ? normalizePlaybackUrl(props.url) : '',
+    typeof props.url === 'string' ? normalizePlaybackUrl(getFileReadUrl(props.url)) : '',
   );
   const isRtcPlayer = computed(
     () => props.protocol === 'rtc' || isMediaStreamValue(props.url),

@@ -19,6 +19,8 @@
 
 ## 统一返回入口
 
+项目端顶栏已有返回按钮时，`PageBack` 会把文案和 `@back` 回调交给顶栏，隐藏页内按钮并折叠空的 `PageChrome`。同一头部内的其他内容和独立的贴合页签仍然显示。租户端、应用端、`?layout=false` 和独立页继续显示页内返回按钮。
+
 详情返回使用 `PageBack`，放在摘要卡片上方的独立 `PageChrome` 中。`PageBack` 提供左箭头、文字及统一 hover/focus 样式；必填 `label: string` 由页面提供翻译，点击发出无参数 `back` 事件，由页面执行原返回逻辑。组件不读路由、Store 或接口。通过 `@jetlinks-web-core/components` 具名导出并全局注册，也可从 `@jetlinks-web-core/components/PageBack/index.vue` 单独导入。
 
 ```vue
@@ -77,7 +79,7 @@
 验证：BasicLayoutShell.less 定向 Less/scoped 编译、check:ui-style 和差异空白检查通过；localhost:9100 登录页面已核对通知与公告页签的连续衔接，以及切回基本信息后默认圆角恢复。本次仅改样式，未运行全量类型检查或构建，无后端重启要求。
 
 参考实现：
-- 贴合式 —— `modules/device-manager-ui/views/device/list/unified/index.vue` 的 `SlantedTabs`
+- 贴合式 —— `modules/device-manager-ui/views/link/RuntimeWorkspace.vue` 的 `SlantedTabs`
 - 独立式 —— `modules/device-manager-ui/views/device/list/components/IotDeviceDetailView.vue` 的返回按钮
 
 ## 相关契约

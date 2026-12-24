@@ -1,7 +1,7 @@
 ﻿<template>
   <div class="upload-file-container">
     <a-upload
-      v-model:file-list="fileList"
+      :file-list="displayFiles"
       name="file"
       :accept="accept"
       :type="drag ? 'drag' : 'select'"
@@ -11,7 +11,7 @@
       @remove="handleRemove"
       :listType="listType"
       :beforeUpload="handleBeforeUpload"
-      @preview="handlePreview"
+      :onPreview="listType === 'picture-card' ? handlePreview : undefined"
       @download="handleDownload"
       :multiple="multiple"
       :disabled="disabled"
@@ -55,17 +55,12 @@
       style="display: none"
     >
       <a-image-preview-group
-        :preview="{
-          visible: visible,
-          minScale: 0.1,
-          current: currentPreviewIndex,
-          onVisibleChange: (vis: boolean) => (visible = vis)
-        }"
+        :preview="preview"
       >
         <a-image
           v-for="(item, index) in previewImage"
-          :src="item.url"
-          :key="index"
+          :src="item.url || item.preview || item.thumbUrl"
+          :key="item.uid"
           @click="handleImageClick(index)"
         />
       </a-image-preview-group>
@@ -75,9 +70,9 @@
 
 <script setup lang="ts">
 import type { UploadChangeParam, UploadProps } from 'ant-design-vue'
-import { ref, watch, type PropType } from 'vue'
+import { computed, ref, watch, type PropType } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
-import { getImageUrl } from '../../../api/comm'
+import { getFileReadUrl, getImageUrl } from '../../../services/file-address'
 import { createFileUploadCustomRequest } from '../utils'
 import { useI18n } from 'vue-i18n'
 import { getFileDownloadUrl, getFileUploadResponse, useFileDownload } from './useFileDownload'
@@ -151,7 +146,28 @@ const uploadCustomRequest: UploadProps['customRequest'] = (options) =>
   createFileUploadCustomRequest(props.publicAccess)(options)
 const visible = ref(false)
 const currentPreviewIndex = ref(0)
-const previewImage = ref<any>([])
+const preview = computed(() => ({
+  visible: visible.value, minScale: 0.1, current: currentPreviewIndex.value,
+  onVisibleChange: (open: boolean) => { visible.value = open }
+}))
+type FileItem = NonNullable<UploadProps['fileList']>[number]
+
+// Ant Upload 用同一个列表渲染缩略图和链接，并在 change 中带回这些对象。
+// 仅展示副本使用当前 API，向表单发出事件时还原业务地址。
+const displayFiles = computed(() => fileList.value.map(file => {
+  const source = getFileDownloadUrl(file)
+  return {
+    ...file,
+    url: source && getFileReadUrl(source),
+    thumbUrl: file.thumbUrl && getFileReadUrl(file.thumbUrl)
+  }
+}))
+const previewImage = computed(() => displayFiles.value.filter(file => file.url || file.preview || file.thumbUrl))
+
+function originalFile(file: FileItem): FileItem {
+  const original = fileList.value.find(item => item.uid === file.uid)
+  return original ? { ...file, url: original.url, thumbUrl: original.thumbUrl } : file
+}
 
 function getBase64(file: File) {
   return new Promise((resolve, reject) => {
@@ -162,24 +178,20 @@ function getBase64(file: File) {
   })
 }
 
-const handlePreview = async (file: NonNullable<UploadProps['fileList']>[number]) => {
-  if (props.listType === 'picture-card') {
-    if (!file.url && !file.preview && file.originFileObj) {
-      file.preview = (await getBase64(file.originFileObj)) as string
-    }
-    // if (file.name === file.uid) {
-    //编辑状态
-    previewImage.value.push({
-      url: file.url,
-      uid: file.uid
-    })
-    // }
-    currentPreviewIndex.value = fileList.value.findIndex((f: any) => f.uid === file.uid)
-    visible.value = true
+const handlePreview = async (file: FileItem) => {
+  if (!file.url && !file.preview && file.originFileObj) {
+    const original = fileList.value.find(item => item.uid === file.uid)
+    if (original) original.preview = (await getBase64(file.originFileObj)) as string
   }
+  const index = previewImage.value.findIndex(item => item.uid === file.uid)
+  if (index < 0) return
+  currentPreviewIndex.value = index
+  visible.value = true
 }
 
-const handleChange = (info: UploadChangeParam) => {
+const handleChange = (event: UploadChangeParam) => {
+  const info = { ...event, file: originalFile(event.file), fileList: event.fileList.map(originalFile) }
+  fileList.value = info.fileList
   // change 保留仅完成时通知的契约，独立事件提供上传中和失败状态。
   emit('uploadChange', info)
   if (info.file.status === 'uploading') {
@@ -187,11 +199,7 @@ const handleChange = (info: UploadChangeParam) => {
   }
   if (info.file.status === 'done') {
     loading.value = false
-    const _id = info.file.response?.result?.id
-    previewImage.value.push({
-      url: info.file.response?.result?.accessUrl,
-      uid: info.file.uid
-    })
+    const _id = getFileUploadResponse(info.file)?.result?.id
     emit('update:value', _id)
     emit('change', info)
   }
@@ -236,9 +244,8 @@ const handleBeforeUpload: UploadProps['beforeUpload'] = (file, files) => {
   return props.beforeUpload?.(file, files)
 }
 
-const handleRemove = (file: any) => {
-  previewImage.value = previewImage.value.filter((item: any) => item.uid !== file.uid)
-  emit('remove', file)
+const handleRemove = (file: FileItem) => {
+  emit('remove', originalFile(file))
   emit('update:value')
 }
 
@@ -254,7 +261,9 @@ watch(
     } else if (newValue) {
       // 上传后外层回写 ID 时保留原文件名及响应中的访问凭证。
       const uploaded = fileList.value.find(file => getFileUploadResponse(file)?.result?.id === newValue)
-      fileList.value = [{ ...uploaded, uid: newValue, url: (uploaded && getFileDownloadUrl(uploaded)) || getImageUrl(newValue), name: uploaded?.name || newValue, status: 'done' }]
+      const source = newValue.startsWith('localhost/') ? getImageUrl(newValue)
+        : /^(?:https?:\/\/|\/|blob:|data:)/i.test(newValue) ? newValue : '/file/' + encodeURIComponent(newValue)
+      fileList.value = [{ ...uploaded, uid: newValue, url: (uploaded && getFileDownloadUrl(uploaded)) || source, name: uploaded?.name || newValue, status: 'done' }]
     } else {
       fileList.value = []
     }

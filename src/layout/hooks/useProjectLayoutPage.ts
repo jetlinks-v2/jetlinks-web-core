@@ -13,6 +13,7 @@ import type {
 import { useBasicLayoutControllerContext } from './basicLayoutContext'
 import { useProjectShellNavigation } from './useProjectShellNavigation'
 import { useProjectShellTheme } from './useProjectShellTheme'
+import { provideShellBack } from './useShellBack'
 import { useRouteContentPanel } from './useRouteContentPanel'
 
 const COLLAPSE_STORAGE_KEY = 'jl.projectShell.siderCollapsed'
@@ -39,7 +40,6 @@ export function useProjectLayoutPage() {
 
   const {
     goBack,
-    headerScrolled,
     hideHeaderRight,
     layout,
     narrow,
@@ -54,6 +54,30 @@ export function useProjectLayoutPage() {
     visibleSecondaryItems,
     visibleSecondarySelectedKey,
   } = controller
+
+  const mainElement = ref<HTMLElement | null>(null)
+  const headerScrolled = ref(false)
+  // 外层正文、分组正文与 ContentPanel 三者只会有一个负责页面滚动。
+  const nestedHost = '.project-layout__content--panel > .project-layout__route-content > .route-content-surface--panel > .route-content-surface__panel, '
+    + '.project-layout__content--grouped-page-navigation:not(.project-layout__content--panel) > .project-layout__route-content'
+
+  // 捕获子区域的 scroll 时只检查事件源，避免滚动树或表格时遍历整个页面。
+  const onMainScroll = (event: Event) => {
+    const target = event.target as HTMLElement | null
+    if (target && (target === mainElement.value || target.matches(nestedHost))) {
+      headerScrolled.value = target.scrollTop > 0
+    }
+  }
+
+  watch(() => route.path, () => {
+    const main = mainElement.value
+    if (main) {
+      main.scrollTop = 0
+      const nested = main.querySelector<HTMLElement>(nestedHost)
+      if (nested) nested.scrollTop = 0
+    }
+    headerScrolled.value = false
+  }, { flush: 'post' })
 
   const projectMenus = computed(() => menuStore.siderMenus as RouteRecordRaw[])
   const workbenchLabel = computed(() => $t('projectHeader.nav.workbench'))
@@ -82,6 +106,14 @@ export function useProjectLayoutPage() {
     workbenchLabel,
   })
 
+  const shellBackActive = computed(() => !state.pure && topbarContext.value.canGoBack)
+  const shellBack = provideShellBack(shellBackActive)
+  const handleBack = () => shellBack.triggerBack(goBack)
+  const headerContext = computed(() => ({
+    ...topbarContext.value,
+    backLabel: shellBack.label.value,
+  }))
+
   const brandInfo = computed<ProjectShellBrand>(() => {
     const code = getProjectCodeFromLocation()
     const storage = code ? getProjectStorage(code) : undefined
@@ -102,7 +134,7 @@ export function useProjectLayoutPage() {
     activeGroupKey: activeGroupKey.value,
     activeAreaKey: activeAreaKey.value,
     openGroupKey: openGroupKey.value,
-    showWorkbench: !hasWorkbenchInMenus.value,
+    showWorkbench: !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
     workbenchActive: isWorkbenchActive.value,
     loading: menuStore.loading,
     error: menuError.value,
@@ -187,9 +219,10 @@ export function useProjectLayoutPage() {
   })
 
   return {
-    routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
+    mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
     siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
-    closeMobileSider, topbarContext, headerState, navigateTab, goBack, onClick, settingsActive,
+    closeMobileSider, topbarContext: headerContext, headerState, navigateTab, goBack: handleBack,
+    onClick, settingsActive,
     routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,
     effectiveSecondarySelectedKey, handleSecondarySelect,
   }

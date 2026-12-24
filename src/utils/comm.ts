@@ -1,7 +1,7 @@
-import dayjs from 'dayjs'
-import { downloadFileByUrl, LocalStore } from '@jetlinks-web/utils'
+import { LocalStore } from './shared/storage'
 export { getImageUrl } from '../api/comm'
-import { message } from 'ant-design-vue'
+export { onlyMessage, accessConfigTypeFilter, isFullScreen } from './shared/feedback'
+export { downloadJson } from './shared/document'
 import { isFunction, omit } from 'lodash-es'
 
 export {
@@ -13,19 +13,6 @@ export {
   getUploadHeaders,
   isFromCloud,
 } from './request-context'
-
-export const downloadJson = (
-  record: Record<string, any>,
-  fileName: string,
-  format?: string
-) => {
-  const _time = dayjs(new Date()).format(format || 'YYYY_MM_DD')
-  const _download = `${fileName || record?.name}-${_time}`
-  //字符串内容转成Blob地址
-  const blob = new Blob([JSON.stringify(record)])
-  const _url = URL.createObjectURL(blob)
-  downloadFileByUrl(_url, _download, 'json')
-}
 
 /**
  * 修改Select参数column的值
@@ -68,39 +55,6 @@ export const filterSelectNode = (
   return option[key]?.includes(value)
 }
 
-/**
- * 仅提示一次的message
- * @param msg 消息内容
- * @param type 消息类型
- * @param extra 额外配置
- */
-export const onlyMessage = (
-  msg: string,
-  type: 'success' | 'error' | 'warning' = 'success',
-  extra?: any
-) => {
-  message[type]({
-    content: msg,
-    key: type,
-    ...extra
-  })
-}
-
-export const accessConfigTypeFilter = (data: any[]): any[] => {
-  if (!data) return []
-  return data.map((item) => ({ ...item, label: item.name, value: item.id }))
-}
-
-export const isFullScreen = () => {
-  return !!(
-    (document as any).fullscreen ||
-    (document as any).mozFullScreen ||
-    (document as any).webkitIsFullScreen ||
-    (document as any).webkitFullScreen ||
-    (document as any).msFullScreen
-  )
-}
-
 export function isZhCN(name: string): boolean {
   return /-cn\/?$/.test(name)
 }
@@ -123,14 +77,14 @@ interface TransformTreeType<S>{
     title?: string
     key?: string
     children?: string
-    [key: string]: string
+    [key: string]: string | undefined
   },
   handleNode?: (item: S) => void
 }
 /**
  * 树结构处理器
  */
-export const transformTree = <T extends Record<string, any>, S extends T>(data: T[], options?: TransformTreeType<S> = {}): {tree: S[], map: Map<string, S> } => {
+export const transformTree = <T extends Record<string, any>, S extends T>(data: T[], options: TransformTreeType<S> = {}): {tree: S[], map: Map<string, S> } => {
   const nodeMap = new Map()
   const _options = Object.assign({filedNames: { title: 'name', children: 'children', key: 'id'} }, options)
   const filedNames = _options.filedNames
@@ -140,8 +94,8 @@ export const transformTree = <T extends Record<string, any>, S extends T>(data: 
   function walk(node: T, sourcePath: string[] = []): S {
     const key = node[mapKey]
 
-    Object.keys(filedNames).forEach((targetKey: string) => {
-      (node as Record<string, any>)[targetKey] = node[filedNames[targetKey]]
+    Object.entries(filedNames).forEach(([targetKey, sourceKey]) => {
+      if (sourceKey !== undefined) Object.assign(node, { [targetKey]: node[sourceKey] })
     })
 
     if (isFunction(_options.handleNode)) {
@@ -153,7 +107,7 @@ export const transformTree = <T extends Record<string, any>, S extends T>(data: 
       (node[childrenKey] as S[]) = children.map((item: T) => walk(item, [...sourcePath, key ]))
     }
 
-    node.__sourcePath__ = sourcePath
+    Object.assign(node, { __sourcePath__: sourcePath })
 
     if (key) {
       nodeMap.set(key, omit(node, ['children']))

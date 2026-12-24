@@ -4,72 +4,130 @@
     <Form
       :model="formState"
       :rules="rules"
-      @finish="handleFinish"
       layout="vertical"
+      @finish="handleFinish"
     >
       <FormItem name="username">
+        <div class="field-label-row">
+          <label class="field-label" for="login-account-input">{{ t('Login.accountLabel') }}</label>
+        </div>
         <Input
+          id="login-account-input"
           v-model:value="formState.username"
-          :placeholder="t('Login.independentAccountPlaceholder')"
+          :placeholder="accountPlaceholder || t('Login.independentAccountPlaceholder')"
+          :autofocus="autofocus"
           allow-clear
-          autocomplete="off"
+          :autocomplete="allowAutofill ? 'username' : 'off'"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
           name="login-account"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          class="modern-input"
+          :data-lpignore="allowAutofill ? undefined : 'true'"
+          :data-1p-ignore="allowAutofill ? undefined : 'true'"
+          class="login-field-input"
         >
           <template #prefix>
-            <AIcon class="login-prefix-icon" type='UserOutlined' />
+            <AIcon class="login-prefix-icon" type="UserOutlined" aria-hidden="true" />
           </template>
         </Input>
       </FormItem>
 
       <FormItem name="password">
+        <div class="field-label-row">
+          <label class="field-label" for="login-password-input">{{ t('Login.passwordLabel') }}</label>
+          <button
+            type="button"
+            class="forgot-password"
+            :aria-expanded="forgotHintOpen"
+            @click="forgotHintOpen = !forgotHintOpen"
+          >
+            {{ t('Login.forgotPasswordLink') }}
+          </button>
+        </div>
         <InputPassword
+          id="login-password-input"
           v-model:value="formState.password"
           :placeholder="t('Login.passwordPlaceholder')"
           allow-clear
-          autocomplete="new-password"
+          :autocomplete="allowAutofill ? 'current-password' : 'new-password'"
           name="login-password"
-          data-lpignore="true"
-          data-1p-ignore="true"
-          class="modern-input"
+          :data-lpignore="allowAutofill ? undefined : 'true'"
+          :data-1p-ignore="allowAutofill ? undefined : 'true'"
+          class="login-field-input"
+          @keydown="handlePasswordKeyEvent"
+          @keyup="handlePasswordKeyEvent"
+          @blur="capsLockOn = false"
         >
           <template #prefix>
-            <AIcon class="login-prefix-icon" type='LockOutlined' />
+            <AIcon class="login-prefix-icon" type="LockOutlined" aria-hidden="true" />
+          </template>
+          <template v-if="capsLockOn" #suffix>
+            <span class="caps-lock-pill">{{ t('Login.capsLockOn') }}</span>
           </template>
         </InputPassword>
       </FormItem>
-        <FormItem name="verifyCode" v-if="image">
+
+      <!-- 就地恢复引导卡：不弹易消失的孤立 Toast，已开启验证码时提供一键切换入口。 -->
+      <div v-if="forgotHintOpen" class="recovery-hint" role="note">
+        <div class="recovery-hint__title">{{ t('Login.forgotPasswordTitle') }}</div>
+        <div class="recovery-hint__body">{{ t('Login.forgotPasswordTip') }}</div>
+        <div class="recovery-hint__actions">
+          <button
+            v-if="canSwitchToCode"
+            type="button"
+            class="recovery-hint__link"
+            @click="handleSwitchToCode"
+          >
+            {{ t('Login.forgotPasswordCodeAction') }}
+          </button>
+          <button
+            type="button"
+            class="recovery-hint__dismiss"
+            @click="forgotHintOpen = false"
+          >
+            {{ t('Login.collapseAction') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- 图形验证码：独立双块同高排布，纯白容器与后端白底 130×30 PNG 无缝融合。 -->
+      <FormItem v-if="image" name="verifyCode">
+        <div class="field-label-row">
+          <label class="field-label" for="login-verify-code-input">{{ t('Login.verifyCodeLabel') }}</label>
+        </div>
+        <div class="captcha-input-row">
           <Input
+            id="login-verify-code-input"
             v-model:value="formState.verifyCode"
             :placeholder="t('Login.verifyCodePlaceholder')"
             allow-clear
             autocomplete="off"
             autocapitalize="off"
             autocorrect="off"
-            inputmode="numeric"
+            inputmode="text"
             :maxlength="64"
             spellcheck="false"
             name="login-verify-code"
             data-lpignore="true"
             data-1p-ignore="true"
-            class="modern-input verify-code-input"
+            class="login-field-input captcha-input-row__input"
+          />
+          <button
+            type="button"
+            class="captcha-image-button"
+            :title="t('Login.refreshCaptchaAria')"
+            :aria-label="t('Login.refreshCaptchaAria')"
+            @click="getCode"
           >
-            <template #addonAfter>
-              <img :src="image" @click="getCode" />
-            </template>
-          </Input>
+            <img :src="image" alt="" class="captcha-image-button__img" />
+            <span class="captcha-image-button__refresh" aria-hidden="true">{{ t('Login.refreshCaptcha') }}</span>
+          </button>
+        </div>
       </FormItem>
 
       <div class="form-actions">
-        <Checkbox v-model:checked="formState.remember">{{ t('Login.rememberMe') }}</Checkbox>
-        <div class="account-links">
-          <a class="forgot-password" @click.prevent="$emit('forgot')">{{ t('Login.forgotPasswordLink') }}</a>
-        </div>
+        <Checkbox v-model:checked="formState.remember">{{ rememberText || t('Login.rememberMe') }}</Checkbox>
+        <slot name="actions" />
       </div>
 
       <FormItem class="submit-form-item">
@@ -81,7 +139,7 @@
           :loading="loading"
           class="submit-button"
         >
-          {{ t('Login.loginButton') }}
+          {{ loading ? t('Login.loggingIn') : t('Login.loginButton') }}
         </Button>
       </FormItem>
     </Form>
@@ -89,38 +147,57 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue'
-
+import { computed, reactive, ref, watch } from 'vue'
 import { Form, FormItem, Input, InputPassword, Checkbox, Button } from 'ant-design-vue'
 import type { Rule } from 'ant-design-vue/es/form'
+import type { PasswordLoginValues } from '../utils/identity'
 import i18n from '@jetlinks-web-core/locales'
 
 const t = i18n.global.t
 
-const props = defineProps({
-  loading: {
-    type: Boolean,
-    default: false
+const props = withDefaults(
+  defineProps<{
+    loading?: boolean
+    image?: string
+    canSwitchToCode?: boolean
+    accountPlaceholder?: string
+    rememberText?: string
+    allowAutofill?: boolean
+    autofocus?: boolean
+  }>(),
+  {
+    loading: false,
+    image: undefined,
+    canSwitchToCode: false,
   },
-  image: {
-    type: String,
-    default: undefined
-  }
-})
+)
 
-const emit = defineEmits(['submit', 'forgot', 'getCode'])
+const emit = defineEmits<{
+  (e: 'submit', values: PasswordLoginValues): void
+  (e: 'getCode'): void
+  (e: 'switchCode'): void
+}>()
 
-const formState = reactive({
+const capsLockOn = ref(false)
+const forgotHintOpen = ref(false)
+
+const formState = reactive<PasswordLoginValues>({
   username: '',
   password: '',
   remember: true,
   verifyCode: undefined,
 })
 
-const rules: Record<string, Rule[]> = {
+const rules = computed<Record<string, Rule[]>>(() => ({
   username: [{ required: true, message: t('Login.accountRequired'), trigger: 'blur' }],
   password: [{ required: true, message: t('Login.passwordRequired'), trigger: 'blur' }],
-  verifyCode: [{ required: true, message: t('Login.verifyCodeRequired'), trigger: 'blur' }]
+  verifyCode: [{ required: true, message: t('Login.verifyCodeRequired'), trigger: 'blur' }],
+}))
+
+const handlePasswordKeyEvent = (event: KeyboardEvent) => {
+  if (typeof event.getModifierState === 'function') {
+    capsLockOn.value = event.getModifierState('CapsLock')
+  }
 }
 
 const handleFinish = () => {
@@ -131,95 +208,14 @@ const getCode = () => {
   emit('getCode')
 }
 
+const handleSwitchToCode = () => {
+  forgotHintOpen.value = false
+  emit('switchCode')
+}
+
 watch(() => props.image, () => {
   formState.verifyCode = undefined
 })
-
 </script>
 
-<style scoped lang="less">
-.password-login {
-  .login-prefix-icon {
-    color: var(--jet-theme-text-disabled);
-  }
-
-  .submit-form-item {
-    margin-top: 0.875rem;
-    margin-bottom: 0;
-  }
-
-  input:-internal-autofill-selected {
-    background-color: transparent !important;
-  }
-
-  .form-actions {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-bottom: 0.125rem;
-
-    :deep(.ant-checkbox-wrapper) {
-      white-space: nowrap;
-    }
-  }
-
-  .account-links {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    flex: none;
-  }
-
-  .forgot-password {
-    color: var(--color-jet-gray-500);
-    cursor: pointer;
-    font-size: var(--fs-14);
-    text-decoration: none;
-    transition: opacity 0.3s;
-    font-weight: 400;
-
-    &:hover {
-      color: var(--jet-theme-primary);
-    }
-  }
-
-  :deep(.verify-code-input .ant-input-group-addon) {
-    box-sizing: border-box;
-    line-height: 0 !important;
-
-    img {
-      display: block;
-      width: auto;
-      height: 1.875rem;
-      max-height: 100%;
-      cursor: pointer;
-    }
-  }
-}
-
-@media (max-width: 48rem) {
-  .password-login {
-    :deep(.ant-input),
-    :deep(.ant-input-password) {
-      font-size: var(--fs-16);
-    }
-
-    .form-actions {
-      margin-bottom: var(--space-2);
-    }
-
-    .forgot-password {
-      font-size: var(--fs-14);
-    }
-
-    :deep(.ant-input-group-addon) {
-      img {
-        height: 1.75rem;
-        width: auto;
-      }
-    }
-  }
-}</style>
+<style scoped lang="less" src="./PasswordLogin.less"></style>

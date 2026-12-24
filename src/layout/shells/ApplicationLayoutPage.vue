@@ -273,7 +273,7 @@ const navigateApplicationSecondary = (key: string) => {
   const targetPath = targetMenu ? findFirstLeafKey(targetMenu as ProjectNavigationRoute) : key
 
   if (targetPath && targetPath !== currentRoutePath.value) {
-    void router.push(targetPath)
+    void router.push(targetPath).catch(() => undefined)
   }
 }
 

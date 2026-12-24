@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { build } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import vueJsx from '@vitejs/plugin-vue-jsx'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -11,10 +12,10 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 test('standalone and station-message pagination share defaults and change page/size once', async t => {
   const fixture = `
     import { createApp, h, reactive } from 'vue'
-    import ConfigProvider from '@jetlinks-web/components/es/ConfigProvider'
+    import ConfigProvider from './src/components/base/ConfigProvider'
     import { paginationThemeComponents, runtimeTableConfig } from './src/components/CorePagination/defaults'
     import zh from 'ant-design-vue/es/locale/zh_CN'
-    import ProTable from '@jetlinks-web/components/es/ProTable/ProTable.js'
+    import ProTable from './src/components/base/ProTable/ProTable.vue'
     import CorePagination from './src/components/CorePagination/index.vue'
     import NotificationRecord from './src/views/account/center/components/StationMessage/components/NotificationRecord/index.vue'
     const rows = Array.from({length: 46}, (_, id) => ({id}))
@@ -38,7 +39,7 @@ test('standalone and station-message pagination share defaults and change page/s
     app.config.globalProperties.$t = key => key
     app.mount('#app')`
   const entry = root + 'pagination-fixture.js'
-  const result = await build({root, configFile: false, logLevel: 'error', plugins: [vue(), {
+  const result = await build({root, configFile: false, logLevel: 'error', plugins: [vue(), vueJsx(), {
     name: 'pager-fixture', enforce: 'pre',
     resolveId(id, importer) {
       if (id === entry) return entry

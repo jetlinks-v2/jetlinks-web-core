@@ -1,10 +1,13 @@
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { jumpLogin } from '@jetlinks-web-core/router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
+import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 import type { CenterTabKey } from '@jetlinks-web-core/views/account/center/data'
 
 export interface UserMenuEntry {
@@ -19,12 +22,15 @@ export function useLayoutSidebarUser() {
   const { t } = useI18n()
   const userStore = useUserStore()
   const menuStore = useMenuStore()
+  const router = useRouter()
   const open = ref(false)
   const logoutLoading = ref(false)
   const displayName = computed(() => userStore.userInfo?.name || userStore.userInfo?.username || '-')
   const account = computed(() => userStore.userInfo?.username || userStore.userInfo?.id || '-')
-  const avatar = computed(() => (userStore.userInfo as { avatar?: string })?.avatar || '')
-  const avatarText = computed(() => displayName.value.trim().slice(0, 1) || '用')
+  const avatar = computed(() => getFileReadUrl((userStore.userInfo as { avatar?: string })?.avatar))
+  const avatarSeed = computed(() => userStore.userInfo?.id || userStore.userInfo?.username || displayName.value)
+  const avatarToneClass = computed(() => getUserAvatarToneClass(avatarSeed.value))
+  const avatarText = computed(() => resolveUserAvatarInitial(displayName.value))
   const roleList = computed<string[]>(() => {
     const names = (userStore.userInfo.roleList || []).flatMap(role => {
       if (!role || typeof role !== 'object' || !('name' in role)) return []
@@ -39,7 +45,7 @@ export function useLayoutSidebarUser() {
   const menuEntries = computed<UserMenuEntry[]>(() => [
     { key: 'BindThirdAccount', label: t('components.LayoutSidebarUser.accountCenter'), icon: 'UserOutlined' },
     { key: 'StationMessage', label: t('components.LayoutSidebarUser.messageCenter'), count: userStore.unreadNoticeCount, icon: 'BellOutlined' },
-    { key: 'PersonalToken', label: t('center.data.756829-4'), icon: 'KeyOutlined' },
+    ...(menuStore.isTenantWorkspace ? [] : [{ key: 'PersonalToken' as const, label: t('center.data.756829-4'), icon: 'KeyOutlined' }]),
   ])
 
   const goAccountCenter = (tabKey: CenterTabKey) => {
@@ -47,6 +53,10 @@ export function useLayoutSidebarUser() {
     // 显式选择入口时清除旧通知上下文，避免旧消息将个人令牌切回消息中心。
     userStore.messageInfo = {}
     userStore.other.tabKey = ''
+    if (tabKey === 'StationMessage' && router.hasRoute('account/message')) {
+      menuStore.routerPush('account/message')
+      return
+    }
     // 同页导航必须携带规范化的 tab；只传临时 params 会清空 query，被框架侧栏重置为默认页。
     // 页面统一从 query 驱动内容和 Store，避免先改 Store 再导航产生两次竞争的路由更新。
     const contentTab = tabKey === 'BindThirdAccount' ? 'BasicInfo' : tabKey
@@ -72,7 +82,7 @@ export function useLayoutSidebarUser() {
   }
 
   return {
-    open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount, avatar, avatarText,
+    open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount, avatar, avatarText, avatarToneClass,
     menuEntries, goAccountCenter, handleLogout,
   }
 }

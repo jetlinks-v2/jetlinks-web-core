@@ -1,5 +1,5 @@
 <template>
-  <template v-if="['byte', 'short', 'int', 'long', 'float', 'double', 'number', 'decimal'].includes(_type)">
+  <template v-if="['byte', 'short', 'int', 'integer', 'long', 'bigint', 'float', 'double', 'number', 'decimal'].includes(_type)">
     <a-input-number
       v-bind="componentsProps"
       v-model:value="_value"
@@ -82,7 +82,7 @@
 <script setup>
 import InputMonacoEditor from './InputMonacoEditor.vue'
 import dayjs from 'dayjs'
-import { FileStaticPath } from '@jetlinks-web-core/api/comm'
+import { FileStaticPath } from '@jetlinks-web-core/services/file-address'
 import { useI18n } from 'vue-i18n'
 import { computed, ref, watch } from 'vue'
 import { getUploadHeaders } from '../../utils/request-context'
@@ -92,6 +92,8 @@ const props = defineProps({
     type: Object,
     default: () => ({})
   },
+  // 由宿主按原始输入校验时，不能让数值控件在失焦时自动截断或四舍五入。
+  preserveNumber: Boolean,
   modelValue: {
     type: [String, Number, Boolean, Object, Array]
   }
@@ -128,14 +130,17 @@ const componentsProps = computed(() => {
     case 'byte':
     case 'short':
     case 'int':
+    case 'integer':
+    case 'bigint':
     case 'long':
     case 'float':
     case 'double':
     case 'number':
     case 'decimal':
+      if (props.preserveNumber) return { stringMode: true, placeholder: $t('MetadataValueItem.index.6754398-1') }
       return {
-        precision: ['byte', 'short', 'int', 'long'].includes(_type.value) ? 0 : _valueType.scale,
-        stringMode: ['long', 'decimal'].includes(_type.value) || typeof props.modelValue === 'string',
+        precision: ['byte', 'short', 'int', 'integer', 'long', 'bigint'].includes(_type.value) ? 0 : _valueType.scale,
+        stringMode: ['long', 'bigint', 'decimal'].includes(_type.value) || typeof props.modelValue === 'string',
         min: _valueType.min,
         max: _valueType.max,
         placeholder: $t('MetadataValueItem.index.6754398-1')

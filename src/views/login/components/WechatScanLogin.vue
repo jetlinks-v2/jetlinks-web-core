@@ -1,41 +1,57 @@
 <template>
-  <div class='wechat-scan-login'>
-
-    <div v-if='qrCodeValue' ref="qrcodeWrapperRef" class='qrcode-wrapper'>
-      <QRCode
-        :value='qrCodeValue'
-        :status='qrStatus'
-        :size='qrcodeSize'
-        :icon='showIcon'
-        @refresh='refreshIframe'
-      >
-        <template #icon>
-          <img
-            :src='showIcon'
-            :style='qrcodeIconStyle'
-          />
-        </template>
-      </QRCode>
+  <div class="wechat-scan-login">
+    <div v-if="qrCodeValue" ref="qrcodeWrapperRef" class="qrcode-wrapper">
+      <div class="qrcode-frame">
+        <QRCode
+          :value="qrCodeValue"
+          :status="qrStatus"
+          :size="qrcodeSize"
+          :icon="showIcon"
+          @refresh="refreshIframe"
+        >
+          <template #icon>
+            <img
+              :src="showIcon"
+              alt=""
+              :style="qrcodeIconStyle"
+            />
+          </template>
+        </QRCode>
+      </div>
     </div>
 
-    <div v-else-if='iframeUrl' class='iframe-wrapper'>
+    <div v-else-if="iframeUrl" class="iframe-wrapper">
       <iframe
-        :key='iframeKey'
-        class='scan-iframe'
-        :src='iframeUrl'
-        frameborder='0'
-        scrolling='no'
+        :key="iframeKey"
+        class="scan-iframe"
+        :src="iframeUrl"
+        frameborder="0"
+        scrolling="no"
       />
     </div>
 
-    <div v-else class='scan-empty'>
+    <div v-else class="scan-empty">
       {{ t('Login.wechatScanUnavailable') }}
     </div>
-    <div class='scan-desc'>{{ scanDesc }}</div>
+
+    <div class="scan-desc-pill" :class="{ 'is-expired': qrStatus === 'expired' }">
+      <svg
+        v-if="isOfficialAccountProvider"
+        class="scan-desc-pill__wechat"
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M9.5 4C5.4 4 2 6.8 2 10.2c0 2 1.1 3.8 2.9 4.9l-.7 2.4 2.7-1.4c.8.2 1.7.3 2.6.3.3 0 .6 0 .9-.1-.2-.6-.3-1.2-.3-1.9 0-3.2 3-5.8 6.8-5.8.2 0 .5 0 .7.1C16.9 6 13.5 4 9.5 4Zm7.4 6c-3.1 0-5.6 2.1-5.6 4.7s2.5 4.7 5.6 4.7c.7 0 1.4-.1 2-.3l2.1 1.1-.6-1.9c1.3-.9 2.1-2.2 2.1-3.6 0-2.6-2.5-4.7-5.6-4.7Z" />
+      </svg>
+      <span>{{ scanDesc }}</span>
+    </div>
   </div>
 </template>
 
-<script setup lang='ts'>
+<script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { message, QRCode } from 'ant-design-vue'
 import i18n from '@jetlinks-web-core/locales'
@@ -46,30 +62,37 @@ import { useScanLoginCompletion } from '../hooks/useScanLoginCompletion'
 import DingPng from '@jetlinks-web-core/assets/login/dingding.png'
 import WeChat from '@jetlinks-web-core/assets/login/weChat.png'
 
-const { handleLoginSuccess } = useLoginSuccess()
 const t = i18n.global.t
 
 const props = withDefaults(
   defineProps<{
-    record?: Record<string, any>
+    record?: { id?: string; provider?: string }
+    requestScan?: typeof scanLoginAsync
+    onAuthenticated?: (token: string) => Promise<void>
     qrCodeKey?: string[]
     forBind?: boolean
   }>(),
   {
     record: () => ({}),
     qrCodeKey: () => [],
-    forBind: false
-  }
+    forBind: false,
+  },
 )
+// 扫码展示和去重共用，认证请求和登录后的跳转由对应入口负责。
+const requestScan = props.requestScan ?? scanLoginAsync
+const handleLoginSuccess = props.onAuthenticated ?? useLoginSuccess().handleLoginSuccess
 const emit = defineEmits<{
   (e: 'bind-success', result: AsyncLoginSuccessResult): void
 }>()
 
 interface AsyncLoginEvent {
-  type?: string
+  type: string
   message?: string
   result?: Record<string, unknown> | string
 }
+
+const isLoginEvent = (value: unknown): value is AsyncLoginEvent =>
+  !!value && typeof value === 'object' && 'type' in value && typeof value.type === 'string'
 
 interface AsyncLoginSuccessResult {
   token?: string
@@ -93,14 +116,15 @@ const isOfficialAccountProvider = computed(() => {
   return props.record.provider === 'wechat-official-account'
 })
 
-const qrStatus = ref('loading')
+const qrStatus = ref<'active' | 'expired' | 'loading' | 'scanned'>('loading')
 
-const scanDesc = computed(() => (
-  props.forBind ? t('Login.scanBindDescription') : t('Login.scanLoginDescription')
-))
+const scanDesc = computed(() => {
+  if (props.forBind) return t('Login.scanBindDescription')
+  return isOfficialAccountProvider.value ? t('Login.wechatScanGuide') : t('Login.scanLoginDescription')
+})
 
 const showIcon = computed(() => {
-  if (['wechat-webapp', 'wechat-official-account'].includes(props.record.provider)) {
+  if (['wechat-webapp', 'wechat-official-account'].includes(props.record.provider || '')) {
     return WeChat
   }
 
@@ -152,9 +176,9 @@ const startAsyncLogin = () => {
 
   iframeKey.value += 1
 
-  streamSub.value = scanLoginAsync(props.record.id, props.forBind).subscribe({
-    next: (payload: AsyncLoginEvent) => {
-      if (!payload?.type) {
+  streamSub.value = requestScan(props.record.id, props.forBind).subscribe({
+    next: (payload) => {
+      if (!isLoginEvent(payload)) {
         return
       }
 
@@ -175,6 +199,7 @@ const startAsyncLogin = () => {
       }
 
       if (payload.type === 'processing') {
+        qrStatus.value = 'scanned'
         return
       }
 
@@ -210,7 +235,7 @@ const startAsyncLogin = () => {
     complete: () => {
       streamSub.value = null
       qrStatus.value = 'expired'
-    }
+    },
   })
 }
 
@@ -236,60 +261,8 @@ watch(
     }
     startAsyncLogin()
   },
-  { immediate: true }
+  { immediate: true },
 )
 </script>
 
-<style scoped lang='less'>
-.wechat-scan-login {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  height: 100%;
-
-  .scan-desc {
-    font-size: var(--fs-14);
-    color: var(--jet-theme-text-secondary);
-    margin-top: var(--space-4);
-  }
-
-  .iframe-wrapper {
-    width: 100%;
-    border-radius: 0.625rem;
-    overflow: hidden;
-    border: 0.0625rem solid var(--jet-theme-border-secondary);
-    background: var(--jet-theme-bg-container);
-  }
-
-  .scan-iframe {
-    width: 100%;
-    height: 26.25rem;
-    display: block;
-  }
-
-  .qrcode-wrapper {
-    width: 100%;
-    min-height: min(42vh, 16.5rem);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-
-    > div {
-      border: none
-    }
-  }
-
-  .scan-empty {
-    width: 12.375rem;
-    height: 12.375rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--jet-theme-text-disabled);
-    font-size: var(--fs-14);
-    border: 0.0625rem dashed var(--jet-theme-border);
-    border-radius: 0.625rem;
-  }
-}</style>
+<style scoped lang="less" src="./WechatScanLogin.less"></style>

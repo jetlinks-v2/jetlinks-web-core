@@ -125,6 +125,7 @@ import { resolveAiClientToolBindingPath } from '../src/layout/components/AiChat/
 import {
   createAiClientToolArtifact,
   createAiClientToolArrayRecordSource,
+  type AiClientToolResultOutputDefinition,
   createAiClientToolRecordStream,
   deliverAiClientToolResult,
 } from '../src/layout/components/AiChat/clientToolResultDelivery'
@@ -132,6 +133,7 @@ import { createAiClientToolRecordFactCollector } from '../src/layout/components/
 import {
   AI_CLIENT_TOOL_EVIDENCE_CONTRACT,
   type AiClientToolClaim,
+  type AiClientToolOutputBinding,
   normalizeAiClientToolOutputBindings,
   normalizeAiClientToolOutputFields,
   normalizeAiClientToolOrdering,
@@ -2472,6 +2474,24 @@ test('catalog argument and root temporal wire fail closed without suppressing va
     assert.deepEqual(sibling.expands['x-ai-routing'], siblingRouting)
   }
 
+  for (const explicitOnly of [false, true]) {
+    const tool = defineClientTool<Args>({
+      id: 'anonymous_selector',
+      description: { text: 'Read an optional source', capabilities: ['generic.catalog.read'] },
+      inputs: [{ id: 'entityRef', valueType: 'string' }],
+      consumes: [{ name: 'catalog-value', type: 'structured-data', mediaType: 'application/json',
+        shape: 'catalog.value', required: false, sourcePolicy: 'EITHER',
+        bindArgument: defineClientToolStringArgumentBinding<Args>('entityRef', { explicitOnly }) }],
+      effect: { kind: 'READ' },
+      output: clientToolOutput.detail({ name: 'result', shape: 'catalog.detail' }),
+      execute: () => clientToolResult.success({}),
+    })
+    const wire = toAiClientToolSessionDefinition(tool) as any
+    assert.deepEqual(wire.expands['x-explicit-resource-arguments'], explicitOnly ? ['entityRef'] : undefined)
+    assert.deepEqual(wire.expands['x-ai-routing'].consumerPorts[0].argumentBinding,
+      { argument: 'entityRef', valueCardinality: 'exactly-one', encoding: 'single-string' })
+  }
+
   const invalidContextAuthoring = [{
     id: 'anonymous_context_source_missing',
     sourcePolicy: 'CONTEXT' as const,
@@ -4144,6 +4164,7 @@ test('migrated business authoring uses the stable facade and internal imports st
     'modules/alarm-ui/agentCapabilities/alarmAnalysis/tools.ts',
     'modules/jetlinks-ai-ui/agentCapabilities/aiSearch/tools.ts',
     'modules/device-manager-ui/agentCapabilities/deviceAnalysis/tools.ts',
+    'modules/device-manager-ui/views/device/agentTools/propertyAggregateTool.ts',
   ]
   migratedFiles.filter(relativePath => existsSync(path.join(workspaceRoot, relativePath))).forEach((relativePath) => {
     const source = readFileSync(path.join(workspaceRoot, relativePath), 'utf8')
@@ -4994,7 +5015,9 @@ test('structured producer keeps one canonical binding through artifact materiali
     preferredInputShapes: [shape],
     deliveryPolicy: 'required' as const,
   }
+  const requestedRange = { start: 0, end: 3600000, zoneId: 'UTC' }
   const createCarrier = (modelSafeInline: boolean) => createAiClientToolArtifact({
+    requestedRange,
     content: JSON.stringify({ records: [{ id: 'one' }, { id: 'two' }] }),
     mimeType: mediaType,
     fileExtension: 'json',
@@ -5107,6 +5130,10 @@ test('structured producer keeps one canonical binding through artifact materiali
     truncated: value.truncated,
   })
   assert.deepEqual(logicalBinding(inline.outputBindings[0]), logicalBinding(file.outputBindings[0]))
+  for (const result of [inline, file]) {
+    assert.deepEqual(result.outputBindings[0].requestedRange, requestedRange)
+    assert.deepEqual(result.evidence.outputBindings[0].requestedRange, requestedRange)
+  }
   assert.match(inline.outputBindings[0].sourceDigest, /^sha256:[a-f0-9]{64}$/)
   assert.equal(file.outputBindings[0].sourceDigest, inline.outputBindings[0].sourceDigest)
   assert.deepEqual(logicalBinding(file.outputBindings[0]), {
@@ -5122,6 +5149,16 @@ test('structured producer keeps one canonical binding through artifact materiali
   })
   assert.equal(inline.outputBindings[0].path, '$.data.presentationSource')
   assert.ok(file.outputBindings[0].ref.startsWith('fs://'))
+
+  const original = { ...inline.outputBindings[0], requestedRange: { start: 20, end: 30 } }
+  const retained = await deliverAiClientToolResult({
+    data: createCarrier(true), evidence: { outputBindings: [original] },
+  }, {
+    call: { id: 'retained', toolName: producer.id, presentationCapabilities: [presentation] },
+    ...deliveryOptions,
+  }) as any
+  assert.equal(retained.outputBindings.length, 1)
+  assert.deepEqual(retained.outputBindings[0].requestedRange, original.requestedRange)
 
   const boundedPreview = await deliverAiClientToolResult({ data: createCarrier(false) }, {
     call: {
@@ -8012,6 +8049,37 @@ test('explicit source backing preserves true truncated coverage and continuation
   }
 })
 
+test('only an exact declared reusable inline value gains a digest without file or HTTPS support', async () => {
+  const value = JSON.stringify({ axes: ['東京', 'north'] })
+  const descriptor = { name: 'filter', type: 'structured-data', shape: 'filter-state',
+    mediaType: 'application/json', audience: 'reusable-source', delivery: 'inline' } as const
+  const source = { ...descriptor, path: '$.snapshot', complete: true, truncated: false }
+  const deliver = (bindings: AiClientToolOutputBinding[] = [source], outputs: AiClientToolResultOutputDefinition[] = [descriptor]) =>
+    deliverAiClientToolResult({ snapshot: value, outputBindings: bindings, evidence: { outputBindings: bindings } }, {
+      call: { id: 'read', toolName: 'read' }, outputs,
+    }) as Promise<any>
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+  try {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined })
+    const delivered = await deliver()
+    const expected = 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    assert.equal(delivered.outputBindings[0].sourceDigest, expected)
+    assert.deepEqual(delivered.outputBindings, delivered.evidence.outputBindings)
+    assert.equal(delivered.outputBindings[0].path, source.path)
+    assert.equal(delivered.snapshot, value)
+    const wrong = 'sha256:' + '0'.repeat(64)
+    assert.equal((await deliver([{ ...source, sourceDigest: wrong }])).outputBindings[0].sourceDigest, wrong)
+    for (const response of [
+      await deliver([source, source]), await deliver([source], [descriptor, descriptor]),
+      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, path: '$.missing' }]),
+      await deliver([source], [{ ...descriptor, shape: 'other' }]),
+    ]) assert.equal(response.outputBindings[0].sourceDigest, undefined)
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, 'crypto', crypto)
+    else Reflect.deleteProperty(globalThis, 'crypto')
+  }
+})
+
 test('source backing remains unavailable for inline, ambiguous, untyped and guard-disabled outputs', async () => {
   const { result, binding, output } = declaredLargeSourceFixture()
   let uploads = 0
@@ -8195,10 +8263,14 @@ test('artifact delivery preserves bounded producer claims for inline and file ca
 test('large declared source siblings use the same backing path beside a separately requested artifact', async () => {
   const { result, output, logicalSource } = declaredLargeSourceFixture()
   const uploads: string[] = []
-  const delivered = await deliverAiClientToolResult({ ...result, data: createAiClientToolArtifact({
-    content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
-    bindingName: 'document', outputShape: 'anonymous.document',
-  }) }, {
+  const delivered = await deliverAiClientToolResult({
+    ...result,
+    evidence: { ...result.evidence, requestedRange: { start: 0, end: 999 } },
+    data: createAiClientToolArtifact({
+      content: 'document body', preview: { title: 'Document' }, mimeType: 'text/plain',
+      bindingName: 'document', outputShape: 'anonymous.document',
+    }),
+  }, {
     call: { id: 'mixed-source', toolName: 'anonymous_source', sessionFiles: {
       toUri: path => `fs://${path}`,
       upload: async (path, content) => { uploads.push(String(content)); return { ok: true, path } },
@@ -8209,6 +8281,10 @@ test('large declared source siblings use the same backing path beside a separate
     replyMaxJsonLength: 65536,
   }) as any
   assert.deepEqual(uploads, ['document body', JSON.stringify(logicalSource)])
+  assert.deepEqual(delivered.evidence.requestedRange, { start: 0, end: 999 })
+  assert.deepEqual(delivered.outputBindings.find((item: any) => item.name === 'rows').requestedRange,
+    result.outputBindings[0].requestedRange)
+  assert.equal(delivered.outputBindings.find((item: any) => item.name === 'document').requestedRange, undefined)
   assert.equal(delivered.outputBindings.length, 2)
   assert.equal(delivered.outputBindings.filter((binding: any) => binding.name === 'rows').length, 1)
   assert.equal(delivered.outputBindings.find((binding: any) => binding.name === 'rows').path, undefined)

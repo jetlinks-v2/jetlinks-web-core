@@ -29,7 +29,6 @@
             <RemoteComponent
               remoteName="authentication-manager-ui"
               componentName="Calendar"
-              remotePath="http://localhost:8081/assets/remoteEntry.js"
               :componentProps="{
                 data: '这是一段文字'
               }"
@@ -46,12 +45,14 @@ import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry'
 defineOptions({ name: 'Demo' })
 
 const router = useRouter()
-const list = ref([])
+type ProductListRequest = (query: Record<string, unknown>) => Promise<{ success: boolean; result: { id: string; name: string }[] }>
+const list = ref<{ label: string; value: string }[]>([])
 const _component = ref()
 
 const deviceList = async () => {
-  const listRequest = moduleRegistry.getResourceItem('device-manager-ui', 'apis', 'productNoPage')
-  const resp = await listRequest()
+  const listRequest = moduleRegistry.getResourceItem<ProductListRequest>('device-manager-ui', 'apis', 'productNoPage')
+  if (!listRequest) return
+  const resp = await listRequest({})
   if (resp.success) {
     list.value = resp.result.map(item => ({ label: item.name, value: item.id }))
   }

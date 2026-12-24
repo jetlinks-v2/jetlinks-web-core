@@ -3,7 +3,7 @@
     <a-spin :spinning="isLoading" style="width: 100%; height: 100%;">
       <img
         ref="imgRef"
-        :src="src"
+        :src="getFileReadUrl(src)"
         :width="width"
         :height="height"
         :alt="alt"
@@ -13,6 +13,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { imageProps } from 'ant-design-vue/es/vc-image/src/Image'
 
@@ -78,7 +79,7 @@ const loadImage = () => {
     _src = `/assets/${filename}`;
   }
 
-  imgRef.value.src = _src;
+  imgRef.value.src = getFileReadUrl(_src);
 
   imgRef.value.onerror = () => {
     //加载失败替换图片为默认图片

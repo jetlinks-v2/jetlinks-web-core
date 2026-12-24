@@ -1,0 +1,17 @@
+export const componentsType = {
+  int: 'inputNumber',
+  long: 'inputNumber',
+  float: 'inputNumber',
+  double: 'inputNumber',
+  string: 'input',
+  array: 'input',
+  password: 'password',
+  enum: 'select',
+  select: 'select',
+  boolean: 'select',
+  date: 'date',
+  time: 'time',
+  object: 'object',
+  geoPoint: 'geoPoint',
+  file: 'file'
+}

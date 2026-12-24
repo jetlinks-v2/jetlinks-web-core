@@ -1,6 +1,5 @@
 import type { Component } from 'vue'
-import type { ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference } from '../object-capability/types'
-import type { ObjectContentEntry } from '../object-capability/types'
+import type { ObjectCreationRef, ObjectContentEntry, ObjectMemberPresentation, ObjectMemberRef, ObjectValuePresentation, ObjectReference, ObjectLink, ObjectValueContext, ObjectValueType } from '../object-capability/types'
 
 /** Stable source bindings, independent of translated labels and instance values. */
 export interface ObjectSectionRelation {
@@ -23,6 +22,7 @@ export interface ObjectSectionPresentation {
 }
 export interface ObjectSectionViewProps {
   object?: ObjectReference
+  context: ObjectValueContext
   section: ObjectSectionPresentation
   entries: readonly ObjectContentEntry[]
   preview: boolean
@@ -48,6 +48,13 @@ export interface ObjectRecordPresentationProps {
   subject: { typeId: string; id: string }
   mode: 'list' | 'detail' | 'expanded'
   expanded?: boolean
+  metadata?: ObjectValueType
+  context?: ObjectValueContext
+}
+
+export interface ObjectLinkPresentation {
+  relation: Omit<ObjectSectionRelation, 'reverse'>
+  component: Component<{ link: ObjectLink; context: ObjectValueContext }>
 }
 
 /** Business modules contribute compact object fields; consumers own loading and layout. */
@@ -66,9 +73,33 @@ export interface ObjectPresentationField {
   open?: (object: { id: string; [key: string]: unknown }) => void
 }
 
+export interface ObjectGoalNavigation {
+  label?: string
+  open?: (owner: ObjectReference, key: string) => void | Promise<void>
+  create?: () => void | Promise<void>
+}
+
+export interface ObjectCreationProps {
+  objectType: string
+  businessTypeId?: string
+  member: ObjectCreationRef
+  active: boolean
+  preview: boolean
+  /** The owning page confirms and submits through its own business API. */
+  complete: (outcome?: 'accepted' | 'completed') => void
+  cancel: () => void
+}
 export interface ObjectPresentation {
+  /** Null in the resolved registry marks conflicting registrations and disables the entry. */
+  create?: { component: Component<ObjectCreationProps> } | null
+  /** Optional source-specific navigation, no rule module or business routing in the object host. */
+  goals?: (target: ObjectReference) => ObjectGoalNavigation | Promise<ObjectGoalNavigation>
   /** '*' contributes source-wide member and section presentations, not an object type. */
   typeId: string
+  /** Selected category only; neither identity nor authorization. */
+  businessTypes?: readonly string[]
+  /** Read-only relation content, independent of whether this module provides a maintainer. */
+  links?: ObjectLinkPresentation[]
   fields: ObjectPresentationField[]
   /** Optional member-specific visuals; loading and execution remain with the host runtime. */
   members?: ObjectMemberPresentation[]

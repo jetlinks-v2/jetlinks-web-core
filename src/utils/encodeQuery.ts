@@ -1,17 +1,10 @@
 import { isObject, isArray } from 'lodash-es'
-
-type TermsType = {
-    column: string
-    type: string
-    value: string
-    termsType: string
-    terms: Array<TermsType>
-}
+import type { ConditionFilterTerm } from '../components/ConditionFilter'
 
 type ParamsType = {
-    terms?: Array<TermsType>
+    terms?: ConditionFilterTerm[]
     sorts?: Array<{name:string, order: string }>
-    current?: any
+    current?: number
 }
 
 export interface SearchItemData {
@@ -37,7 +30,6 @@ const handleTermsArr = (queryTerms: any, data: any[], parentKey?: string) => {
 const handleTermsObject = (queryTerms: any, data: any, parentKey?: string) => {
     Object.keys(data).forEach(k => {
         const key = `${parentKey}.${k}`
-        console.log(key, data[k], isObject(data[k]), isArray(data[k]),k)
         if( k === 'value' && isArray(data[k])){
             queryTerms[key] = data[k].join(',')
         }else if (isArray(data[k])) {
@@ -50,17 +42,16 @@ const handleTermsObject = (queryTerms: any, data: any, parentKey?: string) => {
     })
 }
 
-const handleTermsToString = (queryTerms: any, terms: Array<TermsType>, parentKey?: string) => {
-    console.log(terms)
+const handleTermsToString = (queryTerms: Record<string, unknown>, terms: ConditionFilterTerm[], parentKey: string) => {
     terms.forEach((a, aIndex) => {
-        Object.keys(a).forEach((b) => {
+        Object.entries(a).forEach(([b, value]) => {
             const key = `${parentKey}[${aIndex}].${b}`
-            if (isArray(a[b])) {
-                handleTermsArr(queryTerms, a[b], `${key}`)
-            } else if (isObject(a[b])) {
-                handleTermsObject(queryTerms, a[b], `${key}`)
+            if (isArray(value)) {
+                handleTermsArr(queryTerms, value, `${key}`)
+            } else if (isObject(value)) {
+                handleTermsObject(queryTerms, value, `${key}`)
             } else {
-                queryTerms[key] = a[b]
+                queryTerms[key] = value
             }
         })
 
@@ -70,7 +61,7 @@ const handleTermsToString = (queryTerms: any, terms: Array<TermsType>, parentKey
 export const paramsEncodeQuery = (params?: ParamsType) => {
     if (!params) return {}
 
-    const queryParams = {
+    const queryParams: Record<string, unknown> = {
         current: params.current,
     }
 
@@ -91,7 +82,7 @@ export const paramsEncodeQuery = (params?: ParamsType) => {
 
 export const encodeQuery = (params: any) => {
     if (!params) return {};
-    const queryParam = {
+    const queryParam: Record<string, unknown> = {
         // pageIndex: 0,
         current: params.current,
     };
@@ -105,9 +96,9 @@ export const encodeQuery = (params: any) => {
                     !(
                         terms[k] === '' ||
                         terms[k] === undefined ||
+                        terms[k] === null ||
                         terms[k].length === 0 ||
-                        (isObject(terms[k]) && Object.keys(terms[k]).length === 0) ||
-                        terms[k] === null
+                        (isObject(terms[k]) && Object.keys(terms[k]).length === 0)
                     )
                 ) {
                     if (k.indexOf('$LIKE') > -1 && terms[k].toString().indexOf('%') === -1) {
