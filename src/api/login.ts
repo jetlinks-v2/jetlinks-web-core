@@ -5,7 +5,7 @@ import { beginLogoutRequest } from '@jetlinks-web-core/router/login-transition'
 import { bindingRequest, type BindingContext } from './system/bind'
 
 // 登录前尚未确认项目身份，URL 中的应用 ID 不能作为租户域名发送。
-const loginRequestConfig = { projectContext: false, tenantDomain: false } as const
+const loginRequestConfig = { projectContext: false, tenantDomain: false, orgScope: false } as const
 
 /**
  * 登录
@@ -22,7 +22,7 @@ export const logout = async () => {
 
   const complete = beginLogoutRequest()
   try {
-    const response = await request.get('/user-token/reset')
+    const response = await request.get('/user-token/reset', undefined, { orgScope: false })
     complete(response.success === true)
     return response
   } catch (error) {
@@ -75,18 +75,18 @@ export const authLogin = (data: any, context?: BindingContext) => context
  */
 export const userDetail = (context?: BindingContext) => context
   ? bindingRequest<{ username: string; name?: string; avatar?: string }>(context, '/user/detail')
-  : request.get('/user/detail')
+  : request.get('/user/detail', undefined, { orgScope: false })
 
 /**
  * 查询初始化配置信息
  * @returns
  */
-export const getInitSet = () => request.get(`/user/settings/init`)
+export const getInitSet = () => request.get(`/user/settings/init`, undefined, { orgScope: false })
 
 /**
  * 查看后端配置模块
  */
-export const queryModal  = (serviceId:string) => request.get(`/command-supports/service/${serviceId}/exists`)
+export const queryModal  = (serviceId:string) => request.get(`/command-supports/service/${serviceId}/exists`, undefined, { orgScope: false })
 
 /**
  * 获取支持的SSO的应用
@@ -94,10 +94,10 @@ export const queryModal  = (serviceId:string) => request.get(`/command-supports/
  */
 export const bindInfo = () => request.get(`/application/sso/_all`, {}, loginRequestConfig)
 
-export const getOAuth2 = (params: any) => request.get('/oauth2/authorize', params)
+export const getOAuth2 = (params: any) => request.get('/oauth2/authorize', params, { orgScope: false })
 
 export const initApplication = (clientId: string | number): Promise<AxiosResponseRewrite<{ name: string }>> =>
-  request.get(`/application/${clientId}/info`)
+  request.get(`/application/${clientId}/info`, undefined, { orgScope: false })
 
 // ---------------------------------------------------------------------------
 // 运行时登录页（src/views/login/）专用端点
@@ -185,7 +185,7 @@ interface AsyncLoginEvent {
 export const scanLoginAsync = (appId: string, forBind = false) => {
   const query = forBind ? '?forBind=true' : ''
   // 登录后的账号绑定仍使用当前项目和应用上下文。
-  const options: Partial<NdJsonRequestConfig> = forBind ? {} : loginRequestConfig
+  const options: Partial<NdJsonRequestConfig> = forBind ? { orgScope: false } : loginRequestConfig
   return ndJson.get<AsyncLoginEvent>(`/application/sso/${appId}/login/_async${query}`, undefined, options)
 }
 

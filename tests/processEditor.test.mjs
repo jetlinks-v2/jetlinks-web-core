@@ -587,16 +587,25 @@ test('a bound wait cannot become orphaned or attach to another branch when editi
 })
 
 test('步骤候选按用途、起点和剩余跳数裁剪，不以类型提示替代实例声明', () => {
-  const { targetScope } = load('components/ProcessEditor/service.ts')
+  const { targetScope, reachableTargets } = load('components/ProcessEditor/service.ts')
   const node = (id, target, hints = {}) => ({ id, ...hints, relations: target ? [{ targetType: target }] : [] })
   const types = [node('origin', 'point'), node('point', 'run'), node('run', 'finding'), node('finding', 'order'),
     node('order', null, { automatable: true }), node('tooFar', 'origin'), node('manual'), node('loop', 'loop'),
     node('meter', null, { instanceReadings: true, instanceActions: true }), node('space', 'meter'),
     node('weather', null, { readings: true }), node('city', 'weather')]
   const actions = targetScope(types, 'action')
+  assert.deepEqual([...reachableTargets('origin', actions)], ['order'])
+  assert.equal(reachableTargets('tooFar', actions).size, 0)
+  assert.deepEqual([...reachableTargets('space', actions)], ['meter'])
+  assert.equal(targetScope(types, 'action', 'order').has('meter'), false)
+  assert.equal(targetScope(types, 'action', 'weather').size, 0)
   assert.equal(actions.get('origin').distance, 4)
   assert.equal(actions.get('space').distance, 1)
   assert.deepEqual([...actions.keys()].sort(), ['finding', 'meter', 'order', 'origin', 'point', 'run', 'space'])
+  const current = targetScope(types, 'current')
+  assert.equal(current.get('meter').distance, 0)
+  assert.equal(current.get('space').distance, 1)
+  assert.equal(current.has('order'), false)
   const readings = targetScope(types, 'reading')
   assert.equal(readings.get('meter').rootOnly, true)
   assert.equal(readings.has('space'), false)
@@ -934,4 +943,46 @@ test('a constrained sibling binds by its own relation and save rechecks the orig
   id = ''
   assert.equal(await editor.validate(targetReader()), false)
   assert.equal(readProcessValue(current.value)[0].args[0].value, 'u1')
+})
+
+test('shared validation checks references inside branches and does not silently enable reliable waits', async () => {
+  const { validateProcess, readProcess, processText } = load('components/ProcessEditor/model.ts')
+  const tree = readProcessValue(processAction([branch]))
+  const nested = tree[0].whenTrue[0]
+  nested.args.push({ path: ['recipient'], name: 'recipient', referenceType: 'person', value: 'gone' })
+  const recipient = { id: 'recipient', name: 'recipient', valueType: { type: 'string' }, expands: { reference: { targetType: 'person' } } }
+  const read = { ...validRead, references: async group => group.indexOf(nested),
+    actions: async () => [{ provider: nested.provider, capability: nested.capability,
+      fields: [{ key: 'recipient', nested: false, choices: [recipient] }] }] }
+  const result = await validateProcess(tree, read)
+  assert.equal(result.issue.index, 2)
+  assert.equal(result.issue.reason, 'missingReference')
+  assert.equal((await validateProcess(tree, read, undefined, true)).issue.reason, 'noLiveRecovery')
+  const saved = processAction([branch])
+  const steps = readProcess(saved.config, saved.options)
+  const nestedWait = steps[0].whenTrue[1]
+  const display = { labels: new Map([[nestedWait, { ...nestedWait, name: '实时压力' }]]) }
+  assert.match(processText(steps, t, undefined, undefined, display), /如果.*等到.*实时压力.*否则/)
+  assert.equal(nestedWait.name, '压力')
+  const ja = JSON.parse((await import('node:fs')).readFileSync(new URL('../src/locales/lang/ja.json', import.meta.url), 'utf8'))
+  const summary = processText([nestedWait], (key, values = {}) => ja[key].replace(/\{([^}]+)\}/g, (_, name) => values[name]))
+  assert.match(summary, /の压力が3 kPa以下/)
+})
+
+test('input support can be discovered after loading a saved process', t => {
+  const conditions = ref(false)
+  const { editor } = setup(t, processAction([branch]), { conditions })
+  assert.equal(editor.editable.value, false)
+  conditions.value = true
+  assert.equal(editor.editable.value, true)
+  assert.equal(editor.conditions, true)
+})
+
+test('comparison and action inputs require the selected source even with matching paths and units', () => {
+  const { sameReading } = load('components/ProcessEditor/catalog.ts')
+  const field = { type: 'number', unit: 'C', id: 'avg', path: ['value'], configId: 'room' }
+  assert.ok(sameReading(field, { ...field, name: 'Average' }))
+  assert.ok(sameReading(field, { ...field, origin: ['metric', 'room'] }))
+  assert.equal(sameReading(field, { ...field, configId: 'outside' }), false)
+  assert.equal(sameReading(field, { ...field, id: 'max' }), false)
 })

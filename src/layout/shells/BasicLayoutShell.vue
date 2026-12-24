@@ -92,6 +92,7 @@
             <MenuSource key="menuSearch" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
+              <Org key="org" />
               <Language key="Language" />
               <Notice key="notice" />
             </template>
@@ -145,6 +146,7 @@ import {
   Language,
   LayoutSidebarUser,
   Notice,
+  Org,
   Resource,
 } from '../components'
 import ProjectSecondaryMenu from '../components/ProjectSecondaryMenu.vue'

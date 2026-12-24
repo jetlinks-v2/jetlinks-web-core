@@ -25,6 +25,7 @@ defineEmits<{ edit: []; remove: [] }>()
   text-underline-offset: 5px; text-decoration-thickness: 1px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; text-align: start;
 }
 .process-phrase.numeric .process-word { padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.process-word:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
 .process-word:disabled { color: inherit; cursor: default; text-decoration: none; }
 .process-word:enabled:hover, .process-word[aria-expanded=true] {
   background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); border-radius: 4px; text-decoration-style: solid;

@@ -1,31 +1,25 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { flatten, type Step } from './sequence'
-import { targetReader } from './service'
+import { computed } from 'vue'
+import { flatten } from './sequence'
 import { useValueUnits } from '../../hooks/useValueUnit'
 import { useI18n } from 'vue-i18n'
 import ProcessPhrase from './ProcessPhrase.vue'
 import StepList from './StepList.vue'
-import type { UnitLabel } from './sentence'
-import type { useProcessEditor } from './useProcessEditor'
+import { processText, type UnitLabel } from './sentence'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
+import { useTargetLabels, type useProcessEditor } from './useProcessEditor'
 
 const props = defineProps<{ prefix?: string; unitLabel?: UnitLabel; editor: ReturnType<typeof useProcessEditor> }>()
 const { t, locale } = useI18n()
 const units = useValueUnits()
 if (!props.unitLabel) void units.load()
 const { current, blocks, editing, editable, reliable, issue, checking } = props.editor
-const labels = shallowRef(new Map<Step, Step>())
-// 同一份草稿共用模型与有向目录。展示失败保留已存名称，保存始终重新校验。
-watch([blocks, locale, props.editor.target], async ([list, , subject], _, cleanup) => {
-  labels.value = new Map()
-  if (!list?.length) return
-  const request = new AbortController()
-  cleanup(() => request.abort())
-  const reader = targetReader(subject, request.signal)
-  const rows = await Promise.all(flatten(list).map(async step =>
-    [step, await reader.present(step).catch(() => step)] as const))
-  if (!request.signal.aborted) labels.value = new Map(rows)
-}, { immediate: true })
+const labels = useTargetLabels(computed(() => flatten(blocks.value || [])), locale,
+  (reader, step) => reader.present(step), props.editor.target)
+const registry = useObjectPresentationRegistry()
+const summary = computed(() => processText(blocks.value || [], t, registry.value, props.unitLabel || units.format,
+  { labels: labels.value, subjectName: props.editor.target.value?.name }))
+defineExpose({ summary })
 const validForMillis = computed(() => current.value?.config?.validForMillis)
 </script>
 

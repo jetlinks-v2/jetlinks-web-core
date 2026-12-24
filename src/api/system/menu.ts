@@ -22,6 +22,7 @@ export const getMenuGrantDetail = (
   request.get(
     `/menu/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}/_grant/detail`,
     query,
+    { orgScope: false },
   )
 
 // /**
@@ -43,7 +44,7 @@ export const getOwnMenuThree = (data: any, applicationScope?: MenuApplicationSco
       ? { headers: { [APPLICATION_SCOPE_HEADER]: getApplicationScopeHeader(applicationScope) } }
       : undefined
 
-  return request.post('/menu/user-own/tree', data, config)
+  return request.post('/menu/user-own/tree', data, { ...config, orgScope: false })
 }
 
 /** 仅成功响应中的菜单数组属于有效结果；空数组不等于请求失败。 */

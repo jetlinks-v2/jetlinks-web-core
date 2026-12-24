@@ -9,7 +9,7 @@
       :background="panel.background"
       :bordered="panel.bordered"
     >
-      <PageRouteView transition />
+      <PageRouteView :key="organizationScope.revision" transition />
     </ContentPanel>
   </div>
 
@@ -19,12 +19,13 @@
   -->
   <template v-else>
     <div ref="chromeElement" class="route-content-surface__chrome"></div>
-    <PageRouteView transition />
+    <PageRouteView :key="organizationScope.revision" transition />
   </template>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useOrganizationScopeStore } from '@jetlinks-web-core/store'
 import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import PageRouteView from '@jetlinks-web-core/components/PageRouteView/index.vue'
 import { useRouteContentPanel } from '../../hooks/useRouteContentPanel'
@@ -43,6 +44,7 @@ defineOptions({ name: 'RouteContentSurface' })
  * 任何"按页面内容推断"的状态都会带到下一个页面上去。
  */
 const panel = useRouteContentPanel()
+const organizationScope = useOrganizationScopeStore()
 
 /** 空值交给 `ContentPanel` 自身的默认内边距兜底。 */
 const resolvedPadding = computed(() => panel.value.padding ?? 16)

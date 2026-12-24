@@ -442,3 +442,20 @@ test('一个目标目录或单条预览失败时保留其他已授权路径，�
   assert.equal(state.suggestions.value[0].steps[0].relation, org.relation)
   assert.equal(updates.length, 0)
 })
+
+test('动态起点只查有向路径，不用变量标识查询实例或自动提交', async t => {
+  const dynamic = { ...origin, root: { objectType: 'device', objectId: '$subject' } }
+  const options = { origins: [dynamic], targetTypes: ['user'], navigation: { members: [], preview: false } }
+  let reads = 0
+  const { state, stop, updates } = selector({ options }, {
+    ...catalog(),
+    paths: async () => ({ paths: [{ steps: [org, manager] }], limited: false }),
+    resolve: async () => { reads++; throw new Error('no fixed object') },
+  })
+  t.after(stop)
+  state.setOpen(true)
+  await flush()
+  assert.equal(reads, 0)
+  assert.equal(state.suggestions.value.length, 1)
+  assert.equal(updates.length, 0)
+})
