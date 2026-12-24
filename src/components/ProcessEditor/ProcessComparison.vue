@@ -48,7 +48,7 @@ function change(value: unknown) {
     <template #operator>
       <a-select v-if="active === 'operator' && choices.length" ref="operatorInput" class="operation-select"
         :aria-label="t('components.ProcessEditor.compare')" :value="operator" :options="choices"
-        :bordered="false" :show-arrow="false" :default-open="true" :dropdown-match-select-width="false"
+        :bordered="false" :show-arrow="false" autofocus :default-open="true" :dropdown-match-select-width="false"
         @keydown.esc.stop.prevent="closeOperator()" @select="closeOperator(String($event))" />
       <ProcessPhrase v-else ref="trigger" :text="operatorText" :disabled="disabled" @edit="emit('edit', 'operator')" />
     </template>
@@ -58,7 +58,9 @@ function change(value: unknown) {
         <span class="operand">
           <StepValue v-if="active === 'value' && field" :field="field" :value="value" :incomplete="incomplete"
             :unit="unit" required @change="change" @enter="emit('enter')" />
-          <ProcessPhrase v-else :text="text" :class="{ numeric }" :disabled="disabled" @edit="emit('edit', 'value')" />
+          <slot v-else name="value">
+            <ProcessPhrase :text="text" :class="{ numeric }" :disabled="disabled" @edit="emit('edit', 'value')" />
+          </slot>
         </span>
       </a-popover>
     </template>
@@ -68,7 +70,7 @@ function change(value: unknown) {
 <style scoped src="./step-editor.css"></style>
 <style scoped>
 .operation-select :deep(.ant-select-selection-item) { color: var(--jet-theme-primary, var(--ant-color-link)); }
-.operand { display: inline-flex; max-width: 100%; align-items: center; }
+.operand { display: inline-flex; max-width: 100%; align-items: center; flex-wrap: wrap; gap: 0 2px; }
 .comparison {
   display: inline-flex;
   align-items: center;

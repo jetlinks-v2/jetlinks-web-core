@@ -587,13 +587,18 @@ test('a bound wait cannot become orphaned or attach to another branch when editi
 })
 
 test('步骤候选按用途、起点和剩余跳数裁剪，不以类型提示替代实例声明', () => {
-  const { targetScope } = load('components/ProcessEditor/service.ts')
+  const { targetScope, reachableTargets } = load('components/ProcessEditor/service.ts')
   const node = (id, target, hints = {}) => ({ id, ...hints, relations: target ? [{ targetType: target }] : [] })
   const types = [node('origin', 'point'), node('point', 'run'), node('run', 'finding'), node('finding', 'order'),
     node('order', null, { automatable: true }), node('tooFar', 'origin'), node('manual'), node('loop', 'loop'),
     node('meter', null, { instanceReadings: true, instanceActions: true }), node('space', 'meter'),
     node('weather', null, { readings: true }), node('city', 'weather')]
   const actions = targetScope(types, 'action')
+  assert.deepEqual([...reachableTargets('origin', actions)], ['order'])
+  assert.equal(reachableTargets('tooFar', actions).size, 0)
+  assert.deepEqual([...reachableTargets('space', actions)], ['meter'])
+  assert.equal(targetScope(types, 'action', 'order').has('meter'), false)
+  assert.equal(targetScope(types, 'action', 'weather').size, 0)
   assert.equal(actions.get('origin').distance, 4)
   assert.equal(actions.get('space').distance, 1)
   assert.deepEqual([...actions.keys()].sort(), ['finding', 'meter', 'order', 'origin', 'point', 'run', 'space'])

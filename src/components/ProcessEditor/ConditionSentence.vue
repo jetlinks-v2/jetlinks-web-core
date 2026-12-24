@@ -107,8 +107,7 @@ if (editing) watch([target, () => props.target, retry, locale], async ([next, cu
 }, { immediate: true })
 
 function pick(next?: OperationTarget) {
-  if (isEqual(next, target.value)) return
-  target.value = next
+  if (!isEqual(next, target.value)) target.value = next
   if (!next) return
   focus.value = 'property'
 }
@@ -174,7 +173,7 @@ if (editing) {
         <template v-else-if="!editing || fields.length || (loading && initial)">
           {{ label('possessive') }}
           <a-select v-if="!loading && focus === 'property'" class="operation-select" :bordered="false" :show-arrow="false" :dropdown-match-select-width="200" show-search option-filter-prop="label"
-            :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" :default-open="true"
+            :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" autofocus :default-open="true"
             :value="selected ? fields.indexOf(selected) : undefined" @select="select" />
           <ProcessPhrase v-else :text="selected?.label || props.initial?.name || label('chooseField')" :disabled="disabled && !editing" @edit="edit('property')" />
           <ProcessComparison v-if="!editing || selected || (loading && initial)" :active="focus"
