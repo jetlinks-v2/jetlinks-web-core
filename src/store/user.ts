@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { getMe_api } from '@jetlinks-web-core/api/auth'
 import { detail } from '@jetlinks-web-core/api/system/user'
+import { isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { tabList } from "@jetlinks-web-core/views/account/center/data";
 import { getToken, LocalStore } from '@jetlinks-web/utils'
-import { onScopeDispose } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { pick } from 'lodash-es'
 import { useOrganizationScopeStore } from './organizationScope'
 import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource } from './platformAdmin'
@@ -59,8 +60,13 @@ export const useUserStore = defineStore('user', () => {
     onScopeDispose(() => window.removeEventListener('storage', synchronizeSession))
   }
   const userInfo = ref<Partial<UserInfo>>({})
+  // 仅内置 admin 账号；isAdmin 还包含项目管理员和项目所有者。
+  const isSuperAdmin = ref(false)
+  const isAdmin = ref(false)
+  const isPlatformAdmin = ref(false)
   const organizationScope = useOrganizationScopeStore()
   const availableOrganizations = computed(() => {
+    if (isCloudTenantRuntime() || isSuperAdmin.value || isPlatformAdmin.value) return []
     if (!Array.isArray(userInfo.value.orgList)) return []
     const organizations = new Map<string, UserOrganization>()
     for (const item of userInfo.value.orgList) {
@@ -72,10 +78,9 @@ export const useUserStore = defineStore('user', () => {
     }
     return [...organizations.values()]
   })
-  // 仅内置 admin 账号；isAdmin 还包含项目管理员和项目所有者。
-  const isSuperAdmin = ref(false)
-  const isAdmin = ref(false)
-  const isPlatformAdmin = ref(false)
+  const syncOrganizations = () => {
+    organizationScope.syncAvailableOrganizations(availableOrganizations.value.map(item => item.id))
+  }
   let platformAdminQuery: Promise<boolean> | undefined
   const clearPlatformAdmin = () => {
     platformAdminQuery = undefined
@@ -103,10 +108,8 @@ export const useUserStore = defineStore('user', () => {
     }
     sessionToken = token
     userInfo.value = data
-    if (data.id && Array.isArray(data.orgList)) {
-      organizationScope.syncAvailableOrganizations(availableOrganizations.value.map(item => item.id))
-    }
     isSuperAdmin.value = data.username === 'admin'
+    if (isSuperAdmin.value || (data.id && Array.isArray(data.orgList))) syncOrganizations()
   }
 
   const resolvePlatformAdmin = (): Promise<boolean> => {
@@ -131,6 +134,7 @@ export const useUserStore = defineStore('user', () => {
         const result = response?.success ? platformAdminFromDimensions(response.result?.dimensions) : undefined
         if (result === undefined) platformAdminQuery = undefined
         isPlatformAdmin.value = result ?? isSuperAdmin.value
+        if (isPlatformAdmin.value) syncOrganizations()
         return isPlatformAdmin.value
       })
     platformAdminQuery = pending

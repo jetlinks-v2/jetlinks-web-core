@@ -35,17 +35,39 @@ const memoryStorage = () => {
   }
 }
 
-function fixture(context) {
+function fixture(context, isCloudTenantRuntime = () => false) {
   const previous = globalThis.window
   globalThis.window = { sessionStorage: memoryStorage(), location: { pathname: '/project/' } }
   context.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
   const entry = { applicationId: 'app' }
   const { useOrganizationScopeStore } = load(source('store/organizationScope.ts'), {
-    vue, pinia, '../utils/organization-scope': persistence, '../utils/project-runtime': { getApplicationRuntimeEntry: () => entry },
+    vue, pinia, '../utils/organization-scope': persistence,
+    '../utils/project-runtime': { getApplicationRuntimeEntry: () => entry, isCloudTenantRuntime },
   })
   const createStore = () => useOrganizationScopeStore(pinia.createPinia())
   return { entry, createStore, scope: createStore() }
 }
+
+test('cloud tenant entry clears only its own selection on startup, selection and sync', context => {
+  const { createStore, entry } = fixture(context, () => true)
+  entry.applicationId = undefined
+  setOrganizationScope('keep', 'other')
+  setOrganizationScope('old')
+  const scope = createStore()
+  assert.equal(scope.currentOrgId, undefined)
+  const headers = {}
+  applyApplicationScopeHeaders(headers, undefined)
+  assert.deepEqual(headers, {})
+  scope.setOrganization('team')
+  assert.equal(getOrganizationScope(), undefined)
+  assert.equal(scope.currentOrgId, undefined)
+  setOrganizationScope('team')
+  scope.syncAvailableOrganizations(['team'])
+  assert.equal(getOrganizationScope(), undefined)
+  assert.equal(scope.currentOrgId, undefined)
+  assert.equal(scope.revision, 0)
+  assert.equal(getOrganizationScope('other'), 'keep')
+})
 
 test('selection is isolated by browser session, pathname and application within a shared installation', () => {
   const storage = memoryStorage()

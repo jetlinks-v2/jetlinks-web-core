@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { clearOrganizationScopes, getOrganizationScope, normalizeOrganizationId, setOrganizationScope } from '../utils/organization-scope'
-import { getApplicationRuntimeEntry } from '../utils/project-runtime'
+import { getApplicationRuntimeEntry, isCloudTenantRuntime } from '../utils/project-runtime'
 
 export const useOrganizationScopeStore = defineStore('organizationScope', () => {
-  const currentOrgId = ref(getOrganizationScope(getApplicationRuntimeEntry().applicationId))
+  const currentOrgId = ref<string>()
   const revision = ref(0)
 
   const updateSelection = (id?: string) => {
@@ -14,7 +14,7 @@ export const useOrganizationScopeStore = defineStore('organizationScope', () => 
   }
 
   const setOrganization = (orgId?: string) => {
-    const id = normalizeOrganizationId(orgId)
+    const id = isCloudTenantRuntime() ? undefined : normalizeOrganizationId(orgId)
     setOrganizationScope(id, getApplicationRuntimeEntry().applicationId)
     updateSelection(id)
   }
@@ -25,10 +25,14 @@ export const useOrganizationScopeStore = defineStore('organizationScope', () => 
   }
 
   const syncAvailableOrganizations = (orgIds: string[]) => {
+    if (isCloudTenantRuntime()) return setOrganization()
     const id = getOrganizationScope(getApplicationRuntimeEntry().applicationId)
     if (id && !orgIds.includes(id)) setOrganization()
     else updateSelection(id)
   }
+
+  if (isCloudTenantRuntime()) setOrganization()
+  else currentOrgId.value = getOrganizationScope(getApplicationRuntimeEntry().applicationId)
 
   return { currentOrgId, revision, setOrganization, syncAvailableOrganizations, reset }
 })
