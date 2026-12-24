@@ -13,7 +13,7 @@ type Binding = {
   members: Mapping[]; effectiveMembers?: Mapping[]; productBindingId?: string; productRevision?: number
   productMappings?: unknown[]
 }
-export type MappingTarget = { subject: ObjectReference; source?: ObjectReference }
+export type MappingTarget = { subject: ObjectReference; source?: ObjectReference; location?: string }
 export type MappingRequest = DataCapabilityRequest & Pick<Request, 'put'>
 export type MappingType = { id: string; name: string }
 
@@ -26,7 +26,7 @@ export function mappedMember(rows: Mapping[] | undefined, member: ObjectMember) 
   return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
-export function mappingDraft(binding: Binding, member: ObjectMember, source?: ObjectReference, selected?: ObjectMember) {
+export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectMember, source?: ObjectReference, selected?: ObjectMember) {
   const previous = mappedMember(binding.members, member)
   const members = [...binding.members]
   const index = previous ? members.indexOf(previous) : members.length
@@ -55,25 +55,46 @@ export async function readMapping(http: MappingRequest, target: MappingTarget, t
   if (response.status !== 200 || !binding?.enabled || binding.detached || binding.productMappings?.length
     || binding.businessTypeId !== type || binding.objectType !== subject.type || binding.objectId !== subject.id
     || !Array.isArray(binding.members)) throw new Error('unavailable')
-  const api = objectCapabilitiesApi({ request: http })
-  const [model, providers] = await Promise.all([
+  const [model, sources] = await Promise.all([
     http.get<ObjectModel>(path + '/values/_model', { modelRevision: binding.modelRevision }, config),
-    source ? api.models(source.type, source.id, signal) : [],
+    source ? readMappingSources(http, source, signal) : [],
   ])
   if (model.status !== 200 || !model.result) throw new Error('unavailable')
   const members = objectMembers(subject.type, [{ providerId: businessTypePrefix + type, name: type, metadata: model.result, identity: false }])
     .filter(item => item.ref.kind !== 'query')
-  const sources = source ? objectMembers(source.type, providers.filter(provider =>
+  return { binding, members, sources }
+}
+
+export async function readMappingSources(http: MappingRequest, source: ObjectReference, signal: AbortSignal) {
+  const providers = await objectCapabilitiesApi({ request: http }).models(source.type, source.id, signal)
+  return objectMembers(source.type, providers.filter(provider =>
     provider.status !== 'unavailable' && !provider.providerId.startsWith(businessTypePrefix),
   )).filter(item => item.ref.kind === 'action'
-    || (item.ref.kind === 'property' && item.metadata.expands?.objectSampleAccess === true)) : []
-  return { binding, members, sources }
+    || (item.ref.kind === 'property' && item.metadata.expands?.objectSampleAccess === true))
+}
+
+/** 只回显同一组中明确且唯一的已保存来源。无权读取时仍保留原映射。 */
+export async function savedMappingCatalog(http: MappingRequest, binding: Binding, kind: 'property' | 'action',
+  initial: ObjectReference | undefined, signal: AbortSignal) {
+  const rows = (binding.effectiveMembers ?? binding.members).map(row => row.source)
+    .filter(source => mappingMemberKind(source.kind) === kind)
+  const first = rows[0]
+  if (!first?.objectId || !first.objectType || (initial?.type === first.objectType && initial.id === first.objectId)
+    || rows.some(source => source.objectId !== first.objectId || source.objectType !== first.objectType)) return
+  const { objectType: type, objectId: id } = first
+  const objects = await objectCapabilitiesApi({ request: http }).objects(type, [id], signal)
+  const object = objects.find(item => item.id === id)
+  if (!object?.name) return
+  const source = { type, id, name: object.name }
+  return { source, members: await readMappingSources(http, source, signal) }
 }
 
 export async function saveMapping(http: MappingRequest, revision: number, binding: ReturnType<typeof mappingDraft>) {
   // 保存已包含完整校验。历史应用沿用原模型修订，更新冲突由服务端按应用修订拒绝。
   const saved = await http.put<Binding>(endpoint, { binding, revision })
-  if (saved.status !== 200 || saved.result?.revision !== revision + 1) throw new Error('unavailable')
+  if (saved.status !== 200 || saved.result?.revision !== revision + 1) {
+    throw Object.assign(new Error('unavailable'), { status: saved.status })
+  }
   return saved.result
 }
 
@@ -92,3 +113,24 @@ export function matchesMember(member: ObjectMember, candidate: ObjectMember) {
 }
 
 export const memberKey = (member: ObjectMember) => objectCapabilityId(member.ref)
+
+export type MappingEdit = { source: ObjectReference; member: ObjectMember } | null
+
+/** 一类对象只提交一个修订。未修改的成员（含当前无权读取的来源）逐项保留。 */
+export function batchMappingDraft(binding: Binding, members: ObjectMember[], changes: Map<string, MappingEdit>) {
+  let draft
+  for (const member of members) {
+    const change = changes.get(memberKey(member))
+    if (change === undefined) continue
+    draft = mappingDraft(draft ?? binding, member, change?.source, change?.member)
+  }
+  return draft
+}
+
+export function sameMappingSource(row: Mapping | undefined, edit: MappingEdit) {
+  if (!edit) return !row
+  const source = row?.source
+  const { ref } = edit.member
+  return source?.objectType === edit.source.type && source.objectId === edit.source.id
+    && source.providerId === ref.providerId && source.memberId === ref.id && mappingMemberKind(source.kind) === ref.kind
+}
