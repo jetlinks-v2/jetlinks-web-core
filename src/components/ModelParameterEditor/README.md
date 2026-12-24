@@ -18,6 +18,10 @@ spacing, and wraps actions when space is limited. The segmented control scrolls 
 its available width; the body still fills and scrolls within the remaining height.
 The editor stays transparent so the enclosing `ContentPanel` owns the background.
 
+The optional `visibleTabs` prop filters the secondary navigation while retaining the
+original order. `ModelConfig` uses it for AI-edge models to show only `config` and
+`others`; callers that omit the prop keep all five sections.
+
 Parameter definitions use the same `a-table` with `size="small"` as the gateway firmware
 task panel. Keep pagination off, use the existing stable `rowId` as the row key, and
 retain the current input/select/checkbox events, read-only state and error indicators.

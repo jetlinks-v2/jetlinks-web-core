@@ -192,7 +192,8 @@ export type {
   ModelParameterProperty,
   ModelParameterDefinitionSource,
   ModelParameterScene,
-  ModelParameterSceneMode
+  ModelParameterSceneMode,
+  ModelParameterTab
 } from '../ModelParameterEditor/types'
 export type { MarketplaceInstallStreamRow, MarketplaceInstallStreamRowType } from '../MarketplaceInstallStream/types'
 export * from '../Expression'

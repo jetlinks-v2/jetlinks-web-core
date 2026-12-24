@@ -30,6 +30,13 @@ export function useModelConfigState(props: ModelConfigProps) {
   const contentLoading = ref(false)
   const fileSaving = ref(false)
   const selectedOwner = ref('')
+  const aiEdgeAddFileVisible = ref(false)
+  const aiEdgeAddFilePath = ref('')
+  const aiEdgeAddFileMetadata = ref<string>()
+  const aiEdgeMetadataVisible = ref(false)
+  const aiEdgeMetadataFile = ref<ModelFile>()
+  const aiEdgeMetadataDraft = ref<string>()
+  const aiEdgeMetadataValid = ref(true)
   const localFormatDetails = ref<FormatDetail[][]>([])
   const editorRef = ref<{ layout?: () => void }>()
   const fileWorkspaceRef = ref<{ layout?: () => void }>()
@@ -40,6 +47,10 @@ export function useModelConfigState(props: ModelConfigProps) {
   const editableExtensions = editableModelFileExtensions
 
   const modelId = computed(() => props.model?.id)
+  // 运营端资源把驱动放在 metadata，运行时 AiModelEntity 直接暴露 driverId。
+  const isAiEdgeModel = computed(() => (
+    props.model?.metadata?.driverId || props.model?.driverId
+  ) === 'ai-edge')
   const isBuiltinConfigTab = computed(() => isBuiltinConfigTabKey(configTab.value))
 
   const activeTitle = computed(() => {
@@ -104,8 +115,10 @@ export function useModelConfigState(props: ModelConfigProps) {
   return {
     text, selectedFormat, selectedKeys, files, activeType, selectedFile, configTab, definitionViewMode,
     editing, editorValue, draftValue, propertyVisible, addFileVisible, filePreviewLoaded, contentLoading,
-    fileSaving, selectedOwner, localFormatDetails, editorRef, fileWorkspaceRef, resizingSider, siderWidth,
-    definitionEditorRef, editableExtensions, modelId, isBuiltinConfigTab, activeTitle, canEditFile,
+    fileSaving, selectedOwner, aiEdgeAddFileVisible, aiEdgeAddFilePath, aiEdgeAddFileMetadata,
+    aiEdgeMetadataVisible, aiEdgeMetadataFile, aiEdgeMetadataDraft, aiEdgeMetadataValid, localFormatDetails, editorRef,
+    fileWorkspaceRef, resizingSider, siderWidth, definitionEditorRef, editableExtensions, modelId,
+    isAiEdgeModel, isBuiltinConfigTab, activeTitle, canEditFile,
     showEditor, editorLanguage, editorKey, previewResultTitle, previewResultDescription, propertyItems
   }
 }

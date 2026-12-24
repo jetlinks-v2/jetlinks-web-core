@@ -35,6 +35,7 @@ export interface AddFilePayload {
   name: string
   path?: string
   format?: string[]
+  metadata?: string
   createType: 'upload' | 'extract' | 'empty' | 'custom'
   file?: File
   done?: (success?: boolean) => void
@@ -68,6 +69,7 @@ export interface SaveFilePayload extends DonePayload {
     name: string
     path?: string
     format?: string[]
+    metadata?: string
     content: string
   }
 }
@@ -81,6 +83,11 @@ export interface ReplaceFilePayload extends DonePayload {
   format: string
   target: ModelFile
   file: AddFilePayload
+}
+
+export interface UpdateFileMetadataPayload extends DonePayload {
+  file: ModelFile
+  metadata?: string
 }
 
 export interface PreviewFilePayload extends DonePayload<string> {
@@ -149,6 +156,7 @@ export interface ModelConfigEmits {
   (e: 'add-file-close'): void
   (e: 'save-file', payload: SaveFilePayload): void
   (e: 'replace-file', payload: ReplaceFilePayload): void
+  (e: 'update-file-metadata', payload: UpdateFileMetadataPayload): void
   (e: 'preview-file', payload: PreviewFilePayload): void
   (e: 'delete-file', file: ModelFile): void
 }

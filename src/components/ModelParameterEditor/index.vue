@@ -92,10 +92,11 @@ import type {
   ModelParameterProperty,
   ModelParameterScene,
   ModelParameterSceneMode,
-  ModelRoiCapability
+  ModelRoiCapability,
+  ModelParameterTab
 } from './types'
 
-type ParameterTab = 'config' | 'realtime' | 'image' | 'targetInference' | 'others'
+type ParameterTab = ModelParameterTab
 interface DraftEditorExpose<T> {
   prepareForSave: () => T | undefined
   hasChanges: () => boolean
@@ -117,6 +118,10 @@ const props = defineProps({
   locale: {
     type: Object as PropType<Partial<ModelParameterLocale>>,
     default: () => ({})
+  },
+  visibleTabs: {
+    type: Array as PropType<ModelParameterTab[]>,
+    default: undefined
   }
 })
 
@@ -138,7 +143,7 @@ const tabOptions = computed(() => [
   { value: 'realtime', payload: { title: locale.value.realtime } },
   { value: 'image', payload: { title: locale.value.imageTest } },
   { value: 'others', payload: { title: locale.value.others } }
-])
+].filter(item => !props.visibleTabs || props.visibleTabs.includes(item.value as ParameterTab)))
 const allProperties = computed(() => normalizeParameterProperties(localDefinition.value))
 const properties = computed(() => allProperties.value.filter(property => (
   !isTargetInferenceProperty(property.property)
@@ -168,6 +173,12 @@ const sceneDescription = computed(() => {
 })
 const sceneDefaultText = computed(() => sceneDefaults.sceneDefaultTexts.value[activeScene.value])
 const sceneDefaultInvalid = computed(() => sceneDefaults.sceneDefaultInvalids.value[activeScene.value])
+
+watch(tabOptions, options => {
+  if (!options.some(item => item.value === activeTab.value)) {
+    activeTab.value = (options[0]?.value as ParameterTab | undefined) || 'config'
+  }
+}, { immediate: true })
 
 watch(() => props.definition, value => {
   localDefinition.value = cloneDeep(value || {})

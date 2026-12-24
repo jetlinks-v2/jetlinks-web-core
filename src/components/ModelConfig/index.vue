@@ -10,7 +10,8 @@
     />
     <ContentPanel class="model-config__body" fill :padding="0">
       <!-- 目录保留实例以保持搜索和展开状态，文件编辑器仍按原规则卸载。 -->
-      <ModelFileWorkspace v-show="workspace.activeType === 'file'" ref="fileWorkspaceRef" :workspace="workspace" />
+      <AiEdgeModelFiles v-if="workspace.activeType === 'file' && workspace.isAiEdgeModel" :workspace="workspace" />
+      <ModelFileWorkspace v-else-if="workspace.activeType === 'file'" ref="fileWorkspaceRef" :workspace="workspace" />
       <template v-if="workspace.activeType === 'model'">
         <!-- 扩展页不缓存：切走时由原业务组件卸载并取消进行中的请求。 -->
         <div v-if="workspace.isExtraConfigTab" class="model-config__extra-content">
@@ -22,7 +23,7 @@
             class="model-config__configuration-head"
           >
             <span>{{ workspace.configTab === 'manifest' ? workspace.text.basicInfo : workspace.text.modelConfig }}</span>
-            <ModelConfigActions :workspace="workspace" :read-only="readOnly" />
+            <ModelConfigActions :workspace="workspace" :read-only="configurationReadOnly" />
           </header>
           <div
             v-if="workspace.configTab === 'definition' && workspace.definitionViewMode === 'form'"
@@ -31,7 +32,7 @@
             <slot
               name="definition-content"
               :definition="workspace.definitionContent"
-              :editing="workspace.editing"
+              :editing="workspace.editing && !configurationReadOnly"
               :files="workspace.files"
               :model="model"
               :update-definition="workspace.updateDefinitionContent"
@@ -39,12 +40,13 @@
               <ModelParameterEditor
                 ref="definitionEditorRef"
                 :definition="workspace.definitionContent"
-                :editing="workspace.editing"
+                :editing="workspace.editing && !configurationReadOnly"
                 :files="workspace.files"
                 :locale="workspace.text"
+                :visible-tabs="visibleParameterTabs"
                 @update:definition="workspace.updateDefinitionContent"
               >
-                <template #actions><ModelConfigActions :workspace="workspace" :read-only="readOnly" /></template>
+                <template #actions><ModelConfigActions :workspace="workspace" :read-only="configurationReadOnly" /></template>
               </ModelParameterEditor>
             </slot>
           </div>
@@ -56,7 +58,7 @@
             class="model-config__editor"
             theme="vs"
             language="json"
-            :read-only="!workspace.editing"
+            :read-only="configurationReadOnly || !workspace.editing"
             :blur-format="true"
             :options="{ minimap: { enabled: false }, wordWrap: 'on' }"
           />
@@ -104,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, useSlots } from 'vue'
+import { computed, reactive, useSlots } from 'vue'
 import SlantedTabs from '../SlantedTabs'
 import ContentPanel from '../ContentPanel/index.vue'
 import MonacoEditor from '../MonacoEditor/monacoEditor.vue'
@@ -112,13 +114,15 @@ import ModelParameterEditor from '../ModelParameterEditor/index.vue'
 import AddFileModal from './AddFileModal.vue'
 import ModelConfigActions from './workspace/ModelConfigActions.vue'
 import ModelFileWorkspace from './workspace/ModelFileWorkspace.vue'
+import AiEdgeModelFiles from './workspace/AiEdgeModelFiles.vue'
 import { modelConfigProps } from './workspace/types'
 import type { ModelFile } from './modelFileDirectory'
 import type { BatchAddFilePayload } from './batchFileUpload'
 import type {
   AddFileEventPayload, LoadFilesPayload, PreviewFilePayload,
-  ReplaceFilePayload, SaveConfigPayload, SaveFilePayload
+  ReplaceFilePayload, SaveConfigPayload, SaveFilePayload, UpdateFileMetadataPayload
 } from './workspace/types'
+import type { ModelParameterTab } from '../ModelParameterEditor/types'
 import { useModelConfigWorkspace } from './workspace/useModelConfigWorkspace'
 
 const props = defineProps(modelConfigProps)
@@ -131,6 +135,7 @@ const emit = defineEmits<{
   (e: 'add-file-close'): void
   (e: 'save-file', payload: SaveFilePayload): void
   (e: 'replace-file', payload: ReplaceFilePayload): void
+  (e: 'update-file-metadata', payload: UpdateFileMetadataPayload): void
   (e: 'preview-file', payload: PreviewFilePayload): void
   (e: 'delete-file', file: ModelFile): void
 }>()
@@ -138,6 +143,10 @@ const state = useModelConfigWorkspace(props, emit, useSlots())
 // 引用直接指向原编辑器，拆分后保存前校验仍由 prepareForSave 唯一执行。
 const { definitionEditorRef, editorRef, fileWorkspaceRef } = state
 const workspace = reactive(state)
+const configurationReadOnly = computed(() => props.readOnly || workspace.isAiEdgeModel)
+const visibleParameterTabs = computed<ModelParameterTab[] | undefined>(() => (
+  workspace.isAiEdgeModel ? ['config', 'others'] : undefined
+))
 </script>
 
 <style scoped lang="less" src="./workspace/modelConfig.less"></style>

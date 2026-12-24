@@ -10,7 +10,7 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
   const {
     activeType, selectedFile, selectedKeys, propertyVisible, editing, filePreviewLoaded, configTab,
     editorValue, draftValue, definitionViewMode, definitionEditorRef, fileSaving, modelId, selectedFormat,
-    text, files, isBuiltinConfigTab
+    text, files, isBuiltinConfigTab, isAiEdgeModel
   } = state
   const definitionContent = computed(() => {
     const parsed = parseJsonSilently(editorValue.value)
@@ -111,7 +111,12 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
     state.addFileVisible.value = false
   })
 
+  watch(isAiEdgeModel, aiEdge => {
+    if (aiEdge && activeType.value === 'model' && editing.value) cancelEdit()
+  })
+
   function startEdit() {
+    if (activeType.value === 'model' && isAiEdgeModel.value) return
     draftValue.value = editorValue.value
     editing.value = true
   }
@@ -122,6 +127,7 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
   }
 
   function hasUnsavedChanges() {
+    if (activeType.value === 'model' && isAiEdgeModel.value) return false
     if (!editing.value) return false
     if (activeType.value === 'model' && configTab.value === 'definition' && definitionViewMode.value === 'form') {
       // 默认表单按各编辑器的实际草稿判断，避免预览重建字段导致改回原值仍误报。
@@ -135,6 +141,7 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
 
   async function saveEdit(): Promise<boolean> {
     if (fileSaving.value) return false
+    if (activeType.value === 'model' && isAiEdgeModel.value) return false
     if (activeType.value === 'file') {
       return saveTextFile()
     }
@@ -178,6 +185,7 @@ export function useModelConfigEditor(props: ModelConfigProps, emit: ModelConfigE
       name: selectedFile.value.name,
       path: selectedFile.value.path,
       format: selectedFile.value.format || [],
+      metadata: selectedFile.value.metadata,
       content: editorValue.value
     }
     return new Promise(resolve => {
