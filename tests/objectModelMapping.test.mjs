@@ -97,3 +97,10 @@ test('rejects a stale response and does not mistake a query for a command', asyn
   }
   await assert.rejects(saveMapping(request, binding.revision, binding))
 })
+
+test('metric and device mappings retain their member kind and unknown sources do not match', () => {
+  const metric = { ...old, source: { kind: 'metricOutput' } }
+  const unknown = { ...old, source: { kind: 'unknown' } }
+  assert.equal(mappedMember([unknown, action, metric], reading), metric)
+  assert.equal(mappedMember([unknown, metric], { ref: { ...reading.ref, kind: 'action' } }), undefined)
+})

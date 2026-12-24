@@ -1,7 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { i18nText } from '../components/I18n/text'
-import type { I18nMessages } from '../components/I18n/types'
+import { valueFieldName } from './valueDisplay'
 import type { ObjectMember } from './types'
 import { mappedMember, mappingDraft, matchesMember, memberKey, readMapping, saveMapping, type MappingTarget, type MappingType, type MappingRequest } from './modelMapping'
 
@@ -28,8 +27,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
   const direct = computed(() => member.value && mappedMember(data.value?.binding.members, member.value))
   const active = computed(() => member.value && mappedMember(data.value?.binding.effectiveMembers ?? data.value?.binding.members, member.value))
   function option(item: ObjectMember, prefix?: string) {
-    const messages = item.metadata.expands?.i18nMessages as I18nMessages | undefined
-    const name = i18nText(item.name, messages?.name, locale.value)
+    const name = valueFieldName(item.metadata, locale.value, item.name)
     const unit = 'valueType' in item.metadata ? item.metadata.valueType?.unit : undefined
     return { value: memberKey(item), label: [prefix, name, unit, item.ref.id].filter(Boolean).join(' · ') }
   }

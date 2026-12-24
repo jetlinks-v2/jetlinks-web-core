@@ -2,7 +2,7 @@ import { randomString } from '@jetlinks-web/utils'
 import type { Request } from '@jetlinks-web/core'
 import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
-import { objectCapabilityId, objectMembers } from './metadata'
+import { mappingMemberKind, objectCapabilityId, objectMembers } from './metadata'
 import type { ObjectMember, ObjectModel, ObjectReference } from './types'
 
 type MappingSource = { objectType: string; objectId: string; providerId: string; memberId: string; kind: string }
@@ -20,14 +20,10 @@ export type MappingType = { id: string; name: string }
 const endpoint = '/relation/type-bindings'
 // 对应 ObjectTypeBinding.businessTypeKey，类型投影仅作目标，不能递归充当映射来源。
 const businessTypePrefix = 'business-type:'
-const properties = new Set(['property', 'deviceProperty', 'metricOutput'])
-const actions = new Set(['action', 'deviceFunction'])
 
 /** 同名属性和动作属于不同命名空间。保留旧映射 ID、其他成员以及已确认的模板修订。 */
 export function mappedMember(rows: Mapping[] | undefined, member: ObjectMember) {
-  if (member.ref.kind === 'query') return
-  const kinds = member.ref.kind === 'property' ? properties : actions
-  return rows?.find(row => row.memberId === member.ref.id && kinds.has(row.source.kind))
+  return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
 export function mappingDraft(binding: Binding, member: ObjectMember, source?: ObjectReference, selected?: ObjectMember) {
