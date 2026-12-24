@@ -60,6 +60,8 @@ declare module 'vue-router' {
     title?: string
     /** Whether hidden in menu */
     hideInMenu?: boolean
+    /** 在项目侧栏提供同一授权页的筛选入口，不注册第二条路由或权限。 */
+    siderShortcut?: { label: string; field: string; value: string }
     /** An application menu root can keep its descendants in the left sidebar. */
     applicationSidebar?: boolean
     /** Whether the menu item should be disabled by the menu renderer */

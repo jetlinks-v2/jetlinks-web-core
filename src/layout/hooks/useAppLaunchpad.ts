@@ -196,7 +196,7 @@ export function useAppLaunchpad({
 
   const goWorkbench = () => {
     onClose()
-    if (!isWorkbench.value) void router.push('/workbench')
+    if (!isWorkbench.value) void router.push('/workbench').catch(() => undefined)
   }
 
   return {

@@ -1,6 +1,6 @@
 <template>
   <div v-if="items.length" class="project-secondary-menu" :class="{ 'project-secondary-menu--grouped': grouped }">
-    <a-menu v-if="grouped" mode="inline" :inline-indent="16" :selected-keys="[selectedKey]" :open-keys="openGroupKeys" @update:openKeys="openGroupKeys = $event" @click="handleGroupedClick">
+    <a-menu v-if="grouped" mode="inline" :inline-indent="16" :selected-keys="[selectedKey]" :open-keys="openGroupKeys" @update:openKeys="openGroupKeys = $event.map(String)" @click="handleGroupedClick">
       <a-sub-menu v-for="group in items" :key="group.key" :disabled="group.disabled">
         <template v-if="group.icon" #icon><AIcon :type="group.icon" /></template>
         <template #title><span class="ant-pro-menu-item"><span class="ant-pro-menu-item-title">{{ group.label }}</span></span></template>

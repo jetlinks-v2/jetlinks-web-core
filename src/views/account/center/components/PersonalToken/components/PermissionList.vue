@@ -1,8 +1,8 @@
 <template>
   <div class="permission-choose-container" :class="{ 'permission-choose-container--list': presentation === 'list' }">
-    <DefineActions v-slot="{ record }">
+    <DefineActions v-slot="{ options }">
       <a-space wrap :size="[4, 4]">
-        <a-tag v-for="item in record.checkedOptions" :key="item.value" class="permission-operation">{{ item.label }}</a-tag>
+        <a-tag v-for="item in options" :key="item.value" class="permission-operation">{{ item.label }}</a-tag>
       </a-space>
     </DefineActions>
     <a-radio-group v-if="permissionMode && !disabled" :value="permissionMode" class="permission-modes" @change="selectMode($event.target.value)">
@@ -28,7 +28,7 @@
         <template #renderItem="{ item }">
           <a-list-item class="permission-detail-row">
             <span class="permission-name">{{ item.name }}</span>
-            <PermissionActions :record="item" />
+            <PermissionActions :options="item.checkedOptions" />
           </a-list-item>
         </template>
       </a-list>
@@ -54,7 +54,7 @@
               @change="toggleAction(record.id, option.value, !!$event.target.checked)"
             >{{ option.label }}</a-checkbox>
           </a-space>
-          <PermissionActions v-else :record="record" />
+          <PermissionActions v-else :options="record.checkedOptions" />
         </template>
       </template>
     </a-table>
@@ -90,7 +90,7 @@ const {
 const showPermissionRows = computed(() => !props.permissionMode || props.disabled || custom.value)
 const displayRows = computed(() => list.value.filter(item => custom.value ? item.options.length > 0 : item.checkedOptions.length > 0))
 const [DefineActions, PermissionActions] = createReusableTemplate<{
-  record: { checkedOptions: { label: string; value: string }[] }
+  options: { label: string; value: string }[]
 }>()
 </script>
 

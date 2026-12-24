@@ -42,7 +42,7 @@ const props = defineProps({
 })
 const userStore = useUserStore()
 const router = useRouter()
-const click = (e: { key: string }) => {
+const click = (e: { key: string | number }) => {
   switch (e.key) {
     case 'userCenter':
       router.push('/account/center')

@@ -4,15 +4,15 @@ export type ConditionWord = 'target' | 'property' | 'operator' | 'value' | 'timi
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
-import { I18nT, useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 import { isEqual } from 'lodash-es'
 import { useEditorDismiss } from '../InlineEditSurface'
-import StepValue from './StepValue.vue'
+import ProcessComparison from './ProcessComparison.vue'
 import StepControls from './StepControls.vue'
 import ObjectTargetPicker from './ObjectTargetPicker.vue'
 import ProcessPhrase from './ProcessPhrase.vue'
 import { targetText, type UnitLabel } from './sentence'
-import { comparisonOperators, scalarInput, scalarLabel } from './catalog'
+import { comparisonOperators, scalarLabel } from './catalog'
 import { observation, matchesCondition, targetReader, type ConditionField, type TriggerObject } from './service'
 import { scalar, targetSpec, validDuration, validTiming, type Control, type OperationTarget } from './sequence'
 import type { StepDraft } from './useProcessEditor'
@@ -107,8 +107,7 @@ if (editing) watch([target, () => props.target, retry, locale], async ([next, cu
 }, { immediate: true })
 
 function pick(next?: OperationTarget) {
-  if (isEqual(next, target.value)) return
-  target.value = next
+  if (!isEqual(next, target.value)) target.value = next
   if (!next) return
   focus.value = 'property'
 }
@@ -174,28 +173,20 @@ if (editing) {
         <template v-else-if="!editing || fields.length || (loading && initial)">
           {{ label('possessive') }}
           <a-select v-if="!loading && focus === 'property'" class="operation-select" :bordered="false" :show-arrow="false" :dropdown-match-select-width="200" show-search option-filter-prop="label"
-            :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" :default-open="true"
+            :aria-label="label('chooseField')" :placeholder="label('chooseField')" :options="choices" autofocus :default-open="true"
             :value="selected ? fields.indexOf(selected) : undefined" @select="select" />
           <ProcessPhrase v-else :text="selected?.label || props.initial?.name || label('chooseField')" :disabled="disabled && !editing" @edit="edit('property')" />
-          <I18nT v-if="!editing || selected || (loading && initial)" keypath="components.ProcessEditor.comparison" tag="span" class="comparison" scope="global">
-            <template #operator>
-              <a-select v-if="!loading && focus === 'operator'" class="operation-select" :bordered="false" :show-arrow="false" :dropdown-match-select-width="200" :default-open="true"
-                :options="comparisons" :value="operator" :aria-label="label('compare')" @select="operator = $event; focus = 'value'" />
-              <ProcessPhrase v-else :text="label(operator)" :disabled="disabled && !editing" @edit="edit('operator')" />
-            </template>
-            <template #value>
-              <StepValue v-if="focus === 'value' && field" :field="field" :value="value" :incomplete="incomplete" required
-                :unit="unit && (unitLabel?.(unit) || unit)" @change="value = scalarInput(field!.valueType.type, $event)" @enter="finish" />
-              <ProcessPhrase v-else :text="display" :class="{ numeric: typeof value === 'number' && !initial?.valueLabel }"
-                :disabled="disabled && !editing" @edit="edit('value')" />
-            </template>
-          </I18nT>
+          <ProcessComparison v-if="!editing || selected || (loading && initial)" :active="focus"
+            :operator="operator" :choices="comparisons" :field="field" :value="value" :text="display"
+            :numeric="typeof value === 'number' && !initial?.valueLabel" :disabled="disabled && !editing"
+            :unit="unit && (unitLabel?.(unit) || unit)" :incomplete="incomplete" @edit="edit" @dismiss="focus = undefined"
+            @select="operator = $event; focus = value == null ? 'value' : undefined" @change="value = $event" @enter="finish" />
         </template>
       </template>
       <slot />
       <div v-if="!editing || selected || (loading && initial)" class="timing" :class="{ compact: compactTime }">
         <a-popover placement="bottomLeft" trigger="click" :open="focus === 'timing' && !loading"
-          @open-change="open => open ? edit('timing') : focus === 'timing' && (focus = undefined)">
+          @open-change="(open: boolean) => open ? edit('timing') : focus === 'timing' && (focus = undefined)">
           <button type="button" class="time-summary" :aria-label="label('timing')" :title="!wait ? label('noReading') : undefined" :disabled="disabled && !editing">
             <AIcon type="ClockCircleOutlined" />
             <template v-for="key in durations" :key="key">
@@ -234,7 +225,6 @@ if (editing) {
 <style scoped>
 .condition { min-width: 0; }
 .condition strong { margin-inline-end: 5px; font-weight: 500; }
-.comparison { display: inline-flex; align-items: center; flex-wrap: wrap; max-width: 100%; vertical-align: middle; }
 .timing { display: flex; align-items: center; font-size: 14px; line-height: 1.6; min-height: 30px; }
 .with-clock { padding-inline-end: 28px; }
 .timing.compact { display: inline-flex; width: 0; vertical-align: middle; }

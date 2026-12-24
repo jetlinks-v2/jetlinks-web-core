@@ -194,12 +194,16 @@ export function matchesOperation(operation: Operation, options: Option[], readin
   return !!fields && operation.args.every((arg, index) => matchesArgument(arg, fields[index].input, reading, fields[index].current))
 }
 
+/** 字段路径在来源内唯一。不同事件或指标即使共用路径、类型和单位也不能互相代替。 */
+export function sameReading(saved: Reading, current: Reading) {
+  return saved.id === current.id && isEqual(readingOrigin(saved), readingOrigin(current))
+    && isEqual(saved.path, current.path) && saved.type === current.type && (saved.unit || '') === (current.unit || '')
+}
+
 export function matchesArgument(arg: Argument, field?: ObjectPropertyMetadata, reading?: Reading, current?: ObjectReference) {
   if (!field || arg.referenceType !== field.expands?.reference?.targetType) return false
   if (field.expands?.reference?.matchCurrent && (!current || arg.value !== current.id || arg.referenceType !== current.type)) return false
-  if (arg.reading) return !!reading && isEqual(readingOrigin(arg.reading), readingOrigin(reading))
-    && arg.reading.id === reading.id && isEqual(arg.reading.path, reading.path) && arg.reading.type === reading.type
-    && (arg.reading.unit || '') === (reading.unit || '') && acceptsReading(field, reading)
+  if (arg.reading) return !!reading && sameReading(arg.reading, reading) && acceptsReading(field, reading)
   // 无单位快照的旧配置仍可编辑。已记录的单位不能被当前元数据静默改写。
   if (arg.unit && arg.unit !== field.valueType.unit) return false
   return matchesValue(arg.value, field)

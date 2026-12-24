@@ -28,7 +28,7 @@ const router = useRouter()
 
 const isSuccess = computed(() => {
   const s = route.query.success
-  return s === 'true' || s === true
+  return s === 'true'
 })
 
 const displayMessage = computed(() => {

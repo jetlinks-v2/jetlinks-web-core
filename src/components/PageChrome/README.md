@@ -79,7 +79,7 @@
 验证：BasicLayoutShell.less 定向 Less/scoped 编译、check:ui-style 和差异空白检查通过；localhost:9100 登录页面已核对通知与公告页签的连续衔接，以及切回基本信息后默认圆角恢复。本次仅改样式，未运行全量类型检查或构建，无后端重启要求。
 
 参考实现：
-- 贴合式 —— `modules/device-manager-ui/views/device/list/unified/index.vue` 的 `SlantedTabs`
+- 贴合式 —— `modules/device-manager-ui/views/link/RuntimeWorkspace.vue` 的 `SlantedTabs`
 - 独立式 —— `modules/device-manager-ui/views/device/list/components/IotDeviceDetailView.vue` 的返回按钮
 
 ## 相关契约

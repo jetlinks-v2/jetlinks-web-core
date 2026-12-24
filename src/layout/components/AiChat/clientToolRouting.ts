@@ -537,7 +537,7 @@ const validatorType = (validator: unknown) => {
 }
 
 /** Keeps the argument optional while requiring a supplied one-or-more array to contain at least one value. */
-const withOneOrMoreArraySize = (value: Record<string, unknown>) => {
+const withOneOrMoreArraySize = (value: Record<string, unknown>): Record<string, unknown> => {
   const expands = isRecord(value.expands) ? value.expands : {}
   const declared = expands.validators
   const validators = Array.isArray(declared)
@@ -1923,7 +1923,7 @@ export const validateAiClientToolRoutingMetadata = (
       const prefix = `analyticalCapability.argumentBindings[${index}]`
       validateAnalyticalArgument(`${prefix}.argument`, binding.argument)
       const intentMeasures = Array.from(new Set(
-        (analyticalCapability.semanticIntentBindings || []).flatMap(item => item.measures),
+        (analyticalCapability?.semanticIntentBindings || []).flatMap(item => item.measures),
       ))
       if (!validateAiClientToolAnalyticalMeasureBinding(tool, binding, intentMeasures,
         boundedBy && analyticalCapability.criteria.length === 1

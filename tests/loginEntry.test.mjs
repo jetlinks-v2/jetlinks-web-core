@@ -71,8 +71,8 @@ const fixture = async (t, {
     bindInfoWithoutProjectContext: () => response(bindings),
     codeUrlWithoutProjectContext: () => { calls.push({ type: 'captcha' }); return response({ key: 'image-key', base64: 'data:image/png;base64,dGVzdA==' }) },
     loginWithoutProjectContext: data => { calls.push({ type: 'login', data }); return response({ token: 'new-token' }) },
-    identityRequest: data => { calls.push({ type: 'identity', data }); return response({ intervalSeconds: 60 }) },
-    identityConfirm: () => response({ token: 'identity-token' }),
+    identityRequest: data => { calls.push({ type: 'identity', data }); return response({ intervalSeconds: 60, requestId: 'request', token: 'challenge', context: { channel: data.provider } }) },
+    identityConfirm: data => { calls.push({ type: 'confirm', data }); return response({ token: 'identity-token' }) },
   }
   const control = type => Vue.defineComponent({
     inheritAttrs: false, props: ['value'], emits: ['update:value'],
@@ -248,6 +248,32 @@ test('code login auto-detects mobile and email providers and submits the resolve
   await flush()
   const identityCalls = f.calls.filter(call => call.type === 'identity')
   assert.deepEqual(identityCalls.at(-1)?.data, { provider: 'email', identity: 'ops@jetlinks.cn' })
+})
+
+test('code login submits the current challenge and does not send an expired one', async t => {
+  const f = await fixture(t, { realCodeLogin: true })
+  f.all().find(element => element.props['aria-label'] === messages['Login.codeTab']).props.onClick()
+  await flush()
+  const enter = (name, value) => f.all().find(element => element.props.name === name).props.onInput({ target: { value } })
+  enter('login-identity', 'ops@jetlinks.cn')
+  await flush()
+  f.all().find(element => element.type === 'button' && element.props.class?.includes('code-btn')).props.onClick()
+  await flush()
+  enter('login-code', '123456')
+  await flush()
+  const submit = () => f.all().find(element => element.type === 'form').props.onSubmit()
+  const challenge = sessionStorage.getItem('identity')
+  sessionStorage.removeItem('identity')
+  submit()
+  await flush()
+  assert.equal(f.calls.some(call => call.type === 'confirm'), false)
+  sessionStorage.setItem('identity', challenge)
+  submit()
+  await flush()
+  assert.deepEqual(f.calls.filter(call => call.type === 'confirm').map(call => call.data), [{
+    requestId: 'request', token: 'challenge', context: { channel: 'email' }, params: { code: '123456' }, provider: 'email',
+  }])
+  assert.deepEqual(f.successes, [['identity-token', { username: undefined }]])
 })
 
 for (const [count, expectedLayout] of [[0, null], [1, '1'], [2, '2'], [3, '3'], [5, 'more']]) {

@@ -228,6 +228,17 @@
   --shell-field-radius: var(--shell-radius-inner, 0.75rem);
 }
 
+/* 独立输入框没有外层底色，自动填充时用当前状态的底色补回背景。 */
+:is(input, textarea).ant-input:is(:autofill, :-webkit-autofill) {
+  --autofill-surface: inset 0 0 0 100vmax var(--input-surface);
+  --autofill-focus: var(--shell-input-focus-ring), var(--autofill-surface);
+}
+
+.input-surface(@bg) {
+  --input-surface: @bg;
+  background: var(--input-surface);
+}
+
 /* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
 input.ant-input,
 .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
@@ -239,24 +250,25 @@ input.ant-input,
     box-shadow var(--duration-fast) var(--ease-out);
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
-    background: var(--shell-input-bg);
+    .input-surface(var(--shell-input-bg));
     border-color: transparent;
-    box-shadow:none;
+    box-shadow:var(--autofill-surface, none);
 
     &:hover {
-      background: var(--shell-input-hover-bg);
+      .input-surface(var(--shell-input-hover-bg));
       border-color: transparent;
     }
   }
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
-    background: var(--shell-input-focus-bg);
+    .input-surface(var(--shell-input-focus-bg));
     border-color: var(--shell-input-focus-border);
-    box-shadow:var(--shell-input-focus-ring);
+    box-shadow:var(--autofill-focus, var(--shell-input-focus-ring));
   }
 
   &:is(.ant-input-disabled, .ant-input-affix-wrapper-disabled) {
-    background: var(--shell-btn-disabled-bg);
+    .input-surface(var(--shell-btn-disabled-bg));
+    box-shadow:var(--autofill-surface, none);
     border-color: transparent;
   }
 }
@@ -380,20 +392,20 @@ textarea.ant-input,
     box-shadow var(--duration-fast) var(--ease-out);
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
-    background: var(--shell-input-bg);
+    .input-surface(var(--shell-input-bg));
     border-color: transparent;
-    box-shadow:none;
+    box-shadow:var(--autofill-surface, none);
 
     &:hover {
-      background: var(--shell-input-hover-bg);
+      .input-surface(var(--shell-input-hover-bg));
       border-color: transparent;
     }
   }
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
-    background: var(--shell-input-focus-bg);
+    .input-surface(var(--shell-input-focus-bg));
     border-color: var(--shell-input-focus-border);
-    box-shadow:var(--shell-input-focus-ring);
+    box-shadow:var(--autofill-focus, var(--shell-input-focus-ring));
   }
 }
 

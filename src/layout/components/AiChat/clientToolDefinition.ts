@@ -1698,7 +1698,7 @@ const compileAnalyticalSemanticIntentBindings = (
       ? (rawScopeSelection as Record<string, unknown>).outputBinding : undefined
     const outputScopeValid = typeof outputBinding === 'string' && !!outputBinding.trim()
       && compiledScope === undefined
-      && inputs.filter(input => input.id === 'scope' && input.required && input.valueType?.type === 'object').length === 1
+      && inputs.filter(input => input.id === 'scope' && input.required && typeof input.valueType !== 'string' && input.valueType?.type === 'object').length === 1
       && outputs.filter(output => output.name === outputBinding && output.kind === 'detail').length === 1
     const scopeSelection = !hasScopeSelection
       ? undefined
@@ -1758,11 +1758,11 @@ const compileClosedEnumSelector = <TArgs extends Record<string, unknown>>(
       || !isExactAnalyticalToken(rawCase.criterion)
       || !Array.isArray(rawCase.measures)
       || !rawCase.measures.length
-      || rawCase.measures.some(item => !isExactAnalyticalToken(item))
+      || rawCase.measures.some((item: unknown) => !isExactAnalyticalToken(item))
       || new Set(rawCase.measures).size !== rawCase.measures.length
       || !Array.isArray(rawCase.dimensions)
       || !rawCase.dimensions.length
-      || rawCase.dimensions.some(item => !isExactAnalyticalToken(item))
+      || rawCase.dimensions.some((item: unknown) => !isExactAnalyticalToken(item))
       || new Set(rawCase.dimensions).size !== rawCase.dimensions.length
       || !rawCase.ordering || typeof rawCase.ordering !== 'object'
       || Array.isArray(rawCase.ordering)
