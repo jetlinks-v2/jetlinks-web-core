@@ -763,15 +763,18 @@ test('a fixed private deployment retains its installation base path', t => {
   }), 'http://localhost:9100/iot/#/login?reason=logout&clearToken=true')
 })
 
-for (const [name, path, domain, options] of [
+for (const [name, path, domain, options, route = '/login'] of [
   ['project', `/${projectCode}/`, projectCode, {}],
+  ['trailing slash', `/${projectCode}/`, projectCode, {}, '/login/'],
+  ['case-insensitive login', `/${projectCode}/`, projectCode, {}, '/Login'],
   ['first project visit', '/new-project/', 'new-project', {}],
   ['host', '/', undefined, {}],
   ['application', '/app/app-a/', undefined, {}],
   ['private installation', '/iot/', undefined, { environment: '', scope: 'project', base: '/iot/' }],
 ]) {
   test(`identity login uses only the current entry domain on ${name}`, async t => {
-    const f = fixture(t, { ...options, href: `http://localhost:9100${path}#/login` })
+    const f = fixture(t, { ...options, href: `http://localhost:9100${path}#${route}` })
+    assert.equal(f.router.resolve(route).name, 'Login')
     f.storage.setItem(`project_${projectCode}`, JSON.stringify({ token: 'old', domain: 'old-project' }))
     f.storage.setItem('project_app-a', JSON.stringify({ token: 'old', domain: 'old-project' }))
     if (domain === projectCode) {

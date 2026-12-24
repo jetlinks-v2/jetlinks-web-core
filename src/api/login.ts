@@ -6,7 +6,7 @@ import { bindingRequest, type BindingContext } from './system/bind'
 
 // 公共配置和 SSO 不选择项目。身份登录沿用当前项目入口，不复用已有项目会话。
 const loginRequestConfig = { projectContext: false, tenantDomain: false, orgScope: false } as const
-const identityLoginRequestConfig = { projectContext: false, orgScope: false } as const
+const identityLoginRequestConfig = { projectContext: 'entry', orgScope: false } as const
 
 /**
  * 登录
