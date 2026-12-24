@@ -115,8 +115,17 @@ function parseValue(value: string) {
   }
 }
 
-function serialize(showError = true) {
-  if (mode.value === 'text') return textValue.value.trim() ? textValue.value : undefined
+function serialize(showError = true, compact = false) {
+  if (mode.value === 'text') {
+    const source = textValue.value.trim()
+    if (!source) return undefined
+    if (!compact) return textValue.value
+    try {
+      return JSON.stringify(JSON.parse(source))
+    } catch {
+      return textValue.value
+    }
+  }
   const result: Record<string, unknown> = {}
   const keys = new Set<string>()
   for (const row of rows.value) {
@@ -133,7 +142,7 @@ function serialize(showError = true) {
     result[key] = parseValue(row.value)
   }
   error.value = ''
-  return rows.value.length ? JSON.stringify(result, null, 2) : undefined
+  return rows.value.length ? JSON.stringify(result, null, compact ? undefined : 2) : undefined
 }
 
 function syncMetadata() {
@@ -146,7 +155,7 @@ function syncMetadata() {
 
 function validate() {
   error.value = ''
-  const value = serialize(true)
+  const value = serialize(true, true)
   const valid = !error.value
   emit('valid', valid)
   if (valid) {
