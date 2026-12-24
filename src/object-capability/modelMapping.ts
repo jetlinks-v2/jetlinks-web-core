@@ -3,11 +3,13 @@ import type { Request } from '@jetlinks-web/core'
 import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
 import { resolveReferenceNames } from './references'
+import { objectUsageKey } from './usages'
 import { mappingMemberKind, objectCapabilityId, objectMembers } from './metadata'
 import type { ObjectMember, ObjectModel, ObjectReference } from './types'
 
 type MappingSource = { objectType: string; objectId: string; providerId: string; memberId: string; kind: string }
-type Mapping = { id: string; memberId: string; source: MappingSource; relationId?: string; inactive?: boolean }
+type MappingChoice = { source: MappingSource; relationId?: string; inactive?: boolean }
+type Mapping = MappingChoice & { id: string; memberId: string }
 export type MappingSourceReference = ObjectReference & { relationId?: string; mappingKinds?: readonly string[] }
 type Binding = {
   objectType: string; objectId: string; businessTypeId: string; modelRevision: number; revision: number
@@ -23,12 +25,25 @@ const endpoint = '/relation/type-bindings'
 // 对应 ObjectTypeBinding.businessTypeKey，类型投影仅作目标，不能递归充当映射来源。
 const businessTypePrefix = 'business-type:'
 
-/** 同名属性和动作属于不同命名空间。保留旧映射 ID、其他成员以及已确认的模板修订。 */
+/** 同名属性和动作属于不同命名空间。 */
 export function mappedMember(rows: Mapping[] | undefined, member: ObjectMember) {
   return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
-export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectMember, source?: MappingSourceReference, selected?: ObjectMember) {
+export function mappingChoice(source: MappingSourceReference, { ref }: ObjectMember): MappingChoice {
+  return {
+    ...(source.relationId ? { relationId: source.relationId } : {}),
+    source: { objectType: ref.type, objectId: source.id, providerId: ref.providerId, kind: ref.kind, memberId: ref.id },
+  }
+}
+
+/** 保留旧映射 ID、其他成员以及已确认的模板修订。 */
+export function mappingDraft(
+  binding: Omit<Binding, 'revision'>,
+  member: ObjectMember,
+  source?: MappingSourceReference,
+  selected?: ObjectMember,
+) {
   const previous = mappedMember(binding.members, member)
   const members = [...binding.members]
   const index = previous ? members.indexOf(previous) : members.length
@@ -37,9 +52,9 @@ export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectM
     const { ref } = selected
     if (ref.type !== source.type || ref.kind !== member.ref.kind || ref.kind === 'query') throw new Error('invalidMapping')
     members[index] = {
-      id: previous?.id ?? randomString(), memberId: member.ref.id,
-      ...(source.relationId ? { relationId: source.relationId } : {}),
-      source: { objectType: ref.type, objectId: source.id, providerId: ref.providerId, kind: ref.kind, memberId: ref.id },
+      id: previous?.id ?? randomString(),
+      memberId: member.ref.id,
+      ...mappingChoice(source, selected),
     }
   } else {
     if (!previous) throw new Error('invalidMapping')
@@ -77,8 +92,13 @@ export async function readMappingSources(http: MappingRequest, source: ObjectRef
 }
 
 /** 多个来源仅批量读取可见名称。只有来源和关系都唯一时才预选整组设备。 */
-export async function savedMappingCatalog(http: MappingRequest, binding: Binding, kind: 'property' | 'action',
-  initial: MappingSourceReference | undefined, signal: AbortSignal) {
+export async function savedMappingCatalog(
+  http: MappingRequest,
+  binding: Binding,
+  kind: 'property' | 'action',
+  initial: MappingSourceReference | undefined,
+  signal: AbortSignal,
+) {
   const rows = (binding.effectiveMembers ?? binding.members)
     .filter(row => !row.inactive && mappingMemberKind(row.source.kind) === kind)
   const first = rows[0]?.source
@@ -90,7 +110,7 @@ export async function savedMappingCatalog(http: MappingRequest, binding: Binding
   const api = objectCapabilitiesApi({ request: http })
   const items = rows.map(({ source }) => ({ type: source.objectType, id: source.objectId }))
   const [resolved] = await resolveReferenceNames([{ items, limited: false }], (type, ids) => api.objects(type, ids, signal))
-  if (mixed) return new Map(rows.map((row, index) => [row.source, resolved.items[index]?.name]))
+  if (mixed) return new Map(resolved.items.map(item => [objectUsageKey(item), item.name]))
   const name = resolved.items[0]?.name
   if (!name) return
   const source = { type, id, name, relationId }
@@ -135,11 +155,14 @@ export function batchMappingDraft(binding: Binding, members: ObjectMember[], cha
   return draft
 }
 
-export function sameMappingSource(row: Mapping | undefined, edit: MappingEdit) {
-  if (!edit) return !row
-  const source = row?.source
-  const { ref } = edit.member
-  return !row?.inactive && (row?.relationId ?? undefined) === (edit.source.relationId ?? undefined)
-    && source?.objectType === edit.source.type && source.objectId === edit.source.id
-    && source.providerId === ref.providerId && source.memberId === ref.id && mappingMemberKind(source.kind) === ref.kind
+/** 选中、撤销和版本冲突都按同一来源比较，旧版的空关系与未指定等价。 */
+export function sameMappingSource(a?: MappingChoice, b?: MappingChoice) {
+  if (!a || !b) return a === b
+  const left = a.source
+  const right = b.source
+  return (a.relationId ?? undefined) === (b.relationId ?? undefined)
+    && !!a.inactive === !!b.inactive
+    && left.objectType === right.objectType && left.objectId === right.objectId
+    && left.providerId === right.providerId && left.memberId === right.memberId
+    && (mappingMemberKind(left.kind) ?? left.kind) === (mappingMemberKind(right.kind) ?? right.kind)
 }

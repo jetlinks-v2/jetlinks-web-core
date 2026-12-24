@@ -235,6 +235,40 @@ test('mixed sources show authorized names per row without picking a device or lo
   assert.equal(state.changes.size, 0)
 })
 
+test('a pending choice belongs to its relation even when another relation uses the same object and member', async t => {
+  const { state, writes } = await editor(t)
+  const first = { ...gateway, relationId: 'first', mappingKinds: ['property'] }
+  const second = { ...first, relationId: 'second' }
+  const reading = () => state.groups.value[0].rows[0]
+  await state.chooseSource('property', first)
+  state.choose(reading().member, reading().options[0].item)
+  await state.chooseSource('property', second)
+  assert.equal(reading().chosen, undefined)
+  await state.chooseSource('property', first)
+  assert.equal(reading().chosen.item.ref.id, 'left')
+  await state.submit()
+  assert.equal(writes[0].binding.members[0].relationId, 'first')
+})
+
+test('a legacy kind and a missing optional relation do not create a conflict, but unlinking does', async t => {
+  const { state, stored, props } = await editor(t)
+  const source = { objectType: gateway.type, objectId: gateway.id, providerId: 'native', memberId: 'left' }
+  const direct = { id: 'volume', memberId: 'same', source: { ...source, kind: 'deviceProperty' } }
+  stored.members = stored.effectiveMembers = [direct]
+  props.target = { ...props.target }
+  await new Promise(resolve => setImmediate(resolve))
+  const reading = state.groups.value[0].rows[0]
+  state.choose(reading.member, reading.options[1].item)
+  stored.members = stored.effectiveMembers = [{ ...direct, relationId: null, source: { ...source, kind: 'property' } }]
+  await state.compare()
+  assert.equal(state.conflicts.value.length, 0)
+  state.resolveConflict(true)
+  stored.members = [{ ...direct, inactive: true }]
+  stored.effectiveMembers = []
+  await state.compare()
+  assert.equal(state.conflicts.value[0].latestName, 'components.ObjectModelMapping.inactive')
+})
+
 test('a view-only editor cannot change devices, edit or submit', async t => {
   const { state, props, writes } = await editor(t)
   props.readonly = true

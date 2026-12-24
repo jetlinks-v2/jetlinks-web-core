@@ -66,7 +66,7 @@
               </p>
               <template v-else>
                 <div v-for="row in group.rows" :key="row.key" class="mapping-row">
-                  <div>{{ row.label }} <small v-if="row.unit">{{ row.unit }}</small></div>
+                  <div>{{ row.label }} <small v-if="row.unit">{{ units.format(row.unit) }}</small></div>
                   <div v-if="readonly" class="mapping-field">
                     <span>{{ row.chosen?.label || row.current || t('unset') }}</span>
                     <a-tag v-if="row.inherited">{{ t('default') }}</a-tag>
@@ -87,7 +87,10 @@
                     </a-select>
                     <span v-else class="mapping-context">{{ row.current || t(group.source ? 'noMatch' : 'noSource') }}</span>
                     <a-tag v-if="row.inherited">{{ t('default') }}</a-tag>
-                    <a-button v-if="row.changed" :aria-label="row.label + ' · ' + t('undo')" type="link" size="small" @click="changes.delete(row.key)">{{ t('undo') }}</a-button>
+                    <a-button v-if="row.changed" :aria-label="row.label + ' · ' + t('undo')"
+                      type="link" size="small" @click="changes.delete(row.key)">
+                      {{ t('undo') }}
+                    </a-button>
                     <a-button v-else-if="row.direct" type="link" size="small" @click="choose(row.member)">
                       {{ t(row.canRestore ? 'restore' : 'remove') }}
                     </a-button>
@@ -124,7 +127,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useValueUnits } from '../../hooks/useValueUnit'
 import { useI18n } from 'vue-i18n'
 import SelectOption from '../SelectOption/index.vue'
 import type { MappingSourceReference, MappingTarget, MappingType, MappingRequest } from '../../object-capability/modelMapping'
@@ -136,6 +140,11 @@ const { t: translate } = useI18n()
 const t = (key: string, values = {}) => translate('components.ObjectModelMapping.' + key, values)
 const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure,
   refresh, submit, latest, conflicts, compare, resolveConflict } = useObjectModelMapping(props, () => emit('saved'))
+const units = useValueUnits()
+watch(() => groups.value.some(group => group.rows.some(row => row.unit)), hasUnit => {
+  if (hasUnit) void units.load()
+}, { immediate: true })
+
 const showControls = computed(() => expanded.value || groups.value.some(group =>
   group.kind === 'action' && group.rows.some(row => row.active || row.direct || row.changed)))
 const blocked = computed(() => props.readonly || saving.value || loading.value || failure.value === 'conflict' || failure.value === 'changed')

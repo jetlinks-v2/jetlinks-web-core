@@ -1,24 +1,26 @@
 import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
 import type { ObjectMember } from './types'
 import {
-  batchMappingDraft, mappedMember, matchesMember, memberKey, readMapping, readMappingSources, sameMappingSource, savedMappingCatalog, saveMapping,
+  batchMappingDraft, mappedMember, mappingChoice, matchesMember, memberKey,
+  readMapping, readMappingSources, sameMappingSource, savedMappingCatalog, saveMapping,
   type MappingEdit, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
 
 type MappingData = Awaited<ReturnType<typeof readMapping>>
 type Group = 'property' | 'action'
-type Source = MappingData['binding']['members'][number]['source']
-
-function sameChoice(a?: Source, b?: Source) {
-  return a?.objectId === b?.objectId && a?.objectType === b?.objectType && a?.kind === b?.kind
-    && a?.memberId === b?.memberId && a?.providerId === b?.providerId
-}
-
 type Catalog = { source: MappingSourceReference; members: ObjectMember[] }
 
-export function useObjectModelMapping(props: { target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean }, saved: () => void) {
+function editedChoice(edit: MappingEdit) {
+  return edit ? mappingChoice(edit.source, edit.member) : undefined
+}
+
+export function useObjectModelMapping(
+  props: { target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean },
+  saved: () => void,
+) {
   const { locale, t } = useI18n()
   const type = ref<string>()
   watch(() => props.types, types => {
@@ -28,7 +30,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
   const data = shallowRef<MappingData>()
   const latest = shallowRef<MappingData>()
   const changes = shallowReactive(new Map<string, MappingEdit>())
-  const savedNames = shallowReactive(new Map<Source, string>())
+  const savedNames = shallowReactive(new Map<string, string>())
   const catalogs = shallowReactive<Partial<Record<Group, Catalog>>>({})
   const existing = shallowReactive<Partial<Record<Group, Catalog>>>({})
   const loading = ref(false)
@@ -63,7 +65,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
         void savedMappingCatalog(props.request, result.binding, kind, catalogs[kind]?.source, signal).then(catalog => {
           if (controller.signal.aborted || !catalog) return
           if (catalog instanceof Map) {
-            for (const [source, name] of catalog) if (name) savedNames.set(source, name)
+            for (const [key, name] of catalog) if (name) savedNames.set(key, name)
             return
           }
           existing[kind] = catalog
@@ -103,7 +105,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
     const rows = members.filter(member => member.ref.kind === kind).map(member => {
       const key = memberKey(member)
       const direct = mappedMember(binding.members, member)
-      const active = mappedMember(binding.effectiveMembers ?? binding.members, member)
+      const active = binding.effectiveMembers ? mappedMember(binding.effectiveMembers, member) : direct?.inactive ? undefined : direct
       const edit = changes.get(key)
       const compatible = catalog?.members.filter(candidate => matchesMember(member, candidate)) ?? []
       const labels = compatible.map(name)
@@ -118,23 +120,26 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
         description: !duplicates.has(labels[index]) ? undefined
           : [item.sourceName, item.ref.id].filter(Boolean).join(' · '),
       }))
-      const chosen = edit === null ? undefined : options.find(option =>
-        edit ? edit.source.id === catalog?.source.id && edit.source.type === catalog.source.type && memberKey(edit.member) === option.value
-          : sameMappingSource(active, { source: catalog!.source, member: option.item }))
       const changed = edit !== undefined
+      const selection = changed ? editedChoice(edit) : active
+      const findOption = (choice: typeof selection) => catalog && choice
+        ? options.find(option => sameMappingSource(choice, mappingChoice(catalog.source, option.item)))
+        : undefined
+      const chosen = findOption(selection)
       const inherited = !direct && !!active && !changed
       const next = latest.value?.binding
       const previous = next && mappedMember(next.members, member)
-      const conflict = !!next && (direct?.relationId !== previous?.relationId || !!direct?.inactive !== !!previous?.inactive
-        || !sameChoice(direct?.source, previous?.source)) && !sameMappingSource(previous, edit ?? null)
-      const other = previous && options.find(o => sameMappingSource(previous, { source: catalog!.source, member: o.item }))
-      const latestName = other?.label ?? (previous ? t('components.ObjectModelMapping.other') : t('components.ObjectModelMapping.removing'))
+      const conflict = !!next && changed && !sameMappingSource(direct, previous) && !sameMappingSource(previous, selection)
+      const latestName = previous?.inactive ? t('components.ObjectModelMapping.inactive')
+        : findOption(previous)?.label ?? t(previous ? 'components.ObjectModelMapping.other' : 'components.ObjectModelMapping.unset')
       const saved = existing[kind]
-      const original = active && saved?.members.find(item => sameMappingSource(active, { source: saved.source, member: item }))
+      const original = active && saved?.members.find(item => sameMappingSource(active, mappingChoice(saved.source, item)))
+      const source = active?.source
+      const savedName = source && savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
       const current = edit ? [edit.source.name || edit.source.id, name(edit.member)].join(' · ')
         : edit === null ? t('components.ObjectModelMapping.removing')
           : original ? [saved?.source.name, name(original)].join(' · ')
-            : active ? savedNames.get(active.source) ?? t('components.ObjectModelMapping.connected')
+            : active ? savedName ?? t('components.ObjectModelMapping.connected')
               : direct?.inactive ? t('components.ObjectModelMapping.inactive') : undefined
       const unit = 'valueType' in member.metadata ? member.metadata.valueType?.unit : undefined
       return { member, key, label: name(member), unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
@@ -143,7 +148,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
     return { kind, source: catalog?.source, rows }
   }
   const groups = computed(() => data.value ? [group('property'), group('action')].filter(g => g.rows.length) : [])
-  const conflicts = computed(() => groups.value.flatMap(g => g.rows.filter(row => row.changed && row.conflict)))
+  const conflicts = computed(() => groups.value.flatMap(g => g.rows.filter(row => row.conflict)))
   const controls = computed(() => groups.value.find(g => g.kind === 'action')?.rows.filter(row => row.changed) ?? [])
 
   function choose(member: ObjectMember, selected?: ObjectMember) {
@@ -153,7 +158,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
     if (selected && !source) return
     const edit = selected && source ? { source, member: selected } : null
     const prior = mappedMember(selected ? binding.effectiveMembers ?? binding.members : binding.members, member)
-    if (sameMappingSource(prior, edit)) changes.delete(memberKey(member))
+    if (sameMappingSource(prior, editedChoice(edit))) changes.delete(memberKey(member))
     else changes.set(memberKey(member), edit)
   }
 
@@ -187,7 +192,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
       const edit = changes.get(key)
       if (edit === undefined) continue
       const current = mappedMember(binding.members, member)
-      if ((!keep && stale.has(key)) || sameMappingSource(current, edit)) changes.delete(key)
+      if ((!keep && stale.has(key)) || sameMappingSource(current, editedChoice(edit))) changes.delete(key)
     }
     data.value = latest.value
     latest.value = failure.value = undefined
