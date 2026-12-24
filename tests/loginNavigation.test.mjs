@@ -765,6 +765,7 @@ test('a fixed private deployment retains its installation base path', t => {
 
 for (const [name, path, domain, options] of [
   ['project', `/${projectCode}/`, projectCode, {}],
+  ['first project visit', '/new-project/', 'new-project', {}],
   ['host', '/', undefined, {}],
   ['application', '/app/app-a/', undefined, {}],
   ['private installation', '/iot/', undefined, { environment: '', scope: 'project', base: '/iot/' }],
@@ -773,10 +774,11 @@ for (const [name, path, domain, options] of [
     const f = fixture(t, { ...options, href: `http://localhost:9100${path}#/login` })
     f.storage.setItem(`project_${projectCode}`, JSON.stringify({ token: 'old', domain: 'old-project' }))
     f.storage.setItem('project_app-a', JSON.stringify({ token: 'old', domain: 'old-project' }))
-    if (domain) {
+    if (domain === projectCode) {
       f.storage.setItem(tokenKey, 'old-root')
       f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'old', token: 'old' }))
     }
+    f.client.defaults.headers.common['X-Asset-Scope'] = 'org:previous'
     const sent = []
     f.client.defaults.adapter = async config => { sent.push(config); return success(config, []) }
     await f.api.getIdentityProviders()
@@ -786,6 +788,7 @@ for (const [name, path, domain, options] of [
     assert.equal(sent.length, 4)
     for (const { headers } of sent) {
       assert.equal(headers.get('X-Tenant-Domain'), domain)
+      assert.equal(headers.get('X-Asset-Scope'), undefined)
       assert.equal(headers.get(tokenKey), undefined)
       assert.equal(headers.get('x-verify-key'), undefined)
       assert.equal(headers.get('x-verify-token'), undefined)

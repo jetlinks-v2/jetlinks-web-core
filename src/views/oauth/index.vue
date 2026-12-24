@@ -160,7 +160,7 @@ const changeAccount = () => {
 
 const getLoginUser = async (data?: any) => {
   if (getToken()) { // 未登录
-    const res = await getMe_api()
+    const res = await getMe_api({ applicationScope: false, orgScope: false })
     console.log(params.value, data)
     if (res.success) {
       userName.value = res.result?.user?.name ?? '-'

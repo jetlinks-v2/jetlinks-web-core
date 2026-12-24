@@ -15,7 +15,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (roleQuery) return roleQuery
 
     const version = sessionVersion
-    const pending = getMe_api({ applicationScope: false }).then(response => {
+    const options = { applicationScope: false, orgScope: false } as const
+    const pending = getMe_api(options).then(response => {
       if (version !== sessionVersion) throw new Error('Authorization session changed')
       if (!response.success || !Array.isArray(response.result?.dimensions)) {
         throw new Error('Current authorization is unavailable')

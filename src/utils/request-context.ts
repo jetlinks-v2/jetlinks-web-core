@@ -126,6 +126,7 @@ const getVerifyHeaders = (): Record<string, string> => {
 
 export const getRequestHeaders = (options: RequestTarget & {
   applicationScope?: MenuApplicationScope
+  orgScope?: false | string
   projectContext?: false
   tenantDomain?: false
 } = {}): Record<string, string> => {
@@ -142,6 +143,7 @@ export const getRequestHeaders = (options: RequestTarget & {
     options.applicationScope,
     getApplicationRuntimeEntry().applicationId,
     options.projectContext,
+    options.orgScope,
   )
   stripEdgeRequestHeaders(headers, options)
 
