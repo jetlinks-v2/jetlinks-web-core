@@ -972,3 +972,12 @@ test('input support can be discovered after loading a saved process', t => {
   assert.equal(editor.editable.value, true)
   assert.equal(editor.conditions, true)
 })
+
+test('comparison and action inputs require the selected source even with matching paths and units', () => {
+  const { sameReading } = load('components/ProcessEditor/catalog.ts')
+  const field = { type: 'number', unit: 'C', id: 'avg', path: ['value'], configId: 'room' }
+  assert.ok(sameReading(field, { ...field, name: 'Average' }))
+  assert.ok(sameReading(field, { ...field, origin: ['metric', 'room'] }))
+  assert.equal(sameReading(field, { ...field, configId: 'outside' }), false)
+  assert.equal(sameReading(field, { ...field, id: 'max' }), false)
+})

@@ -122,6 +122,13 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     }
     return { ...option, fields }
   }
+  async function properties(target: OperationTarget, includeMetadata = false) {
+    try { return propertyOptions(target, await models(target), includeMetadata) }
+    catch (error) {
+      if (error instanceof UnresolvedRelation) return []
+      throw error
+    }
+  }
   return {
     path, bind,
     // 展示只按来源和成员标识投影本次语言，不重写模板或枚举原值。
@@ -147,13 +154,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     },
     async conditions(target: OperationTarget) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
-      let available: ObjectProviderModel[]
-      try { available = await models(target) }
-      catch (error) {
-        if (error instanceof UnresolvedRelation) return []
-        throw error
-      }
-      const fields = propertyOptions(target, available, true)
+      const fields = await properties(target, true)
       // 关联来源先按终点类型描述，执行时再读取实例。仅实例私有的属性不能用作关联来源。
       if (target.related && fields.length) {
         const type = selectionTargetType(target.related)!
@@ -167,9 +168,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
       return operationOptions(await models(target), legacy)
     },
-    async properties(target: OperationTarget, includeMetadata = false) {
-      return propertyOptions(target, await models(target), includeMetadata)
-    },
+    properties,
   }
 }
 
