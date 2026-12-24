@@ -5,7 +5,7 @@ import type { I18nMessages } from '../components/I18n/types'
 import { presentationValue } from '../utils/presentationValue'
 export { presentationValue, maskedValue } from '../utils/presentationValue'
 
-export function valueFieldName(field: ObjectPropertyMetadata | undefined, locale: string, fallback = '') {
+export function valueFieldName(field: ObjectPropertyMetadata | ObjectFunctionMetadata | undefined, locale: string, fallback = '') {
   return i18nText(field?.name || field?.id || fallback, (field?.expands?.i18nMessages as I18nMessages | undefined)?.name, locale)
 }
 

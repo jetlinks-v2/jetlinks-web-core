@@ -88,7 +88,7 @@ export async function suggest(
         if (!names || names.some(name => !name)) continue
         if (!active()) return { results, limited }
         let ambiguous = false
-        if (id && api.resolve) {
+        if (id && options.navigation.preview !== false && api.resolve) {
           const preview = await api
             .resolve({ objectType, objectId: id, related: relationValue(origin, steps).related })
             .catch(unavailable)

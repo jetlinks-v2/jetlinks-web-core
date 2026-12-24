@@ -171,6 +171,12 @@ export const identityRequest = (data: IdentityRequestParams) =>
 export const identityConfirm = (data: IdentityConfirmParams) =>
   userIdentityRequest.post<any>(`/login/_confirm`, data, loginRequestConfig)
 
+interface AsyncLoginEvent {
+  type?: string
+  message?: string
+  result?: Record<string, unknown> | string
+}
+
 /**
  * SSO 扫码异步登录（NDJSON 流）
  * @param appId SSO 应用 ID
@@ -180,7 +186,7 @@ export const scanLoginAsync = (appId: string, forBind = false) => {
   const query = forBind ? '?forBind=true' : ''
   // 登录后的账号绑定仍使用当前项目和应用上下文。
   const options: Partial<NdJsonRequestConfig> = forBind ? {} : loginRequestConfig
-  return ndJson.get(`/application/sso/${appId}/login/_async${query}`, undefined, options)
+  return ndJson.get<AsyncLoginEvent>(`/application/sso/${appId}/login/_async${query}`, undefined, options)
 }
 
 export interface ApplicationSsoLoginResult {

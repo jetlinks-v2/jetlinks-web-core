@@ -1,3 +1,5 @@
+import type { ApplicationItemType } from '../../store/application'
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 import {request} from '@jetlinks-web/core';
 //
 //
@@ -13,7 +15,7 @@ import {request} from '@jetlinks-web/core';
 // // 获取组织列表
 // export const getDepartmentList_api = (params: any) => request.get(`/organization/_all/tree`, params);
 // 获取应用详情
-export const getAppInfo_api = (id: string) => request.get<any>(`/application/${id}`);
+export const getAppInfo_api = (id: string): Promise<AxiosResponseRewrite<ApplicationItemType>> => request.get(`/application/${id}`);
 // // 新增应用
 // export const addApp_api = (data: object) => request.post(`/application`, data);
 // // 更新应用

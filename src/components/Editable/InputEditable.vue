@@ -12,7 +12,7 @@
       <a-input v-else ref="inputRef" :value="_value" @update:value="updateDraft" :bordered="false" :size="size" :maxLength="maxLength" :placeholder="placeholder"
         @press-enter="mode !== 'form' && !$event.isComposing && submit()" @keydown="keydown" :disabled="disabled || submitting" :status="currentError ? 'error' : undefined" :aria-label="label" />
     </span>
-    <SaveFeedback v-if="actionPlacement !== 'inside' || !$slots.action" :state="feedback" class="input-editable__status" />
+    <SaveFeedback v-if="feedback && (actionPlacement !== 'inside' || !$slots.action)" :state="feedback" class="input-editable__status" />
     <span v-if="$slots.action" class="input-editable__action"><slot name="action" :value="_value" :editing="isEdit" :feedback="feedback" :submitting="submitting" :cancel="() => cancel(false)" /></span>
     <a-button v-else-if="trigger === 'icon' && mode !== 'form'" class="input-editable__action" :class="{ 'input-editable__action--hidden': disabled || isEdit }" type="link"
       :disabled="disabled || isEdit" :tabindex="disabled || isEdit ? -1 : 0" :aria-label="label || $t('Editable.edit')" @click="startEdit" size="small">

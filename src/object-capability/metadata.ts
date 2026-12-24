@@ -1,6 +1,14 @@
 import type { CapabilitySchema } from '../data-capability/types'
 import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
 
+/** 统一来源和旧版设备、指标来源对应同一成员类别。未知来源不参与映射。 */
+export function mappingMemberKind(kind: string) {
+  switch (kind) {
+    case 'property': case 'deviceProperty': case 'metricOutput': return 'property'
+    case 'action': case 'deviceFunction': return 'action'
+  }
+}
+
 /** Keep the original model alongside this execution-only conversion. */
 export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | undefined {
   if (!type) return undefined

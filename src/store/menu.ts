@@ -29,6 +29,7 @@ import {
   getCoreRouteOverrideMenus,
   getFirstMenuPath,
   prepareMicroApplicationMenus,
+  reuseWorkbenchRoute,
 } from './menuHelpers'
 import { useApplication } from './application'
 import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
@@ -130,7 +131,8 @@ const registerMenuRoute = (route: RouteRecordRaw) => {
     return
   }
 
-  return router.addRoute(route)
+  return router.addRoute(route.name === 'workbench-group' && router.hasRoute('project/Workbench')
+    ? reuseWorkbenchRoute(route) : route)
 }
 
 const omitLegacyProjectMenuAliases = (source?: Record<string, any>) => {
@@ -223,9 +225,12 @@ export const useMenuStore = defineStore('menu', () => {
         if (!router.hasRoute('saas-tenant-root')) {
           const firstPath = getFirstMenuPath(context.menuRoutes)
           // 独立构建可能没有提供工作台的模块，此时仍落到首个可访问页面。
-          const useWorkbench = getApplicationRuntimeEntry().type === 'project' && router.hasRoute('project/Workbench')
+          const isProject = getApplicationRuntimeEntry().type === 'project'
+          const workbench = context.menuRoutes.find(route => route.name === 'workbench-group')
+          const workbenchPath = workbench ? getFirstMenuPath([workbench])
+            : router.hasRoute('project/Workbench') ? '/workbench' : undefined
           const defaultRootRedirect: RouteRecordRedirectOption = firstPath
-            ? (useWorkbench ? '/workbench' : firstPath)
+            ? (isProject && workbenchPath ? workbenchPath : firstPath)
             : (to => forbiddenLocation(to.query, true))
           context.menuRoutes.push({
             path: '/',

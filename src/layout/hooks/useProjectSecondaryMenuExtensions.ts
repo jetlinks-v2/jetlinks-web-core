@@ -121,7 +121,7 @@ export const useProjectSecondaryMenuExtensions = (
 
   const navigate = (path?: string) => {
     const nextPath = normalizeMenuKey(path)
-    if (nextPath && nextPath !== normalizeMenuKey(route.path)) void router.push(nextPath)
+    if (nextPath && nextPath !== normalizeMenuKey(route.path)) void router.push(nextPath).catch(() => undefined)
   }
 
   return {

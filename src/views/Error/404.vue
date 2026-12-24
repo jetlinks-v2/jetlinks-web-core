@@ -39,7 +39,7 @@ const menu = useMenuStore()
 const missingPath = computed(() => route.fullPath || '')
 
 const goWorkbench = () => {
-  void router.push(isProject ? '/' : menu.defaultEntryPath || '/')
+  void router.push(isProject ? '/' : menu.defaultEntryPath || '/').catch(() => undefined)
 }
 
 const goBack = () => {

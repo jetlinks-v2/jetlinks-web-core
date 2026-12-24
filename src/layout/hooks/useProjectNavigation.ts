@@ -300,7 +300,7 @@ export const useProjectNavigation = ({
     }
 
     if (targetPath && targetPath !== normalizeMenuKey(route.path)) {
-      void router.push(targetPath)
+      void router.push(targetPath).catch(() => undefined)
     }
   }
 

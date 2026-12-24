@@ -18,8 +18,8 @@ export interface NotificationChannelDefinition {
 }
 
 /** 与消息模板共用的通道接收策略，只读元数据，不读取管理端配置。 */
-export const getNotificationChannelDefinitions_api = () =>
-  request.get<NotificationChannelDefinition[]>('/notify/channel/providers')
+export const getNotificationChannelDefinitions_api = (): Promise<AxiosResponseRewrite<NotificationChannelDefinition[]>> =>
+  request.get('/notify/channel/providers')
 
 export interface NotificationNotifierConfig {
   id: string
@@ -49,7 +49,7 @@ export interface NotificationTypeDefinition {
 }
 
 /** 系统已注册的订阅类型，不代表已配置可用渠道。 */
-export const getTypeList_api = () => request.get<NotificationTypeDefinition[]>('/notifications/providers');
+export const getTypeList_api = (): Promise<AxiosResponseRewrite<NotificationTypeDefinition[]>> => request.get('/notifications/providers');
 
 //获取订阅类型 新
 export const getTypeListNew = (type:string) => request.get(`/notifications/current/${type}/providers`)
@@ -64,10 +64,10 @@ export const getDingTalkOAuth2 = (configId: string, url: string) => request.get(
 
 // 获取oauth2授权的用户绑定码
 
-export const getUserBind = (type: 'wechat' | 'dingtalk', params: any) => request.get(`/notifier/${type}/corp/oauth2/user-bind-code`, params);
+export const getUserBind = (type: 'wechat' | 'dingtalk', params: any): Promise<AxiosResponseRewrite<string>> => request.get(`/notifier/${type}/corp/oauth2/user-bind-code`, params);
 
 // 根据绑定码绑定当前用户
-export const bindThirdParty = (type: string, provider: string, bindCode: string) => request.post(`/user/third-party/me/${type}/${provider}/${bindCode}/_bind`);
+export const bindThirdParty = (type: string, provider: string, bindCode: string): Promise<AxiosResponseRewrite<unknown>> => request.post(`/user/third-party/me/${type}/${provider}/${bindCode}/_bind`);
 
 
 

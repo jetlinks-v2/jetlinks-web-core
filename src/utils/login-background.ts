@@ -15,6 +15,7 @@ export function resolveLoginBackground(background?: string) {
   const image = custom ? configured : privateDeployment ? privateDefault : defaultLoginBackground
   return {
     image,
+    custom,
     style: {
       '--login-bg-image': custom ? toCssUrl(image) : `var(--jet-login-bg-image, ${toCssUrl(image)})`,
     },

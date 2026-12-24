@@ -8,12 +8,15 @@ import { isEqual } from 'lodash-es'
 import { comparisonOperators, requiredInput, scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, subjectKey, targetSpec, type Reading, type Operation, type OperationTarget, type Control, type Step } from './sequence'
 
+export type TargetPurpose = 'action' | 'current' | 'reading'
+
 /** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
-export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'reading') {
+export function targetScope(types: ObjectCandidate[], purpose: TargetPurpose, goal?: string) {
   const scope = new Map<string, ObjectCandidate & { distance: number; rootOnly?: boolean }>()
   for (const type of types) {
-    const available = purpose === 'action' ? type.automatable || type.instanceActions : type.readings
-    if (available) scope.set(type.id, { ...type, distance: 0 })
+    const available = purpose === 'action' ? type.automatable || type.instanceActions
+      : type.readings || (purpose === 'current' && type.instanceReadings)
+    if (available && (!goal || goal === type.id)) scope.set(type.id, { ...type, distance: 0 })
   }
   for (let distance = 1; distance <= OBJECT_SELECTION_MAX_STEPS; distance++) {
     const before = scope.size
@@ -25,7 +28,7 @@ export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'readi
     if (scope.size === before) break
   }
   // 关联读数必须在类型上声明。仅实例提供的读数可以用于固定对象，不能让上游路径变为可选。
-  if (purpose === 'reading') {
+  if (purpose === 'reading' && !goal) {
     for (const type of types) {
       if (type.instanceReadings && !type.readings) {
         scope.set(type.id, { ...type, distance: scope.get(type.id)?.distance ?? Infinity, rootOnly: true })
@@ -40,6 +43,24 @@ export type TriggerObject = Omit<OperationTarget, 'id' | 'related'> & { id?: str
 // 同一对象共用模型请求，旧步骤的兼容资格不能传递给同目标的新步骤。
 const targetKey = ({ target, legacyAutomation, provider, capability }: Operation) =>
   JSON.stringify([targetSpec(target), subjectKey(target), target.subjectTypeKey, legacyAutomation, provider, capability])
+
+/** Only offer destinations reachable from this root in the authorized, directed catalog. */
+export function reachableTargets(root: string, scope: ReturnType<typeof targetScope>) {
+  const seen = new Set([root])
+  const result = new Set<string>()
+  let level = [root]
+  for (let depth = 0; level.length && depth < OBJECT_SELECTION_MAX_STEPS; depth++) {
+    const next: string[] = []
+    for (const type of level) {
+      for (const { targetType } of scope.get(type)?.relations || []) {
+        if (scope.get(targetType)?.distance === 0) result.add(targetType)
+        if (!seen.has(targetType)) { seen.add(targetType); next.push(targetType) }
+      }
+    }
+    level = next
+  }
+  return result
+}
 
 class UnresolvedRelation extends Error {}
 
@@ -58,7 +79,7 @@ async function resolveTarget(target: OperationTarget, path: (target: OperationTa
       const result = await api.resolve({ ...targetSpec(target), objectId: id }, signal, 2)
       if (result.limited || result.objects.length !== 1 || result.objects[0].type !== type || !result.objects[0].id)
         throw new UnresolvedRelation('Expected one accessible target')
-      id = result.objects[0].id
+      return result.objects[0]
     }
   }
   return { type, id }
@@ -119,8 +140,15 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     }
     return { ...option, fields }
   }
+  async function properties(target: OperationTarget, includeMetadata = false) {
+    try { return propertyOptions(target, await models(target), includeMetadata) }
+    catch (error) {
+      if (error instanceof UnresolvedRelation) return []
+      throw error
+    }
+  }
   return {
-    path, bind,
+    path, bind, selected,
     // 展示只按来源和成员标识投影本次语言，不重写模板或枚举原值。
     async present(step: Step): Promise<Step> {
       const [available, names] = await Promise.all([models(step.target), path(step.target)])
@@ -144,13 +172,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
     },
     async conditions(target: OperationTarget) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
-      let available: ObjectProviderModel[]
-      try { available = await models(target) }
-      catch (error) {
-        if (error instanceof UnresolvedRelation) return []
-        throw error
-      }
-      const fields = propertyOptions(target, available, true)
+      const fields = await properties(target, true)
       // 关联来源先按终点类型描述，执行时再读取实例。仅实例私有的属性不能用作关联来源。
       if (target.related && fields.length) {
         const type = selectionTargetType(target.related)!
@@ -164,9 +186,7 @@ export function targetReader(subject?: TriggerObject, signal?: AbortSignal) {
       if (target.id === SUBJECT && target.subjectTypeKey !== subject?.subjectTypeKey) return []
       return operationOptions(await models(target), legacy)
     },
-    async properties(target: OperationTarget, includeMetadata = false) {
-      return propertyOptions(target, await models(target), includeMetadata)
-    },
+    properties,
   }
 }
 

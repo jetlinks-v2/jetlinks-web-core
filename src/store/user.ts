@@ -10,6 +10,7 @@ import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource 
 export interface UserInfo {
   id: string;
   username: string;
+  avatar?: string;
   type: {
     name: string;
     id: string;
