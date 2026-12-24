@@ -46,7 +46,8 @@ export const relationObjectsApi = {
     read<void>(request.post('/relation/objects/related/_change', change, config)),
   objects: (type: string, query: Record<string, unknown>) =>
     read(request.post('/relation/objects/_query', { type, query })),
-  related: (query: RelatedObjectQuery) => read(request.post('/relation/objects/related/_query', query))
+  related: (query: RelatedObjectQuery, config?: Parameters<typeof request.post>[2]) =>
+    read(request.post('/relation/objects/related/_query', query, config))
 }
 
 /** 关系身份与方向以选中行的声明为准。整组换绑还需要来源核对原集合。 */

@@ -204,6 +204,7 @@ ObjectDataView|按类型展示枚举、文件、地理位置和复合值|写入�
 ObjectInputValue|按对象字段协议编辑标量或复合值|只读用 ObjectDataView|重构|数组行编辑使用父级作用域插槽，保留嵌套路径与校验
 ObjectLinkView|呈现关联边及端点交互|单端点用 ObjectReferenceDisplay
 ObjectMemberValue|按成员展示扩展显示对象值|无成员上下文用 ObjectDataView
+ObjectModelMapping|为已应用的业务类型选择属性或动作来源，按修订保存或解除映射|查看对象模型用 ObjectModelView，执行动作用 ObjectOperationPanel
 ObjectModelView|按对象模型组织成员视图|编辑模型文档用 MetadataEditor
 ObjectOperationDialog|弹出当前对象的操作面板|页内执行用 ObjectOperationPanel
 ObjectOperationPanel|组合操作参数、执行状态和结果|独立参数编辑用 ObjectParameters

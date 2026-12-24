@@ -1,5 +1,11 @@
 # 对象概览与连续阅读
 
+## 物模型映射
+
+从 `@jetlinks-web-core/components/ObjectOverview` 导入 `ObjectModelMapping`。传入 `target`（含原对象 `subject` 和可选来源 `source`）、已应用的 `types` 列表及支持 GET、POST、PUT 的 `request`。宿主负责授权、项目范围和可见性，收到 `close` 时卸载，收到 `saved` 时卸载并刷新详情。
+
+按应用时的模型修订选择标准属性或动作。省略来源时仅可查看或解除当前实例覆盖。组件不选择业务关系、不创建产品模板、不调用设备动作。
+
 ## 模块扩展消费
 
 业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册内容组件，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约；参数使用字段渲染器，执行始终由公共面板沿原 runtime 完成。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
