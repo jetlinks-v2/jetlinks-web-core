@@ -126,6 +126,7 @@ export const defaultLocale = {
   metadataValue: '值',
   metadataSwitchText: '切换到文本',
   metadataSwitchKv: '切换到键值',
+  modified: '已修改',
   metadataKeyRequired: '键不能为空',
   metadataKeyDuplicate: '键不能重复',
   metadataPlaceholder: '请输入网关需要的元数据',

@@ -9,12 +9,17 @@
         v-for="card in cards"
         :key="card.key"
         class="ai-edge-model-files__card"
-        :class="{ 'ai-edge-model-files__card--empty': !card.file, 'ai-edge-model-files__card--clickable': !card.file && !workspace.props.readOnly }"
+        :class="{
+          'ai-edge-model-files__card--empty': !card.file,
+          'ai-edge-model-files__card--clickable': !card.file && !workspace.props.readOnly,
+          'ai-edge-model-files__card--changed': card.file?.modified,
+        }"
         @click="!card.file && workspace.openAiEdgeAddFile(card.path)"
       >
         <template v-if="card.file">
           <div class="ai-edge-model-files__card-head">
             <span class="ai-edge-model-files__path">{{ pathLabel(card.path) }}</span>
+            <a-tag v-if="card.file.modified" color="processing">{{ workspace.text.modified }}</a-tag>
             <a-tag v-if="card.file.extract" color="orange">{{ workspace.text.extractFile }}</a-tag>
           </div>
           <div class="ai-edge-model-files__file-name" :title="card.file.name">
@@ -267,6 +272,12 @@ function detailItems(file: ModelFile) {
 
 .ai-edge-model-files__card:hover {
   border-color: color-mix(in srgb, var(--primary-color) 45%, var(--line));
+}
+
+.ai-edge-model-files__card--changed {
+  border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 4%, var(--bg));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 12%, transparent);
 }
 
 .ai-edge-model-files__card--clickable {

@@ -31,6 +31,7 @@ export interface ModelFile {
   metadata?: string
   content?: string
   local?: boolean
+  modified?: boolean
   extract?: boolean
 }
 
