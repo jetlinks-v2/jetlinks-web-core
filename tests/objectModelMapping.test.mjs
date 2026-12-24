@@ -71,18 +71,21 @@ test('uses the declared source type and rejects incompatible property types or u
   assert.equal(mappedMember(draft.members, members[0]).source.objectType, 'collector')
   assert.throws(() => mappingDraft(binding, members[0], undefined, compatible[0]))
 })
-test('failed preview never writes, successful save carries expected revision', async () => {
-  const writes = []
-  const request = {
-    post: async (url, data) => { writes.push({ url, data }); return { status: data.valid ? 200 : 400 } },
-    put: async (url, data) => { writes.push({ url, data }); return { status: 200, result: { revision: data.revision + 1 } } },
+test('save submits the draft once with its original revision and never retries a rejection', async () => {
+  const draft = mappingDraft(binding, reading, gateway, sensor)
+  for (const status of [200, 400, 403, 409]) {
+    const writes = []
+    const request = {
+      put: async (url, data) => {
+        writes.push({ url, data })
+        return { status, result: status === 200 ? { revision: 7 } : undefined }
+      },
+    }
+    const saving = saveMapping(request, binding.revision, draft)
+    if (status === 200) assert.equal((await saving).revision, 7)
+    else await assert.rejects(saving)
+    assert.deepEqual(writes, [{ url: '/relation/type-bindings', data: { binding: draft, revision: 6 } }])
   }
-  await assert.rejects(saveMapping(request, 6, { valid: false }))
-  assert.equal(writes.length, 1)
-  await saveMapping(request, 6, { valid: true })
-  assert.deepEqual(writes.map(w => w.url), ['/relation/type-bindings/_preview', '/relation/type-bindings/_preview', '/relation/type-bindings'])
-  assert.equal(writes[1].data.revision, 6)
-  assert.equal(writes[2].data.revision, 6)
 })
 
 test('rejects a stale response and does not mistake a query for a command', async () => {
@@ -90,7 +93,6 @@ test('rejects a stale response and does not mistake a query for a command', asyn
   assert.equal(mappedMember(binding.members, command), action)
   assert.equal(mappedMember(binding.members, { ref: { kind: 'query', id: 'volume' } }), undefined)
   const request = {
-    post: async () => ({ status: 204 }),
     put: async () => ({ status: 200, result: { revision: binding.revision } }),
   }
   await assert.rejects(saveMapping(request, binding.revision, binding))

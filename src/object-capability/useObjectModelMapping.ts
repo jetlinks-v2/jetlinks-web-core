@@ -7,7 +7,7 @@ import { mappedMember, mappingDraft, matchesMember, memberKey, readMapping, save
 
 /** 只编辑当前类型的一个成员。切换来源、类型或关闭对话框会取消旧读取，写入按原修订校验。 */
 export function useObjectModelMapping(props: { target: MappingTarget; types: MappingType[]; request: MappingRequest }, saved: () => void) {
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const type = ref<string>()
   watch(() => props.types, types => {
     if (!types.some(item => item.id === type.value)) type.value = types.length === 1 ? types[0].id : undefined
@@ -20,22 +20,22 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
   const memberId = ref<string>()
   const sourceId = ref<string>()
   const member = computed(() => data.value?.members.find(item => memberKey(item) === memberId.value))
-  const source = computed(() => data.value?.sources.find(item =>
-    member.value && matchesMember(member.value, item) && memberKey(item) === sourceId.value))
+  const compatible = computed(() => {
+    const selected = member.value
+    return selected ? data.value?.sources.filter(item => matchesMember(selected, item)) ?? [] : []
+  })
+  const source = computed(() => compatible.value.find(item => memberKey(item) === sourceId.value))
   const direct = computed(() => member.value && mappedMember(data.value?.binding.members, member.value))
   const active = computed(() => member.value && mappedMember(data.value?.binding.effectiveMembers ?? data.value?.binding.members, member.value))
-  function option(item: ObjectMember) {
+  function option(item: ObjectMember, prefix?: string) {
     const messages = item.metadata.expands?.i18nMessages as I18nMessages | undefined
     const name = i18nText(item.name, messages?.name, locale.value)
     const unit = 'valueType' in item.metadata ? item.metadata.valueType?.unit : undefined
-    return { value: memberKey(item), label: [name, unit, item.ref.id].filter(Boolean).join(' · ') }
+    return { value: memberKey(item), label: [prefix, name, unit, item.ref.id].filter(Boolean).join(' · ') }
   }
-  const members = computed(() => data.value?.members.map(option) ?? [])
-  const sources = computed(() => data.value?.sources.filter(item => member.value && matchesMember(member.value, item))
-    .map(item => {
-      const entry = option(item)
-      return { ...entry, label: item.sourceName + ' · ' + entry.label }
-    }) ?? [])
+  const members = computed(() => data.value?.members.map(item =>
+    option(item, t(item.ref.kind === 'property' ? 'MetadataSemantics.sections.properties' : 'MetadataSemantics.sections.action'))) ?? [])
+  const sources = computed(() => compatible.value.map(item => option(item, item.sourceName)))
   watch(memberId, () => { sourceId.value = undefined })
   watch([type, () => props.target, () => props.request, () => props.types, refresh, locale], async (_, __, cleanup) => {
     data.value = undefined

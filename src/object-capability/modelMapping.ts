@@ -75,15 +75,13 @@ export async function readMapping(http: MappingRequest, target: MappingTarget, t
 }
 
 export async function saveMapping(http: MappingRequest, revision: number, binding: ReturnType<typeof mappingDraft>) {
-  // 历史模型只能继续原应用，预览和提交必须核对同一个应用修订。
-  const preview = await http.post(endpoint + '/_preview', { ...binding, revision })
-  if (preview.status !== 200 && preview.status !== 204) throw new Error('invalidMapping')
+  // 保存已包含完整校验。历史应用沿用原模型修订，更新冲突由服务端按应用修订拒绝。
   const saved = await http.put<Binding>(endpoint, { binding, revision })
   if (saved.status !== 200 || saved.result?.revision !== revision + 1) throw new Error('unavailable')
   return saved.result
 }
 
-/** 仅去掉明确不相符的候选，完整输入、输出及语义校验由服务端预览负责。 */
+/** 仅去掉明确不相符的候选，完整输入、输出及语义校验由服务端保存时执行。 */
 export function matchesMember(member: ObjectMember, candidate: ObjectMember) {
   if (member.ref.kind !== candidate.ref.kind) return false
   const expected = member.metadata
