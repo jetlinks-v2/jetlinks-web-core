@@ -14,6 +14,7 @@
   "components.ObjectModelMapping.chooseReading": "Choose a reading",
   "components.ObjectModelMapping.use": "Use",
   "components.ObjectModelMapping.connected": "Configured",
+  "components.ObjectModelMapping.inactive": "Link removed. Select a device again.",
   "components.ObjectModelMapping.other": "Source changed",
   "components.ObjectModelMapping.default": "Default",
   "components.ObjectModelMapping.restore": "Restore default",

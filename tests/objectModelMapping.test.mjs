@@ -206,6 +206,35 @@ test('reopening a mixed setup shows the saved source and operation without chang
   assert.deepEqual(writes, [])
 })
 
+test('mixed sources show authorized names per row without picking a device or loading its model', async t => {
+  const { state, stored, props } = await editor(t)
+  const { get } = props.request
+  const queries = []
+  props.request = { ...props.request,
+    get: async path => {
+      const data = await get(path)
+      if (path.endsWith('/_model')) data.result.properties.push({ ...data.result.properties[0], id: 'rate' })
+      return data
+    },
+    objects: async (type, ids) => {
+      queries.push([type, ids])
+      return [{ id: 'a', name: 'Meter A' }]
+    },
+    models: async () => { queries.push('models'); return [] },
+  }
+  stored.members = ['same', 'rate'].map((memberId, index) => ({ id: memberId, memberId, relationId: 'observes',
+    source: { kind: 'property', objectType: 'device', objectId: index ? 'b' : 'a', providerId: 'native', memberId: 'left' },
+  }))
+  stored.effectiveMembers = stored.members
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  const readings = state.groups.value[0]
+  assert.deepEqual(queries, [['device', ['a', 'b']]])
+  assert.equal(readings.source, undefined)
+  assert.deepEqual(readings.rows.map(row => row.current), ['Meter A', 'components.ObjectModelMapping.connected'])
+  assert.equal(state.changes.size, 0)
+})
+
 test('a view-only editor cannot change devices, edit or submit', async t => {
   const { state, props, writes } = await editor(t)
   props.readonly = true
@@ -217,4 +246,37 @@ test('a view-only editor cannot change devices, edit or submit', async t => {
   assert.equal(state.changes.size, 0)
   await state.submit()
   assert.deepEqual(writes, [])
+})
+
+test('one device can supply readings and actions through distinct declared relations', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  const models = props.request.models
+  props.request = { ...props.request, models: async (...args) => {
+    const data = await models(...args)
+    data[0].metadata.functions = (await models('device', 'valve'))[0].metadata.functions
+    return data
+  } }
+  const monitor = { ...gateway, relationId: 'observes', mappingKinds: ['property'] }
+  const controller = { ...gateway, relationId: 'controls', mappingKinds: ['action'] }
+  props.target = { ...props.target, source: monitor }
+  await new Promise(resolve => setImmediate(resolve))
+  const reading = state.groups.value[0].rows[0]
+  state.choose(reading.member, reading.options[0].item)
+  await state.chooseSource('action', monitor)
+  assert.equal(state.groups.value[1].rows[0].options.length, 0)
+  await state.chooseSource('action', controller)
+  const command = state.groups.value[1].rows[0]
+  state.choose(command.member, command.options[0].item)
+  await state.submit()
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members.map(item => item.relationId), ['observes', 'controls'])
+
+  stored.members = writes[0].binding.members.map(item => ({ ...item, inactive: true }))
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  for (const { rows: [row] } of state.groups.value) {
+    assert.equal(row.active, undefined)
+    assert.equal(row.changed, false)
+    assert.ok(row.current)
+  }
 })

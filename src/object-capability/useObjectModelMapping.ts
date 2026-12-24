@@ -1,10 +1,10 @@
 import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { valueFieldName } from './valueDisplay'
-import type { ObjectMember, ObjectReference } from './types'
+import type { ObjectMember } from './types'
 import {
   batchMappingDraft, mappedMember, matchesMember, memberKey, readMapping, readMappingSources, sameMappingSource, savedMappingCatalog, saveMapping,
-  type MappingEdit, type MappingRequest, type MappingTarget, type MappingType,
+  type MappingEdit, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
 
 type MappingData = Awaited<ReturnType<typeof readMapping>>
@@ -16,7 +16,7 @@ function sameChoice(a?: Source, b?: Source) {
     && a?.memberId === b?.memberId && a?.providerId === b?.providerId
 }
 
-type Catalog = { source: ObjectReference; members: ObjectMember[] }
+type Catalog = { source: MappingSourceReference; members: ObjectMember[] }
 
 export function useObjectModelMapping(props: { target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean }, saved: () => void) {
   const { locale, t } = useI18n()
@@ -28,6 +28,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
   const data = shallowRef<MappingData>()
   const latest = shallowRef<MappingData>()
   const changes = shallowReactive(new Map<string, MappingEdit>())
+  const savedNames = shallowReactive(new Map<Source, string>())
   const catalogs = shallowReactive<Partial<Record<Group, Catalog>>>({})
   const existing = shallowReactive<Partial<Record<Group, Catalog>>>({})
   const loading = ref(false)
@@ -45,6 +46,7 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
     data.value = latest.value = failure.value = undefined
     saving.value = loading.value = reviewing.value = expanded.value = false
     changes.clear()
+    savedNames.clear()
     catalogs.property = catalogs.action = existing.property = existing.action = undefined
     if (!type.value || !props.types.some(item => item.id === type.value)) return
     loading.value = true
@@ -53,14 +55,17 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
       if (controller.signal.aborted) return
       data.value = result
       const source = props.target.source
-      if (source) {
-        const initial = { source, members: result.sources }
-        catalogs.property = catalogs.action = existing.property = existing.action = initial
-      }
       for (const kind of ['property', 'action'] as const) {
+        if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
+          catalogs[kind] = existing[kind] = { source, members: result.sources }
+        }
         // 展示补充信息不阻塞配置，也不能覆盖用户刚选择的设备。
-        void savedMappingCatalog(props.request, result.binding, kind, source, signal).then(catalog => {
+        void savedMappingCatalog(props.request, result.binding, kind, catalogs[kind]?.source, signal).then(catalog => {
           if (controller.signal.aborted || !catalog) return
+          if (catalog instanceof Map) {
+            for (const [source, name] of catalog) if (name) savedNames.set(source, name)
+            return
+          }
           existing[kind] = catalog
           catalogs[kind] ??= catalog
         }).catch(() => { /* 不可见的来源只显示已设置。 */ })
@@ -73,13 +78,14 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
   }, { immediate: true })
 
   // 选择某一组的来源只改变候选，保留已配置的数据和其他设备上的草稿。
-  async function chooseSource(kind: Group, source: ObjectReference) {
+  async function chooseSource(kind: Group, source: MappingSourceReference) {
+    if (source.mappingKinds && !source.mappingKinds.includes(kind)) return
     if (props.readonly || !data.value || saving.value || loading.value) return
     const scope = signal
     loading.value = true
     try {
       const known = [...Object.values(catalogs), ...Object.values(existing)].find(c => c?.source.type === source.type && c.source.id === source.id)
-      const catalog = known ?? { source, members: await readMappingSources(props.request, source, scope) }
+      const catalog = { source, members: known?.members ?? await readMappingSources(props.request, source, scope) }
       if (scope.aborted) return
       catalogs[kind] = catalog
       if (failure.value === 'source') failure.value = undefined
@@ -119,7 +125,8 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
       const inherited = !direct && !!active && !changed
       const next = latest.value?.binding
       const previous = next && mappedMember(next.members, member)
-      const conflict = !!next && !sameChoice(direct?.source, previous?.source) && !sameMappingSource(previous, edit ?? null)
+      const conflict = !!next && (direct?.relationId !== previous?.relationId || !!direct?.inactive !== !!previous?.inactive
+        || !sameChoice(direct?.source, previous?.source)) && !sameMappingSource(previous, edit ?? null)
       const other = previous && options.find(o => sameMappingSource(previous, { source: catalog!.source, member: o.item }))
       const latestName = other?.label ?? (previous ? t('components.ObjectModelMapping.other') : t('components.ObjectModelMapping.removing'))
       const saved = existing[kind]
@@ -127,7 +134,8 @@ export function useObjectModelMapping(props: { target: MappingTarget; types: Map
       const current = edit ? [edit.source.name || edit.source.id, name(edit.member)].join(' · ')
         : edit === null ? t('components.ObjectModelMapping.removing')
           : original ? [saved?.source.name, name(original)].join(' · ')
-            : active ? t('components.ObjectModelMapping.connected') : undefined
+            : active ? savedNames.get(active.source) ?? t('components.ObjectModelMapping.connected')
+              : direct?.inactive ? t('components.ObjectModelMapping.inactive') : undefined
       const unit = 'valueType' in member.metadata ? member.metadata.valueType?.unit : undefined
       return { member, key, label: name(member), unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
         canRestore: !!binding.productBindingId, single: kind === 'property' && !active && !changed && options.length === 1 }

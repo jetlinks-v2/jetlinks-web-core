@@ -56,12 +56,12 @@
                   {{ t('setControls') }}
                 </a-button>
                 <slot v-else name="source" :kind="group.kind" :source="group.source" :disabled="blocked"
-                  :select="(source: ObjectReference) => chooseSource(group.kind, source)">
+                  :select="(source: MappingSourceReference) => chooseSource(group.kind, source)">
                   <span class="mapping-context">{{ group.source?.name }}</span>
                 </slot>
               </div>
               <p v-if="group.kind === 'action' && !showControls">{{ t(readonly ? 'unset' : 'optionalHint') }}</p>
-              <p v-else-if="!readonly && !group.source && group.rows.every(row => !row.active && !row.changed)">
+              <p v-else-if="!readonly && !group.source && group.rows.every(row => !row.active && !row.direct && !row.changed)">
                 {{ t('noSource') }}
               </p>
               <template v-else>
@@ -127,8 +127,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SelectOption from '../SelectOption/index.vue'
-import type { ObjectReference } from '../../object-capability/types'
-import type { MappingTarget, MappingType, MappingRequest } from '../../object-capability/modelMapping'
+import type { MappingSourceReference, MappingTarget, MappingType, MappingRequest } from '../../object-capability/modelMapping'
 import { useObjectModelMapping } from '../../object-capability/useObjectModelMapping'
 
 const props = defineProps<{ target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean }>()
@@ -138,7 +137,7 @@ const t = (key: string, values = {}) => translate('components.ObjectModelMapping
 const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure,
   refresh, submit, latest, conflicts, compare, resolveConflict } = useObjectModelMapping(props, () => emit('saved'))
 const showControls = computed(() => expanded.value || groups.value.some(group =>
-  group.kind === 'action' && group.rows.some(row => row.active || row.changed)))
+  group.kind === 'action' && group.rows.some(row => row.active || row.direct || row.changed)))
 const blocked = computed(() => props.readonly || saving.value || loading.value || failure.value === 'conflict' || failure.value === 'changed')
 const discard = ref(false)
 const picking = ref(false)

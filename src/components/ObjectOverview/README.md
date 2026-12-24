@@ -2,6 +2,8 @@
 
 ## 物模型映射
 
+从托管关系选取来源时，`target.source` 和来源插槽的 `select` 可传入目录声明的 `relationId` 和 `mappingKinds`。选择器只向适用的成员组提供该来源。编辑器保存关系标识，在成员失效时提示重新选择。设备自身和原有直连调用可继续仅传对象引用。
+
 从 `@jetlinks-web-core/components/ObjectOverview` 导入 `ObjectModelMapping`。传入 `target`（含原对象 `subject` 和可选来源 `source`）、已应用的 `types` 列表及支持 GET、POST、PUT 的 `request`。宿主负责授权、项目范围和可见性，收到 `close` 时卸载，收到 `saved` 时卸载并刷新详情。
 
 组件按已应用的模型修订展示采集数据和可选的远程控制。宿主可传入 `target.location`、`readonly` 和 `source` 插槽。插槽接收 `kind`、`source`、`disabled` 与 `select`，宿主按当前权限提供候选，将选中的对象引用交给 `select`。采集和控制可以分别选来源。已保存来源仅在该组指向同一对象且可读取时自动回显。

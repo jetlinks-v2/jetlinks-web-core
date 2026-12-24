@@ -2,18 +2,20 @@ import { randomString } from '@jetlinks-web/utils'
 import type { Request } from '@jetlinks-web/core'
 import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
+import { resolveReferenceNames } from './references'
 import { mappingMemberKind, objectCapabilityId, objectMembers } from './metadata'
 import type { ObjectMember, ObjectModel, ObjectReference } from './types'
 
 type MappingSource = { objectType: string; objectId: string; providerId: string; memberId: string; kind: string }
-type Mapping = { id: string; memberId: string; source: MappingSource }
+type Mapping = { id: string; memberId: string; source: MappingSource; relationId?: string; inactive?: boolean }
+export type MappingSourceReference = ObjectReference & { relationId?: string; mappingKinds?: readonly string[] }
 type Binding = {
   objectType: string; objectId: string; businessTypeId: string; modelRevision: number; revision: number
   enabled: boolean; detached?: boolean; inherited?: boolean
   members: Mapping[]; effectiveMembers?: Mapping[]; productBindingId?: string; productRevision?: number
   productMappings?: unknown[]
 }
-export type MappingTarget = { subject: ObjectReference; source?: ObjectReference; location?: string }
+export type MappingTarget = { subject: ObjectReference; source?: MappingSourceReference; location?: string }
 export type MappingRequest = DataCapabilityRequest & Pick<Request, 'put'>
 export type MappingType = { id: string; name: string }
 
@@ -26,7 +28,7 @@ export function mappedMember(rows: Mapping[] | undefined, member: ObjectMember) 
   return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
-export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectMember, source?: ObjectReference, selected?: ObjectMember) {
+export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectMember, source?: MappingSourceReference, selected?: ObjectMember) {
   const previous = mappedMember(binding.members, member)
   const members = [...binding.members]
   const index = previous ? members.indexOf(previous) : members.length
@@ -36,6 +38,7 @@ export function mappingDraft(binding: Omit<Binding, 'revision'>, member: ObjectM
     if (ref.type !== source.type || ref.kind !== member.ref.kind || ref.kind === 'query') throw new Error('invalidMapping')
     members[index] = {
       id: previous?.id ?? randomString(), memberId: member.ref.id,
+      ...(source.relationId ? { relationId: source.relationId } : {}),
       source: { objectType: ref.type, objectId: source.id, providerId: ref.providerId, kind: ref.kind, memberId: ref.id },
     }
   } else {
@@ -73,19 +76,24 @@ export async function readMappingSources(http: MappingRequest, source: ObjectRef
     || (item.ref.kind === 'property' && item.metadata.expands?.objectSampleAccess === true))
 }
 
-/** 只回显同一组中明确且唯一的已保存来源。无权读取时仍保留原映射。 */
+/** 多个来源仅批量读取可见名称。只有来源和关系都唯一时才预选整组设备。 */
 export async function savedMappingCatalog(http: MappingRequest, binding: Binding, kind: 'property' | 'action',
-  initial: ObjectReference | undefined, signal: AbortSignal) {
-  const rows = (binding.effectiveMembers ?? binding.members).map(row => row.source)
-    .filter(source => mappingMemberKind(source.kind) === kind)
-  const first = rows[0]
-  if (!first?.objectId || !first.objectType || (initial?.type === first.objectType && initial.id === first.objectId)
-    || rows.some(source => source.objectId !== first.objectId || source.objectType !== first.objectType)) return
+  initial: MappingSourceReference | undefined, signal: AbortSignal) {
+  const rows = (binding.effectiveMembers ?? binding.members)
+    .filter(row => !row.inactive && mappingMemberKind(row.source.kind) === kind)
+  const first = rows[0]?.source
+  const relationId = rows[0]?.relationId
+  if (!first?.objectId || !first.objectType) return
   const { objectType: type, objectId: id } = first
-  const objects = await objectCapabilitiesApi({ request: http }).objects(type, [id], signal)
-  const object = objects.find(item => item.id === id)
-  if (!object?.name) return
-  const source = { type, id, name: object.name }
+  const mixed = rows.some(row => row.source.objectId !== id || row.source.objectType !== type || row.relationId !== relationId)
+  if (!mixed && initial?.type === type && initial.id === id && initial.relationId === relationId) return
+  const api = objectCapabilitiesApi({ request: http })
+  const items = rows.map(({ source }) => ({ type: source.objectType, id: source.objectId }))
+  const [resolved] = await resolveReferenceNames([{ items, limited: false }], (type, ids) => api.objects(type, ids, signal))
+  if (mixed) return new Map(rows.map((row, index) => [row.source, resolved.items[index]?.name]))
+  const name = resolved.items[0]?.name
+  if (!name) return
+  const source = { type, id, name, relationId }
   return { source, members: await readMappingSources(http, source, signal) }
 }
 
@@ -114,7 +122,7 @@ export function matchesMember(member: ObjectMember, candidate: ObjectMember) {
 
 export const memberKey = (member: ObjectMember) => objectCapabilityId(member.ref)
 
-export type MappingEdit = { source: ObjectReference; member: ObjectMember } | null
+export type MappingEdit = { source: MappingSourceReference; member: ObjectMember } | null
 
 /** 一类对象只提交一个修订。未修改的成员（含当前无权读取的来源）逐项保留。 */
 export function batchMappingDraft(binding: Binding, members: ObjectMember[], changes: Map<string, MappingEdit>) {
@@ -131,6 +139,7 @@ export function sameMappingSource(row: Mapping | undefined, edit: MappingEdit) {
   if (!edit) return !row
   const source = row?.source
   const { ref } = edit.member
-  return source?.objectType === edit.source.type && source.objectId === edit.source.id
+  return !row?.inactive && (row?.relationId ?? undefined) === (edit.source.relationId ?? undefined)
+    && source?.objectType === edit.source.type && source.objectId === edit.source.id
     && source.providerId === ref.providerId && source.memberId === ref.id && mappingMemberKind(source.kind) === ref.kind
 }

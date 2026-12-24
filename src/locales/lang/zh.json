@@ -14,6 +14,7 @@
   "components.ObjectModelMapping.chooseReading": "选择读数",
   "components.ObjectModelMapping.use": "选用",
   "components.ObjectModelMapping.connected": "已设置",
+  "components.ObjectModelMapping.inactive": "关联已解除，请重新选择设备",
   "components.ObjectModelMapping.other": "已更换来源",
   "components.ObjectModelMapping.default": "默认",
   "components.ObjectModelMapping.restore": "恢复默认",
