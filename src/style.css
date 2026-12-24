@@ -1,21 +1,8 @@
-@layer theme, utilities;
-
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities) source("../../");
-@source not "../../**/tests";
-@source not "../../**/docs";
-@source not "../../**/locales";
-@source not "../../**/scripts";
-@source not "../../**/toolkit";
-@source not "../../**/*.json";
-@source not "../../**/*.md";
-@source not "../../**/*.svg";
-@source not "../../**/*.test.*";
-@source not "../../**/*.spec.*";
 @import "./styles/tokens-core.css";
 @import "./styles/tokens-layout.css";
 
-@theme inline {
+/* 历史 --color-jet-* / --radius-jet* / --shadow-jet* / --font-ali 兼容映射（存量迁移完成前保留） */
+:root {
   --font-ali: AliRegular, sans-serif;
   --color-jet-primary: var(--jet-theme-primary);
   --color-jet-primary-hover: var(--jet-theme-primary-hover);
@@ -85,13 +72,6 @@ body {
 
 *, :after, :before {
   box-sizing: border-box;
-}
-
-@layer utilities {
-  .container {
-    /* 你的自定义样式 */
-    max-width: 100%;
-  }
 }
 
 ::selection {
