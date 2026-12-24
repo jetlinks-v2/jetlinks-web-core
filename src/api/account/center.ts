@@ -1,4 +1,3 @@
-import type { CurrentAuthorization } from '../auth'
 import { ndJson, request } from '@jetlinks-web/core'
 import { getToken } from '@jetlinks-web/utils'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
@@ -90,7 +89,7 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
 }
 
 // 修改登录用户信息
-export const updateMeInfo_api = (data:object): Promise<AxiosResponseRewrite<unknown>> => request.put(`/user/detail`,data);
+export const updateMeInfo_api = (data: object): Promise<AxiosResponseRewrite<unknown>> => request.put('/user/detail', data, { orgScope: false })
 // 修改登录用户密码
 export const updateMepsd_api = (data: object) =>
   withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data))
@@ -139,7 +138,7 @@ export const getReceivedNoticeProviders = async () => {
 
 
 // 当前登录用户权限信息
-export const getMe_api = (): Promise<AxiosResponseRewrite<CurrentAuthorization>> => request.get(`/authorize/me`);
+export { getMe_api } from '../auth'
 // 设置登录用户选择的页面
 export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data);
 // 当前登录用户选择的页面

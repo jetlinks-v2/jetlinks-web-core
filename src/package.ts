@@ -43,6 +43,7 @@ type PackageRequestConfig = Record<string, any> & {
   /** 入口身份确认请求不使用尚未确认的路径作为租户域名。 */
   tenantDomain?: false
   applicationScope?: MenuApplicationScope
+  orgScope?: false | string
   url?: string
   baseURL?: string
   hiddenError?: boolean
@@ -94,6 +95,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
     config.applicationScope,
     getApplicationRuntimeEntry().applicationId,
     config.projectContext,
+    config.orgScope,
   )
 
   if (cache?.key && cache?.token) {

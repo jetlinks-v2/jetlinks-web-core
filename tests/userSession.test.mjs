@@ -34,7 +34,11 @@ const fixture = (t) => {
     t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
   }
   const requests = [], authorizations = [], saved = new Map()
+  const organizationSync = []
   const dependencies = {
+    './organizationScope': { useOrganizationScopeStore: () => ({
+      syncAvailableOrganizations: ids => organizationSync.push(ids), reset: () => organizationSync.push(null),
+    }) },
     './platformAdmin': identity.exports,
     pinia: { defineStore },
     vue: { onScopeDispose },
@@ -66,7 +70,7 @@ const fixture = (t) => {
     return dependencies[name]
   }, module, module.exports, ref, computed)
   return {
-    store: module.exports.useUserStore(createPinia()), requests, authorizations, saved,
+    store: module.exports.useUserStore(createPinia()), requests, authorizations, saved, organizationSync,
     setToken: value => { token = value },
     storageChanged: () => { for (const callback of listeners) callback() },
     get reloads() { return reloads },
@@ -74,6 +78,23 @@ const fixture = (t) => {
 }
 
 const authorization = dimensions => ({ success: true, result: { dimensions } })
+
+test('only a complete user profile synchronizes valid organization choices; logout clears the scope', async () => {
+  const { store, requests, organizationSync } = fixture()
+  store.setUserInfo({ orgList: [] })
+  store.setUserInfo({ id: 'user' })
+  assert.deepEqual(organizationSync, [])
+  const loading = store.getUserInfo()
+  requests[0].resolve({ success: true, result: { id: 'user', orgList: [
+    null, { id: ' ', name: 'Invalid' }, { id: 'a', name: ' ' }, { id: '0', name: 'Office' },
+    { id: '0', name: ' Office ', fullName: ' Region / Office ' },
+  ] } })
+  await loading
+  assert.deepEqual(store.availableOrganizations, [{ id: '0', name: 'Office', fullName: 'Region / Office' }])
+  store.setUserInfo({ id: 'user', orgList: [] })
+  store.init()
+  assert.deepEqual(organizationSync, [['0'], [], null])
+})
 
 test('loading a profile alone never queries SaaS identity; concurrent startup awaits the same dimensions', async () => {
   const { store, requests, authorizations, saved } = fixture()
@@ -88,6 +109,7 @@ test('loading a profile alone never queries SaaS identity; concurrent startup aw
   assert.equal(store.isPlatformAdmin, false)
   assert.equal(authorizations.length, 1)
   assert.equal(authorizations[0].options.applicationScope, false)
+  assert.equal(authorizations[0].options.orgScope, false)
   authorizations[0].resolve(authorization([{ type: 'role' }]))
   assert.deepEqual(await Promise.all([first, second]), [true, true])
   assert.equal(await store.resolvePlatformAdmin(), true)

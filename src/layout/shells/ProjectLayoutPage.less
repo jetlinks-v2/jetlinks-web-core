@@ -860,6 +860,7 @@
 
   .project-shell-header__action,
   .resource-link,
+  .org-switch.ant-btn,
   .language-switch.ant-btn,
   .document-center-entry.ant-btn,
   .notice-trigger {
@@ -896,6 +897,12 @@
     }
   }
 
+  .org-switch.ant-btn.is-active {
+    background: var(--shell-active-bg);
+    color: var(--shell-active-ink);
+  }
+
+  .org-switch__label,
   .language-switch__label,
   .document-center-entry__label {
     display: none !important;

@@ -5,7 +5,14 @@ import { tabList } from "@jetlinks-web-core/views/account/center/data";
 import { getToken, LocalStore } from '@jetlinks-web/utils'
 import { onScopeDispose } from 'vue'
 import { pick } from 'lodash-es'
+import { useOrganizationScopeStore } from './organizationScope'
 import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource } from './platformAdmin'
+
+interface UserOrganization {
+  id: string
+  name: string
+  fullName?: string
+}
 
 export interface UserInfo {
   id: string;
@@ -21,7 +28,7 @@ export interface UserInfo {
   name: string;
   createTime: number;
   roleList: unknown[];
-  orgList: unknown[];
+  orgList: UserOrganization[];
   parentOrgList: unknown[];
   childrenOrgList: unknown[];
   positions: unknown[];
@@ -52,6 +59,19 @@ export const useUserStore = defineStore('user', () => {
     onScopeDispose(() => window.removeEventListener('storage', synchronizeSession))
   }
   const userInfo = ref<Partial<UserInfo>>({})
+  const organizationScope = useOrganizationScopeStore()
+  const availableOrganizations = computed(() => {
+    if (!Array.isArray(userInfo.value.orgList)) return []
+    const organizations = new Map<string, UserOrganization>()
+    for (const item of userInfo.value.orgList) {
+      if (typeof item?.id !== 'string' || typeof item.name !== 'string') continue
+      const id = item.id.trim()
+      const name = item.name.trim()
+      const fullName = typeof item.fullName === 'string' ? item.fullName.trim() : undefined
+      if (id && name) organizations.set(id, { id, name, fullName })
+    }
+    return [...organizations.values()]
+  })
   // 仅内置 admin 账号；isAdmin 还包含项目管理员和项目所有者。
   const isSuperAdmin = ref(false)
   const isAdmin = ref(false)
@@ -83,6 +103,9 @@ export const useUserStore = defineStore('user', () => {
     }
     sessionToken = token
     userInfo.value = data
+    if (data.id && Array.isArray(data.orgList)) {
+      organizationScope.syncAvailableOrganizations(availableOrganizations.value.map(item => item.id))
+    }
     isSuperAdmin.value = data.username === 'admin'
   }
 
@@ -96,7 +119,8 @@ export const useUserStore = defineStore('user', () => {
     if (platformAdminQuery) return platformAdminQuery
 
     isPlatformAdmin.value = false
-    const pending: Promise<boolean> = getMe_api({ applicationScope: false, hiddenError: true })
+    const options = { applicationScope: false, orgScope: false, hiddenError: true } as const
+    const pending: Promise<boolean> = getMe_api(options)
       .catch(() => undefined)
       .then(response => {
         if (platformAdminQuery !== pending || token !== getToken()) return false
@@ -137,6 +161,7 @@ export const useUserStore = defineStore('user', () => {
 
   const init = () => {
     sessionVersion++
+    organizationScope.reset()
     setUserInfo({})
     isAdmin.value = false
     isApplicationUser.value = false
@@ -154,6 +179,7 @@ export const useUserStore = defineStore('user', () => {
     other,
     messageInfo,
     userInfo,
+    availableOrganizations,
     alarmUpdateCount,
     unreadNoticeCount,
     isSuperAdmin,
