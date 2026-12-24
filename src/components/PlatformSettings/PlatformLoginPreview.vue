@@ -2,7 +2,7 @@
   <div ref="viewport" class="preview-login" :style="{ height: `${width * previewSize.height / previewSize.width}px` }">
     <LoginPageLayout
       preview
-      :has-custom-background="showCustomBackground"
+      :has-custom-background="resolvedBackground.custom"
       class="preview-login__canvas"
       :style="canvasStyle"
     >
@@ -45,9 +45,6 @@ const viewport = ref<HTMLElement>()
 const { width } = useElementSize(viewport)
 const mark = (key: string) => ({ 'preview-active': props.active === key })
 const resolvedBackground = computed(() => resolveLoginBackground(props.hidden.includes('background') ? '' : props.model.background))
-const showCustomBackground = computed(() =>
-  !props.hidden.includes('background') && !resolvedBackground.value.style['--login-bg-image'].includes('var(--jet-login-bg-image'),
-)
 const canvasStyle = computed(() => ({
   // Keep the login page's proportions when the settings card becomes narrower.
   '--login-viewport-width': `${previewSize.value.width}px`,

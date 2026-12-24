@@ -34,5 +34,9 @@ test('list, declarations and detail return the full semantics even for hidden ty
   assert.deepEqual(await api.businessTypeDeclarations(signal), [type])
   assert.deepEqual(await api.businessTypes({},signal), [type])
   assert.deepEqual(await api.businessType(type.id,signal), type)
-  assert.deepEqual(calls, ['/ontology/object-types/_declarations','/ontology/object-types/_query','/ontology/object-types/a%2Fb'])
+  assert.deepEqual(calls, [
+    '/relation/object-types/_declarations',
+    '/relation/object-types/_query',
+    '/relation/object-types/a%2Fb'
+  ])
 })

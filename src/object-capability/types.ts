@@ -33,8 +33,11 @@ export interface ObjectAssociationPage { data: ObjectAssociationReference[]; nex
 /** The original ID value refers to another object; it is not a second relation definition. */
 export interface PropertyReferenceMapping {
   targetType: string
+  defaultNavigation?: boolean
   relationId?: string
   reverse?: boolean
+  /** Scalar input must match the selected target's current relation. */
+  matchCurrent?: boolean
   labelProperty?: string
   /** Property of the target object; labelProperty remains a companion on the source. */
   displayProperty?: { providerId: string; id: string }
@@ -202,6 +205,10 @@ export interface ObjectMemberViewProps {
 export interface ObjectMemberPresentation {
   ref: Omit<ObjectMemberRef, 'type'>
   label?: () => string
+  /** Verb inside the sentence only. Menus keep the full action label. */
+  verb?: () => string
+  /** Localized action text with {target}, {action}, {value:inputId} and optional {field:inputId}. */
+  sentence?: () => string
   /** One target's output, including arrays, with schema-declared passwords masked; the host owns read state. */
   component?: Component<ObjectMemberViewProps>
   /** Whether the semantic renderer shows an empty state, for compact host layout. */

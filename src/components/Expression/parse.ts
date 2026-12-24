@@ -4,7 +4,7 @@ import type { ExpressionEditorContext } from './editor'
 import type { ExpressionDocument, ExpressionToken, ExpressionTranslate } from './document'
 import { projectExpressionTokens } from './document'
 import { validLiteral,validEnumLiterals } from './editor'
-import { validateExpressionTypes } from './validation'
+import { validateExpressionTypes, validExpressionKey } from './validation'
 
 export interface ExpressionDiagnostic { key:string; from:number; to:number; name?:string; index?:number; expected?:string }
 type Syntax=ReturnType<typeof parseExpression>
@@ -75,7 +75,7 @@ export function parseExpressionDocument(text:string,document:ExpressionDocument,
         for(const property of node.properties) {
           if(property.type !== 'ObjectProperty' || property.computed || property.shorthand || (property.key.type !== 'StringLiteral' && property.key.type !== 'Identifier'))return fail('unsupportedExpression')
           const key=property.key.type === 'StringLiteral' ? property.key.value : property.key.name
-          if(key.length > 128 || Object.hasOwn(entries,key))return fail('unsupportedExpression')
+          if(!validExpressionKey(key) || Object.hasOwn(entries,key))return fail('unsupportedExpression')
           entries[key]=convert(property.value as Syntax,hint?.type === 'object' ? hint.entries[key] : undefined)
         }
         return {type:'object',entries}

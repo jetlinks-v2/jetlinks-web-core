@@ -2,7 +2,7 @@ import globalI18n from '@jetlinks-web-core/locales'
 import { onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { encrypt } from '@jetlinks-web/utils'
-import type { CodeLoginProvider } from '../utils/identity'
+import type { CodeLoginProvider, PasswordLoginValues } from '../utils/identity'
 import { useLoginConfig } from './useLoginConfig'
 import { useCaptchaVerify } from '@jetlinks-web-core/hooks/useCaptchaVerify'
 import type { CaptchaValidationSuccess } from '@jetlinks-web-core/components/Captcha/captcha'
@@ -10,10 +10,10 @@ import { useLoginSuccess } from './useLoginSuccess'
 import {
   encryptionConfig,
   identityRequest,
-  type IdentityResponseResult,
   identityConfirm,
   codeUrlWithoutProjectContext,
   loginWithoutProjectContext,
+  type IdentityResponseResult,
 } from '@jetlinks-web-core/api/login'
 import { useRequest } from '@jetlinks-web/hooks'
 
@@ -30,13 +30,13 @@ interface LoginEncryptionConfig {
 const ENCRYPTION_REFRESH_INTERVAL = 3 * 60 * 1000
 
 export function useLogin(config: Ref<any>) {
-  const { providers, loading: configLoading } = useLoginConfig()
+  const { providers } = useLoginConfig()
   const { captchaOpen, openCaptcha, onCaptchaSuccess } = useCaptchaVerify<CaptchaValidationSuccess>()
   const { handleLoginSuccess } = useLoginSuccess()
 
   const loading = ref(false)
   const countdown = ref(0)
-  let timer: any = null
+  let timer: ReturnType<typeof setInterval> | null = null
   let encryptionTimer: ReturnType<typeof setTimeout> | null = null
 
   const clearEncryptionTimer = () => {
@@ -69,7 +69,7 @@ export function useLogin(config: Ref<any>) {
   })
 
   /** 后端开启加密时，密码必须用当前公钥加密并带上 encryptId，否则登录会失败。 */
-  const applyPasswordEncryption = (params: Record<string, any>) => {
+  const applyPasswordEncryption = (params: Omit<PasswordLoginValues, 'remember'> & { expires: number; verifyKey?: string }) => {
     const _encrypt = encryption.value?.encrypt
     if (!_encrypt?.enabled || !_encrypt.publicKey) {
       return params
@@ -82,27 +82,21 @@ export function useLogin(config: Ref<any>) {
     }
   }
 
-  const formData = reactive<{
-    username?: string
-    password?: string
+  const formData = reactive<Partial<PasswordLoginValues> & {
     identity?: string
     code?: string
-    provider?: string
-    remember: boolean
-    verifyCode?: string
-    verifyKey?: string
     type?: CodeLoginProvider
+    verifyKey?: string
   }>({ remember: false })
 
   // Helper: Start 60s countdown
   const startCountdown = (time: number) => {
     countdown.value = time
-    if (timer) clearInterval(timer)
+    clearCountdownTimer()
     timer = setInterval(() => {
       countdown.value--
       if (countdown.value <= 0) {
-        clearInterval(timer)
-        timer = null
+        clearCountdownTimer()
       }
     }, 1000)
   }
@@ -144,54 +138,49 @@ export function useLogin(config: Ref<any>) {
     },
   });
 
-  const resolveRedirectPath = () => {
-    const hash = window.location.hash
-    const queryIndex = hash.indexOf('?')
-    if (queryIndex < 0) return '/'
-
-    const searchParams = new URLSearchParams(hash.slice(queryIndex + 1))
-    return searchParams.get('redirect') || '/'
-  }
-
-  const submitCode = () => {
-    const challenge: Partial<IdentityResponseResult> = JSON.parse(sessionStorage.getItem('identity') || '{}')
-    if (!challenge?.requestId || !challenge.token) {
-      message.warn(globalI18n.global.t('AccountInfo.validationTimeout'))
-      return
-    }
-    const params = {
-      requestId: challenge.requestId,
-      token: challenge.token,
-      context: challenge.context ?? {},
-      params: { code: formData.code },
-      provider: formData.type,
-    }
-    return identityConfirm(params)
-  }
-
-  // Action: Confirm Login (Password or Code)
+  // 在分支内固定本次提交的字段，避免两种登录请求混用参数。
   const handleLogin = async (loginType: 'password' | 'code') => {
-    const { username, password, identity, code } = formData
-    if (loginType === 'password' && (!username || !password)) {
-      message.warn(globalI18n.global.t('SaasManager.generated.bd48a5228847'))
-      return
-    }
-    if (loginType === 'code' && (!identity || !code)) {
-      message.warn(globalI18n.global.t('SaasManager.generated.26df1bdbecc1'))
-      return
+    let submit: () => ReturnType<typeof identityConfirm>
+    let username: string | undefined
+    if (loginType === 'password') {
+      if (!formData.username || !formData.password) {
+        message.warn(globalI18n.global.t('SaasManager.generated.bd48a5228847'))
+        return
+      }
+      username = formData.username
+      const params = applyPasswordEncryption({
+        username,
+        password: formData.password,
+        verifyCode: formData.verifyCode,
+        verifyKey: formData.verifyKey,
+        expires: formData.remember ? 7 * 24 * 60 * 60 * 1000 : 3600000,
+      })
+      submit = () => loginWithoutProjectContext(params)
+    } else {
+      if (!formData.identity || !formData.code) {
+        message.warn(globalI18n.global.t('SaasManager.generated.26df1bdbecc1'))
+        return
+      }
+      const identity: Partial<IdentityResponseResult> = JSON.parse(sessionStorage.getItem('identity') || '{}')
+      if (!identity?.requestId || !identity.token) {
+        message.warn(globalI18n.global.t('AccountInfo.validationTimeout'))
+        return
+      }
+      const params = {
+        requestId: identity.requestId,
+        token: identity.token,
+        context: identity.context ?? {},
+        params: { code: formData.code },
+        provider: formData.type,
+      }
+      submit = () => identityConfirm(params)
     }
 
     loading.value = true
     try {
-      const response = loginType === 'password'
-        ? await loginWithoutProjectContext(applyPasswordEncryption({
-          username, password, verifyCode: formData.verifyCode, verifyKey: formData.verifyKey,
-          expires: formData.remember ? 7 * 24 * 60 * 60 * 1000 : 3600000,
-        }))
-        : await submitCode()
-      if (!response) return
+      const response = await submit()
       message.success(globalI18n.global.t('Login.loginSuccess'))
-      await handleLoginSuccess(response.result.token, { username: loginType === 'password' ? username : undefined })
+      await handleLoginSuccess(response.result.token, { username })
     } catch {
       if (loginType === 'password') {
         getVerifyCode()
@@ -201,13 +190,13 @@ export function useLogin(config: Ref<any>) {
         }
       }
     } finally {
-        loading.value = false
+      loading.value = false
     }
   }
 
   const getVerifyCode = () => {
     const _config = config.value
-    if (config && _config.enabled && _config.type === 'image' && _config.loginWithVerify === false) {
+    if (_config?.enabled && _config.type === 'image' && _config.loginWithVerify === false) {
       getCode()
     }
   }

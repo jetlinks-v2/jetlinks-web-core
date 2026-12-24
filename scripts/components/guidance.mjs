@@ -144,6 +144,8 @@ PageRouteView|协调路由视图、过渡与共享加载状态|业务页用 Full
 PanelCollapseButton|控制分栏折叠与展开|整套面板用 ResponsiveSplitter
 PanelResizeHandle|按尺寸限制拖动分隔条|常规分栏用 Splitter
 Player|按协议选择媒体播放器并公开播放控制|画布与仪表盘用 DashBoardCanvas|保留|视频、流和叠加绘制由播放 hooks 释放，接口由模块提供
+ProcessPhrase|共用句子中可编辑、可移除的词组，保留词组与连接词的断行关系|需要单独保存字段用 InlineEditForm
+ProcessEditor|按对象声明配置动作、条件分支及等待时限，确认后只更新宿主草稿|立即调用单个操作用 ObjectOperationPanel|保留|用 useProcessEditor 管理草稿，保存前先以 finishEditing 接收完整步骤，再以 validate 复核最新对象能力
 QuickFilterSidebar|把分组快捷项与 ConditionFilter 条件同步|自由组合条件用 ConditionFilter|拆分
 RegistryComponent|按 pageCode 与 code 合并本地注册项和插槽|远程模块加载用 RemoteComponent|保留|依赖路由、注册表和稳定 key，保留扩展顺序
 RelationSelector|选择关系起点、方向和关联对象|只选对象用 ObjectNavigator
@@ -208,6 +210,7 @@ ObjectOperationPanel|组合操作参数、执行状态和结果|独立参数编�
 ObjectOverview|按对象身份装载概览视图和扩展|已有条目只读展示用 ObjectReadingView
 ObjectParameters|收集并校验对象操作参数|普通表单用 FormRenderer
 ObjectReadingView|按视图布局展示已解析的对象内容|完整对象工作区用 ObjectOverview
+ObjectTargetPicker|从当前对象或固定对象选择直接目标或关联对象|只选单一引用用 ObjectReferenceSelect，已有起点只选关系用 RelationSelector
 ObjectReferenceDisplay|展示对象引用并按配置允许定位|编辑引用用 ObjectReferenceSelect
 ObjectReferenceSelect|编辑类型受限的对象引用|直接导航用 ObjectNavigator
 ObjectSelectOption|展示对象选择候选行|普通下拉行用 SelectOption
@@ -253,6 +256,10 @@ Pagination|承载 ProTable 内部分页与插槽|页面独立分页用 CorePagin
 
 // 未独立发布的子视图也逐项说明，避免把文件名或同名标签当成公开契约。
 export const internal = {
+  'ProcessEditor/StepList': '按层级展示并调整过程步骤，保留分支边界',
+  'ProcessEditor/ConditionSentence': '编辑对象属性判断、持续时长和等待上限',
+  'ProcessEditor/OperationSentence': '按成员展示声明呈现可逐词编辑的动作语句',
+  'ProcessEditor/OperationEditor': '在列表内编辑单步操作的目标、操作和参数',
   'base/EditTable/group': '组织编辑表格分组行',
   GroupLabel: '展示编辑分组标题和校验提示',
   'base/LocaleProvider/index': '提供该应用的组件语言包',
