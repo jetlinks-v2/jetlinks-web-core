@@ -102,10 +102,6 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     'ant-design-vue': { notification: { error() {} } },
     '@jetlinks-web-core/views/verify/index.vue': {},
     '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
-    '@jetlinks-web-core/utils/request-context': {
-      getRequestTenantDomain: flag => flag === false ? '' : projectCode,
-      getBaseApi: () => '/api', getRequestBaseApi: () => '/api/', isFromCloud: () => false, stripEdgeRequestHeaders() {},
-    },
     '@jetlinks-web-core/utils/navigation': {},
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/module-registry': {},
@@ -766,6 +762,37 @@ test('a fixed private deployment retains its installation base path', t => {
     runtimeConfig: { fixedProject: true, basePath: '/iot/', projectCode }, origin: 'http://localhost:9100',
   }), 'http://localhost:9100/iot/#/login?reason=logout&clearToken=true')
 })
+
+for (const [name, path, domain, options] of [
+  ['project', `/${projectCode}/`, projectCode, {}],
+  ['host', '/', undefined, {}],
+  ['application', '/app/app-a/', undefined, {}],
+  ['private installation', '/iot/', undefined, { environment: '', scope: 'project', base: '/iot/' }],
+]) {
+  test(`identity login uses only the current entry domain on ${name}`, async t => {
+    const f = fixture(t, { ...options, href: `http://localhost:9100${path}#/login` })
+    f.storage.setItem(`project_${projectCode}`, JSON.stringify({ token: 'old', domain: 'old-project' }))
+    f.storage.setItem('project_app-a', JSON.stringify({ token: 'old', domain: 'old-project' }))
+    if (domain) {
+      f.storage.setItem(tokenKey, 'old-root')
+      f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'old', token: 'old' }))
+    }
+    const sent = []
+    f.client.defaults.adapter = async config => { sent.push(config); return success(config, []) }
+    await f.api.getIdentityProviders()
+    await f.api.loginWithoutProjectContext({ username: 'user' })
+    await f.api.identityRequest({ provider: 'email' })
+    await f.api.identityConfirm({ provider: 'email' })
+    assert.equal(sent.length, 4)
+    for (const { headers } of sent) {
+      assert.equal(headers.get('X-Tenant-Domain'), domain)
+      assert.equal(headers.get(tokenKey), undefined)
+      assert.equal(headers.get('x-verify-key'), undefined)
+      assert.equal(headers.get('x-verify-token'), undefined)
+    }
+    await delay(0)
+  })
+}
 
 test('project logout preserves the cloud session while login and every ALTCHA step exclude its credentials', async t => {
   const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&loginRedirect=1&applicationScope=old-app&redirect=%2Foverview&pCode=${projectCode}` })

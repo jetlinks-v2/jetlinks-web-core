@@ -85,7 +85,8 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
   }
 
   // 跳过本地凭证不改变项目路由；应用路径不能成为租户域名。
-  const domain = getRequestTenantDomain(config.tenantDomain)
+  const projectLogin = config.projectContext === false && isProjectLoginEntry()
+  const domain = getRequestTenantDomain(config.tenantDomain, projectLogin)
   if (domain) headers['X-Tenant-Domain'] = domain
   else delete headers['X-Tenant-Domain']
 
@@ -107,7 +108,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
   }
 
   // 项目登录页显式跳过项目会话的请求，也不能携带主账号的 token 或二次校验凭证。
-  if (config.projectContext === false && isProjectLoginEntry()) {
+  if (projectLogin) {
     const authHeaders = [TOKEN_KEY.toLowerCase(), 'x-verify-key', 'x-verify-token']
     for (const key of Object.keys(headers)) {
       if (authHeaders.includes(key.toLowerCase())) delete headers[key]

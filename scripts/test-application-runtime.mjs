@@ -113,7 +113,7 @@ const fixtures = {
     })
   `,
   '@micro-zoe/micro-app': `export default { router: { setBaseAppRouter() {} }, setGlobalData() {} }`,
-  'ant-design-vue': `export const notification = { error() {} }; export default {}`,
+  'ant-design-vue': `export const notification = { error() {} }; export const Modal = { warning() {} }; export default {}`,
   '@jetlinks-web-core/locales': `export default { global: { t: key => key, locale: { value: 'zh' } } }`,
   '@jetlinks-web-core/utils': `
     export * from '${source('utils/project-runtime.ts')}'

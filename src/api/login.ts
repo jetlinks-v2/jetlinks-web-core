@@ -4,8 +4,9 @@ import { getToken } from '@jetlinks-web/utils'
 import { beginLogoutRequest } from '@jetlinks-web-core/router/login-transition'
 import { bindingRequest, type BindingContext } from './system/bind'
 
-// 登录前尚未确认项目身份，URL 中的应用 ID 不能作为租户域名发送。
+// 公共配置和 SSO 不选择项目。身份登录沿用当前项目入口，不复用已有项目会话。
 const loginRequestConfig = { projectContext: false, tenantDomain: false } as const
+const identityLoginRequestConfig = { projectContext: false } as const
 
 /**
  * 登录
@@ -109,11 +110,9 @@ export const initApplication = (clientId: string | number): Promise<AxiosRespons
 const userIdentityRequest = new Request('/user/identity')
 const applicationRequest = new Request('/application')
 
-/**
- * 登录（不复用本地项目会话和租户头）
- */
+/** 项目登录沿用入口路由，跳过本地项目会话。 */
 export const loginWithoutProjectContext = (data: any) =>
-  request.post('/authorize/login', data, loginRequestConfig)
+  request.post('/authorize/login', data, identityLoginRequestConfig)
 
 /**
  * 获取图片验证码（不复用本地项目会话和租户头）
@@ -157,19 +156,19 @@ export interface IdentityConfirmParams extends IdentityResponseResult {
  * 获取登录方式
  */
 export const getIdentityProviders = () =>
-  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, loginRequestConfig)
+  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, identityLoginRequestConfig)
 
 /**
  * 验证邮箱或者手机号等
  */
 export const identityRequest = (data: IdentityRequestParams) =>
-  userIdentityRequest.post<any>(`/login/_request`, data, loginRequestConfig)
+  userIdentityRequest.post<any>(`/login/_request`, data, identityLoginRequestConfig)
 
 /**
  * 验证码 / 密码确认登录
  */
 export const identityConfirm = (data: IdentityConfirmParams) =>
-  userIdentityRequest.post<any>(`/login/_confirm`, data, loginRequestConfig)
+  userIdentityRequest.post<any>(`/login/_confirm`, data, identityLoginRequestConfig)
 
 interface AsyncLoginEvent {
   type?: string
