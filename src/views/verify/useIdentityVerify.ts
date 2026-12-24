@@ -230,7 +230,8 @@ export function useIdentityVerify(options: UseIdentityVerifyOptions) {
     const snapshot = getIdentitySessionSnapshot(key)
     countdown.value = snapshot.remainingSeconds
     hasSentOnce.value = snapshot.hasSentOnce
-    activeValidation.value = snapshot.validation
+    // 同一绑定共用发码冷却，验证码仅可用于原验证键。
+    activeValidation.value = snapshot.validation?.verifyKey === options.getVerifyKey() ? snapshot.validation : null
     if (snapshot.remainingSeconds > 0) {
       ensureTicker()
     } else {
@@ -359,11 +360,13 @@ export function useIdentityVerify(options: UseIdentityVerifyOptions) {
     feedbackError.value = ''
 
     try {
+      const verifyKey = options.getVerifyKey()
       const res = await requestIdentityVerify(selected.id, {
+        key: verifyKey,
         provider: selected.provider,
         identity: target,
       })
-      if (currentSend !== sendVersion || formState.identityId !== selected.id) {
+      if (currentSend !== sendVersion || formState.identityId !== selected.id || verifyKey !== options.getVerifyKey()) {
         return false
       }
       const resRecord = res as unknown as { success?: boolean; result?: unknown }
@@ -381,6 +384,7 @@ export function useIdentityVerify(options: UseIdentityVerifyOptions) {
       }
 
       const validation: IdentityValidationSession = {
+        verifyKey,
         requestId: data.requestId,
         token: data.token,
         context: data.context,
