@@ -411,7 +411,7 @@ test('KeepAlive first activation does not duplicate preloading and returning rel
   scope.stop()
 })
 
-test('configured API reads existing system config without project or tenant context', async () => {
+test('business help keeps the current session and tenant when reading a point', async () => {
   const calls = []
   const configuration = { code: 'overview', key: 'device', content: '', enabled: true, i18nMessages: { content: { zh: '中文', en: 'English', ja: '日本語' } } }
   const api = evaluate(readFileSync(resolve(root, 'src/api/document.ts'), 'utf8'), {
@@ -420,6 +420,16 @@ test('configured API reads existing system config without project or tenant cont
   const signal = new AbortController().signal
   const response = await api.getDocumentHelpContent({ code: 'overview', key: 'device' }, signal)
   assert.deepEqual(response.result, configuration)
+  assert.deepEqual(calls, [['/system/config/document-help', {}, { signal, hiddenError: true }]])
+})
+
+test('document management reads platform settings without project or tenant context', async () => {
+  const calls = []
+  const api = evaluate(readFileSync(resolve(root, 'src/api/document.ts'), 'utf8'), {
+    '@jetlinks-web/core': { request: { get: async (...args) => { calls.push(args); return { success: true, result: {} } } } },
+  })
+  const signal = new AbortController().signal
+  await api.getDocumentHelpSettings(signal)
   assert.deepEqual(calls, [['/system/config/document-help', {}, {
     signal, hiddenError: true, projectContext: false, tenantDomain: false,
   }]])

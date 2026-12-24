@@ -1,14 +1,15 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { objectCapabilitiesApi } from './api'
 import { useDataCapabilityRequest } from '../data-capability/request'
+import { currentReference } from './references'
 import { readReferenceDisplay } from './referenceDisplay'
-import type { PropertyReferenceMapping } from './types'
+import type { ObjectReference, PropertyReferenceMapping } from './types'
 import type { RelationObjectData } from '../types/relation'
 import type { ObjectUsageScope } from './usages'
 
 /** A scalar reference stores an object ID. Candidate reads retain the target source's authorization. */
 export function useObjectReferenceOptions(
-  input: () => { reference: PropertyReferenceMapping; value?: string | null; valueLabel?: string; selection?: ObjectUsageScope; mode?: 'field' | 'popup' },
+  input: () => { reference: PropertyReferenceMapping; current?: ObjectReference; owner?: ObjectReference; value?: string | null; valueLabel?: string; selection?: ObjectUsageScope; mode?: 'field' | 'popup' },
   active: () => boolean = () => true
 ) {
   const api = objectCapabilitiesApi({ request: useDataCapabilityRequest() })
@@ -27,7 +28,7 @@ export function useObjectReferenceOptions(
   })
   async function ensureValue(token = generation) {
     const { value, reference, selection } = input()
-    if (!active() || !value || selection || known.value.has(value) || !reference.targetType) return
+    if (!active() || !value || selection || reference.matchCurrent || known.value.has(value) || !reference.targetType) return
     try {
       const found = await api.objects(reference.targetType, [value], controller.signal)
       if (token === generation) known.value = new Map([...known.value, ...found.map(row => [row.id, row] as const)])
@@ -44,7 +45,13 @@ export function useObjectReferenceOptions(
     loading.value = true; error.value = ''
     try {
       let batch: RelationObjectData[], more: boolean, nextCursor: string | undefined
-      if (selection) {
+      if (reference.matchCurrent) {
+        // 限定引用永不回退到类型全量查询，已保存的旧值也不能扩展可选范围。
+        const item = input().current ?? await currentReference(api, input().owner, reference, signal)
+        batch = item && item.type === reference.targetType && (item.name || item.id).toLocaleLowerCase().includes(keyword.value.toLocaleLowerCase())
+          ? [{ id: item.id, name: item.name || item.id }] : []
+        more = false
+      } else if (selection) {
         const result = await api.usageObjects({ ...selection, objectType: reference.targetType, cursor, keyword: keyword.value || undefined }, signal)
         batch = result.data.map(row => ({ id: row.objectId, name: row.name }))
         nextCursor = result.nextCursor || undefined
@@ -77,7 +84,7 @@ export function useObjectReferenceOptions(
     keyword.value = value.trim()
     void load(true)
   }
-  watch([active, () => JSON.stringify([input().reference, input().selection])], ([enabled]) => {
+  watch([active, () => JSON.stringify([input().reference, input().selection, input().current, input().owner])], ([enabled]) => {
     known.value = new Map(); displays.value = new Map(); keyword.value = ''
     if (enabled) void load(true)
     else {

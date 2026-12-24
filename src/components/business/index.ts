@@ -209,6 +209,7 @@ export type {
   RelationSpec
 } from '../RelationSelector'
 export * from '../ObjectOverview'
+export * from '../ProcessEditor'
 export * from '../FeatureTour'
 export {
   MetadataEditor,

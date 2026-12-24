@@ -40,7 +40,7 @@
       <div class="only-image-wrapper" v-if="isOnlyImageUpload && !isLoading && uploadedFiles.length > 0">
         <div class="image-items">
           <div class="image-item" v-for="(file, index) in uploadedFiles" :key="file.uid">
-            <img class="image" :src="file.url" :alt="file.name" />
+            <img class="image" :src="getFileReadUrl(file.url)" :alt="file.name" />
             <a-button class="delete-btn" type="text" size="small" @click="removeFile(index)" danger>
               <AIcon type="DeleteOutlined" />
             </a-button>
@@ -70,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { h } from 'vue'
 import { ArrowUpOutlined } from '@ant-design/icons-vue'
 import { formatFileSize, handleSetFileIcon } from './utils'

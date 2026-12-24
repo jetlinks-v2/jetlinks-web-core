@@ -1,7 +1,7 @@
 import {request} from '@jetlinks-web/core'
 import type { AgentPagePointDeclaration } from '@jetlinks-web-core/types/agent-page-point'
 import { FileStatic } from '../services/file-address'
-export { FileStatic, FileStaticPath, getFileUrlById, getImageUrl } from '../services/file-address'
+export { FileStatic, FileStaticPath, getFileUrlById, getImageUrl, isPlatformFileUrl, getFileReadUrl, getFileDownloadUrl } from '../services/file-address'
 export const fileUpload = (data: any) => request.post(FileStatic, data)
 // 分片上传
 export const fileShardingUpload = (sessionId: string, offset: number, length: number, data: any) => request.post(`/file/upload/sharding/${sessionId}?offset=${offset}&length=${length}`, data);

@@ -15,7 +15,7 @@
     >
       <span class="component-library-preview">
         <slot name="preview">
-          <img v-if="url" :key="url" :src="url" alt="" draggable="false" loading="lazy" @error="onImageError" />
+          <img v-if="url" :key="url" :src="getFileReadUrl(url)" alt="" draggable="false" loading="lazy" @error="onImageError" />
           <AppstoreOutlined v-else class="component-library-icon" aria-hidden="true" />
         </slot>
         <slot name="overlay" />
@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { AppstoreOutlined } from '@ant-design/icons-vue'
 import type { ComponentThumbnail } from './thumbnail'
 import { useComponentThumbnail } from './useComponentThumbnail'

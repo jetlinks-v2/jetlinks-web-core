@@ -15,6 +15,7 @@
 | 独立分页 | [CorePagination](CorePagination/API.md) | a-pagination | 跨页大小、未知总量和默认值与表格一致。纯局部控件用 Ant | 外层分页与表格同时请求 |
 | 表格内编辑 | EditTable + EditTableFormItem | InlineEditForm | 行内多列校验用前者，单对象分组保存用后者 | 复用 Metadata 目录的同名表单项 |
 | 树形数据 | [AutoTree](AutoTree/API.md) | a-tree、[NavigationTree](NavigationTree/API.md) | 前者适配可用高度并转发 Tree 能力。需要关键字、路径保留和节点动作时用导航树 | 在每页重复计算树高 |
+| 自动执行对象操作 | [ProcessEditor](ProcessEditor/API.md) | ObjectTargetPicker、RelationSelector | 由宿主提供当前对象和可引用值，步骤确认后更新草稿，保存前复核 | 用即时执行弹窗代替配置 |
 | 业务对象定位 | [ObjectNavigator](ObjectNavigator/API.md) | ObjectReferenceSelect、RelationSelector | 对象类型与来源驱动导航，字段引用用选择器，关系链需要方向与端点 | 普通树依赖对象查询协议 |
 | 通用条件与回显 | [ConditionFilter](ConditionFilter/readme.md) | QuickFilterSidebar、ConditionOptionPanel（目录） | 筛选条统一字段、操作符、远程补值。侧栏同步快捷条件，特殊输入用 value-editor | 用查询态覆盖用户输入，重复拼接 like 通配符 |
 | 历史搜索与规则 | 维护旧列协议用 [ProSearch](Search/API.md#ui-prosearch) | AdvancedSearch、TermsCascaderGroup | ProSearch 提供用户历史，AdvancedSearch 接收自定义历史回调。规则用 TermsCascader 编辑操作符和值来源 | 直接互换历史分组、筛选草稿和规则表达式 |

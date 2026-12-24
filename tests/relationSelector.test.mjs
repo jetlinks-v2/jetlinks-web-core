@@ -32,6 +32,19 @@ const load = createModuleLoader({ '@jetlinks-web-core/utils/ndjson': { createRun
 const path = load('components/RelationSelector/path.ts')
 const { useRelationSelector } = load('components/RelationSelector/useRelationSelector.ts')
 
+test('relation selector translations keep every action and named placeholder', () => {
+  const { relationSelectorMessages } = load('components/RelationSelector/messages.ts')
+  const placeholders = text => text.match(/\{\w+\}/g)?.sort() ?? []
+  for (const locale of ['en', 'ja']) {
+    const messages = relationSelectorMessages[locale]
+    assert.deepEqual(Object.keys(messages).sort(), Object.keys(relationSelectorMessages.zh).sort())
+    for (const [key, label] of Object.entries(relationSelectorMessages.zh)) {
+      assert.ok(messages[key].trim(), key)
+      assert.deepEqual(placeholders(messages[key]), placeholders(label), key)
+    }
+  }
+})
+
 function selector(extra = {}, api = catalog()) {
   const scope = vue.effectScope()
   const props = vue.reactive({ options: { origins: [origin], targetTypes: ['user'] }, ...extra })
@@ -90,7 +103,7 @@ test('回显多起点和反向名称；搜索当前层，继续多跳允许类�
   state.select(state.rows.value[0].key)
   assert.equal(updates[0].related.next.options.reverse, true)
   props.value = updates[0]; await flush()
-  assert.deepEqual(state.labels.value, ['另一个设备', '负责人', '负责的设备'])
+  assert.deepEqual(state.labels.value, ['另一个设备', '负责人 → 人员', '负责的设备'])
   fixture.stop()
 })
 
@@ -129,6 +142,20 @@ test('返回旧层时迟到响应不覆盖当前位置；每层搜索可恢复',
   assert.equal(state.rows.value[0].info.targetType, 'org')
   assert.equal(state.loading.value, false)
   fixture.stop()
+})
+
+test('切换导航声明时仍可使用正在加载的类型名称', async t => {
+  const pending = deferred()
+  const api = catalog()
+  const { state, props, stop } = selector({}, { ...api, types: () => pending.promise })
+  t.after(stop)
+  state.setOpen(true)
+  props.options.navigation = { members: [] }
+  await flush()
+  state.setOpen(true)
+  pending.resolve(await api.types())
+  await flush()
+  assert.equal(state.rows.value.find(row => row.info.targetType === 'user').typeLabel, '人员')
 })
 
 test('目录失效与网络失败不同，重试恢复；切换语言丢弃旧目录', async () => {
@@ -270,4 +297,148 @@ test('达到调用方跳数上限后不能继续，仍可回显和重新选择',
   state.select(state.rows.value[0].key)
   assert.equal(updates[0].related.objectType, 'user')
   stop()
+})
+
+test('未限定类型时先逐层浏览，确认当前层才提交完整有向路径', async t => {
+  const { state, updates, stop } = selector({ options: { origins: [origin], maxSteps: 4 } })
+  t.after(stop)
+  state.setOpen(true); await flush()
+  const descend = async type => {
+    const row = state.rows.value.find(item => item.info.targetType === type)
+    assert.ok(row.more)
+    state.select(row.key); await flush()
+  }
+  await descend('org')
+  await descend('user')
+  await descend('device')
+  assert.equal(updates.length, 0)
+  assert.equal(state.canUseSelf.value, true)
+  assert.equal(state.canContinue.value, false)
+  assert.ok(state.rows.value.every(row => !row.more))
+  state.useSelf()
+  assert.equal(updates.length, 1)
+  const steps = path.relationSteps(updates[0])
+  assert.deepEqual(steps.map(s => s.objectType), ['org', 'user', 'device'])
+  assert.equal(steps.at(-1).options.reverse, true)
+  assert.equal(state.open.value, false)
+})
+
+test('任意终点浏览取消不改变旧值，重新选用保留关系选项，达到上限直接确认', async t => {
+  const saved = path.relationValue(origin, [{ objectType: 'user', relation: 'manager', options: { custom: true } }])
+  const { state, updates, stop } = selector({ value: saved, options: { origins: [origin], maxSteps: 2 } })
+  t.after(stop)
+  state.setOpen(true); await flush()
+  state.select(state.selectedKey.value); await flush()
+  assert.equal(state.selfSelected.value, true)
+  state.setOpen(false)
+  assert.equal(updates.length, 0)
+  state.setOpen(true); await flush()
+  state.select(state.selectedKey.value); await flush()
+  state.select(state.rows.value[0].key)
+  assert.equal(updates.length, 1)
+  assert.equal(updates[0].related.options.custom, true)
+  assert.equal(updates[0].related.next.options.reverse, true)
+  assert.equal(saved.related.next, undefined)
+})
+
+test('已授权候选图只展示剩余步数内可达的路径，中间层不能直接提交', async t => {
+  const scope = new Map([
+    ['device', { id: 'device', name: '设备', distance: 2, relations: [org, { ...manager, targetType: 'denied' }] }],
+    ['org', { id: 'org', name: '组织', distance: 1, relations: [manager, org] }],
+    ['user', { id: 'user', name: '人员', distance: 0, relations: [] }],
+  ])
+  const unexpected = () => { throw new Error('不应重新请求全量目录') }
+  const fixture = selector({ options: { origins: [origin], maxSteps: 2, scope } }, { types: unexpected, relations: unexpected })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  assert.equal(updates.length, 0)
+  assert.equal(state.rows.value.length, 1)
+  state.select(state.rows.value[0].key)
+  assert.equal(updates[0].related.next.objectType, 'user')
+})
+
+test('当前实例没有可用能力时仍可导航到同类型的其他终点', async t => {
+  const edge = { ...org, targetType: 'device' }
+  const scope = new Map([['device', { id: 'device', name: '设备', distance: 0, relations: [edge] }]])
+  const fixture = selector({ value: origin.root, options: { origins: [origin], maxSteps: 2, scope, excludeSelected: true } })
+  t.after(fixture.stop)
+  const { state, updates } = fixture
+  state.setOpen(true); await flush()
+  assert.equal(state.canUseSelf.value, false)
+  state.useSelf()
+  assert.equal(updates.length, 0)
+  state.select(state.rows.value[0].key); await flush()
+  assert.equal(state.canUseSelf.value, true)
+  state.useSelf()
+  assert.equal(updates[0].related.objectType, 'device')
+})
+
+test('按目标选择时保留设备自身与经设施的路径，引用只保存来源和属性', async t => {
+  const fixture = {
+    types: async () => ['device', 'facility', 'space', 'area'].map(id => ({ id, name: id })),
+    relations: async type => type === 'device' ? [
+      { name: '安装空间', relation: 'contains', targetType: 'space', reverse: true },
+      { name: '采集设施', relation: 'reads', targetType: 'facility' }
+    ] : type === 'facility' ? [{ name: '所属空间', relation: 'contains', targetType: 'space', reverse: true }] : [],
+    paths: async (type, target) => ({ paths: target === 'space' ? [
+      { steps: [(await fixture.relations(type))[0]] },
+      { steps: [(await fixture.relations(type))[1], (await fixture.relations('facility'))[0]] }
+    ] : [], limited: false }),
+    resolve: async () => ({ objects: [{ id: 'a' }, { id: 'b' }], limited: false })
+  }
+  const members = ['areaId', 'effectiveAreaId'].map(id => ({
+    name: id, ref: { type: 'space', kind: 'property', providerId: 'space', id },
+    metadata: { expands: { reference: { targetType: 'area', defaultNavigation: id === 'effectiveAreaId' } } }
+  }))
+  const fixed = { ...origin, root: { objectType: 'device', objectId: 'meter' } }
+  const { state, updates, stop } = selector({ options: { origins: [fixed], targetTypes: ['area'], navigation: { members } } }, fixture)
+  t.after(stop)
+  state.setOpen(true)
+  await flush()
+  assert.equal(state.suggestions.value.length, 2)
+  const via = state.suggestions.value[1]
+  assert.equal(via.ambiguous, true)
+  assert.ok(via.label.includes('采集设施'))
+  state.keyword.value = 'missing'
+  assert.equal(state.rows.value.length, 0)
+  assert.equal(state.suggestions.value.length, 0)
+  state.select(via.key)
+  assert.equal(updates.length, 0)
+  state.keyword.value = ' FACILITY '
+  assert.deepEqual(state.suggestions.value, [via])
+  state.select(via.key)
+  const value = updates[0]
+  assert.deepEqual(value.related.next.next, { objectType: 'area', options: { reference: { providerId: 'space', property: 'effectiveAreaId' } } })
+  assert.equal(path.selectionTargetType(value.related), 'area')
+  assert.equal(path.selectionTargetType({ ...value.related.next.next, relation: 'invalid' }), undefined)
+})
+
+test('一个目标目录或单条预览失败时保留其他已授权路径，不代为选中', async t => {
+  const fixed = { ...origin, root: { objectType: 'device', objectId: 'd1' } }
+  const options = { origins: [fixed], targetTypes: ['missing', 'user'], navigation: { members: [] } }
+  const via = { steps: [org, manager] }
+  const fixture = {
+    ...catalog(),
+    paths: async (_, target) => {
+      if (target === 'missing') throw new Error('unavailable')
+      return { paths: [via, { steps: [manager, { ...manager, targetType: 'device', relation: 'managed', reverse: true }, manager] }], limited: false }
+    },
+    resolve: async spec => {
+      if (spec.related.relation === manager.relation) throw new Error('denied')
+      return { objects: [{ type: 'user', id: 'u' }], limited: false }
+    },
+  }
+  const { state, updates, stop } = selector({ options }, fixture)
+  t.after(stop)
+  state.setOpen(true)
+  await flush()
+  assert.equal(state.truncated.value, true)
+  assert.equal(state.suggestions.value.length, 1)
+  assert.equal(state.suggestions.value[0].steps[0].relation, org.relation)
+  assert.equal(updates.length, 0)
 })

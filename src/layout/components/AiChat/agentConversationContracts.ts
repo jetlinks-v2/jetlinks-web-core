@@ -55,6 +55,8 @@ export interface AgentConversationTaskProgress {
   characters: number;
   artifact?: AgentConversationTaskArtifact;
   bytes?: number;
+  /** Optional server-side activity for an uploaded file. Only the task result confirms the final inputs. */
+  visionInput?: { path: string; status: 'reading' | 'verified' };
 }
 
 export interface AgentConversationTaskRequest {

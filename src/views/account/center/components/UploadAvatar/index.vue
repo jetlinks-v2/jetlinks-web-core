@@ -14,7 +14,7 @@
       >
         <div class="upload-image-content">
           <template v-if="imageUrl">
-            <img :src="imageUrl" height="100%" class="upload-image" />
+            <img :src="getFileReadUrl(imageUrl)" height="100%" class="upload-image" />
           </template>
           <template v-else>
             <slot name="placeholder"><AIcon type="UserOutlined" style="font-size: var(--fs-20)" /></slot>
@@ -38,6 +38,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { UploadChangeParam, UploadProps } from 'ant-design-vue'
 import { FileStaticPath} from '@jetlinks-web-core/api/comm'
 import { getBase64ByImg, onlyMessage } from '@jetlinks-web/utils'
