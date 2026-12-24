@@ -1,4 +1,5 @@
 import { isPrivateDeployment } from './deployment'
+import { getOrganizationScope, normalizeOrganizationId } from './organization-scope'
 import {
   createApplicationPathRuntimeHref,
   getApplicationIdFromPathname,
@@ -262,36 +263,45 @@ export const preserveApplicationScopeQuery = <T extends Record<string, unknown>>
   ? { ...query, [APPLICATION_SCOPE_QUERY_KEY]: applicationId }
   : query
 
-/** Apply disable > explicit target > current entry consistently to every HTTP transport. */
+const readScopeHeader = (value: unknown): unknown[] => {
+  if (typeof value !== 'string') return []
+  if (!value.trimStart().startsWith('[')) return [value]
+  try {
+    return JSON.parse(value)
+  } catch {
+    return []
+  }
+}
+
 export const applyApplicationScopeHeaders = (
   headers: Record<string, unknown>,
   applicationScope: MenuApplicationScope,
   currentApplicationId?: string,
   projectContext?: false,
+  orgScope?: false | string,
 ) => {
-  const scopeKeys = Object.keys(headers).filter(key => key.toLowerCase() === APPLICATION_SCOPE_HEADER.toLowerCase())
-  const explicitHeader = scopeKeys.map(key => headers[key]).find(value => typeof value === 'string' && value.trim())
-  scopeKeys.forEach(key => delete headers[key])
-  if (applicationScope === false || isProjectApplicationScope(applicationScope)) return
-  if (projectContext === false) {
-    // 关闭项目上下文时仅保留调用方显式指定的非应用范围。
-    if (typeof explicitHeader === 'string' && /^(?!business_application:)[a-z][a-z0-9_-]*:.+/.test(explicitHeader)) {
-      headers[APPLICATION_SCOPE_HEADER] = explicitHeader
+  const scopes = new Map<string, string>()
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() !== APPLICATION_SCOPE_HEADER.toLowerCase()) continue
+    for (const value of readScopeHeader(headers[key])) {
+      if (typeof value !== 'string') continue
+      const match = /^([a-z][a-z0-9_-]*):(.+)$/.exec(value.trim())
+      if (match?.[2].trim()) scopes.set(match[1], match[2].trim())
     }
-    return
+    delete headers[key]
   }
 
-  if (applicationScope) {
-    headers[APPLICATION_SCOPE_HEADER] = getApplicationScopeHeader(applicationScope)
-  } else if (typeof explicitHeader === 'string') {
-    // Other asset types may explicitly use this header too; preserve their transport contract.
-    headers[APPLICATION_SCOPE_HEADER] = explicitHeader.startsWith('business_application:')
-      ? getApplicationScopeHeader(explicitHeader)
-      : explicitHeader
-  } else {
-    const scope = getApplicationScopeHeader(currentApplicationId)
-    if (scope) headers[APPLICATION_SCOPE_HEADER] = scope
-  }
+  const application = projectContext === false || applicationScope === false
+    ? undefined
+    : getApplicationScopeHeader(applicationScope || scopes.get('business_application') || currentApplicationId)
+  const organization = orgScope === false ? undefined : normalizeOrganizationId(
+    orgScope ?? scopes.get('org') ?? (projectContext === false ? undefined : getOrganizationScope(currentApplicationId)),
+  )
+  scopes.delete('business_application')
+  scopes.delete('org')
+  const values = [application, organization && `org:${organization}`].filter(Boolean)
+  for (const [type, id] of scopes) values.push(`${type}:${id}`)
+  if (values.length) headers[APPLICATION_SCOPE_HEADER] = values.length === 1 ? values[0] : JSON.stringify(values)
 }
 
 export const resolveMenuApplicationScope = (

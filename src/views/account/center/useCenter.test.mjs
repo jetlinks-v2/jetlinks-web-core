@@ -192,7 +192,7 @@ test('个人中心角色摘要和完整标签使用应用名称，保留原角�
     loadUser: user => { user.userInfo.roleList = namedRoles() },
     authorizationRequest: () => roleAuthorization(),
   })
-  assert.deepEqual(calls.authorization, [{ applicationScope: false, hiddenError: true }])
+  assert.deepEqual(calls.authorization, [{ applicationScope: false, orgScope: false, hiddenError: true }])
   assert.deepEqual(roleField(center).tags, ['管理员', '应用A-管理员', '应用B-管理员', '历史角色'])
   assert.equal(roleField(center).value, '管理员、应用A-管理员、应用B-管理员、历史角色')
   assert.deepEqual(user.userInfo.roleList, namedRoles())

@@ -8,6 +8,7 @@ export const detail = () => {
   const domain = code && getProjectStorage(code)?.domain
   return request.get('/user/detail', undefined, {
     applicationScope: false,
+    orgScope: false,
     ...(code && (!domain || domain === code) ? { tenantDomain: false } : {}),
   })
 }

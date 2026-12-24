@@ -17,7 +17,7 @@ const renderer = Vue.createRenderer({
   createElement: type => element(type), createText: text => element('text', text), createComment: text => element('comment', text),
   setText: (node, text) => { node.text = text },
   setElementText: (node, text) => { node.text = text; node.children = [] },
-  patchProp() {},
+  patchProp(node, key, previous, value) { if (key === 'class') node.className = value },
   insert(child, parent, anchor) { detach(child); const index = anchor ? parent.children.indexOf(anchor) : -1; parent.children.splice(index < 0 ? parent.children.length : index, 0, child); child.parent = parent },
   remove: detach, parentNode: node => node.parent, nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1],
 })
@@ -25,8 +25,9 @@ const text = root => root.type === 'comment' ? '' : root.text + root.children.ma
 const flush = async () => { for (let i = 0; i < 5; i++) { await Vue.nextTick(); await setImmediate() } }
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { resolve, promise } }
 const page = title => Vue.defineComponent({ setup: () => () => Vue.h('div', title) })
-const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 'tenant', hotLayout = false, rootVariant = 'content', loadingMeta } = {}) => {
+const fixture = async (t, { delayedLayout = false, fullShell = false, surfaceOnly = false, variant = 'tenant', hotLayout = false, rootVariant = 'content', loadingMeta } = {}) => {
   const state = Vue.reactive({ visible: false, overlay: false, loadingComponent: undefined })
+  const organizationScope = Vue.reactive({ revision: 0 })
   const sfc = readFileSync(new URL('../src/components/PageRouteView/index.vue', import.meta.url), 'utf8')
   const script = compileScript(parse(sfc).descriptor, { id: 'navigation', inlineTemplate: true }).content
   const { code } = transformSync(script, { loader: 'ts', format: 'cjs' })
@@ -59,7 +60,7 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
   const coreSource = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
   const asDefault = value => ({ __esModule: true, default: value })
   let Layout = Vue.defineComponent({ setup: () => () => Vue.h('section', [Vue.h(PageRouteView)]) })
-  if (fullShell) {
+  if (fullShell || surfaceOnly) {
     const panel = loadSource(coreSource('layout/hooks/useRouteContentPanel.ts'), {
       vue: Vue, 'vue-router': { useRoute },
       '../runtime/contentPanelOverrides': { resolveContentPanelOverride: keys => keys.includes('/console/panel') ? true : false },
@@ -67,11 +68,14 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
     })
     const chrome = loadSource(coreSource('layout/hooks/usePageChromeTarget.ts'), { vue: Vue })
     const contentPanel = loadSource(coreSource('components/ContentPanel/index.vue'), { vue: Vue }, true).default
-    const surface = loadSource(coreSource('layout/components/RouteContentSurface/index.vue'), {
+    Layout = loadSource(coreSource('layout/components/RouteContentSurface/index.vue'), {
+      '@jetlinks-web-core/store': { useOrganizationScopeStore: () => organizationScope },
       vue: Vue, '@jetlinks-web-core/components/ContentPanel/index.vue': asDefault(contentPanel),
       '@jetlinks-web-core/components/PageRouteView/index.vue': asDefault(PageRouteView),
       '../../hooks/useRouteContentPanel': panel, '../../hooks/usePageChromeTarget': chrome,
     }, true).default
+  }
+  if (fullShell) {
     const shellSource = readFileSync(new URL('../../modules/saas-manager-ui/views/workspace/SaasWorkspaceLayout.vue', import.meta.url), 'utf8')
     const dependencies = {
       vue: Vue, 'vue-router': { useRoute, useRouter },
@@ -85,7 +89,7 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
       '@jetlinks-web-core/store/menu': { useMenuStore: () => Vue.reactive({ siderMenus: [] }) },
       '@jetlinks-web-core/layout/components/AiChat/useGlobalHomeAgent': { useGlobalHomeAgent() {} },
       '../../assets/workspace/brand.svg': asDefault('brand.svg'),
-      '@jetlinks-web-core/layout/components/RouteContentSurface/index.vue': asDefault(surface),
+      '@jetlinks-web-core/layout/components/RouteContentSurface/index.vue': asDefault(Layout),
     }
     for (const item of ['./WorkspaceAllFunctions.vue', './organizations/WorkspaceOrganizationSwitcher.vue', '@jetlinks-web-core/layout/components/AiChat/index.vue', '@jetlinks-web-core/layout/components/Language.vue', '@jetlinks-web-core/layout/components/LayoutSidebarUser.vue', '@jetlinks-web-core/layout/components/Notice.vue']) dependencies[item] = asDefault(page(''))
     Layout = loadSource(shellSource, dependencies, true).default
@@ -113,8 +117,28 @@ const fixture = async (t, { delayedLayout = false, fullShell = false, variant = 
   app.mount(root)
   await flush()
   t.after(() => app.unmount())
-  return { router, root, layoutGate, childGate, Layout, state, hmrId }
+  return { router, root, layoutGate, childGate, Layout, state, hmrId, organizationScope }
 }
+
+test('organization changes remount only the route view with and without the content panel', async t => {
+  const { router, root, organizationScope } = await fixture(t, { surfaceOnly: true, variant: 'project' })
+  const findNode = (node, matches) => matches(node) ? node : node.children.map(child => findNode(child, matches)).find(Boolean)
+  const findChrome = () => findNode(root, node => node.className === 'route-content-surface__chrome')
+  for (const [path, title] of [['/console/index', 'Workbench'], ['/console/panel', 'Panel']]) {
+    await router.push(path); await flush()
+    const before = findNode(root, node => node.text === title)
+    const chrome = findChrome()
+    assert.ok(before)
+    assert.ok(chrome)
+    organizationScope.revision++
+    await flush()
+    const after = findNode(root, node => node.text === title)
+    assert.ok(after)
+    assert.notEqual(after, before)
+    assert.equal(findChrome(), chrome)
+    assert.equal(router.currentRoute.value.path, path)
+  }
+})
 
 test('resolved nested route switches between dashboard and settings', async t => {
   const f = await fixture(t)
