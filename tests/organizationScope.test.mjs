@@ -296,3 +296,82 @@ test('organization popover selects, filters full names above eight choices and r
   assert.equal(scope.currentOrgId, undefined)
   assert.equal(view.title, '组织范围：全部组织')
 })
+
+test('storage helpers tolerate missing window, SecurityError getter or restricted sessionStorage', context => {
+  const broken = {
+    get length() { throw new Error('blocked') },
+    key() { throw new Error('blocked') },
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+    removeItem() { throw new Error('blocked') },
+  }
+  assert.doesNotThrow(() => persistence.clearOrganizationScopes(undefined))
+  assert.doesNotThrow(() => persistence.setOrganizationScope('team', 'app', undefined))
+  assert.equal(persistence.getOrganizationScope('app', undefined), undefined)
+  assert.doesNotThrow(() => persistence.clearOrganizationScopes(broken))
+  assert.doesNotThrow(() => persistence.setOrganizationScope('team', 'app', broken, '/p/'))
+  assert.equal(persistence.getOrganizationScope('app', broken, '/p/'), undefined)
+
+  const previous = globalThis.window
+  const restricted = { location: { pathname: '/restricted/' } }
+  Object.defineProperty(restricted, 'sessionStorage', {
+    get() { throw new DOMException('Access denied', 'SecurityError') },
+  })
+  globalThis.window = restricted
+  context.after(() => {
+    persistence.clearOrganizationScopes()
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  })
+  assert.doesNotThrow(() => persistence.setOrganizationScope('team', 'app'))
+  assert.equal(persistence.getOrganizationScope('app'), 'team')
+  assert.doesNotThrow(() => persistence.clearOrganizationScopes())
+  assert.equal(persistence.getOrganizationScope('app'), undefined)
+})
+
+test('command support, theme save, user view and document help calls opt out of organization scope', async context => {
+  fixture(context).scope.setOrganization('team')
+  const calls = []
+  const send = async (url, data, config = {}) => {
+    const headers = { ...config.headers }
+    applyApplicationScopeHeaders(headers, config.applicationScope, 'app', config.projectContext, config.orgScope)
+    calls.push({ url, config, scope: headers[header] })
+    return { success: true, result: [] }
+  }
+  const request = { get: send, post: send, patch: send, put: send, remove: send }
+  const http = { '@jetlinks-web/core': { request } }
+  const commandSupports = load(source('api/commandSupports.ts'), http)
+  const theme = load(source('api/account/theme.ts'), http)
+  const auth = load(source('api/auth.ts'), http)
+  const account = load(source('api/account/center.ts'), {
+    ...http, '../auth': auth, './theme': theme, '@jetlinks-web/utils': {},
+    '@jetlinks-web-core/store/auth': {}, '@jetlinks-web-core/store/user': {},
+    '@jetlinks-web-core/layout/components/noticeListHandler': {},
+  })
+  const comm = load(source('api/comm.ts'), {
+    ...http, '../services/file-address': { FileStatic: '/file/static' }, './share-authorization': {},
+  })
+  const doc = load(source('api/document.ts'), http)
+  await Promise.all([
+    commandSupports.hasCommandSupport('demo'),
+    commandSupports.hasCommandService('demo'),
+    theme.saveThemeStyle_api({ name: 'dark', content: '{}' }),
+    account.getView_api(),
+    account.setView_api({ content: 'comprehensive' }),
+    account.getPasswordChangeSetting_api(),
+    comm.existsAiAgentSupport(),
+    comm.lowCodeUrl(),
+    comm.saveSearchHistory({}, 'device'),
+    comm.getSearchHistory('device'),
+    comm.deleteSearchHistory('device', '1'),
+    doc.getDocumentHelpSettings(),
+    doc.getDocumentHelpContent({ code: 'p', key: 'k' }, new AbortController().signal),
+  ])
+  assert.equal(calls.length, 13)
+  for (const { url, config, scope } of calls) {
+    assert.equal(config.orgScope, false, url)
+    assert.ok(!scope?.includes('org:'), url)
+  }
+  const themeSave = calls.find(item => item.url === '/user/settings/theme/style')
+  assert.equal(themeSave.scope, undefined)
+})

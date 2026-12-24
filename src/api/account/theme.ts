@@ -8,4 +8,4 @@ export const getThemeStyle_api = () =>
 
 /** 沿用当前用户的主题设置接口；账号 API 总出口继续公开同一实现。 */
 export const saveThemeStyle_api = (data: { name: string; content: string }) =>
-  request.patch('/user/settings/theme/style', data)
+  request.patch('/user/settings/theme/style', data, { applicationScope: false, orgScope: false })
