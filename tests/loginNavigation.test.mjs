@@ -961,6 +961,21 @@ test('SSO route accepts one optional path segment and never treats extra segment
   assert.equal(SsoAuthorize.meta.deferSessionBootstrap, true)
 })
 
+test('organization SSO entry accepts at most one path segment in pathname and hash URLs', context => {
+  const app = fixture(context)
+  const { isAuthorizationEntryPath, isAuthorizationEntryUrl } = app.load('router/login-session')
+  for (const [path, expected] of [
+    ['/organization/sso/authorize/sample', true],
+    ['/organization/sso/authorize/org%2Fid', true],
+    ['/organization/sso/authorize', true],
+    ['/organization/sso/authorize/a/b', false],
+  ]) {
+    assert.equal(isAuthorizationEntryPath(path), expected, path)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test${path}?authorized=1`)), expected, path)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test/#${path}?authorized=1`)), expected, path)
+  }
+})
+
 test('SSO reads router, hash and pathname IDs once before falling back to legacy query links', context => {
   const app = fixture(context, { href: 'https://runtime.test/demo/#/sso/authorize' })
   const { readEntry } = app.load('views/sso/authorize/entry')
@@ -1060,9 +1075,9 @@ for (const entry of [
   '/demo/#/sso/authorize/a%2Fb?clearToken=true&authorized=1&reason=logout',
   '/demo/#/sso/authorize?clearToken=true&appId=a&authorized=1&reason=logout',
   '/#/platform/sso/authorize?clearToken=true&token=x&from=y',
-  '/#/organization/sso/authorize?orgId=sample&clearToken=true&reason=logout&applicationAccess=sample',
+  '/#/organization/sso/authorize/sample?clearToken=true&reason=logout&applicationAccess=sample',
   '/platform/sso/authorize?reason=logout&applicationAccess=sample',
-  '/organization/sso/authorize?orgId=sample&clearToken=true&from=a%2Fb',
+  '/organization/sso/authorize/sample?clearToken=true&from=a%2Fb',
 ]) {
   test(`authorization entry preserves the original URL and session: ${entry}`, context => {
     const href = `http://localhost:9100${entry}`
@@ -1151,7 +1166,7 @@ const ownerKey = redirectKey + '-owner'
 
 for (const loginMode of ['register', ['login', 'register']]) {
   test(`注册入口保留回跳并清除残留会话：${loginMode}`, async t => {
-    const redirect = '/organization/sso/authorize?orgId=org&pId=project&code=bind&accountReady=true'
+    const redirect = '/organization/sso/authorize/org?pId=project&code=bind&accountReady=true'
     const f = fixture(t, { href: 'http://localhost:9100/#/login', coldStart: true })
     f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
     f.router.addRoute({ path: '/', component: {} })
