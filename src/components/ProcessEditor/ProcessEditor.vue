@@ -5,7 +5,8 @@ import { useValueUnits } from '../../hooks/useValueUnit'
 import { useI18n } from 'vue-i18n'
 import ProcessPhrase from './ProcessPhrase.vue'
 import StepList from './StepList.vue'
-import type { UnitLabel } from './sentence'
+import { processText, type UnitLabel } from './sentence'
+import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
 import { useTargetLabels, type useProcessEditor } from './useProcessEditor'
 
 const props = defineProps<{ prefix?: string; unitLabel?: UnitLabel; editor: ReturnType<typeof useProcessEditor> }>()
@@ -15,6 +16,10 @@ if (!props.unitLabel) void units.load()
 const { current, blocks, editing, editable, reliable, issue, checking } = props.editor
 const labels = useTargetLabels(computed(() => flatten(blocks.value || [])), locale,
   (reader, step) => reader.present(step), props.editor.target)
+const registry = useObjectPresentationRegistry()
+const summary = computed(() => processText(blocks.value || [], t, registry.value, props.unitLabel || units.format,
+  { labels: labels.value, subjectName: props.editor.target.value?.name }))
+defineExpose({ summary })
 const validForMillis = computed(() => current.value?.config?.validForMillis)
 </script>
 

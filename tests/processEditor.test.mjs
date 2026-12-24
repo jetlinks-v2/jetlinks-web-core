@@ -954,7 +954,14 @@ test('shared validation checks references inside branches and does not silently 
   assert.equal(result.issue.reason, 'missingReference')
   assert.equal((await validateProcess(tree, read, undefined, true)).issue.reason, 'noLiveRecovery')
   const saved = processAction([branch])
-  assert.match(processText(readProcess(saved.config, saved.options), key => key), /branch.*wait.*whenFalse/)
+  const steps = readProcess(saved.config, saved.options)
+  const nestedWait = steps[0].whenTrue[1]
+  const display = { labels: new Map([[nestedWait, { ...nestedWait, name: '实时压力' }]]) }
+  assert.match(processText(steps, t, undefined, undefined, display), /如果.*等到.*实时压力.*否则/)
+  assert.equal(nestedWait.name, '压力')
+  const ja = JSON.parse((await import('node:fs')).readFileSync(new URL('../src/locales/lang/ja.json', import.meta.url), 'utf8'))
+  const summary = processText([nestedWait], (key, values = {}) => ja[key].replace(/\{([^}]+)\}/g, (_, name) => values[name]))
+  assert.match(summary, /の压力が3 kPa以下/)
 })
 
 test('input support can be discovered after loading a saved process', t => {

@@ -26,6 +26,7 @@
   "components.ProcessEditor.whenFalseAdd": "不满足时继续添加",
   "components.ProcessEditor.possessive": "的",
   "components.ProcessEditor.chooseField": "选择属性",
+  "components.ProcessEditor.conditionText": "{prefix}{target}的{property}{test}",
   "components.ProcessEditor.comparison": "{operator}{value}",
   "components.ProcessEditor.compare": "比较方式",
   "components.ProcessEditor.eq": "等于",

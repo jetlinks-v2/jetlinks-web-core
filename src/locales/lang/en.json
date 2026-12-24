@@ -26,6 +26,7 @@
   "components.ProcessEditor.whenFalseAdd": "Add another step otherwise",
   "components.ProcessEditor.possessive": "'s",
   "components.ProcessEditor.chooseField": "Choose property",
+  "components.ProcessEditor.conditionText": "{prefix} {target}'s {property} {test}",
   "components.ProcessEditor.comparison": "{operator} {value}",
   "components.ProcessEditor.compare": "Comparison",
   "components.ProcessEditor.eq": "equals",
