@@ -17,7 +17,7 @@ export interface RelationSelectorOptions {
   /** 仅限制路径跳数，不改变已保存路径。 */
   maxSteps?: number
   /** 在已授权的完整模型上按目标推荐路径。显式路径始终优先。 */
-  navigation?: { members: readonly import('../../object-capability/types').ObjectMember[] }
+  navigation?: { members: readonly import('../../object-capability/types').ObjectMember[]; preview?: boolean }
 }
 
 export interface RelationSelectorCatalog {

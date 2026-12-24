@@ -1,3 +1,4 @@
+export { default as ProcessComparison } from './ProcessComparison.vue'
 export { default as ProcessPhrase } from './ProcessPhrase.vue'
 export { default as ProcessEditor } from './ProcessEditor.vue'
 export { default as ObjectTargetPicker } from './ObjectTargetPicker.vue'

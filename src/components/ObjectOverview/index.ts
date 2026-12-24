@@ -1,3 +1,4 @@
+export { default as ObjectReferenceList } from './ObjectReferenceList.vue'
 export { default as ObjectReadingView } from './ObjectReadingView.vue'
 export { default as ObjectContentGroup } from './ObjectContentGroup.vue'
 export { default as ObjectActions } from './ObjectActions.vue'

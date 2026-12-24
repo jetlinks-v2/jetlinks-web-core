@@ -1,135 +1,205 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import ObjectReferenceSelect from '../ObjectOverview/ObjectReferenceSelect.vue'
-import type { ObjectReference } from '../../object-capability/types'
-import { RelationSelector, type RelationSelectorOrigin, type VariableObjectSpec } from '../RelationSelector'
+import { createReusableTemplate } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { OBJECT_SELECTION_MAX_STEPS } from '@jetlinks-web-core/components/RelationSelector/path'
-import { isEqual } from 'lodash-es'
-import { targetScope, type TriggerObject } from './service'
-import { objectCapabilitiesApi } from '../../object-capability/api'
-import SelectOption from '../SelectOption/index.vue'
+import ObjectReferenceList from '../ObjectOverview/ObjectReferenceList.vue'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
-import { SUBJECT, subjectKey, targetSpec, type OperationTarget } from './sequence'
+import { RelationSelector, type RelationSelectorOptions, type VariableObjectSpec } from '../RelationSelector'
+import { OBJECT_SELECTION_MAX_STEPS } from '../RelationSelector/path'
+import { objectCapabilitiesApi } from '../../object-capability/api'
+import type { ObjectCandidate } from '../../types/relation'
+import { SUBJECT, targetSpec, type OperationTarget } from './sequence'
+import { targetText } from './sentence'
+import { reachableTargets, targetScope, type TargetPurpose, type TriggerObject } from './service'
+import ProcessPhrase from './ProcessPhrase.vue'
 
-const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject; inline?: boolean; excludeSelected?: boolean; purpose?: 'reading' | 'action' }>()
-const emit = defineEmits<{ change: [target?: OperationTarget] }>()
+const props = defineProps<{
+  initial?: OperationTarget
+  target?: TriggerObject
+  inline?: boolean
+  selecting?: boolean
+  excludeSelected?: boolean
+  purpose?: TargetPurpose
+}>()
+const emit = defineEmits<{ change: [target: OperationTarget]; browse: [open: boolean] }>()
 const { t, locale } = useI18n()
-const scope = shallowRef<ReturnType<typeof targetScope>>(new Map())
-const types = computed(() => Array.from(scope.value.values(), item => ({
-  value: item.id, label: item.i18nName || item.name,
-  description: item.distance > 0 && !item.rootOnly ? t('components.ProcessEditor.viaRelation')
-    : (props.purpose === 'reading' ? !item.readings : !item.automatable) ? t('components.ProcessEditor.byInstance') : undefined,
-  distance: item.rootOnly ? 0 : item.distance,
-})).sort((a, b) => a.distance - b.distance || a.label.localeCompare(b.label, locale.value)))
-const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || t('components.ProcessEditor.subject') }))
-const target = shallowRef<OperationTarget | undefined>(props.initial || subject.value)
-const canUseCurrent = computed(() => subject.value && scope.value.has(subject.value.type) && (target.value?.id !== SUBJECT || target.value.related
-  || target.value.type !== subject.value.type || subjectKey(target.value) !== subjectKey(subject.value)
-  || target.value.subjectTypeKey !== subject.value.subjectTypeKey))
-const selection = computed(() => target.value && targetSpec(target.value))
-const origins = computed(() => {
-  const root = target.value
-  const items: RelationSelectorOrigin[] = root ? [{
-    key: root.id,
-    label: root.id === SUBJECT ? subject.value?.name || t('components.ProcessEditor.subject') : root.name || root.id || t('components.ProcessEditor.target'),
-    root: { objectType: root.type, objectId: root.id },
-  }] : []
-  return { origins: items, excludeSelected: props.excludeSelected, scope: scope.value, maxSteps: OBJECT_SELECTION_MAX_STEPS }
+const label = (key: string) => t('components.ProcessEditor.' + key)
+const [DefineChoices, Choices] = createReusableTemplate()
+const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || label('subject') }))
+const current = shallowRef<OperationTarget | undefined>(props.initial || subject.value)
+const root = shallowRef(current.value)
+const page = ref<'related' | 'goals' | 'types' | 'objects'>(root.value ? 'related' : 'types')
+const open = ref(!!props.inline || !!props.selecting || !current.value)
+const type = ref<string>()
+const goal = ref<string>()
+const selection = computed(() => !goal.value && root.value ? targetSpec(root.value) : undefined)
+const keyword = ref('')
+const candidates = shallowRef<ObjectCandidate[]>([])
+const failed = ref(false), pending = ref(false)
+const purpose = computed(() => props.purpose || 'action')
+const scope = computed(() => targetScope(candidates.value, purpose.value))
+// 不以某个样例实例代表整个动态范围。
+const pathPurpose = computed(() => purpose.value === 'current' && root.value?.id === SUBJECT && !props.target?.id
+  ? 'reading' : purpose.value)
+const paths = computed(() => targetScope(candidates.value, pathPurpose.value))
+const destinations = computed(() => reachableTargets(root.value?.type || '', paths.value))
+const name = (id: string) => scope.value.get(id)?.i18nName || scope.value.get(id)?.name || id
+const types = computed(() => Array.from(scope.value.values()).filter(item =>
+  (page.value !== 'goals' || destinations.value.has(item.id))
+  && name(item.id).toLocaleLowerCase().includes(keyword.value.trim().toLocaleLowerCase()))
+  .sort((a, b) => Number(a.distance > 0 && !a.rootOnly) - Number(b.distance > 0 && !b.rootOnly)
+    || name(a.id).localeCompare(name(b.id), locale.value)))
+const options = computed<RelationSelectorOptions>(() => {
+  const item = root.value
+  const to = goal.value
+  return {
+    origins: item ? [{ key: item.id, label: item.id === SUBJECT ? subject.value?.name || label('subject') : item.name || item.id,
+      root: { objectType: item.type, objectId: item.id } }] : [],
+    scope: to ? targetScope(candidates.value, pathPurpose.value, to) : paths.value,
+    maxSteps: OBJECT_SELECTION_MAX_STEPS,
+    excludeSelected: !!props.initial && props.excludeSelected && item === current.value,
+    // 过程仅接受明确的有向关系。变量起点没有可供固定预览的实例 ID。
+    ...(to && { targetTypes: [to], navigation: { members: [], preview: item?.id !== SUBJECT } }),
+  }
 })
-const type = ref(target.value?.type)
-const pending = ref(false), failed = ref(false)
-const selector = ref<HTMLElement>()
-watch(pending, busy => {
-  if (busy || !selector.value) return
-  const inputs = selector.value.querySelectorAll('input:not([disabled])')
-  const input = inputs.item(type.value ? inputs.length - 1 : 0)
-  if (input instanceof HTMLElement) input.focus({ preventScroll: true })
-}, { flush: 'post' })
-const picking = ref(!target.value)
 let controller: AbortController | undefined
-async function loadTypes() {
+async function load() {
   controller?.abort()
   controller = new AbortController()
   const { signal } = controller
   pending.value = true
   failed.value = false
   try {
-    const candidates = await objectCapabilitiesApi({}).candidates(signal)
-    if (signal.aborted) return
-    scope.value = targetScope(candidates, props.purpose || 'action')
-    if (!types.value.some(item => item.value === type.value)) {
-      type.value = types.value.length === 1 ? types.value[0].value : undefined
-    }
+    const result = await objectCapabilitiesApi({}).candidates(signal)
+    if (!signal.aborted) candidates.value = result
   } catch { if (!signal.aborted) failed.value = true }
   finally { if (!signal.aborted) pending.value = false }
 }
-function pickTarget(value: ObjectReference | null) {
-  if (!value) return
-  target.value = value
-  type.value = value.type
-  picking.value = false
+function show(value: boolean) {
+  if (value) {
+    root.value = current.value
+    goal.value = undefined
+    page.value = root.value ? 'related' : 'types'
+  }
+  open.value = value
+}
+function choose(item: OperationTarget) {
+  current.value = item
+  show(false)
+  emit('change', item)
+}
+function start(item: OperationTarget) {
+  const origin = scope.value.get(item.type)
+  if (!origin) return
+  if (origin.distance === 0 || origin.rootOnly) return choose(item)
+  root.value = item
+  goal.value = undefined
+  page.value = 'related'
 }
 function pickPath(value?: VariableObjectSpec, relationNames?: string[]) {
-  if (!value) {
-    target.value = undefined
-    picking.value = true
-    return
-  }
-  const root = target.value
-  if (!root || root.type !== value.objectType || root.id !== value.objectId || isEqual(selection.value, value)) return
-  target.value = { ...root, related: value.related, relationNames }
+  const item = root.value
+  if (!value || !item || item.type !== value.objectType || item.id !== value.objectId) return
+  choose({ ...item, related: value.related, relationNames: value.related ? relationNames : undefined })
 }
-watch([locale, () => props.purpose], loadTypes, { immediate: true })
+function pickType(id: string) {
+  if (page.value === 'goals') {
+    goal.value = id
+    page.value = 'related'
+  } else {
+    type.value = id
+    page.value = 'objects'
+  }
+}
+function back() {
+  if (page.value === 'objects') page.value = 'types'
+  else if (page.value === 'types' && root.value) {
+    goal.value = undefined
+    page.value = 'related'
+  }
+  else if (page.value === 'goals') page.value = 'related'
+  else if (goal.value) goal.value = undefined
+  else if (current.value || props.inline) show(false)
+  else page.value = 'types'
+}
+watch(page, () => { keyword.value = '' })
+watch(open, value => emit('browse', value), { immediate: true })
+watch([locale, purpose], load, { immediate: true })
 onBeforeUnmount(() => controller?.abort())
-watch([target, picking], ([value, open]) => emit('change', open ? undefined : value), { immediate: true })
 </script>
 
 <template>
-  <a-spin v-if="pending" size="small" />
-  <a-button v-else-if="failed" type="link" @click="loadTypes">{{ t('components.ProcessEditor.retry') }}</a-button>
-  <div v-else-if="!picking && target" class="operation-target" :class="{ inline }">
-    <div v-if="!inline" class="target-heading">
-      <a-button type="link" size="small" @click="picking = true">{{ t('components.ProcessEditor.changeRoot') }}</a-button>
-    </div>
-    <RelationSelector :value="selection" :options="origins" :inline="inline" :default-open="inline" @change="pickPath">
-      <template v-if="inline" #footer>
-        <a-button type="link" size="small" @click="picking = true">
-          <AIcon type="SwapOutlined" />{{ t('components.ProcessEditor.switchTarget') }}
-        </a-button>
+  <DefineChoices>
+    <div class="target-choices" @keydown.esc.stop.prevent="back">
+      <a-spin v-if="pending" size="small" />
+      <a-button v-else-if="failed" type="link" @click="load">{{ label('retry') }}</a-button>
+      <template v-else-if="page === 'related' && root">
+        <button v-if="goal" class="target-choice" type="button" @click="back"><AIcon type="ArrowLeftOutlined" />{{ name(goal) }}</button>
+        <RelationSelector embedded :key="goal || root.id" :value="selection" :options="options" @change="pickPath">
+          <template #footer>
+            <button v-if="!goal && destinations.size" class="target-choice" type="button" @click="page = 'goals'">
+              <AIcon type="AimOutlined" />{{ label('findType') }}
+            </button>
+            <button class="target-choice" type="button" @click="page = 'types'">
+              <AIcon type="SwapOutlined" />{{ label('switchObject') }}
+            </button>
+          </template>
+        </RelationSelector>
       </template>
-    </RelationSelector>
-  </div>
-  <div v-else ref="selector" class="operation-types" :class="{ inline }">
-    <div v-if="(target && !inline) || (subject && canUseCurrent)" class="target-heading">
-      <a-space>
-        <a-button v-if="subject && canUseCurrent"
-          type="link" size="small" @click="pickTarget(subject)">{{ subject.name }}</a-button>
-        <a-button v-if="target && !inline" type="link" size="small" @click="picking = false">{{ t('components.ProcessEditor.cancelChange') }}</a-button>
-      </a-space>
-    </div>
-    <template v-if="types.length">
-      <a-select v-if="!inline || types.length > 1" v-model:value="type" :bordered="!inline" show-search option-filter-prop="label" :options="types"
-        :dropdown-match-select-width="240" :placeholder="t('components.ProcessEditor.category')">
-        <template #option="item">
-          <SelectOption :label="item.label" :description="item.description">
-            <template #icon><ObjectTypeIcon :type-id="item.value" :size="16" /></template>
-          </SelectOption>
+      <template v-else>
+        <button v-if="root || page === 'objects'" type="button" class="target-choice" @click="back">
+          <AIcon type="ArrowLeftOutlined" />{{ page === 'objects' && type ? name(type) : label('cancelChange') }}
+        </button>
+        <ObjectReferenceList v-if="page === 'objects' && type" :key="type" :type="type" :selected="current?.type === type ? current.id : undefined"
+          :label="label('searchObjects')" @select="start" />
+        <template v-else>
+          <a-input v-if="(page === 'goals' ? destinations.size : scope.size) > 6" v-model:value="keyword" :placeholder="label('searchObjects')" allow-clear>
+            <template #prefix><AIcon type="SearchOutlined" /></template>
+          </a-input>
+          <div class="target-types">
+            <button v-if="page === 'types' && !keyword && subject && scope.has(subject.type)" class="target-choice" type="button" @click="start(subject)">
+              <ObjectTypeIcon :type-id="subject.type" /><span>{{ subject.name }}</span>
+              <small v-if="subject.name !== label('subject')">{{ label('thisObject') }}</small>
+            </button>
+            <button v-for="item in types" :key="item.id" type="button" class="target-choice" @click="pickType(item.id)">
+              <ObjectTypeIcon :type-id="item.id" /><span>{{ name(item.id) }}</span>
+              <small v-if="page === 'types' && item.distance > 0 && !item.rootOnly">{{ label('viaRelation') }}</small>
+              <AIcon type="RightOutlined" />
+            </button>
+            <span v-if="!types.length" role="status">{{ label(keyword ? 'noMatch' : 'emptyTargets') }}</span>
+          </div>
         </template>
-      </a-select>
-      <ObjectReferenceSelect v-if="type" :key="type" mode="field" :reference="{ targetType: type }" required
-        :label="t('components.ProcessEditor.target')" :placeholder="inline ? t('components.ProcessEditor.target') : undefined" @select="pickTarget" />
-    </template>
-    <a-empty v-else :description="t('components.ProcessEditor.emptyTargets')" />
-  </div>
+      </template>
+    </div>
+  </DefineChoices>
+  <a-popover v-if="inline" :open="open" trigger="click" placement="bottomLeft" @open-change="show">
+    <template #content><Choices v-if="open" /></template>
+    <ProcessPhrase :text="targetText(current, t, target?.name)" :expanded="open" />
+  </a-popover>
+  <Choices v-else-if="open" />
+  <button v-else type="button" class="target-choice current" @click="show(true)">
+    <AIcon type="LeftOutlined" /><span>{{ targetText(current, t, target?.name) }}</span>
+  </button>
 </template>
 
 <style scoped>
-.operation-types, .operation-target { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
-.operation-target.inline, .operation-types.inline { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; flex-wrap: wrap; vertical-align: baseline; }
-.operation-types.inline > .ant-select { min-width: 112px; max-width: 180px; }
-.operation-types.inline .object-reference-select { width: 160px; max-width: 100%; }
-.operation-types.inline .target-heading { order: 1; }
-.target-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 24px; }
-.target-heading :deep(.ant-btn) { padding: 0; }
+.target-choices { width: min(304px, 72vw); display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.target-types { max-height: min(36vh, 280px); overflow-y: auto; }
+.target-choice {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  gap: 8px;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  border: 0;
+  border-radius: var(--ant-border-radius);
+  background: transparent;
+  cursor: pointer;
+}
+.target-choice:hover, .target-choice:focus-visible { background: var(--jet-theme-primary-soft, var(--ant-color-primary-bg)); }
+.target-choice > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.target-choice small { color: var(--ant-color-text-secondary); }
+.target-choice.current { font-weight: 500; }
 </style>

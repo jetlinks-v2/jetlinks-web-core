@@ -134,17 +134,17 @@ watch(target, (next, old) => {
           </template>
           <template #editor="{ text }">
             <ObjectTargetPicker v-if="focus === 'target'" inline :initial="target" :target="props.target"
-              :exclude-selected="!loading && !unavailable && !options.length" @change="target = $event" />
+              :exclude-selected="!loading && !unavailable && !options.length" @change="target = $event; focus = 'action'" />
             <span v-else-if="loading" aria-busy="true">{{ text }}</span>
             <span v-else-if="unavailable || !options.length">{{ text }}</span>
-            <a-select v-else-if="focus === 'action'" class="operation-select" :dropdown-match-select-width="220" :show-arrow="false" :bordered="false" :default-open="true"
+            <a-select v-else-if="focus === 'action'" class="operation-select" :dropdown-match-select-width="220" :show-arrow="false" :bordered="false" autofocus :default-open="true"
               :value="selected" :options="actions" show-search option-filter-prop="label"
               :aria-label="t('components.ProcessEditor.action')" :placeholder="t('components.ProcessEditor.choose')" @change="selectAction">
               <template #option="item"><SelectOption :label="item.label" :description="item.description" /></template>
             </a-select>
             <template v-else-if="field && arg">
               <a-select v-if="fieldIndex !== undefined" class="operation-select" :dropdown-match-select-width="220" :show-arrow="false" :bordered="false" :value="field.input?.id"
-                :aria-label="text" :default-open="true" show-search option-filter-prop="name"
+                :aria-label="text" autofocus :default-open="true" show-search option-filter-prop="name"
                 :options="field.choices" :field-names="{ value: 'id', label: 'name' }" @select="selectField">
                 <template #option="item"><SelectOption :label="item.name" /></template>
               </a-select>
