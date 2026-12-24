@@ -6,20 +6,20 @@ import { RelationSelector, type RelationSelectorOrigin, type VariableObjectSpec 
 import { useI18n } from 'vue-i18n'
 import { OBJECT_SELECTION_MAX_STEPS } from '@jetlinks-web-core/components/RelationSelector/path'
 import { isEqual } from 'lodash-es'
-import { targetScope, type TriggerObject } from './service'
+import { targetScope, type TargetPurpose, type TriggerObject } from './service'
 import { objectCapabilitiesApi } from '../../object-capability/api'
 import SelectOption from '../SelectOption/index.vue'
 import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
 import { SUBJECT, subjectKey, targetSpec, type OperationTarget } from './sequence'
 
-const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject; inline?: boolean; excludeSelected?: boolean; purpose?: 'reading' | 'action' }>()
+const props = defineProps<{ initial?: OperationTarget; target?: TriggerObject; inline?: boolean; excludeSelected?: boolean; purpose?: TargetPurpose }>()
 const emit = defineEmits<{ change: [target?: OperationTarget] }>()
 const { t, locale } = useI18n()
 const scope = shallowRef<ReturnType<typeof targetScope>>(new Map())
 const types = computed(() => Array.from(scope.value.values(), item => ({
   value: item.id, label: item.i18nName || item.name,
   description: item.distance > 0 && !item.rootOnly ? t('components.ProcessEditor.viaRelation')
-    : (props.purpose === 'reading' ? !item.readings : !item.automatable) ? t('components.ProcessEditor.byInstance') : undefined,
+    : (props.purpose && props.purpose !== 'action' ? !item.readings : !item.automatable) ? t('components.ProcessEditor.byInstance') : undefined,
   distance: item.rootOnly ? 0 : item.distance,
 })).sort((a, b) => a.distance - b.distance || a.label.localeCompare(b.label, locale.value)))
 const subject = computed(() => props.target && ({ ...props.target, id: SUBJECT, name: props.target.name || t('components.ProcessEditor.subject') }))
@@ -28,6 +28,7 @@ const canUseCurrent = computed(() => subject.value && scope.value.has(subject.va
   || target.value.type !== subject.value.type || subjectKey(target.value) !== subjectKey(subject.value)
   || target.value.subjectTypeKey !== subject.value.subjectTypeKey))
 const selection = computed(() => target.value && targetSpec(target.value))
+// 未确定实例的动态起点只能按类型声明导航，不能借样例对象推断读数。
 const origins = computed(() => {
   const root = target.value
   const items: RelationSelectorOrigin[] = root ? [{
@@ -35,7 +36,9 @@ const origins = computed(() => {
     label: root.id === SUBJECT ? subject.value?.name || t('components.ProcessEditor.subject') : root.name || root.id || t('components.ProcessEditor.target'),
     root: { objectType: root.type, objectId: root.id },
   }] : []
-  return { origins: items, excludeSelected: props.excludeSelected, scope: scope.value, maxSteps: OBJECT_SELECTION_MAX_STEPS }
+  const paths = props.purpose === 'current' && root?.id === SUBJECT && !props.target?.id
+    ? targetScope(Array.from(scope.value.values()), 'reading') : scope.value
+  return { origins: items, excludeSelected: props.excludeSelected, scope: paths, maxSteps: OBJECT_SELECTION_MAX_STEPS }
 })
 const type = ref(target.value?.type)
 const pending = ref(false), failed = ref(false)

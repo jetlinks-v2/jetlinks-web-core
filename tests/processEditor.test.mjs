@@ -597,6 +597,10 @@ test('步骤候选按用途、起点和剩余跳数裁剪，不以类型提示�
   assert.equal(actions.get('origin').distance, 4)
   assert.equal(actions.get('space').distance, 1)
   assert.deepEqual([...actions.keys()].sort(), ['finding', 'meter', 'order', 'origin', 'point', 'run', 'space'])
+  const current = targetScope(types, 'current')
+  assert.equal(current.get('meter').distance, 0)
+  assert.equal(current.get('space').distance, 1)
+  assert.equal(current.has('order'), false)
   const readings = targetScope(types, 'reading')
   assert.equal(readings.get('meter').rootOnly, true)
   assert.equal(readings.has('space'), false)
@@ -934,4 +938,30 @@ test('a constrained sibling binds by its own relation and save rechecks the orig
   id = ''
   assert.equal(await editor.validate(targetReader()), false)
   assert.equal(readProcessValue(current.value)[0].args[0].value, 'u1')
+})
+
+test('shared validation checks references inside branches and does not silently enable reliable waits', async () => {
+  const { validateProcess, readProcess, processText } = load('components/ProcessEditor/model.ts')
+  const tree = readProcessValue(processAction([branch]))
+  const nested = tree[0].whenTrue[0]
+  nested.args.push({ path: ['recipient'], name: 'recipient', referenceType: 'person', value: 'gone' })
+  const recipient = { id: 'recipient', name: 'recipient', valueType: { type: 'string' }, expands: { reference: { targetType: 'person' } } }
+  const read = { ...validRead, references: async group => group.indexOf(nested),
+    actions: async () => [{ provider: nested.provider, capability: nested.capability,
+      fields: [{ key: 'recipient', nested: false, choices: [recipient] }] }] }
+  const result = await validateProcess(tree, read)
+  assert.equal(result.issue.index, 2)
+  assert.equal(result.issue.reason, 'missingReference')
+  assert.equal((await validateProcess(tree, read, undefined, true)).issue.reason, 'noLiveRecovery')
+  const saved = processAction([branch])
+  assert.match(processText(readProcess(saved.config, saved.options), key => key), /branch.*wait.*whenFalse/)
+})
+
+test('input support can be discovered after loading a saved process', t => {
+  const conditions = ref(false)
+  const { editor } = setup(t, processAction([branch]), { conditions })
+  assert.equal(editor.editable.value, false)
+  conditions.value = true
+  assert.equal(editor.editable.value, true)
+  assert.equal(editor.conditions, true)
 })

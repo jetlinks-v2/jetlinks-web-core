@@ -1,7 +1,7 @@
 import { selectionTargetType } from '../RelationSelector/path'
 import { objectMemberPresentation } from '../../object-capability/presentations'
 import type { ObjectPresentation } from '../../types/object-presentation'
-import { SUBJECT, type Operation, type OperationTarget } from './sequence'
+import { SUBJECT, type Operation, type OperationTarget, type Step } from './sequence'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 export type Word = 'target' | 'action' | number | `field:${number}`
@@ -43,7 +43,7 @@ export function actionPresentation(target: OperationTarget, action: Pick<Operati
   }, registry) : undefined
 }
 
-function argumentText(arg: Operation['args'][number], t: Translate, unitLabel?: UnitLabel) {
+function argumentText(arg: Omit<Operation['args'][number], 'path'>, t: Translate, unitLabel?: UnitLabel) {
   const unit = arg.unit && (unitLabel?.(arg.unit) || arg.unit)
   return arg.reading ? t('components.ProcessEditor.current', { name: arg.reading.name })
     : arg.value === undefined ? t('components.ProcessEditor.fill')
@@ -102,4 +102,19 @@ export function operationRows(step: Operation, t: Translate, registry?: Registry
 
 export function operationText(step: Operation, t: Translate, registry?: Registry, unitLabel?: UnitLabel, subjectName?: string) {
   return operationParts(step, t, registry, unitLabel, subjectName).map(part => part.text).join('')
+}
+
+/** 保留条件的作用域，摘要不能把互斥分支描写成依次执行的动作。 */
+export function processText(steps: Step[], t: Translate, registry?: Registry, unitLabel?: UnitLabel): string {
+  const word = (id: string) => t('components.ProcessEditor.' + id)
+  return steps.map(step => {
+    if (!('kind' in step)) return operationText(step, t, registry, unitLabel)
+    const test = t('components.ProcessEditor.comparison', {
+      operator: word(step.operator), value: argumentText(step, t, unitLabel),
+    })
+    const text = [word(step.kind), targetText(step.target, t), word('possessive'), step.name, test].filter(Boolean).join(' ')
+    if (step.kind === 'wait') return text
+    const branch = (list: Step[]): string => processText(list, t, registry, unitLabel)
+    return [text, word('then'), branch(step.whenTrue), ...(step.whenFalse.length ? [word('whenFalse'), branch(step.whenFalse)] : [])].join(' ')
+  }).join(word('next'))
 }

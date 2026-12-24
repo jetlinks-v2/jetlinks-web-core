@@ -195,7 +195,7 @@ if (editing) {
       <slot />
       <div v-if="!editing || selected || (loading && initial)" class="timing" :class="{ compact: compactTime }">
         <a-popover placement="bottomLeft" trigger="click" :open="focus === 'timing' && !loading"
-          @open-change="open => open ? edit('timing') : focus === 'timing' && (focus = undefined)">
+          @open-change="(open: boolean) => open ? edit('timing') : focus === 'timing' && (focus = undefined)">
           <button type="button" class="time-summary" :aria-label="label('timing')" :title="!wait ? label('noReading') : undefined" :disabled="disabled && !editing">
             <AIcon type="ClockCircleOutlined" />
             <template v-for="key in durations" :key="key">

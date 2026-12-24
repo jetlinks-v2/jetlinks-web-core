@@ -1,6 +1,26 @@
-import { computed, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, ref, shallowRef, unref, watch, type Ref } from 'vue'
 import { loadCatalogs, groupIssue, matchesCondition, targetReader, targetSetKey, type TriggerObject } from './service'
 import { MAX_NODES, flatten, processAction, readProcess, type Step, type Operation, type Reading, type Control } from './sequence'
+
+/** 按当前语言解析同一份配置的显示名称。展示失败保留原值，保存时另行校验。 */
+export function useTargetLabels<T>(
+  items: Readonly<Ref<T[]>>, locale: Readonly<Ref<string>>,
+  present: (reader: ReturnType<typeof targetReader>, item: T) => Promise<T>,
+  subject?: Readonly<Ref<TriggerObject | undefined>>,
+) {
+  const labels = shallowRef(new Map<T, T>())
+  watch([items, locale, () => subject?.value], async ([list, , target], _, cleanup) => {
+    labels.value = new Map()
+    if (!list.length) return
+    const request = new AbortController()
+    cleanup(() => request.abort())
+    const reader = targetReader(target, request.signal)
+    const rows = await Promise.all(list.map(async item =>
+      [item, await present(reader, item).catch(() => item)] as const))
+    if (!request.signal.aborted) labels.value = new Map(rows)
+  }, { immediate: true })
+  return labels
+}
 
 export interface ProcessValue {
   config?: Record<string, unknown> & { template?: { id?: string }; reliable?: boolean; validForMillis?: number }
@@ -20,7 +40,7 @@ export interface ProcessEditorOptions {
   supported?: Readonly<Ref<boolean>>
   hostReliable?: Readonly<Ref<boolean>>
   /** 仅能保存顺序动作的宿主保持默认关闭。 */
-  conditions?: boolean
+  conditions?: boolean | Readonly<Ref<boolean>>
   templateId?: string
 }
 
@@ -64,7 +84,7 @@ export function useProcessEditor({
   const controls = computed(() => all.value?.filter((step): step is Control => 'kind' in step))
   const remaining = computed(() => MAX_NODES - 2 - (all.value?.length || 0)
     - (controls.value?.filter(step => step.kind === 'wait').length || 0))
-  const editable = computed(() => supported.value && !!blocks.value && (conditions || !controls.value?.length))
+  const editable = computed(() => supported.value && !!blocks.value && (unref(conditions) || !controls.value?.length))
   watch([current, editable], () => { editing.value = undefined }, { flush: 'sync' })
   const reliable = computed(() => current.value?.config?.reliable === true)
   // 能力预览只在目标集合改变时刷新。保存和启用必须独立读取最新声明。
@@ -121,7 +141,7 @@ export function useProcessEditor({
     // 新步骤沿用尾部的草稿位置。只在确认时插入同级组之间，不拆开动作和等待。
     if (before !== undefined && (index !== list.length || !list[before] || followsAction(list[before]))) return
     if (index === list.length && remaining.value < (type === 'wait' || type === 'branch' ? 2 : 1)) return
-    if (!editable.value || editing.value !== undefined || (type !== 'action' && (!conditions || reliable.value))) return
+    if (!editable.value || editing.value !== undefined || (type !== 'action' && (!unref(conditions) || reliable.value))) return
     insertBefore.value = before
     parent.value = list
     kind.value = type
@@ -147,7 +167,7 @@ export function useProcessEditor({
   function apply(operation: Step) {
     const list = parent.value || blocks.value
     if (!list || editing.value === undefined || editing.value > list.length) return
-    if ('kind' in operation && (!conditions || reliable.value)) return
+    if ('kind' in operation && (!unref(conditions) || reliable.value)) return
     const index = insertBefore.value ?? editing.value
     const previous = list[index - 1]
     if (followsAction(operation) && (!previous || 'kind' in previous)) return
@@ -181,34 +201,17 @@ export function useProcessEditor({
   async function validate(read = targetReader(target.value)) {
     if (editing.value !== undefined) return false
     if (!current.value) return true
-    if (!editable.value || !steps.value || !all.value || !controls.value) return false
+    if (!editable.value || !blocks.value || !steps.value || !controls.value) return false
     if (reliable.value && (!hostReliable.value || controls.value.length)) return false
     const group = steps.value
-    const ordered = all.value
-    const tests = controls.value
     try {
       const origin = target.value
       const source = reading.value
-      const [catalogs, reference, checks] = await Promise.all([
-        loadCatalogs(group, read),
-        group.some(step => step.args.some(arg => arg.referenceType)) ? read.references(group) : -1,
-        Promise.all(tests.map(async step => {
-          if (step.kind === 'branch' && !step.whenTrue.length) return 'emptyBranch'
-          if (!matchesCondition(step, await read.conditions(step.target))) return 'invalidCondition'
-        })),
-      ])
+      const { catalogs, issue } = await validateProcess(blocks.value, read, source, reliable.value)
       if (editing.value !== undefined || origin !== target.value || source !== reading.value
-        || group !== steps.value || !supported.value || (reliable.value && !hostReliable.value)) return false
+        || group !== steps.value || !editable.value || (reliable.value && !hostReliable.value)) return false
       preview.value = catalogs
-      const issue = groupIssue(group, catalogs, reading.value, reliable.value)
-      const error = reference >= 0 && (!issue || reference < issue.index - 1)
-        ? { reason: 'missingReference', index: reference + 1, name: group[reference].name } : issue
-      const index = error ? ordered.indexOf(group[error.index - 1]) : Infinity
-      const test = checks.findIndex(Boolean)
-      const position = test < 0 ? Infinity : ordered.indexOf(tests[test])
-      validationIssue.value = position < index
-        ? { reason: checks[test]!, index: position + 1, name: tests[test].name }
-        : error && { ...error, index: index + 1 }
+      validationIssue.value = issue
       return !validationIssue.value
     } catch {
       if (group === steps.value) {
@@ -218,6 +221,32 @@ export function useProcessEditor({
       return false
     }
   }
-  return { blocks, parent, kind, insertBefore, conditions, remaining, begin, editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
+  return { blocks, parent, kind, insertBefore, get conditions() { return unref(conditions) }, remaining, begin, editing, pending, incomplete, dirty, finishEditing, current, steps, supported, editable, target, reading, apply, move, remove, validate,
     reliable, canSubmitReliably, issue, validationIssue, checking, setReliable, setValidity }
+}
+
+/** 编辑保存与后台启用均按执行顺序复核成员、引用和条件。每次检查使用独立的读取上下文。 */
+export async function validateProcess(steps: Step[], read: ReturnType<typeof targetReader>, reading?: Reading, reliable = false) {
+  const ordered = flatten(steps)
+  const group = ordered.filter((step): step is Operation => !('kind' in step))
+  const tests = ordered.filter((step): step is Control => 'kind' in step)
+  if (reliable && tests.length) return { issue: { reason: 'noLiveRecovery' }, catalogs: undefined }
+  const [catalogs, reference, checks] = await Promise.all([
+    loadCatalogs(group, read),
+    group.some(step => step.args.some(arg => arg.referenceType)) ? read.references(group) : -1,
+    Promise.all(tests.map(async step => {
+      if (step.kind === 'branch' && !step.whenTrue.length) return 'emptyBranch'
+      if (!matchesCondition(step, await read.conditions(step.target))) return 'invalidCondition'
+    })),
+  ])
+  const issue = groupIssue(group, catalogs, reading, reliable)
+  const error = reference >= 0 && (!issue || reference < issue.index - 1)
+    ? { reason: 'missingReference', index: reference + 1, name: group[reference].name } : issue
+  const index = error ? ordered.indexOf(group[error.index - 1]) : Infinity
+  const test = checks.findIndex(Boolean)
+  const position = test < 0 ? Infinity : ordered.indexOf(tests[test])
+  const issueAtStep = position < index
+    ? { reason: checks[test]!, index: position + 1, name: tests[test].name }
+    : error && { ...error, index: index + 1 }
+  return { catalogs, issue: issueAtStep }
 }

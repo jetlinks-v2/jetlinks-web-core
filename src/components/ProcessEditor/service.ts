@@ -8,11 +8,14 @@ import { isEqual } from 'lodash-es'
 import { comparisonOperators, requiredInput, scalarLabel, inputField, matchesValue, matchesOperation, operationOptions, type Option } from './catalog'
 import { SUBJECT, subjectKey, targetSpec, type Reading, type Operation, type OperationTarget, type Control, type Step } from './sequence'
 
+export type TargetPurpose = 'action' | 'current' | 'reading'
+
 /** 从可用终点反向标记起点。每层只接纳上一层可达的类型，环路不会扩大可选范围。 */
-export function targetScope(types: ObjectCandidate[], purpose: 'action' | 'reading') {
+export function targetScope(types: ObjectCandidate[], purpose: TargetPurpose) {
   const scope = new Map<string, ObjectCandidate & { distance: number; rootOnly?: boolean }>()
   for (const type of types) {
-    const available = purpose === 'action' ? type.automatable || type.instanceActions : type.readings
+    const available = purpose === 'action' ? type.automatable || type.instanceActions
+      : type.readings || (purpose === 'current' && type.instanceReadings)
     if (available) scope.set(type.id, { ...type, distance: 0 })
   }
   for (let distance = 1; distance <= OBJECT_SELECTION_MAX_STEPS; distance++) {
