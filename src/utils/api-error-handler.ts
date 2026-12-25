@@ -143,13 +143,13 @@ export function handleVerifyAndRetry(err: any): Promise<any> {
     return Promise.reject(new Error('no request instance'))
   }
   return openVerifyDialog(verifyResult).then((payload) => {
-    if (!payload) return Promise.reject(new Error('verify_canceled'))
+    if (!payload || payload.key !== verifyResult.key) return Promise.reject(new Error('verify_canceled'))
     if (!failedConfig) return Promise.reject(err)
     if (!payload.disposable) {
       useVerifyStore().setCache(payload.key, payload.token)
       verifyHeadersCache = { key: payload.key, token: payload.token }
     }
     const headers = { ...(failedConfig.headers || {}), 'x-verify-key': payload.key, 'x-verify-token': payload.token }
-    return doRetry(request, { ...failedConfig, headers })
+    return doRetry(request, { ...failedConfig, headers, verifyRetry: true })
   })
 }

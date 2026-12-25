@@ -40,6 +40,8 @@ type PackageRequestConfig = Record<string, any> & {
   headers?: Record<string, any>
   /** false 跳过项目会话，entry 仅采用入口项目码并隔离会话和核验凭据。 */
   projectContext?: false | 'entry'
+  /** 统一核验已为本次重试写入请求头，不再应用历史核验缓存。 */
+  verifyRetry?: boolean
   /** 入口身份确认请求不使用尚未确认的路径作为租户域名。 */
   tenantDomain?: false
   applicationScope?: MenuApplicationScope
@@ -72,7 +74,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
 
   const headers = config.headers || {}
   config.headers = headers
-  const cache = getVerifyHeadersCache()
+  const cache = config.verifyRetry ? null : getVerifyHeadersCache()
   const contextMode = config.projectContext
   const entryOnly = contextMode === 'entry'
   const projectContext = entryOnly || contextMode === false ? undefined : getProjectContext()
@@ -110,7 +112,8 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
 
   // 入口请求与路由写法无关。公共验证码等旧调用仍按原规则隔离项目登录页的会话。
   if (entryOnly || (contextMode === false && isProjectLoginEntry())) {
-    const authHeaders = [TOKEN_KEY.toLowerCase(), 'x-verify-key', 'x-verify-token']
+    const authHeaders = [TOKEN_KEY.toLowerCase()]
+    if (!config.verifyRetry) authHeaders.push('x-verify-key', 'x-verify-token')
     for (const key of Object.keys(headers)) {
       if (authHeaders.includes(key.toLowerCase())) delete headers[key]
     }

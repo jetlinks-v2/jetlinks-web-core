@@ -37,7 +37,7 @@ const unauthorized = config => new axios.AxiosError('Unauthorized', 'ERR_BAD_REQ
 })
 
 // 执行生产 router、退出 API、存储和 Axios 拦截器；仅隔离无关模块、浏览器与网络。
-const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false, coldStart = false } = {}) => {
+const fixture = (t, { vue = Vue, environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false, coldStart = false } = {}) => {
   let location
   const navigations = []
   const tokensAtNavigation = []
@@ -85,7 +85,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const menu = { initialized: true, hasRouteMenu: () => true }
   const environmentConfig = { VITE_APP_ENVIRONMENT: environment, VITE_APP_RUNTIME_SCOPE: scope, BASE_URL: base }
   const dependencies = {
-    vue: Vue, pinia: Pinia, axios, rxjs: Rxjs, 'lodash-es': { isFunction, isObject },
+    vue, pinia: Pinia, axios, rxjs: Rxjs, 'lodash-es': { isFunction, isObject },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': {
       ...VueRouter,
@@ -795,6 +795,53 @@ for (const [name, path, domain, options, route = '/login'] of [
       assert.equal(headers.get(tokenKey), undefined)
       assert.equal(headers.get('x-verify-key'), undefined)
       assert.equal(headers.get('x-verify-token'), undefined)
+    }
+    await delay(0)
+  })
+}
+
+for (const [environment, path, domain] of [
+  ['cloud', '/#/login', undefined],
+  ['saas', `/${projectCode}/#/login`, projectCode],
+  ['saas', `/${projectCode}/#/login/`, projectCode],
+]) {
+  test(`identity login keeps only the current captcha proof on retry at ${path}`, async t => {
+    const previous = globalThis.document
+    t.after(() => { globalThis.document = previous })
+    const vue = {
+      ...Vue,
+      createApp: ({ render }) => ({
+        use() { return this },
+        mount() {
+          const { verifyResult, onSuccess } = render().props
+          onSuccess({ ...verifyResult, token: 'current-proof' })
+        },
+        unmount() {},
+      }),
+    }
+    const f = fixture(t, { vue, environment, href: 'http://localhost:9100' + path })
+    await f.router.push(f.window.location.hash.slice(1))
+    globalThis.document = { createElement: () => ({ remove() {} }), body: { appendChild() {} } }
+    f.storage.setItem(tokenKey, 'old-session')
+    f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'old-key', token: 'old-proof' }))
+    const sent = []
+    f.client.defaults.adapter = async config => {
+      sent.push(config.headers.toJSON())
+      if (sent.length === 1) {
+        throw new axios.AxiosError('verify required', 'ERR_BAD_REQUEST', config, null, {
+          config, status: 403, headers: {},
+          data: { code: 'verify.required', result: { key: 'current-key', type: 'captcha', disposable: true } },
+        })
+      }
+      return success(config)
+    }
+    await f.api.identityRequest({ provider: 'email' })
+    await f.api.getIdentityProviders()
+    assert.deepEqual(sent.map(h => h['x-verify-key']), [undefined, 'current-key', undefined])
+    assert.deepEqual(sent.map(h => h['x-verify-token']), [undefined, 'current-proof', undefined])
+    for (const headers of sent) {
+      assert.equal(headers[tokenKey], undefined)
+      assert.equal(headers['X-Tenant-Domain'], domain)
     }
     await delay(0)
   })
