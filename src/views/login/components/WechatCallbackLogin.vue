@@ -12,14 +12,23 @@
 <script setup lang="ts">
 import globalI18n from '@jetlinks-web-core/locales'
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { notifyApplicationLoginResult } from '@jetlinks-web-core/api/login'
+import { captureProjectStorageTokens } from '@jetlinks-web-core/utils/application-access'
 import { useLoginSuccess } from '../hooks/useLoginSuccess'
+import {
+  captureLoginWriteTargetSnapshot,
+  hasLoginWriteTargetChanged,
+  resolveLoginWriteTargets,
+} from '../utils/redirect'
 
 const callbackLoginLoading = ref(false)
+let unmounted = false
 const statusText = computed(() => callbackLoginLoading.value ? globalI18n.global.t('SaasManager.generated.60509ff13809') : globalI18n.global.t('SaasManager.generated.76a6ea50ebb9'))
-const { handleLoginSuccess } = useLoginSuccess()
+const { handleLoginSuccess } = useLoginSuccess({
+  shouldContinue: () => !unmounted,
+})
 
 const resolveUrlParams = () => {
   const params = new URLSearchParams()
@@ -66,9 +75,17 @@ const handleWechatCallbackLogin = async () => {
     return
   }
 
+  const writeTargets = resolveLoginWriteTargets()
+  const writeTargetSnapshot = captureLoginWriteTargetSnapshot(writeTargets)
+  const initialTargetTokens = typeof captureProjectStorageTokens === 'function'
+    ? captureProjectStorageTokens()
+    : undefined
   callbackLoginLoading.value = true
   try {
     const response = await notifyApplicationLoginResult(appId, code)
+    if (unmounted || hasLoginWriteTargetChanged(writeTargets, writeTargetSnapshot)) {
+      return
+    }
     const result = response.result
 
     if (!result?.token) {
@@ -82,17 +99,28 @@ const handleWechatCallbackLogin = async () => {
     }
 
     localStorage.removeItem('wechatAppId')
-    await handleLoginSuccess(result.token)
+    await handleLoginSuccess(result.token, {
+      writeTargets,
+      writeTargetSnapshot,
+      initialTargetTokens,
+    })
   } catch (error: any) {
+    if (unmounted) return
     console.error('Wechat callback login failed:', error)
     onlyMessage(error?.message || globalI18n.global.t('SaasManager.generated.5f69d92886f9'), 'error')
   } finally {
-    callbackLoginLoading.value = false
+    if (!unmounted) {
+      callbackLoginLoading.value = false
+    }
   }
 }
 
 onMounted(() => {
   handleWechatCallbackLogin()
+})
+
+onUnmounted(() => {
+  unmounted = true
 })
 </script>
 

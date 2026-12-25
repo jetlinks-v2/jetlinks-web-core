@@ -298,3 +298,35 @@ test('a login handled in the current tab updates its session without reloading',
   assert.equal(f.reloads, 0)
   assert.equal(f.store.userInfo.username, 'test-member')
 })
+
+test('a logged-out tab does not reload when another tab writes a new credential', t => {
+  const f = fixture(t)
+  f.setToken(undefined)
+  f.store.init()
+  f.setToken('new-tab-token')
+  f.storageChanged()
+  assert.equal(f.reloads, 0)
+})
+
+test('same-account relogin updates the session token snapshot without triggering spurious reloads', t => {
+  const f = fixture(t)
+  f.setToken('refreshed-token')
+  f.store.syncSessionToken()
+  assert.equal(f.store.isCurrentSession(), true)
+  f.storageChanged()
+  assert.equal(f.reloads, 0)
+})
+
+test('patchUserInfo updates profile only for the current session and never rebinds a newer token to stale user info', t => {
+  const f = fixture(t)
+  f.store.setUserInfo(profile('user-a', 'alice').result)
+  assert.equal(f.store.isCurrentSession(), true)
+  assert.equal(f.store.patchUserInfo({ name: 'Alice Updated' }), true)
+  assert.equal(f.store.userInfo.name, 'Alice Updated')
+
+  f.setToken('token-b')
+  assert.equal(f.store.isCurrentSession(), false)
+  assert.equal(f.store.patchUserInfo({ name: 'Late Alice' }), false)
+  assert.equal(f.store.isCurrentSession(), false)
+  assert.equal(f.store.userInfo.name, 'Alice Updated')
+})

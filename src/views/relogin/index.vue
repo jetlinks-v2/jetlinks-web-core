@@ -31,9 +31,14 @@
             :logo="layout?.logo"
             :title="layout?.title"
             :bindings="[]"
+            :session-bound="sessionSnapshot.bound"
+            :expected-token="sessionSnapshot.expectedToken"
+            :expected-user-id="sessionSnapshot.expectedUserId"
             v-model:loading="loading"
             type="relogin"
             @submit="handleSuccess"
+            @switch-account="handleSwitchAccount"
+            @cancel="onCancel"
           />
         </div>
       </div>
@@ -58,26 +63,36 @@ const loading = ref(false)
 const $t = i18n.global.t
 
 const visible = ref(false);
-let resolvePromise: ((result: boolean | null) => void) | null = null;
+const sessionSnapshot = ref<{ bound: boolean; expectedToken?: string; expectedUserId?: string }>({ bound: false });
+let resolvePromise: ((result: boolean | 'switched' | null) => void) | null = null;
 const onCancel = () => {
   handleClose()
 }
-const handleClose = (result: boolean | null = null) => {
+const handleClose = (result: boolean | 'switched' | null = null) => {
   visible.value = false;
   if (resolvePromise) {
     resolvePromise(result); // 传递登录结果
     resolvePromise = null;
   }
 };
-const open = () => {
+const open = (session?: { expiredToken?: string; expectedUserId?: string }) => {
+  sessionSnapshot.value = {
+    bound: Boolean(session),
+    expectedToken: session?.expiredToken,
+    expectedUserId: session?.expectedUserId,
+  };
   visible.value = true;
-  return new Promise<boolean | null>((resolve) => {
+  return new Promise<boolean | 'switched' | null>((resolve) => {
     resolvePromise = resolve;
   });
 };
 
 const handleSuccess = () => {
   handleClose(true);
+};
+
+const handleSwitchAccount = () => {
+  handleClose('switched');
 };
 
 defineExpose({ open })

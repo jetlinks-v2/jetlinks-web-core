@@ -1,13 +1,18 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { tokenStatus } from './tokenPresentation'
 import { useRequest } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import i18n from '@jetlinks-web-core/locales'
 import { getCreatedPersonalTokens_api, deletePersonalToken_api } from '@jetlinks-web-core/api/account/center'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { createAccountSessionGuard } from '../../sessionGuard'
 import type { PersonalToken, TokenDialogMode, TokenFormData } from './types'
 
 /** 令牌列表、弹窗模式与保存后反馈；沿用现有查询和删除接口。 */
 export const usePersonalToken = () => {
+  const user = useUserStore()
+  let disposed = false
+  onScopeDispose(() => { disposed = true })
   const tokenList = ref<PersonalToken[]>([])
   const dialogVisible = ref(false)
   const dialogMode = ref<TokenDialogMode>('add')
@@ -64,14 +69,19 @@ export const usePersonalToken = () => {
   /** 撤销仍使用已有删除接口；失败保留原列表，避免重复提交同一操作。 */
   const handleDelete = async (token: PersonalToken) => {
     if (deleting.value) return
+    const session = createAccountSessionGuard(user, () => disposed)
+    if (!session.isSessionValid()) return
     deleting.value = token.id
     deleteError.value = false
     try {
-      const response = await deletePersonalToken_api(token.id)
+      const response = session.expectedToken !== undefined
+        ? await deletePersonalToken_api(token.id, { expectedToken: session.expectedToken })
+        : await deletePersonalToken_api(token.id)
+      if (!session.isSessionValid()) return
       if (response.success === false || (response.success !== true && response.status !== 200)) throw new Error('Token revocation failed')
       reload()
       onlyMessage(i18n.global.t('PersonalCenter.tokenRevoked', { name: token.name || '' }))
-    } catch { deleteError.value = true }
+    } catch { if (session.isSessionValid()) deleteError.value = true }
     finally { deleting.value = '' }
   }
 

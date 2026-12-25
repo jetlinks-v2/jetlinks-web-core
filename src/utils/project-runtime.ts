@@ -13,6 +13,9 @@ import {
   APPLICATION_SCOPE_QUERY_KEY,
   createApplicationRuntimeHref,
   getRouteQueryParam,
+  isProjectApplicationScope,
+  normalizeApplicationScope,
+  readStoredApplicationScope,
   resolveApplicationRuntimeEntry,
 } from './application-scope'
 
@@ -89,17 +92,47 @@ export const getProjectRuntimeConfig = (): ProjectRuntimeConfig => {
 
 export const getProjectCodeFromLocation = () => getProjectRuntimeConfig().projectCode
 
-/** 旧单段应用链接与项目共用路径，显式 Scope 和已有项目 ID、域名的入口无须再匹配。 */
+const normalizeBaseEntryPathname = (pathname: string) => (
+  pathname.replace(/\/index\.html$/i, '').replace(/\/+$/, '')
+)
+
+/** 旧单段应用链接与项目共用路径，显式 Scope、私有化安装目录和已有项目 ID、域名的入口无须再匹配。 */
 export const getLegacyApplicationPathCode = () => {
   const code = getProjectCodeFromPathnameLocation()
   if (!code || getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY) !== null) return ''
+  // 私有化非根安装目录（含 /iot、/iot/、/iot/index.html）绝不能误识别为旧单段应用 ID；根部署 BASE_URL=/ 的裸应用入口保留兼容。
+  const { basePath } = getProjectRuntimeConfig()
+  if (
+    isPrivateDeployment()
+    && basePath !== '/'
+    && normalizeBaseEntryPathname(window.location.pathname) === normalizeBaseEntryPathname(basePath)
+  ) {
+    return ''
+  }
   const project = getProjectStorage(code)
   return project?.id && project.domain === code && !project.scope ? '' : code
 }
 
+/** 私有化根目录部署（scope=auto, BASE_URL=/）下携带显式应用 Scope（如旧单段链接重定向后的 ?applicationScope=alpha）时保留应用运行态。 */
+const hasPrivateExplicitApplicationScope = () => {
+  if (!isPrivateDeployment() || isSubApp) return false
+  const { scope } = getProjectRuntimeConfig()
+  if (scope === 'tenant') return false
+  const queryScope = getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY)
+  if (queryScope !== null) {
+    const normalized = normalizeApplicationScope(queryScope)
+    return Boolean(normalized) && !isProjectApplicationScope(normalized)
+  }
+  const stored = readStoredApplicationScope(window.location)
+  return Boolean(stored) && !isProjectApplicationScope(stored)
+}
+
 export const isProjectRuntime = () => {
   const { fixedProject, projectCode } = getProjectRuntimeConfig()
-  return (fixedProject && isPrivateDeployment()) || !!projectCode || !!getApplicationIdFromLocation()
+  return (fixedProject && isPrivateDeployment())
+    || !!projectCode
+    || !!getApplicationIdFromLocation()
+    || hasPrivateExplicitApplicationScope()
 }
 
 /** 默认租户导航仅属于云运营端主入口，不扩散到项目、应用或嵌入式运行态。 */

@@ -27,7 +27,7 @@ const source = [
 ].join('\n')
 const contextKey = '__personalCenterFlowTest'
 const stubs = {
-  '@jetlinks-web/constants': 'export const BASE_API="/api"',
+  '@jetlinks-web/constants': 'export const BASE_API="/api";export const TOKEN_KEY="X-Access-Token"',
   '@jetlinks-web/core': 'export const request={}',
   '@jetlinks-web-core/assets/notice': 'export const DingTalk="";export const WeixinCorp="";export const Telegram="/assets/telegram.png"',
   '@jetlinks-web-core/assets/apply': 'export const InternalStandalone="";export const ThirdParty=""',

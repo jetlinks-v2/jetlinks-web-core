@@ -55,7 +55,7 @@ export const createLoginNavigationHref = ({
       return `${_origin}${createProjectPathRuntimeHref(runtimeConfig.projectCode, `${loginPath}?${loginQuery}`)}`
     }
 
-    if (runtimeConfig.fixedProject) {
+    if (isPrivateDeployment() || runtimeConfig.fixedProject) {
       return `${_origin}${runtimeConfig.basePath}#${loginPath}?${loginQuery}`
     }
 

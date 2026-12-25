@@ -136,9 +136,16 @@ defineOptions({ name: 'LoginRight' })
 
 type SsoBinding = { id: string; name?: string; provider: string; logoUrl?: string }
 const props = withDefaults(defineProps<{
-  loading?: boolean; logo?: string; title?: string; bindings?: SsoBinding[]; type?: string
-}>(), { loading: false, logo: '', title: '', bindings: () => [], type: 'login' })
-const emit = defineEmits<{ submit: []; 'update:loading': [loading: boolean] }>()
+  loading?: boolean
+  logo?: string
+  title?: string
+  bindings?: SsoBinding[]
+  type?: string
+  sessionBound?: boolean
+  expectedToken?: string
+  expectedUserId?: string
+}>(), { loading: false, logo: '', title: '', bindings: () => [], type: 'login', sessionBound: false })
+const emit = defineEmits<{ submit: []; 'switch-account': []; cancel: []; 'update:loading': [loading: boolean] }>()
 const logoImage = resolvePublicAssetUrl('images/login/logo.png')
 const { moreVisible, formData, loading, url, showCode, getVerifyCode, submit, handleClickOther } = useReloginForm(props, emit)
 </script>

@@ -18,14 +18,29 @@ export const login = (data: any) => request.post('/authorize/login', data, login
  * 无当前会话时直接完成本地退出；注销请求期间暂缓并发 401 回跳。
  */
 export const logout = async () => {
-  if (!getToken()) return { success: true }
+  const currentToken = getToken()
+  if (!currentToken) return { success: true }
 
   const complete = beginLogoutRequest()
   try {
-    const response = await request.get('/user-token/reset', undefined, { orgScope: false })
-    complete(response.success === true)
-    return response
+    const response = await request.get('/user-token/reset', undefined, {
+      orgScope: false,
+      expectedToken: currentToken,
+      allowSameAccountReloginReplay: false,
+    })
+    const latestToken = getToken()
+    // 注销请求期间若其他标签页已写入新凭证，不得再用旧注销结果清理新会话。
+    const sessionChanged = Boolean(latestToken && latestToken !== currentToken)
+    complete(!sessionChanged && response.success === true)
+    return sessionChanged ? { success: false } : response
   } catch (error) {
+    const latestToken = getToken()
+    const sessionChanged = Boolean(latestToken && latestToken !== currentToken)
+    // 注销请求期间若其他标签页已写入新凭证，忽略旧注销的 401/取消异常，不抛错也不清理新会话。
+    if (sessionChanged) {
+      complete(false)
+      return { success: false }
+    }
     // 注销时服务端会话已经结束，不能让并发 401 恢复退出前页面。
     if ((error as { response?: { status?: number } } | null)?.response?.status === 401) {
       complete(true)
@@ -156,8 +171,8 @@ export interface IdentityConfirmParams extends IdentityResponseResult {
 /**
  * 获取登录方式
  */
-export const getIdentityProviders = () =>
-  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, loginRequestConfig)
+export const getIdentityProviders = (options?: { signal?: AbortSignal }) =>
+  userIdentityRequest.get<IdentityProvider[]>(`/providers?loginOnly=true`, {}, { ...loginRequestConfig, ...options })
 
 /**
  * 验证邮箱或者手机号等

@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url)
 const entry = fileURLToPath(new URL('./useContactInfo.ts', import.meta.url))
 const contextKey = '__jetlinksContactInfoTestContext'
 const sources = {
+  '@jetlinks-web/constants': 'export const TOKEN_KEY = "X-Access-Token"',
   '@jetlinks-web-core/store': 'export const useUserStore = () => context.user',
   '@jetlinks-web-core/api/account/center': 'export const updateMeInfo_api = data => context.update(data)',
   '@jetlinks-web/utils': 'export const onlyMessage = (...args) => context.messages.push(args)',

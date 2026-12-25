@@ -14,6 +14,8 @@ export const PROJECT_APPLICATION_SCOPE = '__jetlinks_project__'
 const APPLICATION_SCOPE_STORAGE_KEY = 'jetlinks-web:application-scope'
 const APPLICATION_SCOPE_ENTRY_KEY = `${APPLICATION_SCOPE_STORAGE_KEY}:entry`
 
+let memoryApplicationScope: { pathname?: string; scope: string } | undefined
+
 type ApplicationIdentity = {
   id: string
 }
@@ -34,7 +36,7 @@ export class ApplicationEntryUnavailableError extends Error {
   }
 }
 
-const normalizeApplicationScope = (value: unknown) => typeof value === 'string'
+export const normalizeApplicationScope = (value: unknown) => typeof value === 'string'
   ? value.trim().replace(/^(business_application:)+/, '')
   : ''
 
@@ -201,6 +203,30 @@ export const normalizeApplicationBaseUrl = (
   baseUrl = window.location.origin,
 ) => trimUrlEnd(resolveApplicationAccessUrl(target, applicationCode, baseUrl))
 
+/** 只读读取当前标签页缓存的应用 Scope，不修改 sessionStorage。 */
+export const readStoredApplicationScope = (
+  location: RouteQueryLocation = window.location,
+  storage: ApplicationScopeStorage = window.sessionStorage,
+) => {
+  try {
+    if (location.pathname !== undefined
+      && storage.getItem(APPLICATION_SCOPE_ENTRY_KEY) !== location.pathname) {
+      if (memoryApplicationScope && memoryApplicationScope.pathname === location.pathname) {
+        return memoryApplicationScope.scope || undefined
+      }
+      return undefined
+    }
+    const stored = normalizeApplicationScope(storage.getItem(APPLICATION_SCOPE_STORAGE_KEY))
+    if (stored) return stored
+  } catch {
+    // ignore
+  }
+  if (memoryApplicationScope && (location.pathname === undefined || memoryApplicationScope.pathname === location.pathname)) {
+    return memoryApplicationScope.scope || undefined
+  }
+  return undefined
+}
+
 /**
  * Resolve the application menu scope for the current browser tab.
  *
@@ -222,9 +248,7 @@ export const getApplicationScopeFromLocation = (
   const applicationId = getApplicationIdFromPathname(location.pathname || '')
   if (applicationId) return applicationId
 
-  if (location.pathname !== undefined
-    && storage.getItem(APPLICATION_SCOPE_ENTRY_KEY) !== location.pathname) return undefined
-  return normalizeApplicationScope(storage.getItem(APPLICATION_SCOPE_STORAGE_KEY)) || undefined
+  return readStoredApplicationScope(location, storage)
 }
 
 /** Resolve one entry identity for all consumers; explicit project intent overrides SaaS storage. */
@@ -321,20 +345,34 @@ export const resolveMenuApplicationScope = (
  * Persist the active application for this browser tab only.
  *
  * Bind the cache to its pathname; URLs and SaaS entry storage remain the entry identity.
+ * 返回是否成功写入 sessionStorage；写入失败时保留同文档内存兜底，供调用方按需规范化 URL。
  */
 export const setApplicationScope = (
   applicationId?: string,
   storage: ApplicationScopeStorage = window.sessionStorage,
   location: RouteQueryLocation | undefined = typeof window === 'undefined' ? undefined : window.location,
-) => {
+): boolean => {
   const normalizedId = normalizeApplicationScope(applicationId)
-  if (normalizedId) {
-    storage.setItem(APPLICATION_SCOPE_STORAGE_KEY, normalizedId)
-    if (location?.pathname !== undefined) storage.setItem(APPLICATION_SCOPE_ENTRY_KEY, location.pathname)
-    return
+  if (!normalizedId) {
+    memoryApplicationScope = undefined
   }
-  storage.removeItem(APPLICATION_SCOPE_STORAGE_KEY)
-  storage.removeItem(APPLICATION_SCOPE_ENTRY_KEY)
+  try {
+    if (normalizedId) {
+      storage.setItem(APPLICATION_SCOPE_STORAGE_KEY, normalizedId)
+      if (location?.pathname !== undefined) storage.setItem(APPLICATION_SCOPE_ENTRY_KEY, location.pathname)
+      memoryApplicationScope = undefined
+      return true
+    }
+    storage.removeItem(APPLICATION_SCOPE_STORAGE_KEY)
+    storage.removeItem(APPLICATION_SCOPE_ENTRY_KEY)
+    return true
+  } catch {
+    // sessionStorage 配额耗尽或受限时保留同文档按路径绑定的内存兜底，避免丢弃 X-Asset-Scope。
+    if (normalizedId) {
+      memoryApplicationScope = { pathname: location?.pathname, scope: normalizedId }
+    }
+    return false
+  }
 }
 
 /** 私有化安装目录固定，只有此时需要通过 hash 查询参数携带应用身份。 */

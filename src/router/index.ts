@@ -32,6 +32,7 @@ import {
   createCurrentRuntimeHref,
   getApplicationIdFromLocation,
   getProjectCodeFromLocation,
+  getProjectIdFromPathname,
   getProjectRuntimeConfig,
   redirectLegacyProjectHash,
   isProjectRuntime,
@@ -41,12 +42,17 @@ import {
 import {
   ApplicationEntryUnavailableError,
   APPLICATION_SCOPE_QUERY_KEY,
+  deleteRouteQueryParam,
   getRouteQueryParam,
   isProjectApplicationScope,
   preserveApplicationScopeQuery,
   setApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
-import { getProjectStorage, removeProjectStorage } from '@jetlinks-web-core/utils/project-storage'
+import {
+  getProjectStorage,
+  isProjectStorageEnabled,
+  removeProjectStorage,
+} from '@jetlinks-web-core/utils/project-storage'
 import { useRouteLoadingStore } from '@jetlinks-web-core/store/route-loading'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
@@ -66,6 +72,12 @@ import {
   type LoginNavigationReason,
 } from './login-navigation'
 import { completeLoginNavigation, requestLoginNavigation } from './login-transition'
+import {
+  LOGOUT_AUTH_QUERY_KEYS,
+  markLogoutEntryConsumed,
+  resetLogoutLoginEntryConsumed,
+} from './login-session'
+import { clearNonScanRootToken } from '@jetlinks-web-core/utils/application-sso'
 import { FORBIDDEN_PATH, NO_MENU_REASON, forbiddenLocation } from './forbidden'
 import { showResourceLoadErrorDialog } from '@jetlinks-web-core/utils/resource-load-error'
 
@@ -278,8 +290,8 @@ const checkLoginSession = async (token: string, next: NavigationGuardNext) => {
   const currentToken = getToken()
   if (expired && token === currentToken) {
     clearVerifyCacheState()
-    resetSessionStores()
     removeToken()
+    resetSessionStores()
     return next()
   }
   resetRouteStartupState()
@@ -301,10 +313,18 @@ function redirectExpiredInitialSession(to: RouteLocationNormalized, next: Naviga
   if (!session?.expired || session.to !== to || session.token !== getToken()) return false
 
   rememberExpiredRoute(to)
-  resetSessionStores()
   removeToken()
+  resetSessionStores()
   next({ name: 'Login', query: { redirect: to.fullPath }, replace: true })
   return true
+}
+
+// 追踪最新一次全局路由守卫代次，防止已被新导航（如私有化同文档切应用）取代的旧守卫在迟到失败时把页面导向 403。
+let activeNavigationId = 0
+
+const getRuntimeScopeKey = () => {
+  const entry = getApplicationRuntimeEntry()
+  return entry.type === 'application' ? `app:${entry.applicationId}` : 'project'
 }
 
 /**
@@ -314,11 +334,21 @@ const getRoutesByServer = async (
   to: RouteLocationNormalized,
   next: NavigationGuardNext,
   loginRedirect: boolean,
+  isCurrentNavigation: () => boolean = () => true,
 ) => {
+  const startScopeKey = getRuntimeScopeKey()
   try {
     const skipMenu = shouldSkipMenuFetch(to)
     const hasAddedMenuRoutes = await ensureMenuRoutes(router, skipMenu)
+    if (!isCurrentNavigation()) {
+      next(false)
+      return
+    }
     if (redirectExpiredInitialSession(to, next)) return
+    if (getRuntimeScopeKey() !== startScopeKey) {
+      next(false)
+      return
+    }
     const menu = useMenuStore()
     if (hasTenantEntry && !skipMenu && menu.initialized && shouldUseDefaultEntry(to, menu)) {
       const path = menu.defaultEntryPath
@@ -347,7 +377,15 @@ const getRoutesByServer = async (
 
     next()
   } catch (error) {
+    if (!isCurrentNavigation()) {
+      next(false)
+      return
+    }
     if (redirectExpiredInitialSession(to, next)) return
+    if (getRuntimeScopeKey() !== startScopeKey) {
+      next(false)
+      return
+    }
     console.error('[Router] 获取服务端路由失败:', error)
     if (handleApplicationStartupError(error, to, next)) return
     if (hasTenantEntry && !isPublicRoute(to) && to.path !== NOT_FOUND_PATH) {
@@ -359,13 +397,25 @@ const getRoutesByServer = async (
 }
 
 /** 只在带无菜单原因的错误页冷启动时复核。普通 403 不再触发曾失败的应用准入。 */
-const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGuardNext) => {
+const enterNoMenuResult = async (
+  to: RouteLocationNormalized,
+  next: NavigationGuardNext,
+  isCurrentNavigation: () => boolean = () => true,
+) => {
   const menu = useMenuStore()
   try {
     if (!menu.initialized) {
       await bootstrapSession(false, hasPlatformEntry)
+      if (!isCurrentNavigation()) {
+        next(false)
+        return
+      }
       if (redirectExpiredInitialSession(to, next)) return
       await ensureMenuRoutes(router, false)
+      if (!isCurrentNavigation()) {
+        next(false)
+        return
+      }
       if (redirectExpiredInitialSession(to, next)) return
     }
     const entryPath = menu.defaultEntryPath || menu.firstMenuPath
@@ -378,6 +428,10 @@ const enterNoMenuResult = async (to: RouteLocationNormalized, next: NavigationGu
       next(forbiddenLocation(to.query))
     }
   } catch (error) {
+    if (!isCurrentNavigation()) {
+      next(false)
+      return
+    }
     if (redirectExpiredInitialSession(to, next)) return
     console.error('[Router] 无菜单状态复核失败:', error)
     next(forbiddenLocation(to.query))
@@ -392,6 +446,8 @@ const needsSessionDocument = (to: RouteLocationNormalized) =>
 
 // ============ 全局守卫 ============
 router.beforeEach((to, from, next) => {
+  const navigationId = ++activeNavigationId
+  const isCurrentNavigation = () => navigationId === activeNavigationId
   loginCheck?.abort()
   loginCheck = undefined
   initialTenantSession = undefined
@@ -473,7 +529,7 @@ router.beforeEach((to, from, next) => {
     return
   }
   if (token && isForbiddenRoute(to)) {
-    if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next)
+    if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next, isCurrentNavigation)
     next()
     return
   }
@@ -486,8 +542,8 @@ router.beforeEach((to, from, next) => {
       const { loginMode } = to.query
       if (Array.isArray(loginMode) ? loginMode.includes('register') : loginMode === 'register') {
         clearLoginRedirect()
-        resetSessionStores()
         removeToken()
+        resetSessionStores()
         next()
         return
       }
@@ -495,6 +551,10 @@ router.beforeEach((to, from, next) => {
     } else {
       bootstrapSession(!shouldSkipMenuFetch(to), hasPlatformEntry)
         .then(redirected => {
+          if (!isCurrentNavigation()) {
+            next(false)
+            return
+          }
           if (redirectExpiredInitialSession(to, next)) return
           if (redirected) {
             routeLoading.finish()
@@ -518,9 +578,13 @@ router.beforeEach((to, from, next) => {
           }
 
           if (!isPublicRoute(to)) void ensureSystemBulletinSubscription(token)
-          getRoutesByServer(to, next, !!loginRedirect)
+          getRoutesByServer(to, next, !!loginRedirect, isCurrentNavigation)
         })
         .catch(error => {
+          if (!isCurrentNavigation()) {
+            next(false)
+            return
+          }
           if (redirectExpiredInitialSession(to, next)) return
           console.error('[Router] 初始化会话失败:', error)
           if (error instanceof DefaultApplicationEntryError) {
@@ -535,7 +599,7 @@ router.beforeEach((to, from, next) => {
           }
 
           // 初始化接口失败不代表页面无权限；继续加载菜单，让根路由仍可按实际菜单重定向。
-          getRoutesByServer(to, next, !!loginRedirect)
+          getRoutesByServer(to, next, !!loginRedirect, isCurrentNavigation)
         })
     }
   } else {
@@ -571,7 +635,8 @@ router.onError((error, to) => {
 
 
 export interface JumpLoginOptions {
-  expiredToken?: string
+  /** 触发时的凭证快照：字符串表示原 token，null 表示显式捕获到无凭证状态，省略则在调用时读取当前凭证。 */
+  expiredToken?: string | null
   reason?: LoginNavigationReason
   destination?: 'source-page'
 }
@@ -580,8 +645,14 @@ const navigateToSourcePageOrLogin = (loginPath: string) => {
   const { location, history } = window
   const source = resolveLoginSourcePage(localStorage.getItem('pFrom'))
   if (!source) {
+    // 本地已完成当前入口的会话清理，落地同入口登录页时不再重复删除期间写入的新凭证。
+    // 若当前地址在 # 前带有 search（如 ?lang=zh），去掉 search 会触发浏览器重建文档；双通道持久化均失败时剥离 reason 防止新文档误删新会话。
+    const persisted = markLogoutEntryConsumed(location.pathname, { local: true })
+    const loginQuery = !persisted && Boolean(location.search)
+      ? ''
+      : `?${LOGIN_REASON_QUERY_KEY}=${ACTIVE_LOGOUT_LOGIN_REASON}`
     // 保留当前入口路径，避免登录页清除独立的平台主账号会话。
-    location.href = `${location.origin}${location.pathname}#${loginPath}?${LOGIN_REASON_QUERY_KEY}=${ACTIVE_LOGOUT_LOGIN_REASON}`
+    location.href = `${location.origin}${location.pathname}#${loginPath}${loginQuery}`
   } else if (source.origin === location.origin && source.pathname === location.pathname && source.search === location.search) {
     // 仅改变 hash 不会重建文档；离开旧会话时不能让当前路由接管来源页。
     history.replaceState(null, '', source.href)
@@ -592,6 +663,13 @@ const navigateToSourcePageOrLogin = (loginPath: string) => {
 }
 
 export const jumpLogin = (options: JumpLoginOptions = {}) => {
+  const initialReason = options.reason || 'session-expired'
+  const currentToken = getToken() || undefined
+  const hasExpectedToken = Object.prototype.hasOwnProperty.call(options, 'expiredToken')
+  const expectedToken = hasExpectedToken ? (options.expiredToken || undefined) : currentToken
+  if (hasExpectedToken && currentToken && currentToken !== expectedToken) {
+    return
+  }
   if (initialTenantSession && options.expiredToken === initialTenantSession.token) {
     initialTenantSession.expired = true
     return
@@ -601,7 +679,18 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
   // 优化: 使用新的公开路由检查
   if (isPublicRoute(currentRoute)) return
 
-  requestLoginNavigation(options.reason || 'session-expired', (reason) => {
+  requestLoginNavigation(initialReason, (reason) => {
+    const latestToken = getToken() || undefined
+    // 延迟执行前再次核验凭证快照（含无凭证调度与主动退出），防止期间跨标签页或异步写入的新 token 被误删。
+    if (latestToken && latestToken !== expectedToken) {
+      completeLoginNavigation()
+      return
+    }
+    if (reason !== 'logout' && isPublicRoute(toValue(router.currentRoute))) {
+      completeLoginNavigation()
+      return
+    }
+
     const projectRuntime = isProjectRuntime()
     const projectCode = projectRuntime ? getProjectCodeFromLocation() : ''
     const runtimeConfig = getProjectRuntimeConfig()
@@ -611,20 +700,22 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
       : projectCode
 
     if (reason === 'logout') {
+      clearNonScanRootToken()
       clearLoginTransientState()
       setApplicationScope()
     } else {
       rememberExpiredRoute(currentRoute)
     }
-    resetSessionStores()
+    // 先移除凭证再重置 Store，确保 userStore.init() 同步到的 sessionToken 为空，避免登录页保留旧凭证快照。
     removeToken()
-
     if (reason === 'logout') {
-      // 项目退出只删除当前项目上下文，保留同站点独立的云平台主账号会话。
-      if (projectCode) {
+      // 项目退出只删除当前项目上下文，保留同站点独立的云平台主账号会话；
+      // 私有化部署不使用 project_* 存储，禁止误删同源独立的 project_<basePath> 缓存。
+      if (projectCode && isProjectStorageEnabled()) {
         removeProjectStorage(projectCode)
       }
     }
+    resetSessionStores()
 
     const loginRoute = coreRoutes.find(r => r.name === 'Login')
     const loginPath = loginRoute?.path || '/login'
@@ -633,7 +724,7 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
         navigateToSourcePageOrLogin(loginPath)
         return
       }
-      window.location.href = createLoginNavigationHref({
+      const targetHref = createLoginNavigationHref({
         currentPath: currentRoute.fullPath,
         isProjectRuntime: projectRuntime,
         location: window.location,
@@ -642,6 +733,45 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
         runtimeConfig: { ...runtimeConfig, projectCode: loginProjectCode },
         origin: localStorage.getItem('pFrom')
       })
+      let finalTargetHref = targetHref
+      if (reason === 'logout') {
+        try {
+          const targetUrl = new URL(targetHref, window.location.origin)
+          if (targetUrl.origin === window.location.origin) {
+            const getStorageOwner = (pathname: string) => (
+              isProjectStorageEnabled() && typeof getProjectIdFromPathname === 'function'
+                ? (getProjectIdFromPathname(pathname) || '')
+                : ''
+            )
+            const sourceOwner = getStorageOwner(window.location.pathname)
+            const targetOwner = getStorageOwner(targetUrl.pathname)
+            const sameSessionStorage = sourceOwner === targetOwner
+            const independentRootFromProject = isProjectStorageEnabled() && Boolean(projectCode) && !targetOwner
+            if (sameSessionStorage || independentRootFromProject) {
+              // 同会话存储（含私有化 /iot/index.html → /iot/）已本地清理，或项目直连退出至独立云平台根页，
+              // 目标页绝不能再次执行 removeToken() 误删独立根会话或另一标签页新建的会话。
+              const persisted = sameSessionStorage
+                ? markLogoutEntryConsumed(targetUrl.pathname, { local: true })
+                : markLogoutEntryConsumed(targetUrl.pathname)
+              const reloadsDocument = targetUrl.pathname !== window.location.pathname
+                || targetUrl.search !== window.location.search
+              if (!persisted && reloadsDocument && typeof deleteRouteQueryParam === 'function') {
+                // sessionStorage 与 window.name 跨文档通道均不可用且 pathname 或 # 前 search 变化会重建文档时，
+                // 剥离会触发目标页重复清凭证的 URL 参数。
+                deleteRouteQueryParam(targetUrl, LOGIN_REASON_QUERY_KEY)
+                for (const key of LOGOUT_AUTH_QUERY_KEYS) deleteRouteQueryParam(targetUrl, key)
+                finalTargetHref = targetUrl.toString()
+              }
+            } else {
+              // 仅重置本次目标入口的防重标记，不影响其他入口已消费的历史记录。
+              resetLogoutLoginEntryConsumed(targetUrl.pathname)
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+      window.location.href = finalTargetHref
     }
   })
 }

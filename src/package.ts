@@ -3,6 +3,7 @@ import { BASE_API, TOKEN_KEY, TOKEN_KEY_URL } from '@jetlinks-web/constants'
 import { crateAxios, getInstance, wsClient, ndJson } from '@jetlinks-web/core'
 import { jumpLogin } from '@jetlinks-web-core/router'
 import { isProjectLoginEntry } from '@jetlinks-web-core/router/login-session'
+import { isSameAccountReloginSuccessor } from '@jetlinks-web-core/router/login-transition'
 import { notification } from 'ant-design-vue'
 import { CanceledError, type AxiosError } from 'axios'
 import { isSubApp, langKey, PersonalToken, PersonalUrlKey } from '@jetlinks-web-core/utils/consts'
@@ -48,6 +49,22 @@ type PackageRequestConfig = Record<string, any> & {
   baseURL?: string
   hiddenError?: boolean
   silent?: boolean
+  /** 显式由调用方本地降级处理 401，不触发全局登录失效或续登弹窗。 */
+  skipTokenExpiration?: boolean
+  /** 绑定发起时的会话凭证；实际发送前若当前会话已切换，直接取消请求以免作用于新账号。 */
+  expectedToken?: string
+  /** 设为 false 时即使经过私有化同账号续登也不允许自动重放（如注销、密码重置）。 */
+  allowSameAccountReloginReplay?: boolean
+  /** 内部标记：SaaS 项目/应用入口下绕开了当前项目会话（projectContext: false）。 */
+  __externalProjectContext?: boolean
+}
+
+const getHeaderToken = (headers: unknown): string | undefined => {
+  if (!headers || typeof headers !== 'object') return undefined
+  const value = typeof (headers as { get?: unknown }).get === 'function'
+    ? (headers as { get: (name: string) => unknown }).get(TOKEN_KEY)
+    : (headers as Record<string, unknown>)[TOKEN_KEY]
+  return typeof value === 'string' && value ? value : undefined
 }
 
 type PackageRequestOptions = (config: PackageRequestConfig) => PackageRequestConfig | Record<string, any>
@@ -70,11 +87,24 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
     config.hiddenError = true
   }
 
+  if (config.expectedToken !== undefined) {
+    const activeToken = getToken() || ''
+    const allowSameAccountReplay = (
+      config.allowSameAccountReloginReplay !== false
+      && isSameAccountReloginSuccessor(config.expectedToken, activeToken)
+    )
+    if (activeToken !== config.expectedToken && !allowSameAccountReplay) {
+      throw new CanceledError('session_changed')
+    }
+  }
+
   const headers = config.headers || {}
   config.headers = headers
   const cache = getVerifyHeadersCache()
   const locationProjectContext = getProjectContext()
   const projectContext = config.projectContext === false ? undefined : locationProjectContext
+  // 私有化部署无 projectStorage，locationProjectContext 恒为 undefined，不影响私有化常规请求。
+  config.__externalProjectContext = Boolean(config.projectContext === false && locationProjectContext)
 
   if (projectContext) {
     const { storage: projectStorage } = projectContext
@@ -187,48 +217,90 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
   const isCreateTokenRefresh =
     import.meta.env.VITE_TOKEN_REFRESH === 'true' && isPrivateDeployment() && !!host.handleReconnect
   const identityLoginUrls = ['/user/identity/login/_request', '/user/identity/login/_confirm']
+  const authSubmitUrls = ['/authorize/login', ...identityLoginUrls]
+  const authBootstrapUrls = ['/authorize/login/configs', '/authorize/captcha/', '/user/identity/providers']
+  const filterUrl = [
+    '/system/version',
+    '/system/config/front',
+    '/authorize/captcha/config',
+    '/authorize/captcha/image',
+    '/authorize/captcha/context',
+    '/authorize/captcha/altcha/challenge',
+    '/authorize/captcha/altcha/prevalidate',
+    '/application/sso/bind-code',
+    '/authorize/login',
+    '/application/',
+    '/application/sso/_all',
+    '/personal/token/',
+    '/verify/captcha/_confirm',
+    '/verify/identity/',
+    '/user/identity/_me',
+    '/user/identity/providers',
+    ...identityLoginUrls,
+  ]
 
   let settings = {
     langKey,
     isCreateTokenRefresh,
     tokenExpiration: (err?: AxiosError) => {
-      const url = err?.config?.url
-      if (url && identityLoginUrls.includes(url.startsWith('/') ? url : `/${url}`)) {
-        if (isCreateTokenRefresh) throw err
+      const requestConfig = err?.config as PackageRequestConfig & { signal?: AbortSignal } | undefined
+      // 已被调用方主动取消的过期请求（如私有化同文档切换应用后取消的旧项目菜单请求）不得触发退出或续登。
+      if (requestConfig?.signal?.aborted) {
+        throw new CanceledError('request_aborted')
+      }
+      const url = requestConfig?.url
+      const normalizedUrl = url ? (url.startsWith('/') ? url : `/${url}`) : ''
+      const requestPath = normalizedUrl.split('?')[0]
+      if (requestPath && authSubmitUrls.some(pattern => requestPath === pattern || requestPath.endsWith(pattern))) {
+        if (isCreateTokenRefresh && err) {
+          // 私有化续登模式下，登录/续登接口自身返回 401 不能进入刷新队列，同时补齐被 throw 绕过的全局错误提示。
+          const resp = err.response
+          const description = (resp?.data as any)?.result?.text || i18n.global.t('Login.loginFailed')
+          settings.handleError(description, resp?.status ?? 401, err)
+          throw err
+        }
+        return
+      }
+      if (requestConfig?.skipTokenExpiration) {
+        if (isCreateTokenRefresh && err) throw err
         return
       }
       const token = getToken()
-      const requestToken = err?.config?.headers.get(TOKEN_KEY)
-      if (requestToken && requestToken !== token && (isCreateTokenRefresh || isCloudTenantRuntime())) {
-        throw new CanceledError('session_changed')
+      const requestToken = getHeaderToken(requestConfig?.headers)
+      if (err) {
+        // 私有化、云运营端与 SaaS 项目/应用统一隔离旧凭证与登录前匿名请求的迟到 401，防止误杀新会话、误弹续登或误报“用户未登录”。
+        if (requestToken && requestToken !== token) {
+          throw new CanceledError('session_changed')
+        }
+        if (!requestToken && token) {
+          throw new CanceledError('session_changed')
+        }
+        if (requestPath && authBootstrapUrls.some(pattern => requestPath.includes(pattern))) {
+          if (isCreateTokenRefresh) throw err
+          return
+        }
+        if (!requestToken && !token && url && filterUrl.some(pattern => url.includes(pattern))) {
+          if (isCreateTokenRefresh) throw err
+          return
+        }
       }
-      if (isCreateTokenRefresh && err?.config?.url === '/user-token/reset') throw err
+      if (requestConfig?.__externalProjectContext) {
+        if (isCreateTokenRefresh && err) throw err
+        return
+      }
+      if (isCreateTokenRefresh && (requestPath === '/user-token/reset' || requestPath.endsWith('/user-token/reset'))) throw err
       if (!token || !isCreateTokenRefresh) {
         clearVerifyCache()
-        jumpLogin({ expiredToken: typeof requestToken === 'string' ? requestToken : undefined })
+        jumpLogin({ expiredToken: requestToken ?? null })
       }
     },
     handleReconnect: host.handleReconnect ?? (() => Promise.resolve()),
-    filter_url: [
-      '/system/version',
-      '/system/config/front',
-      '/authorize/captcha/config',
-      '/authorize/captcha/image',
-      '/authorize/captcha/context',
-      '/authorize/captcha/altcha/challenge',
-      '/authorize/captcha/altcha/prevalidate',
-      '/application/sso/bind-code',
-      '/authorize/login',
-      '/application/',
-      '/application/sso/_all',
-      '/personal/token/',
-      '/verify/captcha/_confirm',
-      '/verify/identity/',
-      '/user/identity/_me',
-      ...identityLoginUrls,
-    ],
+    filter_url: filterUrl,
     handleError: (description: string, key: string | number, err: any) => {
       const resp = err?.response
+      const requestConfig = err?.config || resp?.config
+      // 已被调用方主动取消的过期请求不得再弹错误提示或触发二次校验重试。
+      if (requestConfig?.signal?.aborted) return
       const data = resp?.data
       const isVerifyRequired =
         resp?.status === 403 &&
@@ -236,7 +308,6 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
       if (isVerifyRequired) return handleVerifyAndRetry(err)
       if (isVerifyCanceledError(description, err)) return
 
-      const requestConfig = err?.config || resp?.config
       const _description = resolveApiErrorDescription(
         description,
         key,

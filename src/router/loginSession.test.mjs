@@ -44,6 +44,8 @@ function fixture(status, onRequest) {
     './coreRoutes': { resolveCoreRoutes: () => ({ routes, tokenFilterPaths: ['/login'], menuFilterPaths: [] }) },
     './types': load('./types.ts', {}),
     './login-navigation': { isActiveLogoutLoginReason: () => false },
+    './login-session': { markLogoutEntryConsumed() {}, resetLogoutLoginEntryConsumed() {} },
+    '@jetlinks-web-core/utils/application-sso': { clearNonScanRootToken() {} },
     './login-transition': { completeLoginNavigation() {} },
     './startup': {
       resetSessionStores: () => state.resets++, resetRouteStartupState() {}, ensureSystemBulletinSubscription() {},

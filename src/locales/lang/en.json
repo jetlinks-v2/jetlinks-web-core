@@ -2306,6 +2306,7 @@
   "components.BusinessApplicationSwitcher.switchApplication": "Switch application",
   "components.BusinessApplicationSwitcher.switching": "Switching application",
   "components.BusinessApplicationSwitcher.switchFailed": "Could not switch to “{name}”. The current application remains active.",
+  "components.BusinessApplicationSwitcher.sessionConflict": "The target application has a newer session in another tab. That session was preserved and you remain at the current entry.",
   "components.BusinessApplicationSwitcher.loadFailed": "Could not load the application. Refresh the page to try again.",
   "components.BusinessApplicationSwitcher.noAccessibleApplication": "No applications are available for this account. Contact an administrator.",
   "components.BusinessApplicationSwitcher.notConfigured": "Unable to switch to “{name}”. No access is configured. Contact an administrator.",

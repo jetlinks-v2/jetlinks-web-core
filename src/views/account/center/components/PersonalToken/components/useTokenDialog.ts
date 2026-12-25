@@ -1,11 +1,13 @@
 import globalI18n from '@jetlinks-web-core/locales'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import { savePersonalToken_api } from '@jetlinks-web-core/api/account/center'
+import { useUserStore } from '@jetlinks-web-core/store/user'
 import { onlyMessage, randomString } from '@jetlinks-web/utils'
 import type { Rule } from 'ant-design-vue/es/form'
 
+import { createAccountSessionGuard } from '../../../sessionGuard'
 import { copyTokenScope, resolvePermissionMode, withPermissionMode } from '../permissionMode'
 import { isUnlimitedExpiry } from '../tokenPresentation'
 import type { TokenDialogProps, TokenDialogEmit, TokenFormData } from '../types'
@@ -29,6 +31,9 @@ const createDefaultFormData = (): TokenFormData => ({
 
 /** 统一新增与两种编辑保存；原令牌是否轮换由接口查询参数决定。 */
 export const useTokenDialog = (props: TokenDialogProps, emit: TokenDialogEmit) => {
+  const user = useUserStore()
+  let disposed = false
+  onScopeDispose(() => { disposed = true })
   const formRef = ref<FormRef>()
   const visible = ref(true)
   const showSuccessModal = ref(false)
@@ -129,6 +134,8 @@ export const useTokenDialog = (props: TokenDialogProps, emit: TokenDialogEmit) =
     }
 
     if (!canSubmit.value || !formRef.value) return
+    const session = createAccountSessionGuard(user, () => disposed)
+    if (!session.isSessionValid()) return
 
     // 校验阶段也锁定提交，避免连续点击两种按钮触发不同的保存请求。
     loading.value = true
@@ -141,14 +148,22 @@ export const useTokenDialog = (props: TokenDialogProps, emit: TokenDialogEmit) =
       return
     }
 
+    if (!session.isSessionValid()) {
+      loading.value = false
+      return
+    }
+
     try {
-      if (!canSubmit.value) return
+      if (!canSubmit.value || !session.isSessionValid()) return
       if (props.mode !== 'regenerate') formData.value.scope = withPermissionMode(
         formData.value.scope, resolvePermissionMode(formData.value.scope),
       )
       const submitData = { ...formData.value, scope: copyTokenScope(formData.value.scope) }
       const params = props.mode === 'edit' || props.mode === 'regenerate' ? { revokeAccessTokens: rotateCredentials } : undefined
-      const res = await savePersonalToken_api(submitData, params)
+      const res = session.expectedToken !== undefined
+        ? await savePersonalToken_api(submitData, params, { expectedToken: session.expectedToken })
+        : await savePersonalToken_api(submitData, params)
+      if (!session.isSessionValid()) return
       if (!res.success) {
         onlyMessage(globalI18n.global.t('PersonalToken.TokenDialog.saveFailed'), 'error')
         return
@@ -167,7 +182,9 @@ export const useTokenDialog = (props: TokenDialogProps, emit: TokenDialogEmit) =
       showSuccessModal.value = true
       visible.value = false
     } catch {
-      onlyMessage(globalI18n.global.t('PersonalToken.TokenDialog.saveFailed'), 'error')
+      if (session.isSessionValid()) {
+        onlyMessage(globalI18n.global.t('PersonalToken.TokenDialog.saveFailed'), 'error')
+      }
     } finally {
       loading.value = false
     }

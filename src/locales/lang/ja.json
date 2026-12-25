@@ -1595,6 +1595,7 @@
   "components.BusinessApplicationSwitcher.switchApplication": "アプリケーションの切り替え",
   "components.BusinessApplicationSwitcher.switching": "アプリケーションを切り替えています",
   "components.BusinessApplicationSwitcher.switchFailed": "「{name}」への切り替えに失敗しました。現在のアプリケーションを維持します",
+  "components.BusinessApplicationSwitcher.sessionConflict": "対象アプリケーションは別のタブで新しいセッションにログイン済みのため、そのセッションを保持して現在の入口にとどまります。",
   "components.BusinessApplicationSwitcher.loadFailed": "アプリケーションの読み込みに失敗しました。ページを更新して再試行してください。",
   "components.BusinessApplicationSwitcher.noAccessibleApplication": "現在のアカウントでは利用可能なアプリケーションがありません。管理者に連絡してください。",
   "components.BusinessApplicationSwitcher.notConfigured": "「{name}」に切り替えできません。アクセス権限が設定されていません。管理者に連絡してください。",
