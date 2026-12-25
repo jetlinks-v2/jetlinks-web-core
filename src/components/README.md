@@ -20,7 +20,7 @@
 | 通用条件与回显 | [ConditionFilter](ConditionFilter/readme.md) | QuickFilterSidebar、ConditionOptionPanel（目录） | 筛选条统一字段、操作符、远程补值。侧栏同步快捷条件，特殊输入用 value-editor | 用查询态覆盖用户输入，重复拼接 like 通配符 |
 | 历史搜索与规则 | 维护旧列协议用 [ProSearch](Search/API.md#ui-prosearch) | AdvancedSearch、TermsCascaderGroup | ProSearch 提供用户历史，AdvancedSearch 接收自定义历史回调。规则用 TermsCascader 编辑操作符和值来源 | 直接互换历史分组、筛选草稿和规则表达式 |
 | 资产归属 | AssetOwnershipCondition 或 createAssetOwnershipField | AssetDimensionPicker | 查询上下文由模块声明，维护绑定需显式注册 assetRelationMaintainer | 把可读范围推断成可维护范围 |
-| 业务详情 | [DetailHeader](DetailHeader/API.md#ui-detailheader) + SectionCard + KvGrid | ObjectOverview、TabsCard | 元信息用 DetailMetaItem，对象扩展用注册视图。图文页签用 TabsCard | 用实体列表卡片代替全部区块 |
+| 业务详情 | [DetailWorkspace](business/DetailWorkspace/README.md) + [DetailActionMenu](business/DetailWorkspace/README.md) + [DetailHeader](DetailHeader/API.md#ui-detailheader) + SectionCard + KvGrid | ObjectOverview、TabsCard、createDetailAsyncTab | 标准顶栏页签详情页统一用 `DetailWorkspace` 承载返回、加载/404/错误态、页签与离开守卫，动作收口用 `DetailActionMenu`，异步分包页签用 `createDetailAsyncTab` | 重复手写详情外壳、在弹窗外直接堆叠多个破坏性按钮、或用实体列表卡片代替全部区块 |
 | 摘要和统计 | CardSummary、CardStatus、CardStatistic | CardSuggestion、CardToggle、MetricCards | 明确的数据结构复用 CardBox 子族，推荐动作、开关各有事件。并排数值用 MetricCards | 用一个大卡片的模式开关容纳所有结构 |
 | 描述与容量 | [SectionCard](SectionCard/API.md)、ContentPanel | AmbientCard、BasisSection | 有标题和操作用 SectionCard，填充滚动容器用 ContentPanel，纯背景或表单分段用其余两者 | 多层嵌套带背景的卡片 |
 | 新增编辑 | `a-modal` + `a-form` 或 [EditDialog](EditDialog/API.md) | [JlDrawerShell](JlDrawerShell/API.md)、FormRenderer | 复合表单与异步回填优先 `a-modal + a-form`（详见[标准页面规范](../../docs/design/标准页面规范.md)）；短 schema 弹窗核验 `EditDialog` 提交锁与会话契约 | 只为包一层 a-modal 新建组件 |
@@ -32,7 +32,7 @@
 | 按钮与复选 | `a-segmented`、CheckButton、GuardedCheckButton | SwitchGroup、ChipGroup、a-checkbox-group | 带「全部」项的列表状态分段优先 `a-segmented`（继承项目壳胶囊视觉）；可取消单选、异步拦截、计数切换、多选分别处理。CheckboxGroup 限默认含 view 的授权表单 | 把全局 CheckButton 当成具名 CheckButton |
 | 状态与枚举 | [StatusTag](StatusTag/API.md) | BadgeStatus、StatusPill | status 传展示语义，徽点按 statusNames 映射，固定发布生命周期才用 StatusPill。后端枚举展示 text，比较和提交 value | 直接渲染枚举对象，按翻译文案判色 |
 | 元信息和文本 | MetaChip、Ellipsis | AppTag、SelectionSummary、AutoFitText | 单属性、应用名、名称溢出计数和字号缩放分别有独立约束 | 为一个静态标签新增业务状态枚举 |
-| 加载、失败与空态 | a-spin、a-alert、[CloudEmpty](CloudEmpty/README.md) | PageRouteSkeleton、SkeletonText（目录）、Empty | 异步失败保留重试。成功后按已提交搜索决定新增槽。壳层用路由骨架，组件内用 Empty | 加载或失败时显示空数据和新增 |
+| 加载、失败与空态 | a-spin、a-alert、[CloudEmpty](CloudEmpty/README.md)、[DetailWorkspaceSkeleton](business/DetailWorkspace/README.md) | PageRouteSkeleton、SkeletonText（目录）、Empty | 异步失败保留重试；成功后按已提交搜索决定新增槽；列表进详情骨架复用 `DetailWorkspaceSkeleton`（路由 `meta.routeLoadingComponent` 需配 `routeLoadingOnQueryChange: false`） | 加载或失败时显示空数据和新增 |
 | 页面、标题与布局 | [FullPage](../layout/API.md) + PageHeader | PageChrome、PageContainer、PageBack | FullPage 管可用高度。标题投放宿主用 PageChrome。PageContainer 依赖 ProLayout 路由上下文。区块短标题用 TitleComponent | 重复套壳、两个返回键、多个整页滚动容器 |
 | 主从工作区 | ResponsiveSplitter + SplitterPane | EqualHeightColumns、Splitter、SegmentPanel、SlantedTabs | 窄屏折叠、等高工具栏、固定分栏、分段、工作区页签按需组合 | 仅切换内容就创建新的全局布局 |
 | 图标与图片 | AIcon、SvgIcon | IconValueView、IconValueEditor（目录）、IconLibrary、Image | 字体、打包 SVG、持久化图标值、图标选择、普通图片各有不同输入 | 将任意外部 URL 当作字体脚本加载 |

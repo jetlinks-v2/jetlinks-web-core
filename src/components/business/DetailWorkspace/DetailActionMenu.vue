@@ -1,6 +1,6 @@
 <template>
   <a-popover
-    v-if="hasMenuContent"
+    v-if="hasMenuContent()"
     v-model:open="open"
     trigger="click"
     :placement="placement"
@@ -24,7 +24,7 @@
 
     <template #content>
       <div class="detail-action-menu__panel" role="menu">
-        <template v-if="hasBeforeItems">
+        <template v-if="hasBeforeItems()">
           <div class="detail-action-menu__custom" @click="handleCustomClick">
             <slot name="before-items" :close="closeMenu" />
           </div>
@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { Comment, Fragment, computed, ref, useSlots, type VNode } from 'vue'
+import { Comment, Fragment, Text, computed, ref, useSlots, type VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AIcon from '../../base/Icon'
 import PermissionButton from '../../PermissionButton'
@@ -101,6 +101,7 @@ function hasRenderableVNodes(nodes: VNode[] | undefined): boolean {
   if (!nodes?.length) return false
   return nodes.some((node) => {
     if (!node || node.type === Comment) return false
+    if (node.type === Text) return String(node.children ?? '').trim().length > 0
     if (node.type === Fragment) {
       return Array.isArray(node.children) && hasRenderableVNodes(node.children as VNode[])
     }
@@ -109,8 +110,9 @@ function hasRenderableVNodes(nodes: VNode[] | undefined): boolean {
 }
 
 const visibleItems = computed(() => props.items.filter(item => !item.hidden))
-const hasBeforeItems = computed(() => hasRenderableVNodes(slots['before-items']?.({ close: closeMenu })))
-const hasMenuContent = computed(() => visibleItems.value.length > 0 || hasBeforeItems.value)
+// slots 对象本身非响应式，须在渲染期按需求值以响应父级动态条件插槽切换。
+const hasBeforeItems = () => hasRenderableVNodes(slots['before-items']?.({ close: closeMenu }))
+const hasMenuContent = () => visibleItems.value.length > 0 || hasBeforeItems()
 const resolvedTriggerLabel = computed(() => props.triggerLabel || t('components.DetailActionMenu.manage'))
 const resolvedAriaLabel = computed(() => props.triggerAriaLabel || resolvedTriggerLabel.value)
 

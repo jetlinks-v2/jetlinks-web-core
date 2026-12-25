@@ -455,6 +455,65 @@ test('DetailActionMenu closes popover before popConfirm, closes on custom slot c
   assert.equal(customClicked, 0)
 })
 
+test('DetailActionMenu reacts to dynamic #before-items slot availability without stale cache or empty dividers', async (t) => {
+  const PopoverStub = defineComponent({
+    props: { open: Boolean },
+    setup(_, { slots }) {
+      return () => h('div', { class: 'popover-stub' }, [slots.default?.(), slots.content?.()])
+    },
+  })
+  const PermissionButtonStub = defineComponent({
+    inheritAttrs: false,
+    props: ['disabled'],
+    setup(_, { slots }) {
+      return () => h('button', slots.default?.())
+    },
+  })
+
+  const load = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '../../base/Icon': { __esModule: true, default: defineComponent({ render: () => h('i') }) },
+    '../../PermissionButton': { __esModule: true, default: PermissionButtonStub },
+  })
+  const DetailActionMenu = load('components/business/DetailWorkspace/DetailActionMenu.vue').default
+
+  const showCustom = ref(false)
+  const Host = defineComponent({
+    setup() {
+      return () => h(DetailActionMenu, {
+        items: [{ key: 'toggle', label: 'Disable' }],
+      }, showCustom.value
+        ? { 'before-items': () => h('button', { 'data-web': 'true' }, 'Open web') }
+        : {})
+    },
+  })
+
+  const view = createComponentRenderer()
+  const app = view.renderer.createApp(Host)
+  app.component('a-popover', PopoverStub)
+  app.component('a-button', defineComponent({ setup: (_, { slots }) => () => h('button', slots.default?.()) }))
+  app.mount(view.root)
+  t.after(() => app.unmount())
+  await flush()
+
+  // Initially false: no custom container or leading divider
+  assert.equal(walk(view.root, n => n.props?.class === 'detail-action-menu__custom').length, 0)
+  assert.equal(walk(view.root, n => n.props?.role === 'separator').length, 0)
+
+  // Async capability becomes true: custom slot & divider appear immediately
+  showCustom.value = true
+  await flush()
+  assert.equal(walk(view.root, n => n.props?.class === 'detail-action-menu__custom').length, 1)
+  assert.equal(walk(view.root, n => n.props?.['data-web'] === 'true').length, 1)
+  assert.equal(walk(view.root, n => n.props?.role === 'separator').length, 1)
+
+  // Capability reverts to false: custom slot & divider disappear cleanly
+  showCustom.value = false
+  await flush()
+  assert.equal(walk(view.root, n => n.props?.class === 'detail-action-menu__custom').length, 0)
+  assert.equal(walk(view.root, n => n.props?.role === 'separator').length, 0)
+})
+
 test('core locale files contain complete zh/en/ja keys for DetailWorkspace and DetailActionMenu', () => {
   const required = [
     'components.DetailWorkspace.loading',
