@@ -41,6 +41,11 @@ export function useObjectModelMapping(
   const expanded = ref(false)
   let signal: AbortSignal
 
+  function read(typeId: string, signal: AbortSignal) {
+    const revision = props.readonly ? undefined : props.types.find(item => item.id === typeId)?.revision
+    return readMapping(props.request, props.target, typeId, signal, revision)
+  }
+
   watch([type, () => props.target, () => props.request, () => props.readonly, refresh], async (_, __, cleanup) => {
     const controller = new AbortController()
     cleanup(() => controller.abort())
@@ -53,7 +58,7 @@ export function useObjectModelMapping(
     if (!type.value || !props.types.some(item => item.id === type.value)) return
     loading.value = true
     try {
-      const result = await readMapping(props.request, props.target, type.value, signal)
+      const result = await read(type.value, signal)
       if (controller.signal.aborted) return
       data.value = result
       const source = props.target.source
@@ -168,10 +173,11 @@ export function useObjectModelMapping(
     const scope = signal
     loading.value = true
     try {
-      const next = await readMapping(props.request, props.target, type.value, scope)
+      const next = await read(type.value, scope)
       if (scope.aborted) return
       const old = data.value.binding
-      if (old.modelRevision !== next.binding.modelRevision || old.productRevision !== next.binding.productRevision
+      if (data.value.preview !== next.preview || old.modelRevision !== next.binding.modelRevision
+        || old.productRevision !== next.binding.productRevision
         || old.productBindingId !== next.binding.productBindingId) {
         failure.value = 'changed'
         return
@@ -208,6 +214,7 @@ export function useObjectModelMapping(
     const { binding, members } = data.value
     const draft = batchMappingDraft(binding, members, changes)
     if (!draft) return
+    if (data.value.preview) draft.modelRevision = data.value.preview
     const scope = signal
     saving.value = true
     try {

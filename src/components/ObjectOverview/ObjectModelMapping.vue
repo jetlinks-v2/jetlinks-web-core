@@ -45,6 +45,7 @@
             <a-button v-else-if="failure === 'read'" type="link" @click="refresh++">{{ t('retry') }}</a-button>
           </template>
         </a-alert>
+        <a-alert v-if="data?.preview" type="info" show-icon :message="t('newItems')" />
         <a-spin :spinning="loading">
           <a-empty v-if="data && !groups.length" :description="t('empty')" />
           <a-form v-else-if="data" :disabled="blocked" @submit.prevent>

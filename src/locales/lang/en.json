@@ -1,6 +1,7 @@
 {
   "components.ObjectModelMapping.title": "Data & controls",
   "components.ObjectModelMapping.readonly": "View only",
+  "components.ObjectModelMapping.newItems": "These new items take effect when you save. Cancel to keep the current settings.",
   "components.ObjectModelMapping.unset": "Not set",
   "components.ObjectModelMapping.close": "Close",
   "components.ObjectModelMapping.chooseType": "Choose a type",

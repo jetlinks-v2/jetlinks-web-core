@@ -1,6 +1,7 @@
 {
   "components.ObjectModelMapping.title": "データと操作",
   "components.ObjectModelMapping.readonly": "閲覧のみ",
+  "components.ObjectModelMapping.newItems": "新しい設定項目は保存すると有効になります。キャンセルすると現在の設定が保持されます。",
   "components.ObjectModelMapping.unset": "未設定",
   "components.ObjectModelMapping.close": "閉じる",
   "components.ObjectModelMapping.chooseType": "種類を選択",

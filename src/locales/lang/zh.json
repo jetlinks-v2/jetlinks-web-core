@@ -1,6 +1,7 @@
 {
   "components.ObjectModelMapping.title": "数据与控制",
   "components.ObjectModelMapping.readonly": "仅查看",
+  "components.ObjectModelMapping.newItems": "这些是新增的配置项。保存后才会启用，取消将保留原设置。",
   "components.ObjectModelMapping.unset": "未设置",
   "components.ObjectModelMapping.close": "关闭",
   "components.ObjectModelMapping.chooseType": "选择要设置的类型",

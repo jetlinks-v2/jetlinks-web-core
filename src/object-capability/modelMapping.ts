@@ -15,11 +15,11 @@ type Binding = {
   objectType: string; objectId: string; businessTypeId: string; modelRevision: number; revision: number
   enabled: boolean; detached?: boolean; inherited?: boolean
   members: Mapping[]; effectiveMembers?: Mapping[]; productBindingId?: string; productRevision?: number
-  productMappings?: unknown[]
+  productMappings?: unknown[]; customFields?: Record<string, unknown>
 }
 export type MappingTarget = { subject: ObjectReference; source?: MappingSourceReference; location?: string }
 export type MappingRequest = DataCapabilityRequest & Pick<Request, 'put'>
-export type MappingType = { id: string; name: string }
+export type MappingType = { id: string; name: string; revision?: number }
 
 const endpoint = '/relation/type-bindings'
 // 对应 ObjectTypeBinding.businessTypeKey，类型投影仅作目标，不能递归充当映射来源。
@@ -64,7 +64,9 @@ export function mappingDraft(
   return { objectType, objectId, businessTypeId, modelRevision, enabled: true, members, productBindingId, productRevision }
 }
 
-export async function readMapping(http: MappingRequest, target: MappingTarget, type: string, signal: AbortSignal) {
+export async function readMapping(
+  http: MappingRequest, target: MappingTarget, type: string, signal: AbortSignal, availableRevision?: number,
+) {
   const { subject, source } = target
   const config = { signal }
   const path = endpoint + '/' + [subject.type, subject.id, type].map(encodeURIComponent).join('/')
@@ -73,14 +75,22 @@ export async function readMapping(http: MappingRequest, target: MappingTarget, t
   if (response.status !== 200 || !binding?.enabled || binding.detached || binding.productMappings?.length
     || binding.businessTypeId !== type || binding.objectType !== subject.type || binding.objectId !== subject.id
     || !Array.isArray(binding.members)) throw new Error('unavailable')
-  const [model, sources] = await Promise.all([
-    http.get<ObjectModel>(path + '/values/_model', { modelRevision: binding.modelRevision }, config),
-    source ? readMappingSources(http, source, signal) : [],
-  ])
-  if (model.status !== 200 || !model.result) throw new Error('unavailable')
-  const members = objectMembers(subject.type, [{ providerId: businessTypePrefix + type, name: type, metadata: model.result, identity: false }])
+  async function model(revision: number) {
+    const result = await http.get<ObjectModel>(path + '/values/_model', { modelRevision: revision }, config)
+    if (result.status !== 200 || !result.result) throw new Error('unavailable')
+    return result.result
+  }
+  const current = await model(binding.modelRevision)
+  // 只有从未配置过成员的空模型可预览新增项。保留应用头，保存时仍使用原修订做并发检查。
+  const empty = !current.properties?.length && !current.functions?.length && !current.events?.length && !current.modules?.length
+  const preview = empty && availableRevision && availableRevision > binding.modelRevision
+    && !binding.inherited && !binding.productBindingId && !binding.members.length && !binding.effectiveMembers?.length
+    && !Object.keys(binding.customFields ?? {}).length ? availableRevision : undefined
+  const metadata = preview ? await model(preview) : current
+  const members = objectMembers(subject.type, [{ providerId: businessTypePrefix + type, name: type, metadata, identity: false }])
     .filter(item => item.ref.kind !== 'query')
-  return { binding, members, sources }
+  const sources = members.length && source ? await readMappingSources(http, source, signal) : []
+  return { binding, members, sources, preview: members.length ? preview : undefined }
 }
 
 export async function readMappingSources(http: MappingRequest, source: ObjectReference, signal: AbortSignal) {

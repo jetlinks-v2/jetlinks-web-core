@@ -141,6 +141,53 @@ async function editor(t) {
   return { state, writes, stored, props, status: value => { status = value }, saved: () => saved }
 }
 
+test('an empty historical model previews new members and only an explicit save adopts the new revision', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  delete stored.productBindingId
+  delete stored.productRevision
+  delete stored.customFields
+  const get = props.request.get
+  props.types = [{ id: 'meter', name: 'Meter', revision: 4 }]
+  props.request = { ...props.request, get: async (path, params) =>
+    path.endsWith('/_model') && params.modelRevision === 3
+      ? { status: 200, result: { properties: [], functions: [], events: [] } }
+      : get(path) }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.data.value.preview, 4)
+  assert.equal(state.data.value.binding.modelRevision, 3)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  const row = state.groups.value[0].rows[0]
+  state.choose(row.member, row.options[0].item)
+  await state.submit()
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].binding.modelRevision, 4)
+  assert.equal(writes[0].revision, stored.revision)
+  props.readonly = true
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.data.value.preview, undefined)
+  assert.equal(state.groups.value.length, 0)
+})
+
+test('current members, mappings, inheritance, templates and custom fields keep the applied revision', async () => {
+  const subject = { type: 'facility', id: 'a' }
+  for (const extra of [{ inherited: true }, { productBindingId: 'product' }, { members: [old] },
+    { effectiveMembers: [old] }, { customFields: { note: 'keep' } }, { existing: true }]) {
+    const request = {
+      get: async (path, params) => {
+        if (!path.endsWith('/_model')) return { status: 200, result: {
+          objectType: subject.type, objectId: subject.id, businessTypeId: 'meter',
+          modelRevision: 3, enabled: true, members: [], ...extra,
+        } }
+        assert.equal(params.modelRevision, 3)
+        return { status: 200, result: extra.existing ? { events: [{ id: 'alarm' }] } : {} }
+      },
+    }
+    const result = await readMapping(request, { subject }, 'meter', new AbortController().signal, 4)
+    assert.equal(result.preview, undefined)
+  }
+})
+
 test('different devices and same-name members share one revision and require review for changed controls', async t => {
   const { state, writes, saved } = await editor(t)
   const reading = state.groups.value[0].rows[0]
