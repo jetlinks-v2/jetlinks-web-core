@@ -87,7 +87,11 @@ export function resolveApiErrorDescription(
 }
 
 function openVerifyDialog(verifyResult: VerifyRequiredResult): Promise<{ key: string; token: string; disposable: boolean } | null> {
-  if (currentVerifyPromise) return currentVerifyPromise
+  if (currentVerifyPromise) {
+    return currentVerifyPromise.then(payload =>
+      !payload || (payload.key === verifyResult.key && !payload.disposable) ? payload : openVerifyDialog(verifyResult)
+    )
+  }
   currentVerifyPromise = new Promise((resolve) => {
     const wrapper = document.createElement('div')
     document.body.appendChild(wrapper)
@@ -96,19 +100,19 @@ function openVerifyDialog(verifyResult: VerifyRequiredResult): Promise<{ key: st
         return h(VerifyDialog, {
           verifyResult,
           onSuccess: (payload: { key: string; token: string; disposable: boolean }) => {
+            currentVerifyPromise = null
             resolve(payload)
             setTimeout(() => {
               app.unmount()
               wrapper.remove()
-              currentVerifyPromise = null
             }, 0)
           },
           onCancel: () => {
+            currentVerifyPromise = null
             resolve(null)
             setTimeout(() => {
               app.unmount()
               wrapper.remove()
-              currentVerifyPromise = null
             }, 0)
           },
         })
