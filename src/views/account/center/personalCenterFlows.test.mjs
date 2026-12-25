@@ -1486,6 +1486,25 @@ test('返回模板配置后重读业务和订阅，多个资产范围按记录�
   assert.equal(ctx.calls.some(call => call.method === 'save_api'), false)
 })
 
+test('登录方式移除管理员配置提示，保留联系方式的通知设置链接和各行操作', () => {
+  const filename = directory + 'components/LoginMethods/index.vue'
+  const view = readFileSync(filename, 'utf8')
+  const hook = readFileSync(directory + 'components/LoginMethods/useLoginMethods.ts', 'utf8')
+  const { descriptor, errors } = parse(view, { filename })
+  assert.deepEqual(errors, [])
+  compileScript(descriptor, { id: filename, inlineTemplate: true })
+  assert.doesNotMatch(view + hook, /login-methods__note|PersonalCenter\.(loginMethodsNote|ssoSettingsName)/)
+
+  const template = descriptor.template.content
+  const description = template.match(/<template [^>]*#description>([\s\S]*?)<\/template>/)?.[0] ?? ''
+  assert.ok(description.includes("entry.kind === 'mobile' || entry.kind === 'email'"))
+  assert.match(description, /<a-typography-link @click="emit\('notification-settings'\)">\s*{{\s*\$t\('PersonalCenter\.notifications'\)\s*}}/)
+  assert.ok(template.includes("emit('password')"))
+  assert.ok(template.includes("emit('edit', entry.kind === 'mobile' ? 'phone-section' : 'email-section')"))
+  assert.ok(template.includes('@click="bind(entry.binding)"'))
+  assert.ok(template.includes('@confirm="unbind(entry.binding.id)"'))
+})
+
 test('登录方式保持原型的单列表顺序与说明，不按后端登录配置拆分页面', async t => {
   const { hook, ctx } = await mount(t, 'useLoginMethods', [() => ({ contacts: {} })], {
     getIdentityProviders: () => { throw Error('not configured') },

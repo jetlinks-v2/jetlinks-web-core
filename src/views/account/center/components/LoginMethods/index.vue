@@ -8,7 +8,7 @@ import { useLoginMethods, type LoginMethodEntry } from './useLoginMethods'
 
 const props = defineProps({ profile: { type: Object as PropType<AccountCardProfile>, required: true } })
 const emit = defineEmits<{ (event: 'edit', target: AccountEditTarget): void; (event: 'password'): void; (event: 'notification-settings'): void }>()
-const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, binding, authorizationUrl, bindingState, closeBinding, ssoSettings, canManageSso, openSsoSettings } = useLoginMethods(() => props.profile)
+const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, binding, authorizationUrl, bindingState, closeBinding } = useLoginMethods(() => props.profile)
 </script>
 
 <template>
@@ -19,12 +19,6 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
         {{ $t('PersonalCenter.loginMethods') }}
       </h2>
     </template>
-    <i18n-t keypath="PersonalCenter.loginMethodsNote" tag="div" class="login-methods__note">
-      <template #settings>
-        <a-typography-link v-if="canManageSso" @click="openSsoSettings">{{ ssoSettings.label }}</a-typography-link>
-        <span v-else>{{ ssoSettings.label }}</span>
-      </template>
-    </i18n-t>
     <a-alert v-if="failed" type="warning" show-icon :message="$t('PersonalCenter.bindingFailed')" class="login-methods__alert">
       <template #action><a-button type="link" @click="load">{{ $t('AccountCenter.retry') }}</a-button></template>
     </a-alert>
@@ -75,7 +69,6 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
 </template>
 
 <style scoped>
-.login-methods :deep(> .content-panel__header) { margin-bottom: var(--space-1); }
 .login-methods__heading {
   display: flex;
   align-items: center;
@@ -85,12 +78,6 @@ const { entries, loading, failed, unbinding, load, canBindSso, bind, unbind, bin
   font-weight: 600;
   line-height: var(--lh-normal);
   color: var(--text-color);
-}
-.login-methods__note {
-  margin-bottom: var(--space-3);
-  font-size: var(--fs-13);
-  line-height: var(--lh-relaxed);
-  color: var(--text-color-secondary);
 }
 .login-methods__alert { margin-bottom: var(--space-3); }
 .login-methods__list { min-width: 0; margin-inline: calc(-1 * var(--space-3)); }
