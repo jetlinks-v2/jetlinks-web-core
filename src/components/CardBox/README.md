@@ -15,7 +15,7 @@
 ## 组件结构
 
 - `CardShell.vue` 是内部基础壳，统一 `active`、`disabled`、点击、键盘触发和可访问性状态，不作为公开组件导出。
-- `CardAvatar.vue` 是内部头像适配层，复用 Ant Design Vue Avatar 并统一尺寸和语义色。
+- `CardAvatar.vue` 是内部头像适配层，复用 Ant Design Vue Avatar 并统一尺寸和语义色。项目文件默认走当前文件服务。独立来源提供完整图片地址时，设置 `avatar.imageSource` 为 `external`，保留原地址和原有签名。
 - 五个公开卡片使用 `data` 对象承载展示数据，并保留具名插槽覆盖局部内容。
 - `CardToggle` 复用 `@jetlinks-web/components` 的 `CardSelect`，通过 `itemRender` 替换卡片内容；`active` 映射卡片选中值，`checked` 独立控制开关状态。
 - `CardBox/index.ts` 统一导出组件与类型，`src/components/index.ts` 同时提供全局注册和具名导出。

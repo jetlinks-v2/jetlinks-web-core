@@ -1,13 +1,15 @@
 ﻿<template>
   <a-drawer
     :open="open"
+    :mask-closable="maskClosable && closable"
+    :keyboard="closable"
     :width="drawerWidth"
     :content-wrapper-style="wrapperStyle"
     :root-class-name="fullscreen ? 'jl-drawer--fullscreen' : undefined"
     placement="right"
     :body-style="{ padding: 0, background: 'var(--bg)' }"
     :header-style="{ display: 'none' }"
-    @update:open="$emit('update:open', $event)"
+    @update:open="onOpenChange"
   >
     <component
       :is="formMode ? 'form' : 'div'"
@@ -28,7 +30,7 @@
           </slot>
         </div>
         <slot name="head-extra" />
-        <button class="close" type="button" :aria-label="closeLabel" @click="$emit('update:open', false)">
+        <button class="close" type="button" :aria-label="closeLabel" :disabled="!closable" @click="onOpenChange(false)">
           <AIcon type="CloseOutlined" />
         </button>
       </header>
@@ -69,6 +71,10 @@ import { useI18n } from 'vue-i18n'
 const props = withDefaults(
   defineProps<{
     open: boolean
+    /** 是否允许点击遮罩关闭。 */
+    maskClosable?: boolean
+    /** 设为 false 可在提交期间锁定遮罩、Esc 和头部关闭按钮。 */
+    closable?: boolean
     /** 抽屉宽度上限（默认 540） */
     width?: number
     /** 图形编排工作区使用整个视口；普通详情仍按 width 限宽。 */
@@ -86,13 +92,17 @@ const props = withDefaults(
     /** 是否把 .drawer-shell 渲染成 <form> 自动 prevent default + emit submit */
     formMode?: boolean
   }>(),
-  { width: 540, hideHead: false, formMode: false },
+  { width: 540, maskClosable: true, closable: true, hideHead: false, formMode: false },
 )
 
 const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
   (e: 'submit'): void
 }>()
+
+function onOpenChange(open: boolean) {
+  if (open || props.closable) emit('update:open', open)
+}
 
 let resolveCloseLabel = () => 'Close'
 try {
@@ -139,7 +149,7 @@ function onFormSubmit(e: Event) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .drawer-shell {
   height: 100%;
   display: flex;
@@ -194,11 +204,15 @@ function onFormSubmit(e: Event) {
     color var(--duration-fast) var(--ease-out),
     transform var(--duration-press) var(--ease-out);
 }
-.close:hover {
+.close:disabled {
+  cursor: not-allowed;
+  color: var(--text-color-disabled);
+}
+.close:enabled:hover {
   background: var(--bg-sunken);
   color: var(--ink-1);
 }
-.close:active {
+.close:enabled:active {
   transform: scale(var(--press-scale-btn));
 }
 .close:focus-visible {
@@ -228,4 +242,5 @@ function onFormSubmit(e: Event) {
   background: var(--bg);
   border-top: 1px solid var(--line);
   flex-shrink: 0;
-}</style>
+}
+</style>

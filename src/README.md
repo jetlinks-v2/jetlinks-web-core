@@ -1,6 +1,6 @@
 # `@jetlinks-web-core` 能力文档导航
 
-新页面先查[场景矩阵和架构边界](components/README.md)，再按需打开[基础组件](components/base/README.md)、[平台业务](components/business/README.md)或[布局契约](layout/API.md)。全量调用、风险和内部组件见[组件治理清单](../docs/组件治理清单.md)。
+新页面先查[标准页面规范](../docs/design/标准页面规范.md)与[场景矩阵和架构边界](components/README.md)，再按需打开[基础组件](components/base/README.md)、[平台业务](components/business/README.md)或[布局契约](layout/API.md)。全量调用、风险和内部组件见[组件治理清单](../docs/组件治理清单.md)。
 
 本工作区的组件、hooks 和工具从 core 公开入口选择。查看[公共能力迁移清单](../docs/公共能力迁移清单.md)可查到新旧入口、模块使用量和兼容范围。
 

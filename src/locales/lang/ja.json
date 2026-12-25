@@ -3357,5 +3357,13 @@
   "applicationEntry.loading": "アプリを開いています…",
   "applicationEntry.failed": "アプリを開けません",
   "applicationEntry.invalidTarget": "アプリのアクセス先が無効です。認証リンクを開き直してください。",
-  "applicationEntry.unavailable": "アプリの接続情報を取得できません。管理者にお問い合わせください。"
+  "applicationEntry.unavailable": "アプリの接続情報を取得できません。管理者にお問い合わせください。",
+  "components.DetailWorkspace.loading": "詳細を読み込み中",
+  "components.DetailWorkspace.notFoundTitle": "対象が見つかりません",
+  "components.DetailWorkspace.notFoundDescription": "削除されたか、閲覧権限がない可能性があります。",
+  "components.DetailWorkspace.loadFailed": "詳細の読み込みに失敗しました。時間をおいて再試行してください。",
+  "components.DetailWorkspace.tabLoadFailed": "このタブの読み込みに失敗しました。再試行してください。",
+  "components.DetailWorkspace.retry": "再試行",
+  "components.DetailWorkspace.backToList": "一覧に戻る",
+  "components.DetailActionMenu.manage": "管理"
 }

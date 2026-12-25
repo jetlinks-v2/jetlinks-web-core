@@ -3349,5 +3349,13 @@
   "applicationEntry.loading": "Opening application…",
   "applicationEntry.failed": "Unable to open application",
   "applicationEntry.invalidTarget": "The application address is invalid. Open the authorization link again.",
-  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator."
+  "applicationEntry.unavailable": "Application access information is unavailable. Contact your administrator.",
+  "components.DetailWorkspace.loading": "Loading details",
+  "components.DetailWorkspace.notFoundTitle": "Resource not found",
+  "components.DetailWorkspace.notFoundDescription": "This item may have been deleted or you do not have permission to view it.",
+  "components.DetailWorkspace.loadFailed": "Failed to load details. Please try again later.",
+  "components.DetailWorkspace.tabLoadFailed": "Failed to load this tab. Please retry.",
+  "components.DetailWorkspace.retry": "Retry",
+  "components.DetailWorkspace.backToList": "Back to list",
+  "components.DetailActionMenu.manage": "Manage"
 }

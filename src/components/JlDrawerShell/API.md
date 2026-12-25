@@ -13,7 +13,7 @@
 
 - 基础组件 · 保留 · [源码和类型](index.vue) · 全局 `JlDrawerShell`
 - 类型　`InstanceType<typeof JlDrawerShell>['$props']`
-- Props　`open: boolean`、`width?: number`、`fullscreen?: boolean`、`contentWrapperStyle?: CSSProperties`、`icon?: string`、`title?: string`、`sub?: string`、`iconColor?: string`、`iconBg?: string`、`hideHead?: boolean`、`formMode?: boolean`
+- Props　`open: boolean`、`maskClosable?: boolean`、`closable?: boolean`、`width?: number`、`fullscreen?: boolean`、`contentWrapperStyle?: CSSProperties`、`icon?: string`、`title?: string`、`sub?: string`、`iconColor?: string`、`iconBg?: string`、`hideHead?: boolean`、`formMode?: boolean`
 - Emits　`submit()`、`update:open(v: boolean)`
 - Slots　`icon`、`head`、`head-extra`、`default`、`foot`
 - Expose　—

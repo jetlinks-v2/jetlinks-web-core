@@ -11,6 +11,7 @@
 | `value/modelValue` | 图标值或编辑值 | `string \| null` |  |
 | `size/previewSize` | 展示或预览尺寸 | `number` | 48/56 |
 | `fallbackText/previewFallback` | 无值时文本 | `string` |  |
+| `imageSource` | 仅展示组件。由调用方明确标记独立来源的图片为 `external`，完整网络地址按原址显示，不添加项目凭证。相对文件路径和默认的项目图片仍通过当前文件服务读取 | `'platform' \| 'external'` | `'platform'` |
 | `round/roundPreview` | 圆形展示 | `boolean` | false |
 | `safeColors` | 允许的颜色列表 | `string[]` | - |
 | `enableCropUpload` | 启用裁剪上传 | `boolean` | true |

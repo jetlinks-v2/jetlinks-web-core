@@ -5,7 +5,13 @@
     :style="boxCss"
     aria-hidden="true"
   >
-    <img v-if="parsed.kind === 'image'" class="icon-value-view__img" :src="getFileReadUrl(parsed.url)" alt="" />
+    <img
+      v-if="parsed.kind === 'image'"
+      class="icon-value-view__img"
+      :referrerpolicy="imageSource === 'external' ? 'no-referrer' : undefined"
+      :src="getFileReadUrl(parsed.url, imageSource)"
+      alt=""
+    />
     <div
       v-else-if="parsed.kind === 'color'"
       class="icon-value-view__solid"
@@ -26,12 +32,13 @@
 import { computed } from 'vue'
 import { useIconfontSymbols } from '../IconLibrary/useIconfontSymbols'
 import { parseIconValue } from './iconValue'
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
 
 const props = withDefaults(
   defineProps<{
     /** 存储值：color: / font: / 裸图标名 / URL */
     value?: string | null
+    imageSource?: FileReadSource
     /** 边长（px） */
     size?: number
     /**
@@ -43,6 +50,7 @@ const props = withDefaults(
   }>(),
   {
     value: '',
+    imageSource: 'platform',
     size: 48,
     fallbackText: '',
     round: false,

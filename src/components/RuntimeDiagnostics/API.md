@@ -11,6 +11,8 @@
 
 查询或展示设备会话状态及连接明细。通用指标用 RuntimeMetricsPanel。
 
+紧凑模式下，单个服务节点的标识使用辅助文字样式，方便优先查看连接地址与流量。多个节点仍分别显示分组标题，完整诊断视图保持原样。
+
 - 通用业务组件 · 保留 · [源码和类型](DeviceSessionViewer.vue) · 全局 —
 - 类型　`InstanceType<typeof DeviceSessionViewer>['$props']`
 - Props　`state?: ViewState`、`active?: boolean`、`access?: ActionAccess`、`detailsOnly?: boolean`、`deviceOptions?: DeviceSessionDeviceOption[]`、`deviceSearching?: boolean`、`nodeId?: string`、`deviceId?: string`、`queriedDeviceId?: string`、`remoteSearch?: boolean`、`resultDeviceId?: string`、`sessions?: DeviceSessionInfo[]`、`expandConnections?: boolean`

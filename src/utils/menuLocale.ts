@@ -115,7 +115,10 @@ export const getMenuSourceTexts = (menus: RouteRecordRaw[], language: BuiltInLan
   return sourceTexts
 }
 
-const baseMenus = import.meta.glob('../../../modules/**/baseMenu.json', { eager: true, import: 'default' })
+const baseMenus = import.meta.glob(
+  ['../../../modules/**/baseMenu.json', '!../../../modules/**/dist/**', '!../../../modules/**/node_modules/**'],
+  { eager: true, import: 'default' },
+)
 
 export const getMenuLocaleText = createMenuLocaleResolver(
   [USER_CENTER_MENU_DATA, ...Object.values(baseMenus)],
