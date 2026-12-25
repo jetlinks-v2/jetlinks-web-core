@@ -1,7 +1,7 @@
 <template>
   <template v-for="section in sections" :key="section">
     <a-form-item v-for="field in metadata[section]" :key="field.id" :name="[section, field.id]"
-      :label="field.name" :rules="field.type === 'int'
+      :label="field.name || field.id" :rules="field.type === 'int'
         ? [{ required: true, type: 'integer' }]
         : [{ required: true, whitespace: true, max: 256 }]">
       <a-input-number v-if="field.type === 'int'" :value="values(section)[field.id] as number | undefined"
