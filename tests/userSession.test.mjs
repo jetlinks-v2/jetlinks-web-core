@@ -1,26 +1,19 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { transformSync } from 'esbuild'
-import { createPinia, defineStore } from 'pinia'
-import { computed, onScopeDispose, ref } from 'vue'
-import { pick } from 'lodash-es'
+import { createPinia } from 'pinia'
+import { createModuleLoader } from './helpers/moduleRuntime.mjs'
 
-const source = readFileSync(new URL('../src/store/user.ts', import.meta.url), 'utf8')
-const identitySource = readFileSync(new URL('../src/store/platformAdmin.ts', import.meta.url), 'utf8')
-const identity = { exports: {} }
-new Function('module', 'exports', transformSync(identitySource, { loader: 'ts', format: 'cjs' }).code)(identity, identity.exports)
-const deferred = () => {
-  let resolve
-  const promise = new Promise(done => { resolve = done })
-  return { promise, resolve }
+const deferred = queue => options => {
+  const response = Promise.withResolvers()
+  queue.push({ ...response, options })
+  return response.promise
 }
 const profile = (id, username, type = 'user') => ({
   success: true, result: { id, username, name: username, type: { id: type } },
 })
 
 // Execute the production Pinia store; isolate HTTP completion and browser credential storage.
-const fixture = (t) => {
+const fixture = (t, cloudTenant = false) => {
   let token = 'admin-token'
   let reloads = 0
   const listeners = new Set()
@@ -34,39 +27,22 @@ const fixture = (t) => {
     t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
   }
   const requests = [], authorizations = [], saved = new Map()
-  const dependencies = {
-    './platformAdmin': identity.exports,
-    pinia: { defineStore },
-    vue: { onScopeDispose },
-    '@jetlinks-web-core/api/auth': {
-      getMe_api: options => {
-        const response = deferred()
-        authorizations.push({ ...response, options })
-        return response.promise
-      },
-    },
-    '@jetlinks-web-core/api/system/user': {
-      detail: () => {
-        const response = deferred()
-        requests.push(response)
-        return response.promise
-      },
-    },
+  const organizationSync = []
+  const load = createModuleLoader({
+    './organizationScope': { useOrganizationScopeStore: () => ({
+      syncAvailableOrganizations: ids => organizationSync.push(ids), reset: () => organizationSync.push(null),
+    }) },
+    '@jetlinks-web-core/utils/project-runtime': { isCloudTenantRuntime: () => cloudTenant },
+    '@jetlinks-web-core/api/auth': { getMe_api: deferred(authorizations) },
+    '@jetlinks-web-core/api/system/user': { detail: deferred(requests) },
     '@jetlinks-web-core/views/account/center/data': { tabList: [{ key: 'HomeView' }] },
     '@jetlinks-web/utils': {
       getToken: () => token,
       LocalStore: { set: (key, value) => saved.set(key, value), remove: key => saved.delete(key) },
     },
-    'lodash-es': { pick },
-  }
-  const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', 'ref', 'computed', code)(name => {
-    assert.ok(Object.hasOwn(dependencies, name), name)
-    return dependencies[name]
-  }, module, module.exports, ref, computed)
+  })
   return {
-    store: module.exports.useUserStore(createPinia()), requests, authorizations, saved,
+    store: load('store/user.ts').useUserStore(createPinia()), requests, authorizations, saved, organizationSync,
     setToken: value => { token = value },
     storageChanged: () => { for (const callback of listeners) callback() },
     get reloads() { return reloads },
@@ -74,13 +50,46 @@ const fixture = (t) => {
 }
 
 const authorization = dimensions => ({ success: true, result: { dimensions } })
+const orgList = [{ id: 'team', name: 'Team' }]
+
+for (const [username, cloudTenant, type, ids] of [
+  ['admin', false, 'user', []], ['member', true, 'subAccount', []],
+  ['member', false, 'subAccount', ['team']], ['owner', false, 'projectOwner', ['team']],
+]) {
+  test(`organization choices for ${username}/${type} in ${cloudTenant ? 'cloud tenant' : 'runtime'}`, async () => {
+    const { store, requests, organizationSync } = fixture(undefined, cloudTenant)
+    const loading = store.getUserInfo()
+    requests[0].resolve({ success: true, result: { ...profile('user', username, type).result, orgList } })
+    await loading
+    assert.deepEqual(store.availableOrganizations.map(item => item.id), ids)
+    assert.deepEqual(organizationSync, [ids])
+  })
+}
+
+test('only a complete user profile synchronizes valid organization choices; logout clears the scope', async () => {
+  const { store, requests, organizationSync } = fixture()
+  store.setUserInfo({ orgList: [] })
+  store.setUserInfo({ id: 'user' })
+  assert.deepEqual(organizationSync, [])
+  const loading = store.getUserInfo()
+  requests[0].resolve({ success: true, result: { id: 'user', orgList: [
+    null, { id: ' ', name: 'Invalid' }, { id: 'a', name: ' ' }, { id: '0', name: 'Office' },
+    { id: '0', name: ' Office ', fullName: ' Region / Office ' },
+  ] } })
+  await loading
+  assert.deepEqual(store.availableOrganizations, [{ id: '0', name: 'Office', fullName: 'Region / Office' }])
+  store.setUserInfo({ id: 'user', orgList: [] })
+  store.init()
+  assert.deepEqual(organizationSync, [['0'], [], null])
+})
 
 test('loading a profile alone never queries SaaS identity; concurrent startup awaits the same dimensions', async () => {
-  const { store, requests, authorizations, saved } = fixture()
+  const { store, requests, authorizations, saved, organizationSync } = fixture()
   assert.equal(await store.resolvePlatformAdmin(), false)
   const loaded = store.getUserInfo()
-  requests[0].resolve(profile('operator', 'operator'))
+  requests[0].resolve({ success: true, result: { id: 'operator', username: 'operator', orgList } })
   await loaded
+  assert.deepEqual(store.availableOrganizations.map(item => item.id), ['team'])
   assert.equal(authorizations.length, 0)
   const first = store.resolvePlatformAdmin()
   store.setUserInfo({ ...store.userInfo, name: 'Operator' })
@@ -88,11 +97,14 @@ test('loading a profile alone never queries SaaS identity; concurrent startup aw
   assert.equal(store.isPlatformAdmin, false)
   assert.equal(authorizations.length, 1)
   assert.equal(authorizations[0].options.applicationScope, false)
+  assert.equal(authorizations[0].options.orgScope, false)
   authorizations[0].resolve(authorization([{ type: 'role' }]))
   assert.deepEqual(await Promise.all([first, second]), [true, true])
   assert.equal(await store.resolvePlatformAdmin(), true)
   assert.equal(authorizations.length, 1)
   assert.equal(store.isPlatformAdmin, true)
+  assert.deepEqual(store.availableOrganizations, [])
+  assert.deepEqual(organizationSync, [['team'], ['team'], []])
   assert.equal(store.isSuperAdmin, false)
   assert.equal(store.isAdmin, false)
   assert.deepEqual([...saved.keys()], ['userId', 'user_info'])
@@ -178,15 +190,17 @@ test('unavailable dimensions only fall back to the built-in admin and can be ret
 
 test('reset, account changes and credential changes discard pending identity without replacing the new request', async () => {
   for (const change of ['reset', 'profile', 'token']) {
-    const { store, authorizations, setToken } = fixture()
+    const { store, authorizations, setToken, organizationSync } = fixture()
     store.setUserInfo(profile('admin-id', 'admin').result)
     const old = store.resolvePlatformAdmin()
     if (change === 'reset') store.init()
     if (change === 'token') setToken('member-token')
     store.setUserInfo(change === 'profile' ? profile('new', 'member').result : profile('admin-id', 'admin').result)
     const current = store.resolvePlatformAdmin()
+    const syncCount = organizationSync.length
     authorizations[0].resolve(authorization([]))
     assert.equal(await old, false)
+    assert.equal(organizationSync.length, syncCount)
     assert.equal(store.isPlatformAdmin, false)
     const duplicate = store.resolvePlatformAdmin()
     assert.equal(authorizations.length, 2)

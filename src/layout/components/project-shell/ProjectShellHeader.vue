@@ -30,6 +30,7 @@
       <RegistryComponent pageCode="layout" code="headerRight">
         <ProjectHeaderAiAction key="aiAssistant" />
         <Resource v-if="shell.showResources" key="resource" />
+        <Org key="org" />
         <Language key="Language" />
         <Notice key="notice" />
       </RegistryComponent>
@@ -43,6 +44,7 @@ import { AIcon } from '@jetlinks-web/components'
 import RegistryComponent from '../../../components/RegisterComponents'
 import Language from '../Language.vue'
 import Notice from '../Notice.vue'
+import Org from '../Org.vue'
 import Resource from '../Resource.vue'
 import HeaderContextTabs from './HeaderContextTabs.vue'
 import ProjectHeaderAiAction from './ProjectHeaderAiAction.vue'

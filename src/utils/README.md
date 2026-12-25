@@ -19,6 +19,7 @@
 | `modules.ts`：模块读取与注册 | 是 | 模块菜单、初始化页和包配置 |
 | `project-runtime.ts` | 是 | 项目运行态识别、路径标准化和跳转地址；`isCloudTenantRuntime()` 以 `isCloud && !isProjectRuntime() && !isSubApp` 判断云运营端主入口 |
 | `application-scope.ts` / `application-access.ts` | 是 | 业务应用 Scope、入口参数和访问引导 |
+| `organization-scope.ts` | 是 | 顶栏组织 Scope 按会话、路径和应用隔离读写及清理 |
 | `project-path.ts` | 否 | 项目路径解析；使用深层路径前核验生产用法 |
 | `../router/login-session.ts` / `login-transition.ts` | 否 | Core 内部登录入口清理与退出导航协调；项目退出保留主账号 token，项目登录请求隔离其凭证 |
 
