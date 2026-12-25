@@ -9,7 +9,7 @@
 | `title` | 侧栏标题 | `string` | - |
 | `variant` | 侧栏变体 | `QuickFilterSidebarVariant` | list |
 | `allowDeselect` | 允许取消选中 | `boolean` | false |
-| `sections` | 快捷筛选分组 | `QuickFilterSidebarSection[]` | [] |
+| `sections` | 快捷筛选分组，可通过 `section.icon` 在标题前展示图标 | `QuickFilterSidebarSection[]` | [] |
 | `fields` | 条件字段 | `ConditionFilterField[]` | [] |
 | `modelValue` | 条件值 | `ConditionFilterTerm[]` | [] |
 | `openKeys` | 受控展开分组 | `string[]` | - |

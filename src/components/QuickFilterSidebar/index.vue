@@ -19,8 +19,10 @@
           type="button"
           class="quick-filter-sidebar__section-title"
           :disabled="section.collapsible === false"
+          :aria-expanded="section.collapsible === false ? undefined : isSectionOpen(section.key)"
           @click="toggleSection(section.key)"
         >
+          <AIcon v-if="section.icon" :type="section.icon" aria-hidden="true" />
           <span>{{ section.title }}</span>
           <AIcon
             v-if="section.collapsible !== false"
