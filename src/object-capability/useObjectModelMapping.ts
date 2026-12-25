@@ -5,7 +5,7 @@ import { valueFieldName } from './valueDisplay'
 import type { ObjectMember } from './types'
 import {
   batchMappingDraft, mappedMember, mappingChoice, matchesMember, memberKey,
-  readMapping, readMappingSources, sameMappingSource, savedMappingCatalog, saveMapping,
+  readMapping, readMappingSources, sameMappingSource, savedMappingCatalogs, saveMapping,
   type MappingEdit, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
 
@@ -62,12 +62,13 @@ export function useObjectModelMapping(
       if (controller.signal.aborted) return
       data.value = result
       const source = props.target.source
+      const saved = savedMappingCatalogs(props.request, result.binding, source, result.sources, signal)
       for (const kind of ['property', 'action'] as const) {
         if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
           catalogs[kind] = existing[kind] = { source, members: result.sources }
         }
         // 展示补充信息不阻塞配置，也不能覆盖用户刚选择的设备。
-        void savedMappingCatalog(props.request, result.binding, kind, catalogs[kind]?.source, signal).then(catalog => {
+        void saved(kind).then(catalog => {
           if (controller.signal.aborted || !catalog) return
           if (catalog instanceof Map) {
             for (const [key, name] of catalog) if (name) savedNames.set(key, name)

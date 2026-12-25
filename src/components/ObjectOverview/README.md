@@ -8,6 +8,8 @@
 
 ## 物模型映射
 
+同一次打开映射编辑器时，已保存的监测和控制配置按对象类型与 ID 合并查询名称，同一设备只读取一次模型。各用途分别保留原关系。混用多个来源的分组仅显示可见名称，不预选设备。切换编辑对象或重新打开时重新按当前权限读取。
+
 从托管关系选取来源时，`target.source` 和来源插槽的 `select` 可传入目录声明的 `relationId` 和 `mappingKinds`。选择器只向适用的成员组提供该来源。编辑器保存关系标识，在成员失效时提示重新选择。设备自身和原有直连调用可继续仅传对象引用。
 
 从 `@jetlinks-web-core/components/ObjectOverview` 导入 `ObjectModelMapping`。传入 `target`（含原对象 `subject` 和可选来源 `source`）、已应用的 `types` 列表及支持 GET、POST、PUT 的 `request`。宿主负责授权、项目范围和可见性，收到 `close` 时卸载，收到 `saved` 时卸载并刷新详情。

@@ -236,6 +236,28 @@ test('save failure and revision conflict preserve choices until explicit review 
   assert.equal(state.data.value, undefined)
 })
 
+test('monitoring and control share reads within one edit while retaining separate relations', async t => {
+  const { state, stored, props } = await editor(t)
+  stored.members = stored.effectiveMembers = ['property', 'action'].map((kind, index) => ({
+    id: 'm' + index, memberId: 'same', relationId: index ? 'controls' : 'observes',
+    source: { objectType: 'device', objectId: 'shared', providerId: 'native', kind, memberId: index ? 'open' : 'left' },
+  }))
+  const raw = props.request
+  const reads = []
+  props.request = { ...raw,
+    objects: async (type, ids) => { reads.push(['objects', type, ...ids]); return raw.objects(type, ids) },
+    models: async (type, id) => { reads.push(['models', type, id]); return raw.models(type, id) },
+  }
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads, [['objects', 'device', 'shared'], ['models', 'device', 'shared']])
+  assert.deepEqual(state.groups.value.map(g => [g.kind, g.source?.relationId]), [['property', 'observes'], ['action', 'controls']])
+  assert.equal(state.changes.size, 0)
+  props.target = { ...props.target }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads.slice(2), reads.slice(0, 2))
+})
+
 test('reopening a mixed setup shows the saved source and operation without changing the draft', async t => {
   const { state, stored, props, writes } = await editor(t)
   stored.members = [{ id: 'command', memberId: 'same', source: {

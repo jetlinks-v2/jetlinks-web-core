@@ -101,30 +101,39 @@ export async function readMappingSources(http: MappingRequest, source: ObjectRef
     || (item.ref.kind === 'property' && item.metadata.expands?.objectSampleAccess === true))
 }
 
-/** 多个来源仅批量读取可见名称。只有来源和关系都唯一时才预选整组设备。 */
-export async function savedMappingCatalog(
+/** 一次回显共用名称和设备模型，监测与控制各自保留原关系。 */
+export function savedMappingCatalogs(
   http: MappingRequest,
   binding: Binding,
-  kind: 'property' | 'action',
   initial: MappingSourceReference | undefined,
+  members: ObjectMember[],
   signal: AbortSignal,
 ) {
-  const rows = (binding.effectiveMembers ?? binding.members)
-    .filter(row => !row.inactive && mappingMemberKind(row.source.kind) === kind)
-  const first = rows[0]?.source
-  const relationId = rows[0]?.relationId
-  if (!first?.objectId || !first.objectType) return
-  const { objectType: type, objectId: id } = first
-  const mixed = rows.some(row => row.source.objectId !== id || row.source.objectType !== type || row.relationId !== relationId)
-  if (!mixed && initial?.type === type && initial.id === id && initial.relationId === relationId) return
+  const active = (binding.effectiveMembers ?? binding.members).filter(row => !row.inactive && mappingMemberKind(row.source.kind))
   const api = objectCapabilitiesApi({ request: http })
-  const items = rows.map(({ source }) => ({ type: source.objectType, id: source.objectId }))
-  const [resolved] = await resolveReferenceNames([{ items, limited: false }], (type, ids) => api.objects(type, ids, signal))
-  if (mixed) return new Map(resolved.items.map(item => [objectUsageKey(item), item.name]))
-  const name = resolved.items[0]?.name
-  if (!name) return
-  const source = { type, id, name, relationId }
-  return { source, members: await readMappingSources(http, source, signal) }
+  const items = active.map(({ source: { objectType: type, objectId: id } }) => ({
+    type, id, name: initial?.type === type && initial.id === id ? initial.name : undefined,
+  }))
+  const names = resolveReferenceNames([{ items, limited: false }], (type, ids) => api.objects(type, ids, signal))
+    .then(([resolved]) => new Map(resolved.items.map(item => [objectUsageKey(item), item.name])))
+  const models = new Map<string, Promise<ObjectMember[]>>()
+  if (initial) models.set(objectUsageKey(initial), Promise.resolve(members))
+
+  return async (kind: 'property' | 'action') => {
+    const rows = active.filter(row => mappingMemberKind(row.source.kind) === kind)
+    const first = rows[0]?.source
+    if (!first?.objectId || !first.objectType) return
+    const { objectType: type, objectId: id } = first
+    const relationId = rows[0].relationId
+    if (rows.some(row => row.source.objectId !== id || row.source.objectType !== type || row.relationId !== relationId)) return names
+    const key = objectUsageKey({ type, id })
+    const name = (await names).get(key)
+    if (!name || signal.aborted) return
+    const source = { type, id, name, relationId }
+    const model = models.get(key) ?? readMappingSources(http, source, signal)
+    models.set(key, model)
+    return { source, members: await model }
+  }
 }
 
 export async function saveMapping(http: MappingRequest, revision: number, binding: ReturnType<typeof mappingDraft>) {
