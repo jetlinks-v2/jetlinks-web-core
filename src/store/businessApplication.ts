@@ -31,6 +31,8 @@ import {
 import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
 import { useMenuStore } from './menu'
+import { useOrganizationScopeStore } from './organizationScope'
+import { useUserStore } from './user'
 import { FORBIDDEN_PATH, NO_MENU_REASON } from '@jetlinks-web-core/router/forbidden'
 
 const $t = i18n.global.t
@@ -198,6 +200,10 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     menuApplicationId.value = selected?.runtimeType === 'application' ? selected.id
       : allowDirectApplicationFallback ? preferredApplicationId : undefined
     setApplicationScope(selected?.id || menuApplicationId.value)
+    const userStore = useUserStore()
+    if (userStore.isSuperAdmin || (userStore.userInfo.id && Array.isArray(userStore.userInfo.orgList))) {
+      useOrganizationScopeStore().syncAvailableOrganizations(userStore.availableOrganizations.map(item => item.id))
+    }
     initialized.value = true
     return selected
   }

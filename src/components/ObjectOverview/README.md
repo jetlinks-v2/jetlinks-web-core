@@ -4,6 +4,8 @@
 
 `ObjectReferenceSelect` 在表单模式下只提交对象 ID。收起时保留本次选中的名称，外部传入的 `valueLabel` 优先。切换引用范围后清除原名称，重新展开时按当前权限获取候选。
 
+`objectCapabilitiesApi(context)` 通过 `/relation` 读取业务类型和用途。共享视图统一使用 `/relation/object-views/shared`。业务调用方无需选择部署模块。动态配置、发现和管理页面保留各自的本体接口。
+
 ## 物模型映射
 
 从托管关系选取来源时，`target.source` 和来源插槽的 `select` 可传入目录声明的 `relationId` 和 `mappingKinds`。选择器只向适用的成员组提供该来源。编辑器保存关系标识，在成员失效时提示重新选择。设备自身和原有直连调用可继续仅传对象引用。

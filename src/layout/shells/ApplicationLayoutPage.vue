@@ -66,6 +66,7 @@
           <RegistryComponent pageCode="layout" code="headerRight">
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
+              <Org key="org" />
               <Language key="Language" />
               <Notice key="notice" />
             </template>
@@ -83,7 +84,7 @@
 		        @select="handleSecondaryMenuSelect"
 	        />
 	        <div class="project-layout__route-content">
-		        <PageRouteView transition />
+		        <PageRouteView :key="organizationScope.revision" transition />
 	        </div>
         </ContentPanel>
       </div>
@@ -96,16 +97,16 @@
 import { computed, ref, watchEffect } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
-import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import { useMenuStore, useOrganizationScopeStore } from '@jetlinks-web-core/store'
 import {
   AiChat,
   Language,
   LayoutSidebarUser,
   Notice,
+  Org,
   Resource,
 } from '../components'
 import ProjectSecondaryMenu from '../components/ProjectSecondaryMenu.vue'
-import RouteContentSurface from '../components/RouteContentSurface/index.vue'
 import { useBasicLayoutControllerContext } from '../hooks/basicLayoutContext'
 import { useRouteContentPanel } from '../hooks/useRouteContentPanel'
 import { createLayoutMenuItemRenderer } from '../utils/projectMenuRender'
@@ -136,6 +137,7 @@ const routeContentPanel = useRouteContentPanel()
 const route = useRoute()
 const router = useRouter()
 const menuStore = useMenuStore()
+const organizationScope = useOrganizationScopeStore()
 
 watchEffect(() => {
   controller.expandSecondaryMenu.value = false

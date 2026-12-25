@@ -4,6 +4,8 @@
 
 `FileUpload` 从 `@jetlinks-web-core/components` 根入口具名导入，实际实现为 `Upload/File/index.vue`，不全局注册。`ProUpload` 与 `ImageUpload` 可具名导入，也保留原全局名。
 
+`ProUpload` 的 `imageSource` 仅用于图片预览。由独立来源提供的完整地址可指定 `external`，替换为本项目上传的图片后按默认的 `platform` 读取。上传、裁剪和 `modelValue` 保持原契约。
+
 #### 请求进度与取消
 
 `createUploadCustomRequest({ url?, name?, idleTimeout? })` 沿用统一请求上下文和 multipart 字段，转发真实 `onUploadProgress`（`loaded / total / percent`），返回 `{ abort() }`。未设置 `idleTimeout` 时保留普通请求的总超时；长上传可按毫秒设置空闲期限，只有发送字节增加才续期，相同计数不能延长等待。空闲失败使用本地化 `UPLOAD_IDLE`，主动取消不再触发迟到的成功或失败回调。发送完成只表示文件传输完成，业务检查和正式生效由业务流程分别确认。

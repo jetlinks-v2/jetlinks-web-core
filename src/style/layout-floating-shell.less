@@ -348,6 +348,7 @@
         }
       }
 
+      .org-switch.ant-btn,
       .language-switch.ant-btn,
       .document-center-entry.ant-btn {
         display: inline-flex;
@@ -378,6 +379,7 @@
           font-size: var(--fs-16);
         }
 
+        .org-switch__label,
         .language-switch__label,
         .document-center-entry__label {
           display: none !important;
@@ -391,6 +393,11 @@
           outline: 0;
           box-shadow:var(--shadow-shell-control), var(--shell-focus-ring);
         }
+      }
+
+      .org-switch.ant-btn.is-active {
+        background: var(--shell-active-bg);
+        color: var(--shell-active-ink);
       }
 
       .notice-trigger {
@@ -996,6 +1003,7 @@
     .ant-pro-top-nav-header .right-content {
       .menu-search__input.ant-input-affix-wrapper:hover,
       .project-layout__back-workbench:hover,
+      .org-switch.ant-btn:not(.is-active):hover,
       .language-switch.ant-btn:hover,
       .document-center-entry.ant-btn:hover,
       .notice-trigger:hover,
@@ -1203,6 +1211,7 @@
         width: 9.5rem;
       }
 
+      .org-switch.ant-btn,
       .language-switch.ant-btn {
         padding-inline: 0;
       }

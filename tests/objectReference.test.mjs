@@ -336,9 +336,11 @@ test('usage API keeps purpose, category and native type in separate request para
   } } })
   const types = await api.usageTypes('workflow', 'cursor')
   assert.deepEqual(types.data.map(type => type.sourceTypes), [['device'], [], undefined])
+  await api.usageTypes('facility', undefined, undefined, 100)
   await api.usageObjects({ usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump' })
   assert.deepEqual(calls.map(([url, params]) => [url, params]), [
     ['/relation/object-usages/_types', { usageId: 'workflow', cursor: 'cursor', limit: 50 }],
+    ['/relation/object-usages/_types', { usageId: 'facility', cursor: undefined, limit: 100 }],
     ['/relation/object-usages/_objects', { usageId: 'workflow', businessTypeId: 'facility', objectType: 'device', keyword: 'Pump', limit: 50 }]
   ])
 })

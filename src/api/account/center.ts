@@ -1,4 +1,3 @@
-import type { CurrentAuthorization } from '../auth'
 import { ndJson, request } from '@jetlinks-web/core'
 import { getToken } from '@jetlinks-web/utils'
 import type { AxiosResponseRewrite } from '@jetlinks-web/types'
@@ -90,13 +89,13 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
 }
 
 // 修改登录用户信息
-export const updateMeInfo_api = (data:object): Promise<AxiosResponseRewrite<unknown>> => request.put(`/user/detail`,data);
+export const updateMeInfo_api = (data: object): Promise<AxiosResponseRewrite<unknown>> => request.put('/user/detail', data, { orgScope: false })
 // 修改登录用户密码
 export const updateMepsd_api = (data: object) =>
-  withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data))
+  withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data, { orgScope: false }))
 // 重置登录用户密码（忘记密码）
 export const resetPassword_api = (data: { password: string }) =>
-  withPasswordRoute<void>(consoleProfile => request.post(consoleProfile ? '/console/profile/password/_reset' : '/user/passwd/_reset', data))
+  withPasswordRoute<void>(consoleProfile => request.post(consoleProfile ? '/console/profile/password/_reset' : '/user/passwd/_reset', data, { orgScope: false }))
 // 第三方账号解绑
 export const unBind_api = (appId: string) => request.post(`/application/sso/${appId}/unbind/me`,[]);
 /**
@@ -117,7 +116,7 @@ export const checkOldPassword_api = (password: string) =>
   withPasswordRoute<{ passed: boolean; reason?: string }>(consoleProfile => request.post(
     consoleProfile ? '/console/profile/password/_validate' : '/user/me/password/_validate',
     password,
-    { headers: { 'Content-Type': 'text/plain' } },
+    { headers: { 'Content-Type': 'text/plain' }, orgScope: false },
   ))
 
 // 我的订阅
@@ -139,11 +138,11 @@ export const getReceivedNoticeProviders = async () => {
 
 
 // 当前登录用户权限信息
-export const getMe_api = (): Promise<AxiosResponseRewrite<CurrentAuthorization>> => request.get(`/authorize/me`);
+export { getMe_api } from '../auth'
 // 设置登录用户选择的页面
-export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data);
+export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data, { orgScope: false });
 // 当前登录用户选择的页面
-export const getView_api = () => request.get(`/user/settings/view/user`);
+export const getView_api = () => request.get(`/user/settings/view/user`, undefined, { orgScope: false });
 
 /**
  * 查询创建的个人令牌
@@ -212,4 +211,4 @@ export const getSelfLoginRecords_api = (): Promise<AxiosResponseRewrite<{ data: 
 
 /** 使用当前用户设置读取后端维护的密码更新时间，不借用用户资料修改时间。 */
 export const getPasswordChangeSetting_api = (): Promise<AxiosResponseRewrite<{ content?: string | number }>> =>
-  request.get('/user/settings/userLoginInfo/lastPasswordChangeTime')
+  request.get('/user/settings/userLoginInfo/lastPasswordChangeTime', undefined, { orgScope: false })

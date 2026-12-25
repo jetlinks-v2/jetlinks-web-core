@@ -1,6 +1,7 @@
 
 export * from './auth'
 export * from './user'
+export * from './organizationScope'
 export * from './menu'
 export * from './menuApp'
 export * from './system'
