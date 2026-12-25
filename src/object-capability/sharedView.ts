@@ -46,7 +46,7 @@ type Options = Record<string, unknown>
 type Reader = { get(path: string, params?: undefined, options?: Options): Promise<unknown> }
 type Writer = { put(path: string, draft: SharedViewDraft, options?: Options): Promise<unknown> }
 
-export const sharedViewRoot = '/relation/object-views/shared'
+export const sharedViewRoot = '/ontology/object-views/shared'
 
 function path({ objectType, objectId, viewType }: SharedViewTarget) {
   return sharedViewRoot + '/' + [objectType, objectId, viewType].map(encodeURIComponent).join('/')

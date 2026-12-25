@@ -2,7 +2,7 @@
   <a-avatar
     class="card-avatar"
     :class="[`card-avatar--size-${size}`, `card-avatar--tone-${avatar.tone ?? 'info'}`]"
-    :src="getFileReadUrl(avatar.src)"
+    :src="getFileReadUrl(avatar.src, avatar.imageSource)"
     :alt="avatar.alt"
   >
     <AIcon v-if="avatar.icon" :type="avatar.icon" />

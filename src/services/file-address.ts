@@ -23,8 +23,11 @@ export function getFileUrlById(id: string, thumb?: string): string {
 export const getImageUrl = (id: string, thumb?: string) =>
   id?.startsWith('localhost/') ? getImage(id.replace('localhost', '')) : getFileUrlById(id, thumb)
 
-/** 仅用于展示，保留原始业务字段。静态资源、外链、Blob 和已经转换过的地址不处理。 */
-export function getFileReadUrl(value?: string | null): string {
+export type FileReadSource = 'platform' | 'external'
+
+/** 由业务标记独立文件库，不能用域名判断归属：同库迁址和外部文件都可能带旧域名。 */
+export function getFileReadUrl(value?: string | null, source: FileReadSource = 'platform'): string {
+  if (source === 'external' && value && /^(?:https?:)?\/\//i.test(value)) return value
   return value && isPlatformFileUrl(value) ? getFileUrlById(value) : value ?? ''
 }
 
