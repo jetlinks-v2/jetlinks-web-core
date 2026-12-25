@@ -1,6 +1,7 @@
 import i18n from '@jetlinks-web-core/locales'
 import {
   clientToolOutput,
+  clientToolResult,
   defineClientTool,
   defineClientTools,
   type ClientToolDefinition,
@@ -106,14 +107,20 @@ export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabil
     owner: { module: 'jetlinks-web-core', group: 'home-agent' },
     execute: (args, context) => {
       const matches = filterHomeAgentCapabilities(context.capabilities, args)
-      const limit = clampLimit(args.limit)
-      return {
+      const items = matches.slice(0, clampLimit(args.limit)).map(compactHomeAgentCapability)
+      return clientToolResult.success({
         keyword: args.keyword,
         kind: args.kind,
         category: args.category,
         total: matches.length,
-        items: matches.slice(0, limit).map(compactHomeAgentCapability),
-      }
+        items,
+      }, {
+        summary: { matchedCount: matches.length, returnedCount: items.length },
+        requestSatisfied: true,
+        exhaustive: items.length === matches.length,
+        displayTruncated: items.length < matches.length,
+        supportsAbsenceClaim: false,
+      })
     },
   }),
   defineHomeClientTool({

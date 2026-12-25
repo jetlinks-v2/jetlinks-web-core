@@ -28,6 +28,7 @@ import {
   AI_CLIENT_TOOL_EFFECT_EXPAND_KEY,
   AI_CLIENT_TOOL_ROUTING_EXPAND_KEY,
   normalizeAiClientToolRoutingMetadata,
+  sessionSkillToolLabel,
   resolveAiClientToolCanonicalEffect,
 } from './clientToolRouting';
 import {
@@ -482,7 +483,7 @@ export const defineAiClientToolFactory = <TContext = Record<string, any>>(
   build,
 });
 
-const isAiClientToolFactory = <TContext>(
+export const isAiClientToolFactory = <TContext>(
   source: AiClientToolSource<TContext>,
 ): source is AiClientToolFactory<TContext> => (
   source?.kind === AI_CLIENT_TOOL_FACTORY_KIND && typeof source.build === 'function'
@@ -1658,7 +1659,7 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
     };
   };
 
-  const wireSignature = (clientTools: Array<Record<string, any>>) => safeJsonStringify(
+  const wireSignature = (clientTools: Array<Record<string, any>>, includeLabels = false) => safeJsonStringify(
     clientTools.map((tool) => {
       const {
         _meta,
@@ -1670,7 +1671,9 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
         resolveInputEditor,
         ...wire
       } = tool;
-      return wire;
+      // A label refresh changes the session catalog but never revokes an active execution.
+      const skillLabel = includeLabels && sessionSkillToolLabel(tool);
+      return skillLabel ? { ...wire, name: skillLabel } : wire;
     }),
   );
 
@@ -1725,7 +1728,7 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
       definitions,
       definitionsByName,
       clientTools,
-      wireSignature: wireSignature(clientTools),
+      wireSignature: wireSignature(clientTools, true),
       executionBindings,
     };
   };

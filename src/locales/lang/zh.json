@@ -1896,7 +1896,7 @@
   "components.AiChat.homeAgent.tools.search.progressText": "正在查找可用功能",
   "components.AiChat.homeAgent.tools.search.description": "按关键词搜索当前账号可见菜单、功能和模块注册能力。",
   "components.AiChat.homeAgent.tools.search.keyword": "搜索关键词，可匹配名称、说明、菜单编码、路由或能力 ID。",
-  "components.AiChat.homeAgent.tools.search.kind": "能力类型，可选 menu、feature、agent、tool、guide；为空时搜索全部。",
+  "components.AiChat.homeAgent.tools.search.kind": "精确匹配目录类别（菜单 menu、功能 feature、助手 agent、工具 tool、指南 guide）。省略可跨类别搜索。",
   "components.AiChat.homeAgent.tools.search.category": "能力分类；为空时不限分类。",
   "components.AiChat.homeAgent.tools.search.limit": "最多返回条数，默认20，最大100。",
   "components.AiChat.homeAgent.tools.openMenu.displayName": "打开页面",

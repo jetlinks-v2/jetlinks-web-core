@@ -9,6 +9,7 @@ import {
   normalizeProjectRuntimePath,
 } from '@jetlinks-web-core/utils/project-runtime';
 import {
+  collectHomeAgentVisibleMenus,
   createHomeAgentRuntime,
   HOME_AGENT_CAPABILITY_CHANGE_EVENT,
   HOME_AGENT_CLIENT_ID,
@@ -119,6 +120,7 @@ const useProjectGlobalAgent = (
     ...createProjectBubbleParameters(runtime),
     clientTools: runtime.clientTools,
     clientToolsVersion: runtime.clientToolsVersion,
+    skillBindings: runtime.skillBindings,
     projectId,
     scopeType: PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
     scopeKey: projectId,
@@ -295,7 +297,6 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     'builtinToolGroup.media.enabled': false,
     'builtinToolGroup.validate.enabled': false,
     'builtinToolGroup.script.enabled': false,
-    'builtinToolGroup.skill.enabled': false,
     'builtinToolGroup.memory.enabled': false,
     clientTools: runtime.clientTools,
     clientToolsVersion: runtime.clientToolsVersion,
@@ -310,9 +311,13 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     };
   };
 
-  const buildRuntime = () => {
-    if (activeRuntime) return activeRuntime;
+  const refreshHomeRuntime = () => {
+    if (activeRuntime) {
+      activeRuntime.refreshContext();
+      return activeRuntime;
+    }
     const runtime = createHomeAgentRuntime({
+      providerSkillDiscovery: true,
       currentView: () => String(route.name || route.path || ''),
       extraTools: () => [createHomeAgentCapabilityLoaderTool(refreshParameters)],
       getLatestUserMessage: () => latestUserMessage,
@@ -363,28 +368,25 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
   const refreshParameters = () => {
     if (!aiStore.agentList.length || !isHomeAgentActive()) return;
 
-    const runtime = buildRuntime();
-    runtime.refreshContext();
-    applyRuntimeParameters(runtime);
+    applyRuntimeParameters(refreshHomeRuntime());
   };
 
   const sync = async () => {
     if (disposed) return;
     if (prepareRouteAgent()) return;
     if (syncing || hasOtherAgentActivity()) return;
-    if (isHomeAgentActive() && aiStore.agentList.length) {
-      refreshParameters();
-      return;
-    }
 
     syncing = true;
     try {
-      await loadHomeAgentCapabilityProviders({ loadAll: true });
+      await loadHomeAgentCapabilityProviders({ loadAll: true, visibleMenus: collectHomeAgentVisibleMenus() });
       if (disposed) return;
       // 异步加载期间页面助手可能已经接管，查询前必须重新确认所有权，避免全局助手覆盖新 owner。
       if (prepareRouteAgent() || hasOtherAgentActivity()) return;
-      const runtime = buildRuntime();
-      runtime.refreshContext();
+      if (isHomeAgentActive() && aiStore.agentList.length) {
+        refreshParameters();
+        return;
+      }
+      const runtime = refreshHomeRuntime();
       await aiStore.queryAgent(HOME_AGENT_CLIENT_ID, createRuntimeParameters(runtime));
       applyRuntimeParameters(runtime);
     } finally {

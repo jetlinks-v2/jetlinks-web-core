@@ -2480,6 +2480,15 @@ const adaptExecutionResult = async <TResult>(
   const analyticalResolution = resolveAnalyticalExecution(execution, args, selected, analytical)
   execution = analyticalResolution.execution
   const boundedOutput = analyticalResolution.boundedOutput
+  const pages = selected.filter(({ output }) => output.kind === 'recordSet')
+  const counts = execution.cardinality
+  // A page total belongs to the one matching record set, never to lookup arrays or sibling outputs.
+  const page = pages.length === 1 && execution.requestSatisfied === true
+    && typeof execution.facts?.hasMore === 'boolean' && counts?.kind === 'record-set'
+    && Array.isArray(pages[0].value) && pages[0].value.length === counts.returnedCount
+    && Number.isSafeInteger(counts.totalCount) && counts.totalCount >= counts.returnedCount
+    && counts.recordCount === counts.totalCount
+    ? { output: pages[0].output, totalCount: counts.totalCount } : undefined
 
   const inlineValues: Record<string, unknown> = {}
   let materialized: unknown
@@ -2505,7 +2514,8 @@ const adaptExecutionResult = async <TResult>(
       ...(label ? { label } : {}),
       path: outputSlotPath(index),
       ...(Array.isArray(value) ? { recordCount: value.length } : {}),
-      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount } : {}),
+      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount }
+        : page?.output === output ? { totalCount: page.totalCount } : {}),
       complete: execution.complete,
       truncated: execution.truncated,
       ...(execution.requestSatisfied !== undefined ? { requestSatisfied: execution.requestSatisfied } : {}),
@@ -2526,7 +2536,6 @@ const adaptExecutionResult = async <TResult>(
   // Only remove the identical inline page, never separately authored candidates or previews.
   let summary = execution.summary
   if (summary && !execution.complete && !materialized && selected.every(({ output }) => output.audience === 'model-evidence')) {
-    const pages = selected.filter(({ output }) => output.kind === 'recordSet')
     summary = Object.fromEntries(Object.entries(summary).filter(([, item]) =>
       !Array.isArray(item) || !item.length || !pages.some(({ value }) => value === item)))
   }

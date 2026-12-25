@@ -1896,7 +1896,7 @@
   "components.AiChat.homeAgent.tools.search.progressText": "Finding available features",
   "components.AiChat.homeAgent.tools.search.description": "Search authorized menus, features, and module-registered capabilities by keyword.",
   "components.AiChat.homeAgent.tools.search.keyword": "Search keyword. It can match names, descriptions, menu codes, routes, or capability IDs.",
-  "components.AiChat.homeAgent.tools.search.kind": "Capability kind. Optional values include menu, feature, agent, tool, and guide. Empty searches all kinds.",
+  "components.AiChat.homeAgent.tools.search.kind": "Exact catalog category (menu, feature, agent, tool, guide). Omit to search across categories.",
   "components.AiChat.homeAgent.tools.search.category": "Capability category. Empty means all categories.",
   "components.AiChat.homeAgent.tools.search.limit": "Maximum number of results. Default 20, maximum 100.",
   "components.AiChat.homeAgent.tools.openMenu.displayName": "open a page",

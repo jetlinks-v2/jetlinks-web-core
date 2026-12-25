@@ -3675,6 +3675,34 @@ test('typed claims fail closed when multiple outputs do not identify a binding',
   assert.equal(prepared.evidence.claims[0].binding, 'first-output')
 })
 
+test('page totals are bound only to the single matching record set of a satisfied page', async () => {
+  const run = async (returnedCount = 1, totalCount = 4, more: unknown = true, second = false, satisfied = true) => {
+    const tool = defineClientTool({
+      id: 'typed_rows',
+      description: { text: 'Read a page', capabilities: ['test.page'] },
+      effect: { kind: 'READ' },
+      output: [
+        clientToolOutput.recordSet({ name: 'rows', shape: 'tabular.records' }),
+        ...(second ? [clientToolOutput.recordSet({ name: 'also', shape: 'tabular.records' })] : []),
+      ],
+      execute: () => clientToolResult.partial([{ key: 'a' }], {
+        requestSatisfied: satisfied, displayTruncated: true, exhaustive: false,
+        cardinality: { kind: 'record-set', recordCount: totalCount, returnedCount, totalCount },
+        facts: { hasMore: more },
+      }),
+    })
+    const result = await tool.execute({}, {}, { id: 'page', toolName: tool.id }) as any
+    return result.outputBindings.map((binding: any) => binding.totalCount)
+  }
+  assert.deepEqual(await run(), [4])
+  assert.deepEqual(await run(1, 4, false), [4])
+  assert.deepEqual(await run(1, 4, 'true'), [undefined])
+  assert.deepEqual(await run(1, 4, true, true), [undefined, undefined])
+  assert.deepEqual(await run(1, 4, true, false, false), [undefined])
+  assert.deepEqual(await run(2), [undefined])
+  assert.deepEqual(await run(1, 0), [undefined])
+})
+
 test('inline partial pages drop only the same visible array and preserve independent candidates', async () => {
   const rows = [{ code: 'x' }]
   const summary = { rows, candidates: [...rows], nextPage: 2 }

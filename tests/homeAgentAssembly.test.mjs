@@ -8,6 +8,7 @@ import ts from 'typescript'
 import * as vue from 'vue'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
+const permissions = new Set(['rule-engine/Instance:add'])
 const core = resolve(root, 'jetlinks-web-core/src')
 const device = resolve(root, 'modules/device-manager-ui')
 const rule = resolve(root, 'modules/rule-engine-manager-ui')
@@ -67,6 +68,7 @@ const load = filename => {
     if (id === '@jetlinks-web-core/utils' || id === '@jetlinks-web-core/utils/comm') return { getBaseApi: () => '/api', encodeQuery: value => value }
     if (id === '@jetlinks-web-core/utils/ai-client-tool-request') return { withAiClientToolSilentRequest: fn => fn() }
     if (id === '@jetlinks-web-core/router') return { __esModule: true, default: router }
+    if (id === '@jetlinks-web-core/store/auth') return { useAuthStore: () => ({ hasPermission: key => permissions.has(key) }) }
     if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => ({ siderMenus: [] }) }
     if (id === '@device-manager-ui/api/device') return {
       queryDevicePage_api: async args => (await request.post('/device/instance/detail/_query', args)).result,
@@ -103,6 +105,167 @@ const context = menus => ({
 const toolsFor = ctx => Object.values(providers).flatMap(provider => provider.getClientTools(ctx))
 const toolIds = ctx => toolsFor(ctx).map(tool => tool.id).sort()
 const invoke = (tool, ctx, args = {}) => tool.execute(args, ctx, { id: `test-${tool.id}`, toolName: tool.id })
+
+test('capability lookup distinguishes displayed candidates from all matches without changing the lookup output', async () => {
+  const tool = ai('homeAgentBaseTools').createHomeAgentBaseTools().find(tool => tool.id === 'home_agent_search_capabilities')
+  const ctx = context([])
+  ctx.capabilities = ['north', 'south'].map(id => ({ id, name: id, kind: 'menu', menuCode: id }))
+  for (const [args, matches, returned] of [[{ limit: 1 }, 2, 1], [{ limit: 2 }, 2, 2], [{ keyword: 'absent' }, 0, 0]]) {
+    const result = await invoke(tool, ctx, args)
+    assert.equal(result.__clientToolOutputs.output0.length, returned)
+    assert.equal(result.summary.matchedCount, matches)
+    assert.equal(result.summary.returnedCount, returned)
+    assert.equal(result.requestSatisfied, true)
+    assert.equal(result.exhaustive, returned === matches)
+    assert.equal(result.displayTruncated, returned < matches)
+    assert.equal(result.evidence.supportsAbsenceClaim, false)
+  }
+})
+
+test('catalog category filters entries independently of object discovery and executable tools', async () => {
+  const tool = ai('homeAgentBaseTools').createHomeAgentBaseTools().find(item => item.id === 'home_agent_search_capabilities')
+  const ctx = context([])
+  ctx.capabilities = [
+    { id: 'assets:records', name: 'Assets', kind: 'feature', metadata: { objectType: 'asset' } },
+    { id: 'assets:summary', name: 'Assets', kind: 'feature' },
+    { id: 'other:read', name: 'Other', kind: 'tool' },
+  ]
+  const exact = await invoke(tool, ctx, { keyword: 'Assets', kind: 'tool' })
+  assert.deepEqual(exact.__clientToolOutputs.output0, [])
+  const all = await invoke(tool, ctx, { keyword: 'Assets' })
+  const items = Object.fromEntries(all.__clientToolOutputs.output0.map(item => [item.id, item]))
+  assert.deepEqual(Object.keys(items).sort(), ['assets:records', 'assets:summary'])
+  assert.deepEqual(items['assets:records'].discovery, {
+    tool: 'object_describe', arguments: { section: 'members', objectType: 'asset' },
+  })
+  assert.equal(items['assets:summary'].discovery, undefined)
+})
+
+test('home skill discovery groups direct and lazy tools by authorized provider without altering shared definitions', t => {
+  const registry = ai('homeAgentRegistry').homeAgentCapabilityRegistry
+  const { createHomeAgentRuntime } = ai('homeAgentRuntime')
+  const { defineAiClientToolFactory } = ai('clientTools')
+  const { createAiClientToolCatalogSnapshot } = ai('clientToolCatalog')
+  let reads = 0
+  let builds = 0
+  const schema = { type: 'object', required: ['key'] }
+  const direct = Object.freeze({
+    id: 'read_direct', displayName: '读取物品', inputs: [{ id: 'key', valueType: 'string' }], parameterSchema: schema,
+    expands: Object.freeze({ cacheableWithinTurn: true }), execute: () => ({}),
+  })
+  const lazy = Object.freeze({ id: 'read_lazy', execute: () => ({}) })
+  const factory = Object.freeze(defineAiClientToolFactory(lazy.id, () => { builds += 1; return lazy }))
+  const capability = (id, objectType, menuCode = 'allowed') => ({
+    id, name: id, menuCode, metadata: { objectType, instructions: 'private text' },
+  })
+  const unregister = registry.register({
+    id: 'first',
+    getCapabilities() {
+      reads += 1
+      return [
+        capability('one', ' asset '), capability('two', 'asset'), capability('three', 'zone'),
+        capability('secret', 'hidden', 'denied'), capability('empty', ' '), capability('bad', { type: 'hidden' }),
+        capability('replaced', 'old'),
+        { ...capability('overlap', 'old'), path: '/allowed' },
+      ]
+    },
+    getClientTools: ctx => ctx.findMenu('allowed') ? [direct, factory] : [],
+    getWorkflowGuides: () => [{ id: 'guide', instructions: 'existing workflow' }],
+    getSkillBindings: () => [{ bindingId: 'selected' }],
+  })
+  const unregisterOther = registry.register({
+    id: 'second',
+    getCapabilities: () => [capability('replaced', 'other'), capability('overlap', 'hidden', 'denied')],
+    getClientTools: () => [{ id: 'other_read', execute: () => ({}) }],
+    getSkillBindings: () => [{ bindingId: 'selected' }, { bindingId: 'second-binding' }],
+  })
+  const unregisterUntyped = registry.register({
+    id: 'untyped', getClientTools: () => [{ id: 'untyped_read', execute: () => ({}) }],
+  })
+  const options = {
+    contextAdapter: { getMenus: () => [menu('allowed', '/allowed')] },
+    extraCapabilities: [capability('extra', 'unrelated')],
+    extraTools: [{ id: 'extra_read', execute: () => ({}) }],
+  }
+  const home = createHomeAgentRuntime({ ...options, providerSkillDiscovery: true })
+  t.after(() => { home.dispose(); unregisterUntyped(); unregisterOther(); unregister() })
+  assert.equal(reads, 1)
+  assert.equal(builds, 1)
+  const wire = createAiClientToolCatalogSnapshot(home.clientTools).wireDefinitions
+  const tool = id => wire.find(entry => entry.id === id)
+  const skill = id => tool(id).expands['x-ai-skill']
+  assert.deepEqual(skill('read_direct'), { id: 'first', objectTypes: ['asset', 'zone'] })
+  assert.deepEqual(skill('read_lazy'), skill('read_direct'))
+  assert.deepEqual(skill('other_read'), { id: 'second', objectTypes: ['other'] })
+  assert.deepEqual(skill('untyped_read'), { id: 'untyped' })
+  assert.deepEqual(wire.filter(entry => entry.expands?.['x-ai-skill']).map(entry => entry.id).sort(),
+    ['other_read', 'read_direct', 'read_lazy', 'untyped_read'])
+  assert.ok(tool('home_agent_open_menu') && tool('extra_read'))
+  assert.equal(tool('read_direct').name, '读取物品')
+  assert.equal(tool('read_lazy').name, 'read_lazy')
+  assert.equal(tool('read_direct').expands.cacheableWithinTurn, true)
+  assert.deepEqual(tool('read_direct').expands._schema, schema)
+  assert.deepEqual(tool('read_direct').inputs.map(input => input.id), ['key'])
+  assert.deepEqual(home.skillBindings, [{ bindingId: 'selected' }, { bindingId: 'second-binding' }])
+  assert.deepEqual(home.parameters.workflowGuides, [{ id: 'guide', instructions: 'existing workflow' }])
+  assert.deepEqual(direct.expands, { cacheableWithinTurn: true })
+  assert.equal(lazy.expands, undefined)
+  const legacy = createHomeAgentRuntime(options)
+  t.after(legacy.dispose)
+  assert.ok(legacy.clientTools.every(entry => !entry.expands?.['x-ai-skill']))
+  assert.equal(createAiClientToolCatalogSnapshot(legacy.clientTools).wireDefinitions.find(t => t.id === 'read_direct').name, 'read_direct')
+  assert.deepEqual(legacy.skillBindings, home.skillBindings)
+})
+
+test('home skill groups refresh with visible types, lose revoked tools and never become explicit bindings', async t => {
+  let label = '查看报告'
+  let menus = [menu('first', '/first'), menu('second', '/second')]
+  let reads = 0
+  const unregister = ai('homeAgentRegistry').homeAgentCapabilityRegistry.register({
+    id: 'reports',
+    getCapabilities() {
+      reads += 1
+      return ['first', 'second'].map(id => ({ id, name: id, menuCode: id, metadata: { objectType: id } }))
+    },
+    getClientTools: ctx => ctx.menus.length ? [{ id: 'read_report', displayName: label, execute: () => ({}) }] : [],
+  })
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({
+    providerSkillDiscovery: true, contextAdapter: { getMenus: () => menus },
+  })
+  t.after(() => { runtime.dispose(); unregister() })
+  const report = () => runtime.clientTools.find(entry => entry.id === 'read_report')
+  const signal = report()._meta.executionSignal
+  const version = runtime.clientToolsVersion
+  assert.deepEqual(report().expands['x-ai-skill'], { id: 'reports', objectTypes: ['first', 'second'] })
+  assert.deepEqual(runtime.skillBindings, [])
+  runtime.refreshContext()
+  assert.equal(reads, 2)
+  assert.equal(runtime.clientToolsVersion, version)
+  assert.equal(report()._meta.executionSignal, signal)
+  label = 'Read report'
+  runtime.refreshContext()
+  assert.equal(runtime.clientToolsVersion, version + 1)
+  assert.equal(report()._meta.executionSignal, signal)
+  assert.equal(signal.aborted, false)
+  menus = menus.slice(1)
+  runtime.refreshContext()
+  assert.equal(reads, 4)
+  assert.equal(runtime.clientToolsVersion, version + 2)
+  assert.equal(signal.aborted, true)
+  assert.deepEqual(report().expands['x-ai-skill'], { id: 'reports', objectTypes: ['second'] })
+  menus = []
+  runtime.refreshContext()
+  assert.equal(report(), undefined)
+  assert.ok(runtime.clientTools.every(entry => !entry.expands?.['x-ai-skill']))
+  await assert.rejects(runtime.handleClientToolCall({ toolName: 'read_report' }), /Unsupported client tool/)
+  menus = [menu('first', '/first')]
+  runtime.refreshContext()
+  assert.deepEqual(report().expands['x-ai-skill'], { id: 'reports', objectTypes: ['first'] })
+  unregister()
+  assert.equal(report(), undefined)
+  assert.deepEqual(runtime.skillBindings, [])
+})
+
 const entries = [
   menu('iot-user-device-list', '/resources/devices/list'),
   menu('iot-user/device/list', '/iot-user/device/list'),
@@ -110,6 +273,56 @@ const entries = [
 ]
 const product = menu('device/Product', '/resources/devices/products')
 for (const entry of entries) navigationRoutes.set(`${entry.code}/Detail`, `${entry.path}/${entry.code === 'device/Instance' ? 'detail' : 'Detail'}/:id`)
+
+test('home discovers only authorized device, product and alarm record types in the catalog and session tools', t => {
+  const registry = ai('homeAgentRegistry').homeAgentCapabilityRegistry
+  const { compactHomeAgentCapability } = ai('homeAgentCatalog')
+  const { createAiClientToolCatalogSnapshot } = ai('clientToolCatalog')
+  const alarm = load(resolve(rule, 'views/DashBoard/homeAgentProvider.ts')).default
+  const guidance = load(resolve(device, 'agentCapabilities/deviceGuidance/homeAgentProvider.ts')).default
+  const unregister = [...Object.values(providers), alarm, guidance].map(provider => registry.register(provider))
+  let menus = [entries[0], product, menu('rule-engine/DashBoard', '/alarms/dashboard')]
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({
+    providerSkillDiscovery: true, contextAdapter: { getMenus: () => menus },
+  })
+  t.after(() => { runtime.dispose(); unregister.forEach(release => release()) })
+  const discovered = () => Object.fromEntries(runtime.getContext().capabilities
+    .map(compactHomeAgentCapability)
+    .filter(item => item.discovery)
+    .map(item => [item.id, item.discovery.arguments.objectType]))
+  const groups = () => Object.fromEntries(createAiClientToolCatalogSnapshot(runtime.clientTools).wireDefinitions
+    .filter(tool => tool.expands?.['x-ai-skill'])
+    .map(tool => [tool.id, tool.expands['x-ai-skill']]))
+  const deviceTypes = {
+    'device-instance:search': 'device', 'device-domain:device-model': 'device', 'device-domain:device-history': 'device',
+  }
+  const productTypes = { 'device-product:search': 'product', 'device-domain:product-model': 'product' }
+  assert.deepEqual(discovered(), { ...deviceTypes, ...productTypes, 'alarm-dashboard:records': 'alarmRecord' })
+  const all = groups()
+  assert.deepEqual(all.device_instance_search, { id: 'device-instance', objectTypes: ['device'] })
+  assert.deepEqual(all.device_product_search, { id: 'device-product', objectTypes: ['product'] })
+  assert.deepEqual(all.device_model_get, { id: 'device-domain', objectTypes: ['product', 'device'] })
+  assert.deepEqual(all.device_dashboard_get_device_stats, { id: 'device-dashboard' })
+  assert.deepEqual(all.alarm_dashboard_query_records, { id: 'alarm-dashboard', objectTypes: ['alarmRecord'] })
+  assert.deepEqual(runtime.skillBindings, [])
+
+  for (const [entry, expected, type, absentTool] of [
+    [product, productTypes, 'product', 'device_instance_search'],
+    [entries[0], deviceTypes, 'device', 'device_product_search'],
+  ]) {
+    menus = [entry]
+    runtime.refreshContext()
+    assert.deepEqual(discovered(), expected)
+    const current = groups()
+    assert.deepEqual(current.device_model_get, { id: 'device-domain', objectTypes: [type] })
+    assert.equal(current[absentTool], undefined)
+    assert.equal(current.alarm_dashboard_query_records, undefined)
+  }
+  menus = []
+  runtime.refreshContext()
+  assert.deepEqual(discovered(), {})
+  assert.deepEqual(groups(), {})
+})
 
 for (const entry of entries) {
   test(`${entry.code}: query, history and statistics are available and links use the authorized entry`, async () => {
@@ -154,11 +367,12 @@ test('device-only accounts keep device statistics without product queries or ove
   assert.equal(tools.some(tool => ['device_product_search', 'device_dashboard_get_product_stats', 'device_dashboard_get_overview'].includes(tool.id)), false)
   assert.equal(providers.DashBoard.getCapabilities(ctx).some(item => ['device-dashboard:overview', 'device-dashboard:product-stats'].includes(item.id)), false)
   calls = []
-  respond = () => 3
+  respond = () => [{ state: 'offline', total: 2 }, { state: 'online', total: 1 }]
   const result = await invoke(tools.find(tool => tool.id === 'device_dashboard_get_device_stats'), ctx)
-  assert.equal(result.summary.device.total, 3)
-  assert.equal(calls.length, 3)
-  assert.ok(calls.every(call => call.url === '/device/instance/_count'))
+  assert.deepEqual(result.summary.device, { total: 3, online: 1, offline: 2, onlineRate: 33.33 })
+  assert.deepEqual(calls.map(call => [call.method, call.url]), [['post', '/device/instance/_aggregation']])
+  assert.deepEqual(calls[0].data.groupBy, [{ column: 'state' }])
+  assert.deepEqual(calls[0].data.columns, [{ column: 'id', alias: 'total', aggregation: 'COUNT' }])
 })
 
 test('retained statistics and search definitions reject revoked menu permissions before HTTP', async () => {
@@ -279,7 +493,7 @@ test('device and product searches publish records, IDs and truthful pagination f
   for (const [id, recordName] of [['device_instance_search', 'device-records'], ['device_product_search', 'product-records']]) {
     const tool = toolsFor(ctx).find(tool => tool.id === id)
     for (const page of [
-      { total: 3, pageIndex: 0, data: [{ id: 'one' }, { id: 'two' }], complete: false, exhaustive: false },
+      { total: 3, pageIndex: 0, data: [{ id: 'one' }, { id: 'two' }], complete: true, exhaustive: false },
       { total: 3, pageIndex: 1, data: [{ id: 'three' }], complete: true, exhaustive: false },
       { total: 0, pageIndex: 0, data: [], complete: true, exhaustive: true },
     ]) {
@@ -289,16 +503,21 @@ test('device and product searches publish records, IDs and truthful pagination f
       assert.equal(result.exhaustive, page.exhaustive)
       assert.equal(result.evidence.cardinality.totalCount, page.total)
       assert.equal(result.evidence.cardinality.returnedCount, page.data.length)
-      assert.equal(result.outputBindings.find(binding => binding.name === recordName).recordCount, page.data.length)
+      const records = result.outputBindings.find(binding => binding.name === recordName)
+      assert.equal(records.recordCount, page.data.length)
+      assert.equal(records.totalCount, page.total)
+      assert.equal(records.requestSatisfied, true)
+      assert.equal(records.exhaustive, page.exhaustive)
+      assert.equal(result.outputBindings.find(binding => binding.name !== recordName).totalCount, undefined)
       assert.deepEqual(result.__clientToolOutputs.output0, page.data.map(item => item.id))
-      assert.equal(result.summary.nextPage, page.complete ? undefined : 1)
+      const more = (page.pageIndex + 1) * 2 < page.total
+      assert.equal(result.evidence.facts.hasMore, more)
+      assert.equal(result.summary.nextPage, more ? 1 : undefined)
       const rows = result.__clientToolOutputs.output1
       const type = id === 'device_instance_search' ? 'device' : 'product'
       assert.deepEqual(rows.map(row => row.reference), page.data.map(({ id }) => ({ type, id })))
-      if (!page.complete) {
-        assert.equal(result.summary.items, undefined)
-        assert.ok(rows.every(row => row.markdownLink))
-      }
+      assert.ok(rows.every(row => row.markdownLink && row.detailRoute))
+      assert.ok(result.summary.items.every(row => !row.detailRoute && !row.detailLink))
     }
   }
 })
@@ -314,6 +533,12 @@ test('organization ambiguity cannot become a proven empty device population', as
   assert.equal(result.summary.needsOrganizationSelection, true)
   assert.equal(result.summary.organizationCandidates.length, 2)
   assert.equal(result.evidence.supportsAbsenceClaim, false)
+  respond = () => ({ total: 0, data: [] })
+  const unresolved = await invoke(tool, ctx, { organizationKeyword: 'Unknown' })
+  assert.equal(unresolved.requestSatisfied, false)
+  assert.equal(unresolved.summary.needsOrganizationSelection, true)
+  assert.equal(unresolved.evidence.totalCount, undefined)
+  assert.equal(unresolved.evidence.supportsAbsenceClaim, false)
 })
 
 test('general query and detail navigation follow all authorized menu aliases and reject revoked access', async () => {
@@ -447,6 +672,16 @@ test('product, alarm and rule capabilities use current menu paths', () => {
     assert.ok(provider.getCapabilities(context([menu(code, path)])).every(item => item.path === path))
     assert.deepEqual(provider.getClientTools(context([])), [])
   }
+})
+
+test('a visible rule menu alone does not grant draft creation', t => {
+  const provider = load(resolve(rule, 'views/Instance/homeAgentProvider.ts')).default
+  const ctx = context([menu('rule-engine/Instance', '/rule-engine/Instance')])
+  const canCreate = () => provider.getClientTools(ctx).some(tool => tool.id === 'rule_engine_create_rule_draft')
+  assert.equal(canCreate(), true)
+  permissions.delete('rule-engine/Instance:add')
+  t.after(() => permissions.add('rule-engine/Instance:add'))
+  assert.equal(canCreate(), false)
 })
 
 test('rule draft creation still requires confirmation and cancellation performs no write', async () => {

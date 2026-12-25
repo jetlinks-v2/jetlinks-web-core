@@ -69,6 +69,8 @@ export interface HomeAgentCapability {
   entry?: HomeAgentNavigationOptions & { activate?: boolean }
   metadata?: Record<string, any> & {
     currentRoute?: boolean
+    /** Type discovery only. A menu grants neither member nor instance access. */
+    objectType?: string
     promptExamples?: string[]
     continuation?: HomeAgentContinuationMetadata
   }
@@ -77,6 +79,8 @@ export interface HomeAgentCapability {
 export interface HomeAgentRuntimeOptions {
   /** Query-only hosts may omit feature discovery/navigation and the generic tool directory. Defaults to true. */
   capabilityDiscovery?: boolean
+  /** The system home host can advertise authorized provider tools for server-side skill discovery. */
+  providerSkillDiscovery?: boolean
   currentView?: string | (() => string | undefined)
   contextAdapter?: HomeAgentContextAdapter
   subjectType?: string | (() => string | undefined)
