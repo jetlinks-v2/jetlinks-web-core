@@ -145,7 +145,7 @@ node scripts/audit-components.mjs --json
 
 ### 通知渠道配置
 
-[NotificationConfig](NotificationConfig/index.vue) 接收 [metadata](NotificationConfig/types.ts)，分别双向绑定 `configuration` 和 `template`。业务模块提供默认插槽和可选的 `previewText`，负责读取、校验业务规则与保存。组件从 `componentsRegistry` 的 `notification-config:<type>` 中按服务商 ID 匹配 `code`，注册项可通过 `extraOptions.labelKey` 提供服务商的名称翻译键，编辑器负责字段文案。没有注册项时使用元数据名称和字段表单，仅两种旧渠道保留兼容译文。注册项不扩展服务端提供的候选范围。
+[NotificationConfig](NotificationConfig/index.vue) 接收 [metadata](NotificationConfig/types.ts)，分别双向绑定 `configuration` 和 `template`。业务模块提供默认插槽和可选的 `previewText`，负责读取、校验业务规则与保存。可选的 `queryCommand` 回调由调用方按自身权限执行配置查询。编辑器可将候选项传给 `NotificationFields`，字段仍可手填。组件从 `componentsRegistry` 的 `notification-config:<type>` 中按服务商 ID 匹配 `code`，注册项可通过 `extraOptions.labelKey` 提供服务商的名称翻译键，编辑器负责字段文案。没有注册项时使用元数据名称和字段表单，仅两种旧渠道保留兼容译文。注册项不扩展服务端提供的候选范围。
 
 ### 已选名称摘要
 

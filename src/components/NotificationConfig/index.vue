@@ -1,6 +1,6 @@
 <template>
   <component :is="editor" :key="metadata.type + ':' + metadata.id" :metadata="display"
-    :disabled="disabled" :preview-text="previewText"
+    :disabled="disabled" :preview-text="previewText" :query-command="queryCommand"
     v-model:configuration="configuration" v-model:template="template">
     <slot />
   </component>

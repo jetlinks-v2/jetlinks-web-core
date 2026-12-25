@@ -6,6 +6,9 @@
         : [{ required: true, whitespace: true, max: 256 }]">
       <a-input-number v-if="field.type === 'int'" :value="values(section)[field.id] as number | undefined"
         :disabled="disabled" :precision="0" @update:value="update(section, field.id, $event)" />
+      <a-auto-complete v-else-if="section === 'template' && suggestions?.[field.id]" :options="suggestions[field.id]"
+        :value="template[field.id]" :placeholder="placeholders?.[field.id]" :disabled="disabled"
+        @update:value="update(section, field.id, String($event ?? ''))" />
       <component v-else :is="field.type === 'password' ? 'a-input-password' : 'a-input'"
         :autocomplete="field.type === 'password' ? 'new-password' : 'off'" :disabled="disabled"
         :value="values(section)[field.id]" :maxlength="256" :placeholder="placeholders?.[field.id]"
@@ -19,7 +22,10 @@
 import { computed } from 'vue'
 import type { NotificationConfigProps, NotificationValues } from './types'
 
-const props = defineProps<NotificationConfigProps & { placeholders?: Record<string, string> }>()
+const props = defineProps<NotificationConfigProps & {
+  placeholders?: Record<string, string>
+  suggestions?: Record<string, { value: string; label?: string }[]>
+}>()
 const configuration = defineModel<NotificationValues>('configuration')
 const template = defineModel<Record<string, string>>('template', { required: true })
 type Section = 'configuration' | 'template'
