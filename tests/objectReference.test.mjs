@@ -194,6 +194,31 @@ test('a closed reference field keeps its label without querying and discards res
   assert.equal(h.state.options.value[0].disabled, true)
 })
 
+test('closing a field retains only the selected label within the same reference scope', async t => {
+  const id = '2056924084996218880'
+  let reads = 0
+  const h = mount(t, {
+    queryObjects: async () => {
+      reads++
+      return { total: 2, data: [{ id: 'other', name: 'Other' }, { id, name: 'Selected pump' }] }
+    }
+  }, { mode: 'field' })
+  await flush()
+  h.props.value = id
+  h.props.active = false
+  await flush()
+  assert.equal(reads, 1)
+  assert.deepEqual(h.state.options.value.map(({ label, disabled }) => [label, disabled]), [['Selected pump', true]])
+  h.props.valueLabel = 'Updated name'
+  await flush()
+  assert.equal(h.state.options.value[0].label, 'Updated name')
+  h.props.valueLabel = undefined
+  h.props.reference = { targetType: 'space' }
+  await flush()
+  assert.equal(h.state.options.value[0].label, id)
+  assert.equal(reads, 1)
+})
+
 test('reference options retain string IDs, missing saved targets and retry the failed page', async t => {
   const id = '2056924084996218880', calls = []; let fail = true
   const h = mount(t, {
