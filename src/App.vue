@@ -55,6 +55,10 @@ import {
   getThemeStylePrimaryStateColors,
   pickAntdToken
 } from '@jetlinks-web-core/utils/theme-style'
+import {
+  isLoginThemeRoute,
+  resolveActiveTheme
+} from '@jetlinks-web-core/utils/login-theme'
 import { useResponsiveAntdToken } from '@jetlinks-web-core/hooks'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import { builtInLanguage, DEFAULT_LANGUAGE } from './locales/translation/languages'
@@ -115,14 +119,23 @@ const componentsLocale = {
 const { hasPermission } = useAuthStore();
 const responsiveAntdToken = useResponsiveAntdToken()
 
+const isLoginRoute = computed(() => isLoginThemeRoute(route))
+
+const activeTheme = computed(() => resolveActiveTheme({
+  isLoginRoute: isLoginRoute.value,
+  themeStyle: systemStore.themeStyle,
+  themeStyleToken: systemStore.themeStyleToken,
+  themeColor: systemStore.themeColor
+}))
+
 const themeConfig = computed(() => ({
   components: paginationThemeComponents(responsiveAntdToken.token.value.controlHeight ?? antdTheme.defaultSeed.controlHeight),
-  algorithm: systemStore.themeStyle === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+  algorithm: activeTheme.value.style === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
   token: {
     ...theme,
-    ...pickAntdToken(systemStore.themeStyleToken),
+    ...pickAntdToken(activeTheme.value.token),
     ...responsiveAntdToken.token.value,
-    ...getThemeStylePrimaryStateColors(systemStore.themeStyle, systemStore.themeColor)
+    ...getThemeStylePrimaryStateColors(activeTheme.value.style, activeTheme.value.color)
   }
 }))
 
@@ -131,9 +144,9 @@ const iconConfig = computed(() => ({
 }))
 
 watch(
-  themeConfig,
-  (config) => {
-    applyThemeStyle(systemStore.themeStyle, systemStore.themeColor)
+  [themeConfig, () => systemStore.themeSyncRevision],
+  ([config]) => {
+    applyThemeStyle(activeTheme.value.style, activeTheme.value.color)
     ConfigProvider.config?.({ theme: config })
   },
   { immediate: true, deep: true }

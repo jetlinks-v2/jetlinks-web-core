@@ -326,3 +326,74 @@ for (const username of ['operator', 'operator@ht_device']) {
     assert.deepEqual(f.successes, [['new-token', { username }]])
   })
 }
+
+test('PasswordLogin can hide forgot-password and remember-me while keeping 7-day remember state', async t => {
+  const filename = resolve(root, 'src/views/login/components/PasswordLogin.vue')
+  const { descriptor, errors } = parse(readFileSync(filename, 'utf8'), { filename })
+  assert.deepEqual(errors, [])
+  const compiled = compileScript(descriptor, { id: 'password-login-visibility-test', inlineTemplate: true }).content
+  const { code } = transformSync(compiled, { loader: 'ts', format: 'cjs' })
+  const control = type => Vue.defineComponent({
+    inheritAttrs: false, props: ['value'], emits: ['update:value'],
+    setup(props, { attrs, emit }) {
+      return () => Vue.h('input', { ...attrs, type, value: props.value, onInput: event => emit('update:value', event.target.value) })
+    },
+  })
+  const box = tag => Vue.defineComponent({
+    inheritAttrs: false,
+    setup: (_props, { attrs, slots }) => () => Vue.h(tag, attrs, slots.default?.()),
+  })
+  const ui = {
+    Form: Vue.defineComponent({ props: ['model', 'rules'], emits: ['finish'], setup: (_props, { emit, slots }) => () => Vue.h('form', { onSubmit: () => emit('finish') }, slots.default?.()) }),
+    FormItem: box('form-item'), Input: control('text'), InputPassword: control('password'),
+    Checkbox: box('checkbox'), Button: box('button'),
+  }
+  const module = { exports: {} }
+  new Function('require', 'module', 'exports', code)(name => {
+    if (name === 'vue') return Vue
+    if (name === 'ant-design-vue') return ui
+    if (name === '@jetlinks-web-core/locales') return { global: { t: key => messages[key] || key } }
+    return require(name)
+  }, module, module.exports)
+  const PasswordLogin = module.exports.default
+
+  const mountPasswordLogin = async (props, slots = {}) => {
+    const submissions = []
+    const container = node('root')
+    const app = renderer.createApp({
+      render: () => Vue.h(PasswordLogin, { ...props, onSubmit: values => submissions.push(values) }, slots),
+    })
+    app.component('AIcon', box('icon'))
+    t.after(() => app.unmount())
+    app.mount(container)
+    await flush()
+    return { all: () => descendants(container), submissions }
+  }
+
+  const defaultView = await mountPasswordLogin({})
+  assert.equal(defaultView.all().some(el => el.props.class === 'forgot-password'), true)
+  assert.equal(defaultView.all().some(el => el.type === 'checkbox'), true)
+
+  const hiddenNoSlot = await mountPasswordLogin({ showForgotPassword: false, showRememberMe: false })
+  assert.equal(hiddenNoSlot.all().some(el => el.props.class === 'forgot-password'), false)
+  assert.equal(hiddenNoSlot.all().some(el => el.props.class === 'recovery-hint'), false)
+  assert.equal(hiddenNoSlot.all().some(el => el.type === 'checkbox'), false)
+  assert.equal(hiddenNoSlot.all().some(el => String(el.props.class || '').includes('form-actions')), false)
+  assert.equal(hiddenNoSlot.all().some(el => String(el.props.class || '').includes('submit-form-item--no-actions')), true)
+  hiddenNoSlot.all().find(el => el.type === 'input' && el.props.name === 'login-account').props.onInput({ target: { value: 'tenant' } })
+  hiddenNoSlot.all().find(el => el.type === 'input' && el.props.name === 'login-password').props.onInput({ target: { value: 'secret' } })
+  hiddenNoSlot.all().find(el => el.type === 'form').props.onSubmit()
+  await flush()
+  assert.deepEqual(hiddenNoSlot.submissions, [{ username: 'tenant', password: 'secret', remember: true, verifyCode: undefined }])
+
+  const hiddenWithSlot = await mountPasswordLogin(
+    { showForgotPassword: false, showRememberMe: false },
+    { actions: () => Vue.h('button', { class: 'sub-account-link' }, '子账号登录') },
+  )
+  const actionsRow = hiddenWithSlot.all().find(el => String(el.props.class || '').includes('form-actions'))
+  assert.ok(actionsRow)
+  assert.match(String(actionsRow.props.class), /form-actions--end/)
+  assert.equal(hiddenWithSlot.all().some(el => el.type === 'checkbox'), false)
+  assert.equal(hiddenWithSlot.all().some(el => el.props.class === 'sub-account-link'), true)
+  assert.equal(hiddenWithSlot.all().some(el => String(el.props.class || '').includes('submit-form-item--no-actions')), false)
+})

@@ -36,7 +36,8 @@ const frontConfig = computed<PlatformSettingsPatch>(() => systemStore.systemInfo
 const loginBackground = computed(() => resolveLoginBackground(frontConfig.value.background))
 
 const frontReady = ref(false)
-void systemStore.querySingleInfo('front')
+// 登录页保持默认主题色，只读取品牌、背景、备案与语言配置，不应用或覆盖应用内主题偏好。
+void systemStore.querySingleInfo('front', { applyTheme: false })
   .catch(() => { /* 配置读取失败时保留默认语言与登录入口。 */ })
   .finally(() => {
     frontReady.value = true
