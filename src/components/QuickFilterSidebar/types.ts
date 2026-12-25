@@ -33,6 +33,7 @@ export type QuickFilterSidebarSection = {
   key: string
   title: string
   icon?: string
+  meta?: string
   items?: QuickFilterSidebarItem[]
   activeValue?: QuickFilterSidebarValue
   activeValues?: QuickFilterSidebarValue[]

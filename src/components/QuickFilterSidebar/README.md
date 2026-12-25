@@ -40,5 +40,6 @@
 
 #### Rules
 
+- 分组可选配 `icon` 和 `meta`，分别显示标题前的图标和右侧的辅助信息。省略时保留纯文字标题。
 - openKeys 传入数组时为受控模式；不传则由 defaultOpenKeys 初始化内部状态。
 - 快捷项与通用条件最终都汇总为 ConditionFilterTerm[]。

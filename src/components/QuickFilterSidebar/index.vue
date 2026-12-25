@@ -22,8 +22,9 @@
           :aria-expanded="section.collapsible === false ? undefined : isSectionOpen(section.key)"
           @click="toggleSection(section.key)"
         >
-          <AIcon v-if="section.icon" :type="section.icon" aria-hidden="true" />
-          <span>{{ section.title }}</span>
+          <AIcon v-if="section.icon" :type="section.icon" class="quick-filter-sidebar__section-icon" aria-hidden="true" />
+          <span class="quick-filter-sidebar__section-label">{{ section.title }}</span>
+          <span v-if="section.meta" class="quick-filter-sidebar__section-meta">{{ section.meta }}</span>
           <AIcon
             v-if="section.collapsible !== false"
             type="DownOutlined"
