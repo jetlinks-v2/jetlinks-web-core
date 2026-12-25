@@ -71,9 +71,26 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
   overflow-x: hidden;
   overflow-y: auto;
   background-color: var(--shell-canvas, #f5f6f7);
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: var(--shell-ink-1, #1f2329);
+}
+
+/* 默认点阵画布放在独立伪元素层，避免 .login-container 继承平铺尺寸导致自定义背景图循环。 */
+.login-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background-image: radial-gradient(rgb(40 35 66 / 0.08) 1px, transparent 1px);
   background-size: 22px 22px;
-  color: var(--shell-ink-1, #1f2329);
+  transition: opacity 220ms var(--login-ease-out);
+}
+
+.login-container--custom-bg::before {
+  opacity: 0;
 }
 
 /* 自定义背景图作为柔和氛围底图铺底，再叠冷雾护层，确保居中白瓷卡片始终维持高对比度。 */
@@ -217,6 +234,7 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login-container::before,
   .login-backdrop,
   :slotted(.login-record) {
     transition-duration: 0.01ms !important;

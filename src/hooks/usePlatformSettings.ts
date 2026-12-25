@@ -48,7 +48,7 @@ export function usePlatformSettings(
   const assets = computed(() => ({
     logo: getFileReadUrl(resolvePublicAssetUrl(model.logo || 'images/login/logo.png')),
     ico: getFileReadUrl(resolvePublicAssetUrl(model.ico || model.logo || 'favicon.ico')),
-    background: hidden.value.includes('background') ? '' : resolveLoginBackground(model.background).image,
+    background: hidden.value.includes('background') ? '' : resolveLoginBackground(model.background).preview,
   }))
 
   function change(patch: PlatformSettingsPatch) {

@@ -162,17 +162,34 @@ for (const environment of ['saas', '']) {
       const layout = () => f.all().find(element => element.props.class?.includes('login-container'))
       const style = layout().props.style['--login-bg-image']
       const custom = background.startsWith('https:') || !environment && !!background
+      assert.equal(layout().props.class.includes('login-container--custom-bg'), custom)
       assert.equal(style.includes('var(--jet-login-bg-image'), !custom)
       assert.ok(style.includes(background.startsWith('https:') ? background : environment ? '/login-image.png' : '/runtime/images/login/login.png'), style)
       assert.ok(f.all().some(element => element.props.class === 'login-record' && element.text.includes('粤ICP备12345678号')))
       f.system.systemInfo.front = { background: '/api/upload/new.png', recordNumber: 'hidden', showRecordNumber: false }
       await flush()
+      assert.equal(layout().props.class.includes('login-container--custom-bg'), true)
       assert.equal(layout().props.style['--login-bg-image'], 'url("/api/upload/new.png")')
       assert.equal(f.all().some(element => element.props.class === 'login-record'), false)
       assert.equal(f.calls.some(call => call.type === 'login'), false)
     })
   }
 }
+
+test('LoginPageLayout isolates repeating dot pattern from container so custom login backgrounds never tile', () => {
+  const source = readFileSync(resolve(root, 'src/views/login/components/LoginPageLayout.vue'), 'utf8')
+  const { descriptor } = parse(source)
+  const scopedCss = descriptor.styles.find(style => style.scoped)?.content ?? ''
+  const containerBlock = scopedCss.match(/\.login-container\s*\{[^}]*\}/)?.[0] ?? ''
+  const patternBlock = scopedCss.match(/\.login-container::before\s*\{[^}]*\}/)?.[0] ?? ''
+  const backdropBlock = scopedCss.match(/\.login-backdrop\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.match(containerBlock, /background-repeat:\s*no-repeat/)
+  assert.match(containerBlock, /background-size:\s*cover/)
+  assert.doesNotMatch(containerBlock, /background-size:\s*22px\s+22px/)
+  assert.match(patternBlock, /background-size:\s*22px\s+22px/)
+  assert.match(backdropBlock, /background-repeat:\s*no-repeat/)
+  assert.match(backdropBlock, /background-size:\s*cover/)
+})
 
 for (const entry of [
   { pathname: '/' },
