@@ -8,8 +8,12 @@ export const LOGOUT_AUTH_QUERY_KEYS = ['clearToken', 'token', 'from', 'applicati
 
 let logoutEntryConsumed = false
 
+export const SSO_AUTHORIZATION_PATH = /^\/sso\/authorize(?:\/([^/?#]+))?$/
+export const ORGANIZATION_SSO_AUTHORIZATION_PATH = /^\/organization\/sso\/authorize(?:\/([^/?#]+))?$/
+
 export const isAuthorizationEntryPath = (path: string) => (
-  path === '/platform/sso/authorize' || path === '/organization/sso/authorize' ||
+  SSO_AUTHORIZATION_PATH.test(path) || path === '/account/center/bind' ||
+  path === '/platform/sso/authorize' || ORGANIZATION_SSO_AUTHORIZATION_PATH.test(path) ||
   path === '/team/invite' || path === '/organization/invite'
 )
 

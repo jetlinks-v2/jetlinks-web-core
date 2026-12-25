@@ -10,7 +10,7 @@ export async function hasCommandSupport(serviceId: string): Promise<boolean> {
   const response: CommandSupportResponse<boolean> = await request.get(
     `/command-supports/service/${encodeURIComponent(serviceId)}/exists`,
     undefined,
-    { applicationScope: false, hiddenError: true },
+    { applicationScope: false, orgScope: false, hiddenError: true },
   )
   return response.success && response.result === true
 }
@@ -23,7 +23,7 @@ export async function hasCommandService(serviceId: string): Promise<boolean> {
   const response: CommandSupportResponse<{ id: string }[]> = await request.get(
     '/command-supports/services',
     undefined,
-    { applicationScope: false, hiddenError: true },
+    { applicationScope: false, orgScope: false, hiddenError: true },
   )
   return response.success && response.result?.some(
     service => service.id === serviceId || service.id.startsWith(`${serviceId}:`),

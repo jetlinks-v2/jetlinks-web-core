@@ -1,3 +1,17 @@
+// 运营端分组导航在窄屏占满一行，正文需要跟随菜单下移。
+@media (max-width: 64rem) {
+  #layout-main-content.project-layout__content--grouped-page-navigation:has(.personal-center) {
+    flex-direction: column;
+    > .project-secondary-menu { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+}
+
+// 仅为基本信息的两张白卡提供底色，保留壳层的导航面板。
+#layout-main-content > .project-layout__route-content:has(.account-basic) {
+  background: var(--shell-canvas) !important;
+  border-radius: 0;
+}
+
 .personal-center { min-width: 0; }
 .personal-center__content {
   box-sizing: border-box;
@@ -33,6 +47,21 @@
 }
 .personal-center__content .personal-center__summary-header.cloud-page-header--plain .cloud-page-header__title {
   line-height: var(--lh-snug);
+}
+
+.personal-center__content > .ant-alert + .account-basic { margin-top: var(--space-4); }
+.personal-center__content .account-basic > .content-panel {
+  flex: none;
+  min-width: 0;
+  padding: var(--space-6);
+  overflow: visible;
+  border: 0;
+  border-radius: var(--r-6);
+  background: var(--bg);
+  box-shadow:none;
+}
+@container account-basic (max-width: 38rem) {
+  .personal-center__content .account-basic > .content-panel { padding: var(--space-4); }
 }
 
 // 正文保留统一内边距，装饰插图区延伸到卡片边缘，由卡片圆角裁切。

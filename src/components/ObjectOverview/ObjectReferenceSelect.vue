@@ -5,10 +5,12 @@ import { computed, ref, useId, watch } from 'vue'
 import { objectOverviewMessages } from './messages'
 import ObjectSelectOption from './ObjectSelectOption.vue'
 import { useObjectReferenceOptions } from '../../object-capability/useObjectReferenceOptions'
-import type { ObjectReferenceValue, PropertyReferenceMapping } from '../../object-capability/types'
+import type { ObjectReference, ObjectReferenceValue, PropertyReferenceMapping } from '../../object-capability/types'
 import type { ObjectUsageScope } from '../../object-capability/usages'
 const props = defineProps<{
   reference: PropertyReferenceMapping
+  current?: ObjectReference
+  owner?: ObjectReference
   value?: string | null
   valueLabel?: string
   disabled?: boolean

@@ -6,6 +6,15 @@
 import { LocalStore } from '@jetlinks-web/utils'
 import { createScript } from '@jetlinks-web-core/utils/document'
 
+declare const WwLogin: new (options: {
+  id: string
+  appid: string
+  redirect_uri: string
+  state: string
+  agentid: string
+  self_redirect: boolean
+}) => unknown
+
 const props = defineProps({
   data: {
     type: Object,

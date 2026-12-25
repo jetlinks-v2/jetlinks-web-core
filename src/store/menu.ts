@@ -5,7 +5,6 @@ import { setParamsValue } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import {
   getApplicationRuntimeEntry,
-  isApplicationRuntime,
   isFromCloud,
   isProjectRuntime,
   normalizeProjectRuntimePath,
@@ -30,6 +29,7 @@ import {
   getCoreRouteOverrideMenus,
   getFirstMenuPath,
   prepareMicroApplicationMenus,
+  reuseWorkbenchRoute,
 } from './menuHelpers'
 import { useApplication } from './application'
 import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
@@ -131,7 +131,8 @@ const registerMenuRoute = (route: RouteRecordRaw) => {
     return
   }
 
-  return router.addRoute(route)
+  return router.addRoute(route.name === 'workbench-group' && router.hasRoute('project/Workbench')
+    ? reuseWorkbenchRoute(route) : route)
 }
 
 const omitLegacyProjectMenuAliases = (source?: Record<string, any>) => {
@@ -223,8 +224,13 @@ export const useMenuStore = defineStore('menu', () => {
 
         if (!router.hasRoute('saas-tenant-root')) {
           const firstPath = getFirstMenuPath(context.menuRoutes)
+          // 独立构建可能没有提供工作台的模块，此时仍落到首个可访问页面。
+          const isProject = getApplicationRuntimeEntry().type === 'project'
+          const workbench = context.menuRoutes.find(route => route.name === 'workbench-group')
+          const workbenchPath = workbench ? getFirstMenuPath([workbench])
+            : router.hasRoute('project/Workbench') ? '/workbench' : undefined
           const defaultRootRedirect: RouteRecordRedirectOption = firstPath
-            ? (isProjectRuntime() && !isApplicationRuntime() ? '/workbench' : firstPath)
+            ? (isProject && workbenchPath ? workbenchPath : firstPath)
             : (to => forbiddenLocation(to.query, true))
           context.menuRoutes.push({
             path: '/',
@@ -262,6 +268,8 @@ export const useMenuStore = defineStore('menu', () => {
     }
     return firstMenuPath.value
   })
+  // 只有云端菜单已加载且服务端返回空树时，才使用租户工作台的账号入口。
+  const isTenantWorkspace = computed(() => runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value)
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
 
   let menuRequestId = 0
@@ -379,6 +387,7 @@ export const useMenuStore = defineStore('menu', () => {
     initialized: runtime.initialized,
     firstMenuPath,
     defaultEntryPath,
+    isTenantWorkspace,
     hasNoAccessibleMenu,
     menuResultCache: runtime.menuResultCache,
     hasResponeMenu: runtime.hasResponeMenu,

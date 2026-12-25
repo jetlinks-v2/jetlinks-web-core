@@ -1,3 +1,4 @@
+import { fileReadPath } from '@jetlinks-web-core/utils/file-url'
 import { TOKEN_KEY_URL } from '@jetlinks-web/constants'
 import { getToken } from '@jetlinks-web/utils'
 
@@ -61,6 +62,8 @@ export const resolveEdgeImageUrl = (source: string): string => {
     return source
   }
 
+  const readPath = fileReadPath(value, context.token ? new URLSearchParams([[TOKEN_KEY_URL, context.token]]) : undefined)
+  if (readPath) return new URL(readPath.slice(1), context.edgeApiRoot).toString()
   const filePath = edgeFilePath(original.pathname)
   if (filePath) {
     const target = new URL(filePath, context.edgeApiRoot)

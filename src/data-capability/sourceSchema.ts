@@ -1,6 +1,6 @@
 import { isNumber, isSafeNumber } from 'lossless-json'
 
-export interface SourceSemantics { semanticId?:string; semanticTypes?:string[]; semanticRole?:string }
+export interface SourceSemantics { semanticId?:string; semanticTypes?:string[]; semanticRole?:string; valueKind?:string }
 export interface SourceReference {
   provider: string
   sourceType: string
@@ -13,6 +13,7 @@ export function sourceMatchesSemantics(required:SourceSemantics | undefined, met
   if (!required) return true
   const types = Array.isArray(metadata.semanticTypes) ? metadata.semanticTypes : []
   return (!required.semanticId || required.semanticId === metadata.semanticId)
+    && (!required.valueKind || required.valueKind === metadata.valueKind)
     && (!required.semanticRole || required.semanticRole === metadata.semanticRole)
     && (required.semanticTypes || []).every(type=>types.includes(type))
 }
@@ -23,8 +24,25 @@ const numericTypes = new Set([...integerTypes, 'float', 'double', 'number', 'dec
 
 /** 编码和字面量在进入表达式前必须可安全表示。整数类型还须拒绝小数。 */
 export function isSourceNumber(value: number, type?: unknown): boolean {
-  return Number.isSafeInteger(value)
-    || (!integerTypes.has(type) && Number.isFinite(value) && !Number.isInteger(value))
+  if (!Number.isFinite(value)) return false
+  if (Number.isInteger(value) ? !Number.isSafeInteger(value) : integerTypes.has(type)) return false
+  switch (type) {
+    case 'byte': return value >= -128 && value <= 127
+    case 'short': return value >= -32768 && value <= 32767
+    case 'integer':
+    case 'int': return value >= -2147483648 && value <= 2147483647
+    case 'float': {
+      // 对齐执行端 Float.toString 的十进制往返约束，避免静默截成另一个值。
+      const single = Math.fround(value)
+      if (!Number.isFinite(single)) return false
+      for (let digits = 2; digits <= 9; digits++) {
+        const decimal = Number(single.toPrecision(digits))
+        if (Math.fround(decimal) === single) return decimal === value
+      }
+      return false
+    }
+    default: return true
+  }
 }
 
 function primitive(type: unknown): SourceScalarType | undefined {
@@ -48,10 +66,14 @@ export function sourceEnumCode(schema: Record<string, unknown>, value: unknown):
   return value
 }
 
+export function sourceIsList(schema: Record<string, unknown>) {
+  return schema.type === 'array' || (schema.type === 'enum' && schema.multi === true)
+}
+
 /** 未声明编码类型的枚举仅在所有选项具有同一标量类型时可用于比较。 */
 export function sourceScalarType(schema?: Record<string, unknown>): SourceScalarType | undefined {
   if (schema?.type !== 'enum') return primitive(schema?.type)
-  if (!Array.isArray(schema.elements) || !schema.elements.length) return
+  if (sourceIsList(schema) || !Array.isArray(schema.elements) || !schema.elements.length) return
   const declared = (schema.valueType as { type?: unknown } | undefined)?.type
   const type = declared == null ? primitive(typeof schema.elements[0]?.value) : primitive(declared)
   if (type && schema.elements.every(item => typeof sourceEnumCode(schema, item?.value) === type)) return type

@@ -17,7 +17,7 @@
             ? `${$t('components.LayoutSidebarUser.accountCenter')}：${displayName}`
             : $t('components.LayoutSidebarUser.accountCenter')"
         >
-          <a-avatar :size="variant === 'sider' ? 34 : 36" :src="avatar" class="layout-sidebar-user__avatar">
+          <a-avatar :size="variant === 'sider' ? 34 : 36" :src="avatar" class="layout-sidebar-user__avatar jl-user-avatar" :class="avatarToneClass">
             <template #icon><span translate="no" data-no-translate>{{ avatarText }}</span></template>
           </a-avatar>
           <span v-if="variant === 'sider' && !collapsed" class="layout-sidebar-user__trigger-info" data-no-translate>
@@ -30,7 +30,7 @@
       <template #overlay>
         <div class="layout-sidebar-user__menu">
           <div class="layout-sidebar-user__summary">
-            <a-avatar :size="48" :src="avatar" class="layout-sidebar-user__avatar layout-sidebar-user__summary-avatar">
+            <a-avatar :size="48" :src="avatar" class="layout-sidebar-user__avatar layout-sidebar-user__summary-avatar jl-user-avatar" :class="avatarToneClass">
               <template #icon><span translate="no" data-no-translate>{{ avatarText }}</span></template>
             </a-avatar>
             <div class="layout-sidebar-user__summary-content">
@@ -120,7 +120,7 @@ defineProps({
 const { t: $t } = useI18n()
 const {
   open, logoutLoading, displayName, account, roleList, primaryRole, extraRoleCount,
-  avatar, avatarText, menuEntries, goAccountCenter, handleLogout,
+  avatar, avatarText, avatarToneClass, menuEntries, goAccountCenter, handleLogout,
 } = useLayoutSidebarUser()
 </script>
 

@@ -993,18 +993,15 @@
 
   &__avatar {
     flex: none;
-    background: var(--chrome-active-line, var(--jet-theme-text));
-    color: var(--brand-mark-ink, var(--jet-theme-bg-container));
     font-size: var(--fs-13);
     font-weight: 600;
   }
 
   &__avatar.ant-avatar-image {
-    background: transparent;
-    overflow: visible;
+    overflow: hidden;
 
     > img {
-      object-fit: contain;
+      object-fit: cover;
     }
   }
 
@@ -1029,7 +1026,7 @@
   }
 
   &__summary-avatar {
-    font-size: var(--fs-16);
+    font-size: var(--fs-18);
   }
 
   &__summary-content {
@@ -1294,11 +1291,6 @@
 
   .layout-sidebar-user__avatar {
     overflow: hidden;
-
-    &:not(.ant-avatar-image) {
-      background: linear-gradient(135deg, #4096ff, #1677ff);
-      color: #fff;
-    }
 
     > img {
       object-fit: cover;

@@ -43,6 +43,7 @@ type PackageRequestConfig = Record<string, any> & {
   /** 入口身份确认请求不使用尚未确认的路径作为租户域名。 */
   tenantDomain?: false
   applicationScope?: MenuApplicationScope
+  orgScope?: false | string
   url?: string
   baseURL?: string
   hiddenError?: boolean
@@ -94,6 +95,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
     config.applicationScope,
     getApplicationRuntimeEntry().applicationId,
     config.projectContext,
+    config.orgScope,
   )
 
   if (cache?.key && cache?.token) {
@@ -184,11 +186,17 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
   // 仅在私有化部署开启续登且入口提供回调时启用；其余情况会话失效后跳转登录页。
   const isCreateTokenRefresh =
     import.meta.env.VITE_TOKEN_REFRESH === 'true' && isPrivateDeployment() && !!host.handleReconnect
+  const identityLoginUrls = ['/user/identity/login/_request', '/user/identity/login/_confirm']
 
   let settings = {
     langKey,
     isCreateTokenRefresh,
     tokenExpiration: (err?: AxiosError) => {
+      const url = err?.config?.url
+      if (url && identityLoginUrls.includes(url.startsWith('/') ? url : `/${url}`)) {
+        if (isCreateTokenRefresh) throw err
+        return
+      }
       const token = getToken()
       const requestToken = err?.config?.headers.get(TOKEN_KEY)
       if (requestToken && requestToken !== token && (isCreateTokenRefresh || isCloudTenantRuntime())) {
@@ -217,6 +225,7 @@ export const initAxios = (config: any = {}, host: { handleReconnect?: () => Prom
       '/verify/captcha/_confirm',
       '/verify/identity/',
       '/user/identity/_me',
+      ...identityLoginUrls,
     ],
     handleError: (description: string, key: string | number, err: any) => {
       const resp = err?.response

@@ -20,6 +20,8 @@ const saasEntry = path.resolve(root, '../modules/saas-manager-ui/index.ts')
 const memoryStorage = () => {
   const values = new Map()
   return {
+    get length() { return values.size },
+    key: index => [...values.keys()][index] ?? null,
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, String(value)),
     removeItem: key => values.delete(key),
@@ -113,7 +115,7 @@ const fixtures = {
     })
   `,
   '@micro-zoe/micro-app': `export default { router: { setBaseAppRouter() {} }, setGlobalData() {} }`,
-  'ant-design-vue': `export const notification = { error() {} }; export default {}`,
+  'ant-design-vue': `export const Modal = { warning() {} }; export const notification = { error() {} }; export default {}`,
   '@jetlinks-web-core/locales': `export default { global: { t: key => key, locale: { value: 'zh' } } }`,
   '@jetlinks-web-core/utils': `
     export * from '${source('utils/project-runtime.ts')}'
@@ -154,7 +156,7 @@ const fixtures = {
   '@jetlinks-web-core/router/globModules': `export const collectCoreRouteOverrides = () => globalThis.__applicationRuntimeTest.coreRouteOverrides; export const getGlobModules = () => ({ overview: async () => ({}), ...globalThis.__applicationRuntimeTest.asyncRoutes })`,
   '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
   'basic-routes': `
-    export { WORKBENCH_ROUTE, USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
+    export { USER_CENTER_ROUTE, INIT_HOME, OAuth2 } from '${source('router/basic.ts')}'
     export { LOGIN_ROUTE } from '${source('router/basic.ts')}'
     export const Forbidden = { path: '/403', name: 'Forbidden', component: {}, meta: { skipMenuFetch: true } }
   `,
@@ -188,7 +190,11 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
   globalThis.sessionStorage = window.sessionStorage
   globalThis.location = window.location
   globalThis.document = { title: '' }
-  globalThis.__applicationRuntimeTest = { ...createState(), coreRouteOverrides: options.coreRouteOverrides ?? [] }
+  // 默认模拟业务模块提供的工作台，传空数组覆盖时验证精简构建。
+  globalThis.__applicationRuntimeTest = { ...createState(), coreRouteOverrides: options.coreRouteOverrides ?? [{
+    name: 'project/Workbench-parent', path: '/workbench', component: {}, redirect: { name: 'project/Workbench' },
+    children: [{ name: 'project/Workbench', path: '', component: {}, meta: { security: 'authenticated', hideInMenu: true } }],
+  }] }
   const boundaries = { ...fixtures }
   boundaries['vue-router'] += 'export const useRouter = () => globalThis.__applicationRuntimeTest.router;'
   if (options.saas) {
@@ -221,6 +227,7 @@ const bundle = async (environment, runtimeScope = 'project', subApp = false, opt
         ${options.saas ? `export { useLoginSuccess as useSaasLoginSuccess } from '${path.dirname(saasEntry)}/views/login/hooks/useLoginSuccess.ts'` : ''}
         export { useReloginForm } from '${source('views/relogin/components/useReloginForm.ts')}'
         export { useUserStore as useSessionUserStore } from '${source('store/user.ts')}'
+        export { useOrganizationScopeStore } from '${source('store/organizationScope.ts')}'
         export { DefaultApplicationEntryError } from '${source('router/default-entry.ts')}'
         export { useBasicLayoutVariant } from '${source('layout/hooks/useBasicLayoutVariant.ts')}'
         export { initAxios } from '${source('package.ts')}'
@@ -593,6 +600,33 @@ try {
     assert.deepEqual(context.getUploadHeaders(), context.getRequestHeaders())
     assert.equal(context.getRequestHeaders({ applicationScope: false })[scope.APPLICATION_SCOPE_HEADER], undefined)
     assert.equal(globalThis.__applicationRuntimeTest.axios.requestOptions({ url: '/edge/device/_query' }).headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+    scenarios++
+
+    const organization = api.useOrganizationScopeStore()
+    organization.setOrganization('team')
+    const { axios, ndjson } = globalThis.__applicationRuntimeTest
+    const edge = { url: '/edge/device/gateway/_/status' }
+    for (const headers of [axios.requestOptions({ ...edge }).headers, ndjson.handleRequest({ ...edge }).headers, context.getUploadHeaders(edge)]) {
+      assert.equal(headers[scope.APPLICATION_SCOPE_HEADER], undefined)
+    }
+    for (const options of [{}, { orgScope: false }, { orgScope: 'other' }, { projectContext: false }]) {
+      const expected = options.projectContext === false ? undefined : options.orgScope === false
+        ? `business_application:${applicationId}`
+        : JSON.stringify([`business_application:${applicationId}`, `org:${options.orgScope ?? 'team'}`])
+      for (const headers of [
+        axios.requestOptions({ url: '/device/_query', ...options }).headers,
+        ndjson.handleRequest({ url: '/device/_query', ...options }).headers,
+        context.getUploadHeaders(options),
+      ]) assert.equal(headers[scope.APPLICATION_SCOPE_HEADER], expected)
+    }
+    await api.useMenuStore().queryMenus(applicationId)
+    assert.equal(globalThis.__applicationRuntimeTest.requests.at(-1).headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+    window.location = browserLocation(applicationUrl.split('?')[0])
+    scope.setApplicationScope()
+    api.useSessionUserStore().init()
+    window.location = browserLocation(applicationUrl)
+    assert.equal(organization.currentOrgId, undefined)
+    assert.equal(context.getRequestHeaders()[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
     scenarios++
 
     const tabA = memoryStorage()
@@ -1478,6 +1512,34 @@ try {
     pending.resolve({ success: true, result: [apps[0]] })
     await old
     assert.deepEqual(store.applications.filter(item => item.runtimeType === 'application').map(item => item.id), ['application-b'])
+    scenarios++
+  }
+
+  // 菜单同步前后复用模块路由，刷新授权时不应把登录后可直达的工作台一起卸载。
+  {
+    const api = await bundle('', 'project')
+    reset(api, 'http://localhost:9100/#/')
+    const state = globalThis.__applicationRuntimeTest
+    const workbench = { id: 'project-workbench', code: 'project/Workbench', name: '工作台', url: '/workbench', owner: 'iot' }
+    state.asyncRoutes = { [workbench.code]: async () => ({}) }
+    state.menus = [workbench, { ...menu, owner: 'iot' }]
+    const store = api.useMenuStore()
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.name, workbench.code)
+    assert.deepEqual(store.siderMenus.map(item => item.path), ['/workbench', '/overview'])
+    assert.equal(api.router.getRoutes().filter(route => route.name === workbench.code).length, 1)
+    store.init()
+    assert.equal(api.router.resolve('/workbench').name, workbench.code)
+    scenarios++
+  }
+
+  // 未安装认证模块的项目仍能打开首个已授权页面，不能落到不存在的工作台。
+  {
+    const api = await bundle('', 'project', false, { coreRouteOverrides: [] })
+    reset(api, 'http://localhost:9100/#/')
+    globalThis.__applicationRuntimeTest.menus = [{ ...menu, owner: 'iot' }]
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.path, '/overview')
     scenarios++
   }
 

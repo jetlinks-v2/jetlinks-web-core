@@ -104,7 +104,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
     '@jetlinks-web-core/utils/request-context': {
       getRequestTenantDomain: flag => flag === false ? '' : projectCode,
-      getBaseApi: () => '/api', isFromCloud: () => false, stripEdgeRequestHeaders() {},
+      getBaseApi: () => '/api', getRequestBaseApi: () => '/api/', isFromCloud: () => false, stripEdgeRequestHeaders() {},
     },
     '@jetlinks-web-core/utils/navigation': {},
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
@@ -204,7 +204,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     return setToken.mock.callCount()
   }
   return {
-    load, storage, window, client, bulletinSource, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls, routeLoadingTargets,
+    load, dependencies, storage, window, client, bulletinSource, api, verify, packageApi, navigation, navigations, tokensAtNavigation, reloads, utils, pinia, router, user, socketCalls, routeLoadingTargets,
     get resets() { return resets },
     get bootstraps() { return bootstraps },
     get routeLoadingFinishes() { return routeLoadingFinishes },
@@ -832,11 +832,252 @@ test('legacy search parameters are consumed while normal login and authenticated
   assert.equal(sent[0].headers.get('x-verify-token'), 'valid-verify-token')
 })
 
+async function bindingFixture(context, { token, query, respond }) {
+  const requests = []
+  const original = axios.defaults.adapter
+  axios.defaults.adapter = async config => {
+    requests.push(config)
+    const result = respond(config.url, config)
+    return success(config, result)
+  }
+  let app
+  try {
+    app = fixture(context, { href: 'https://runtime.test/#/account/center/bind' })
+  } finally {
+    axios.defaults.adapter = original
+  }
+  app.window.location.replace = value => app.navigations.push(value)
+  if (token) {
+    app.utils.LocalStore.set(tokenKey, 'platform-session')
+    app.load('utils/project-storage').setProjectStorage('demo', { token, name: 'existing' })
+  }
+  const route = Vue.reactive({ query, fullPath: '/account/center/bind' })
+  app.dependencies['vue-router'].useRoute = () => route
+  app.dependencies['@jetlinks-web/utils'].encrypt = (password, key) => `encrypted:${key}:${password}`
+  const scope = Vue.effectScope()
+  context.after(() => scope.stop())
+  const binding = scope.run(() => app.load('views/account/center/bind/useBinding').useBinding())
+  await delay(0)
+  return { ...app, binding, requests, route }
+}
+
+test('root binding sends the project identity on the wire and only navigates after successful binding', async context => {
+  let bound = false
+  const app = await bindingFixture(context, {
+    query: { code: 'bind/a', pCode: 'demo' }, token: 'project-session',
+    respond: url => {
+      if (url === '/user/detail') return { username: 'current' }
+      if (url === '/application/sso/bind-code/bind%2Fa') return { applicationName: 'Demo' }
+      if (url === '/application/sso/me/bind/bind%2Fa') return bound
+      assert.fail(url)
+    },
+  })
+  assert.equal(app.binding.user.value.username, 'current')
+  assert.equal(app.binding.usePassword.value, false)
+  await app.binding.submit()
+  assert.deepEqual(app.navigations, [])
+  assert.equal(app.binding.error.value, 'Sso.bindFailed')
+  bound = true
+  await app.binding.submit()
+  assert.deepEqual(app.navigations, ['/demo/#/'])
+  assert.equal(app.utils.getProjectStorage('demo').name, 'existing')
+  assert.equal(app.utils.getToken(), 'platform-session')
+  assert.equal(app.requests.length, 4)
+  for (const request of app.requests) {
+    assert.equal(request.headers.get('X-Tenant-Domain'), 'demo')
+    assert.equal(request.headers.get(tokenKey), 'project-session')
+  }
+})
+
+test('switching accounts encrypts and submits a fresh captcha, then persists the new token before callback', async context => {
+  let image = 0
+  const redirect = 'https://runtime.test/demo/#/sso/authorize/app%2Fone?authorized=1'
+  const app = await bindingFixture(context, {
+    query: { code: 'bind+code', redirect }, token: 'before',
+    respond: url => {
+      if (url === '/user/detail') return { username: 'current' }
+      if (url.startsWith('/application/sso/bind-code/')) return { applicationName: 'Demo' }
+      if (url === '/authorize/captcha/config') return { enabled: true }
+      if (url.startsWith('/authorize/captcha/image')) return { key: `key-${++image}`, base64: 'image' }
+      if (url === '/authorize/login/configs') return { encrypt: { enabled: true, id: 'rsa', publicKey: 'key' } }
+      if (url === '/authorize/login') return image === 1 ? {} : { token: 'after' }
+      assert.fail(url)
+    },
+  })
+  const { binding } = app
+  await binding.switchAccount()
+  Object.assign(binding.form, { username: 'another', password: 'test', verifyCode: '1234' })
+  await binding.submit()
+  assert.deepEqual(app.navigations, [])
+  assert.equal(binding.form.verifyCode, '')
+  assert.equal(binding.captcha.value.key, 'key-2')
+  assert.equal(app.utils.getProjectStorage('demo').token, 'before')
+  binding.form.verifyCode = '5678'
+  await binding.submit()
+  assert.deepEqual(JSON.parse(app.requests.at(-1).data), {
+    username: 'another', password: 'encrypted:key:test', encryptId: 'rsa',
+    bindCode: 'bind+code', expires: 3600000, verifyKey: 'key-2', verifyCode: '5678',
+  })
+  assert.deepEqual(app.navigations, [redirect])
+  assert.equal(app.utils.getProjectStorage('demo').token, 'after')
+  assert.equal(app.utils.getToken(), 'after')
+  for (const request of app.requests) {
+    assert.equal(request.headers.get('X-Tenant-Domain'), 'demo')
+    assert.equal(request.headers.get(tokenKey), 'before')
+  }
+})
+
+test('anonymous binding needs a code and does not send phantom tokens or disabled captcha data', async context => {
+  const app = await bindingFixture(context, {
+    query: {}, respond: url => url === '/authorize/login' ? { token: 'created' } : { enabled: false },
+  })
+  assert.equal(app.binding.error.value, 'Sso.missingCode')
+  assert.equal(app.requests.length, 0)
+  app.route.query = { code: 'new-code', pCode: 'demo' }
+  app.route.fullPath += '?code=new-code&pCode=demo'
+  await delay(0)
+  assert.equal(app.binding.usePassword.value, true)
+  Object.assign(app.binding.form, { username: 'account', password: 'test' })
+  await app.binding.submit()
+  assert.equal(app.requests.some(request => request.headers.has(tokenKey)), false)
+  assert.deepEqual(JSON.parse(app.requests.at(-1).data), { username: 'account', password: 'test', bindCode: 'new-code', expires: 3600000 })
+  assert.deepEqual(app.navigations, ['/demo/#/'])
+  assert.equal(app.utils.getProjectStorage('demo').token, 'created')
+})
+
+test('SSO route accepts one optional path segment and never treats extra segments as authorization', context => {
+  const app = fixture(context)
+  const { SsoAuthorize, NOT_FOUND_ROUTE } = app.load('router/basic')
+  const { isAuthorizationEntryUrl } = app.load('router/login-session')
+  app.router.addRoute(SsoAuthorize)
+  app.router.addRoute(NOT_FOUND_ROUTE)
+  for (const path of ['/sso/authorize', '/sso/authorize/app%2Fone', '/sso/authorize/app/extra']) {
+    const valid = !path.endsWith('/extra')
+    assert.equal(app.router.resolve(path).name === SsoAuthorize.name, valid)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test/demo/#${path}?authorized=1`)), valid)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test${path}?authorized=1`)), valid)
+  }
+  assert.equal(SsoAuthorize.meta.security, 'public')
+  assert.equal(SsoAuthorize.meta.deferSessionBootstrap, true)
+})
+
+test('organization SSO entry accepts at most one path segment in pathname and hash URLs', context => {
+  const app = fixture(context)
+  const { isAuthorizationEntryPath, isAuthorizationEntryUrl } = app.load('router/login-session')
+  for (const [path, expected] of [
+    ['/organization/sso/authorize/sample', true],
+    ['/organization/sso/authorize/org%2Fid', true],
+    ['/organization/sso/authorize', true],
+    ['/organization/sso/authorize/a/b', false],
+  ]) {
+    assert.equal(isAuthorizationEntryPath(path), expected, path)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test${path}?authorized=1`)), expected, path)
+    assert.equal(isAuthorizationEntryUrl(new URL(`https://runtime.test/#${path}?authorized=1`)), expected, path)
+  }
+})
+
+test('SSO reads router, hash and pathname IDs once before falling back to legacy query links', context => {
+  const app = fixture(context, { href: 'https://runtime.test/demo/#/sso/authorize' })
+  const { readEntry } = app.load('views/sso/authorize/entry')
+  app.router.addRoute(app.load('router/basic').SsoAuthorize)
+  assert.equal(readEntry({ appId: 'legacy' }).appId, 'legacy')
+  assert.equal(readEntry({ appId: 'legacy' }, { appId: [null, '', '..', 'a%2Fb%26c%23d'] }).appId, 'a/b&c#d')
+  for (const value of ['', ' ', '.', '..', '%2E%2E', '%E0%A4%A']) {
+    assert.equal(readEntry({}, { appId: value }).appId, '')
+  }
+  for (const id of ['应用/a&b#1', 'literal%2Fvalue', '100%']) {
+    const path = `/sso/authorize/${encodeURIComponent(id)}`
+    app.setLocation(`https://runtime.test/demo/#${path}?appId=legacy`)
+    assert.equal(readEntry({ appId: 'legacy' }).appId, id)
+    assert.equal(readEntry({ appId: 'legacy' }, app.router.resolve(path).params).appId, id)
+    app.setLocation(`https://runtime.test${path}`)
+    assert.equal(readEntry({}).appId, id)
+    assert.equal(readEntry({ pCode: 'demo' }).projectCode, 'demo')
+  }
+})
+
+test('SSO handoff preserves project and nested destination without overriding application policy', context => {
+  const app = fixture(context, { href: 'https://runtime.test/demo/#/sso/authorize' })
+  const { readEntry, startAuthorization } = app.load('views/sso/authorize/entry')
+  const redirect = 'https://business.test/orders?sort=name&item=12#view'
+  const start = new URL(startAuthorization(readEntry({ redirect }, { appId: 'wx/中文&#' })), app.window.location.origin)
+  assert.equal(start.pathname, '/api/application/sso/wx%2F%E4%B8%AD%E6%96%87%26%23/login')
+  assert.equal(start.searchParams.get('browserHandoff'), 'true')
+  assert.equal(start.searchParams.has('autoCreateUser'), false)
+  const callback = new URL(start.searchParams.get('redirect'))
+  assert.equal(callback.pathname, '/demo/')
+  assert.equal(callback.hash.split('?')[0], '#/sso/authorize/wx%2F%E4%B8%AD%E6%96%87%26%23')
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(callback.hash.split('?')[1])), { authorized: '1', next: redirect })
+})
+
+test('SSO callback requires a token and restores project metadata only from a successful callback', context => {
+  const app = fixture(context, { href: 'https://runtime.test/demo/#/sso/authorize/app?authorized=1' })
+  const { readEntry, completeAuthorization } = app.load('views/sso/authorize/entry')
+  const entry = readEntry({ authorized: '1' })
+  assert.equal(completeAuthorization(entry), undefined)
+  app.utils.LocalStore.set(tokenKey, 'gateway')
+  for (const field of ['error', 'errorCode', 'message']) {
+    assert.equal(completeAuthorization(readEntry({ authorized: '1', appId: 'app', [field]: 'denied' })), undefined)
+  }
+  assert.equal(app.utils.getProjectStorage('demo'), undefined)
+  assert.equal(completeAuthorization(entry), '/demo/#/')
+  assert.deepEqual(app.utils.getProjectStorage('demo'), { token: 'gateway', domain: 'demo', apiUrl: '/api' })
+  app.utils.LocalStore.set(tokenKey, 'other')
+  assert.equal(completeAuthorization(readEntry({ authorized: '1', appId: 'app', next: 'https://business.test/orders' })), 'https://business.test/orders')
+  assert.equal(app.utils.getToken(), 'gateway')
+})
+
+test('binding reads outer and hash parameters once, excludes application paths and unsafe return URLs', context => {
+  const app = fixture(context, { href: 'https://runtime.test/?code=one%2Btwo&appProvider=wechat&appId=outer#/account/center/bind' })
+  const { readEntry, finishBinding } = app.load('views/sso/authorize/entry')
+  const redirect = 'https://runtime.test/demo/#/sso/authorize?authorized=1&appId=a&next=%2Fhome'
+  const entry = readEntry({ redirect, appId: 'inner' })
+  assert.equal(entry.bindCode, 'one+two')
+  assert.equal(entry.appProvider, 'wechat')
+  assert.equal(entry.appId, 'inner')
+  assert.equal(entry.projectCode, 'demo')
+  assert.equal(readEntry({ redirect: '/sso/authorize?authorized=1', pCode: 'demo' }).redirect, 'https://runtime.test/demo/#/sso/authorize?authorized=1')
+  for (const path of ['/sso/authorize/a%2Fb%26c%23d?authorized=1', '/sso/authorize/login?authorized=1']) {
+    const expected = `https://runtime.test/demo/#${path}`
+    assert.equal(readEntry({ redirect: path, pCode: 'demo' }).redirect, expected)
+    assert.equal(readEntry({ redirect: expected }).redirect, expected)
+    assert.equal(readEntry({ next: expected }).next, '')
+    assert.equal(readEntry({ next: path }).next, '')
+  }
+  assert.equal(readEntry({ redirect: '/demo/#/sso/authorize/a/b?authorized=1' }).redirect, '')
+  assert.equal(finishBinding(entry, 'new'), redirect)
+  assert.equal(app.utils.getProjectStorage('demo').token, 'new')
+  assert.equal(app.utils.getToken(), 'new')
+  for (const url of ['/app/client/#/', 'https://other.test/demo/#/', '/orders/42']) {
+    assert.equal(readEntry({ redirect: url }).projectCode, '')
+  }
+  for (const url of ['javascript:alert(1)', 'data:text/plain,x', '//other.test', '/\\other.test', 'http://other.test', 'https://u@other.test', '/#/login', '/demo/#/account/center/bind?code=x', '/demo/#/login/']) {
+    assert.equal(finishBinding(readEntry({ redirect: url, pCode: 'demo' }), 'new'), '/demo/#/', url)
+    assert.equal(readEntry({ next: url }).next, '')
+  }
+  assert.equal(readEntry({ next: '/demo/#/sso/authorize?authorized=1' }).next, '')
+  assert.equal(readEntry({ next: '/orders/list' }).next, 'https://runtime.test/orders/list')
+})
+
+test('standalone SSO uses its installation path and never reads stored projects', context => {
+  const app = fixture(context, { environment: '', base: '/install/', href: 'https://runtime.test/install/#/sso/authorize' })
+  const { readEntry, completeAuthorization, startAuthorization } = app.load('views/sso/authorize/entry')
+  const entry = readEntry({ appId: 'a', pCode: 'ignored', authorized: '1' })
+  assert.equal(entry.projectCode, '')
+  const start = new URL(startAuthorization(entry), app.window.location.origin)
+  assert.equal(start.searchParams.get('redirect'), 'https://runtime.test/install/#/sso/authorize/a?authorized=1')
+  app.utils.setToken('standalone')
+  assert.equal(completeAuthorization(entry), '/install/#/')
+  assert.equal(app.storage.getItem('project_ignored'), null)
+})
+
 for (const entry of [
+  '/demo/#/sso/authorize/a%2Fb?clearToken=true&authorized=1&reason=logout',
+  '/demo/#/sso/authorize?clearToken=true&appId=a&authorized=1&reason=logout',
   '/#/platform/sso/authorize?clearToken=true&token=x&from=y',
-  '/#/organization/sso/authorize?orgId=sample&clearToken=true&reason=logout&applicationAccess=sample',
+  '/#/organization/sso/authorize/sample?clearToken=true&reason=logout&applicationAccess=sample',
   '/platform/sso/authorize?reason=logout&applicationAccess=sample',
-  '/organization/sso/authorize?orgId=sample&clearToken=true&from=a%2Fb',
+  '/organization/sso/authorize/sample?clearToken=true&from=a%2Fb',
 ]) {
   test(`authorization entry preserves the original URL and session: ${entry}`, context => {
     const href = `http://localhost:9100${entry}`
@@ -922,6 +1163,59 @@ test('a platform logout still clears its own root token and persisted verificati
 
 const redirectKey = 'saas-manager-ui:login-redirect'
 const ownerKey = redirectKey + '-owner'
+
+for (const loginMode of ['register', ['login', 'register']]) {
+  test(`注册入口保留回跳并清除残留会话：${loginMode}`, async t => {
+    const redirect = '/organization/sso/authorize/org?pId=project&code=bind&accountReady=true'
+    const f = fixture(t, { href: 'http://localhost:9100/#/login', coldStart: true })
+    f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+    f.router.addRoute({ path: '/', component: {} })
+    f.utils.setToken('expired')
+    sessionStorage.setItem(redirectKey, '/overview')
+    sessionStorage.setItem(ownerKey, 'user-1')
+    await f.router.push({ path: '/login', query: { loginMode, redirect } })
+    assert.equal(f.router.currentRoute.value.name, 'Login')
+    assert.deepEqual(f.router.currentRoute.value.query, { loginMode, redirect })
+    assert.equal(f.bootstraps, 0)
+    assert.deepEqual(f.navigations, [])
+    assert.equal(f.resets, 1)
+    assert.equal(f.utils.getToken(), null)
+    assert.equal(sessionStorage.getItem(redirectKey), null)
+    assert.equal(sessionStorage.getItem(ownerKey), null)
+  })
+}
+
+test('无 Token 进入注册页不记录来源页或沿用旧账号归属', async t => {
+  const f = fixture(t)
+  f.router.addRoute({ ...f.load('router/basic').LOGIN_ROUTE, component: {} })
+  sessionStorage.setItem(redirectKey, '/overview')
+  sessionStorage.setItem(ownerKey, 'user-1')
+  await f.router.push('/login?loginMode=register')
+  assert.equal(sessionStorage.getItem(redirectKey), null)
+  assert.equal(sessionStorage.getItem(ownerKey), null)
+})
+
+test('普通登录入口有 Token 时仍进入首页', async t => {
+  const f = fixture(t, { href: 'http://localhost:9100/#/login', coldStart: true })
+  f.router.addRoute({ path: '/', component: {} })
+  f.utils.setToken('current')
+  await f.router.push('/login')
+  assert.equal(f.router.currentRoute.value.path, '/')
+  assert.equal(f.router.currentRoute.value.redirectedFrom?.name, 'Login')
+  assert.equal(f.utils.getToken(), 'current')
+  assert.equal(f.resets, 0)
+})
+
+for (const method of ['identityRequest', 'identityConfirm']) {
+  test(`${method} 无 Token 请求及 HTTP 401 不触发全局登录跳转`, async t => {
+    const f = fixture(t)
+    f.client.defaults.adapter = async config => { throw unauthorized(config) }
+    await assert.rejects(f.api[method]({}), error => error.response?.status === 401)
+    await delay(10)
+    assert.deepEqual(f.navigations, [])
+    assert.equal(f.resets, 0)
+  })
+}
 
 test('reset 的真实 HTTP 401 仍完成主动退出，清除上一账号的回跳和应用 Scope', async t => {
   const f = fixture(t)

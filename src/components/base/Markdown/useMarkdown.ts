@@ -1,5 +1,5 @@
 import { computed, type PropType, type ExtractPropTypes } from 'vue'
-import MarkdownIt from 'markdown-it'
+import MarkdownIt, { type PluginWithOptions } from 'markdown-it'
 import MarkdownItAbbr from 'markdown-it-abbr'
 import MarkdownItAnchor from 'markdown-it-anchor'
 import MarkdownItDeflist from 'markdown-it-deflist'
@@ -43,7 +43,7 @@ export const markdownProps = {
   },
   plugins: {
     type: Array as PropType<
-      Array<{ plugin: MarkdownIt.PluginWithOptions<Record<string, unknown>>; options?: Record<string, unknown> }>
+      Array<{ plugin: PluginWithOptions<Record<string, unknown>>; options?: Record<string, unknown> }>
     >,
     default: () => []
   },

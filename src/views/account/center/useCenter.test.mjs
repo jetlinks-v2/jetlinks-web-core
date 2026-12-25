@@ -10,6 +10,7 @@ const entry = fileURLToPath(new URL('./useCenter.ts', import.meta.url))
 const contextKey = '__jetlinksCenterTestContext'
 const stubSources = {
   '@jetlinks-web-core/layout/hooks/useProjectSecondaryMenu': 'export const useOptionalProjectSecondaryMenu = () => undefined',
+  '@jetlinks-web-core/store/menu': 'export const useMenuStore = () => context.menu',
   '@jetlinks-web-core/store/user': 'export const useUserStore = () => context.user',
   '@jetlinks-web/hooks': 'export const useRouterParams = () => ({ params: context.params })',
   'vue-router': 'export const useRoute = () => context.route; export const useRouter = () => context.router',
@@ -64,7 +65,7 @@ const mountCenter = async (t, options = {}) => {
     },
   })
   const context = {
-    user, calls, isNoCommunity: options.community !== true, language: ref('zh'),
+    user, calls, menu: { isTenantWorkspace: !!options.tenant }, isNoCommunity: options.community !== true, language: ref('zh'),
     params: ref(options.params || {}), route: reactive({ query: options.query || {} }),
     async queryModal() { calls.support += 1; return { result: options.identitySupported !== false } },
     async getAuthorization(config) {
@@ -106,10 +107,24 @@ const mountCenter = async (t, options = {}) => {
   return { center, context, user, calls, unmount }
 }
 
+test('租户使用身份验证改密，旧链接、临时参数与 Store 均不能打开个人令牌', async t => {
+  const { center, context, user } = await mountCenter(t, { tenant: true, query: { tab: 'PersonalToken', organizationId: 'team' } })
+  assert.equal(center.profile.value.passwordByIdentity, true)
+  assert.deepEqual(center.segments.value.map(item => item.value), ['BasicInfo', 'StationMessage', 'Subscribe'])
+  assert.deepEqual(context.route.query, { tab: 'BasicInfo', organizationId: 'team' })
+  center.selectContent('Subscribe')
+  context.params.value = { tabKey: 'PersonalToken' }
+  await flush()
+  assert.equal(center.activeKey.value, 'BasicInfo')
+  user.tabKey = 'PersonalToken'
+  assert.equal(user.tabKey, 'BasicInfo')
+})
+
 test('默认基本信息，四个功能入口独立切换', async t => {
   const { center, user } = await mountCenter(t)
   assert.equal(center.activeKey.value, 'BasicInfo')
   assert.equal(user.tabKey, 'BasicInfo')
+  assert.equal(center.profile.value.passwordByIdentity, false)
   assert.equal(center.accountInfoVisible.value, false)
   assert.equal(center.contactVerificationState.value, 'ready')
   assert.deepEqual(center.profile.value.items.map(item => item.key), ['id', 'username', 'roles', 'orgs', 'mobile', 'email', 'createTime'])
@@ -177,7 +192,7 @@ test('个人中心角色摘要和完整标签使用应用名称，保留原角�
     loadUser: user => { user.userInfo.roleList = namedRoles() },
     authorizationRequest: () => roleAuthorization(),
   })
-  assert.deepEqual(calls.authorization, [{ applicationScope: false, hiddenError: true }])
+  assert.deepEqual(calls.authorization, [{ applicationScope: false, orgScope: false, hiddenError: true }])
   assert.deepEqual(roleField(center).tags, ['管理员', '应用A-管理员', '应用B-管理员', '历史角色'])
   assert.equal(roleField(center).value, '管理员、应用A-管理员、应用B-管理员、历史角色')
   assert.deepEqual(user.userInfo.roleList, namedRoles())

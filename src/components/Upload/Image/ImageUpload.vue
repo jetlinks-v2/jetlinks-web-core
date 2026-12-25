@@ -58,6 +58,7 @@ import { useI18n } from "vue-i18n";
 import i18n from "@jetlinks-web-core/locales";
 import { uploadByRequest } from '../utils'
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
+import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 
 defineOptions({ name: 'ImageUpload' })
 
@@ -121,7 +122,7 @@ const cropper = reactive({
 })
 const loading = ref(false) // 上传图片状态
 const imageUrl = ref<string | undefined >('')
-const displayImageUrl = computed(() => resolvePublicAssetUrl(imageUrl.value))
+const displayImageUrl = computed(() => getFileReadUrl(resolvePublicAssetUrl(imageUrl.value)))
 
 const mergedCropperProps = computed(() => ({
   zIndex: 200000,

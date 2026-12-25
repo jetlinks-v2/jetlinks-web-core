@@ -75,6 +75,9 @@ export const examples = {
   FormItemRole: '<FormItemRole v-model:value="roleIds" />',
   FormItemPosition: '<FormItemPosition v-model:value="positionIds" />',
   ObjectDataView: '<ObjectDataView :value="value" :metadata="metadata" />',
+  ProcessPhrase: '<ProcessPhrase :text="label" @edit="edit" />',
+  ProcessEditor: '<ProcessEditor :editor="editor" />',
+  ObjectTargetPicker: '<ObjectTargetPicker :target="currentObject" :initial="savedTarget" @change="setTarget" />',
   ObjectOverview: '<ObjectOverview :object="object" />',
   Player: '<Player :url="url" :protocol="protocol" />',
   Image: '<Image :src="url" :alt="label" />',
@@ -91,5 +94,9 @@ export const examples = {
   ProLayout: '<ProLayout v-bind="layout"><slot /></ProLayout>',
   ConfigProvider: '<ConfigProvider :components-locale="locale"><slot /></ConfigProvider>',
   PageRouteSkeleton: '<PageRouteSkeleton />',
+  DetailWorkspace: '<DetailWorkspace :entity-id="id" :status="status" :back-label="backLabel" :tabs="tabs" :active-tab="activeTab" @back="goBack" @retry="reload" @tab-change="switchTab"><template #header><DetailHeader :title="title" /></template><slot /></DetailWorkspace>',
+  DetailWorkspaceSkeleton: '<DetailWorkspaceSkeleton body-preset="split" />',
+  DetailActionMenu: '<DetailActionMenu :items="actions" @select="handleAction" />',
+  DetailTabErrorFallback: '<DetailTabErrorFallback :on-retry="retryTab" />',
   FormValue: '<FormValue :item="item" :field="field" :value="value" />'
 }

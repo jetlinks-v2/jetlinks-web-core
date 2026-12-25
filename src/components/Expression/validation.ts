@@ -6,6 +6,20 @@ export type ExpressionValueType = 'number'|'boolean'|'string'|'object'|'array'|'
 export interface ExpressionTypeIssue { key:string; node:ExpressionNode; name?:string; index?:number; expected?:string }
 type Types = Set<ExpressionValueType>
 
+export const validExpressionKey = (key: string) => key.length <= 128
+
+/** 对齐 SpelExpressionCompiler 的平铺对象映射。字面量只占常量名，引用按参数名计算。 */
+export function fitsObjectExpression(entries: ReadonlyMap<string, string | undefined>) {
+  if (entries.size + 1 > 128) return false
+  let length = 2, literals = 0
+  for (const [key, reference] of entries) {
+    if (!validExpressionKey(key)) return false
+    const value = reference ? "#root.getReference('" + reference + "')" : '#__expr_literal_' + literals++
+    length += key.replaceAll("'", "''").length + 3 + value.length
+  }
+  return length + Math.max(0, entries.size - 1) <= 8192
+}
+
 export const normalizeExpressionType=(value:unknown):ExpressionValueType=>typeof value !== 'string' ? 'unknown' : ['byte','short','int','long','float','double','decimal','bigint','number','date'].includes(value) ? 'number' : ['boolean','string','object','array','null'].includes(value) ? value as ExpressionValueType : 'unknown'
 
 /** 只推导声明类型，不求值；未知类型不能掩盖另一个分支中已知的非法类型。 */

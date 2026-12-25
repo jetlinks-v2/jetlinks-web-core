@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { build } from 'esbuild'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { effectScope, shallowReactive } from 'vue'
+import { resolve } from 'node:path'
+
+const result = await build({
+  stdin: { resolveDir: resolve(import.meta.dirname, '../src/object-capability'),
+    contents: "export * from './modelMapping'; export * from './useObjectModelMapping'" },
+  write: false, bundle: true, platform: 'node', format: 'esm',
+  plugins: [{ name: 'platform', setup(loader) {
+    loader.onResolve({ filter: /^vue$/ }, () => ({
+      path: pathToFileURL(createRequire(import.meta.url).resolve('vue')).href, external: true,
+    }))
+    loader.onResolve({ filter: /^(vue-i18n|@jetlinks-web\/utils|\.\/api)$/ },
+      () => ({ path: 'fixture', namespace: 'stub' }))
+    loader.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `
+      export const useI18n = () => ({ locale: { value: 'zh' }, t: key => key })
+      export const randomString = () => 'new-mapping'
+      export const objectCapabilitiesApi = ({request}) => ({ models: request.models, objects: request.objects })
+    ` }))
+  }}],
+})
+
+const { mappingDraft, mappedMember, matchesMember, saveMapping, readMapping, useObjectModelMapping } = await import(
+  'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'))
+const gateway = { type: 'device', id: 'gateway' }
+const reading = { ref: { kind: 'property', id: 'volume' } }
+const sensor = { ref: { kind: 'property', id: 'channel.3', type: 'device', providerId: 'native' } }
+const action = { id: 'command', memberId: 'volume', source: { kind: 'deviceFunction' } }
+const old = { id: 'original', memberId: 'volume', source: { kind: 'deviceProperty' } }
+const binding = { members: [old, action], effectiveMembers: [old, action], modelRevision: 3, revision: 6,
+  productBindingId: 'product', productRevision: 4, customFields: { note: 'keep' } }
+
+test('editing one property retains a same-name action, the old identity and confirmed template', () => {
+  const draft = mappingDraft(binding, reading, gateway, sensor)
+  assert.equal(draft.members.length, 2)
+  assert.deepEqual(mappedMember(draft.members, reading), { id: 'original', memberId: 'volume', source: {
+    objectType: 'device', objectId: 'gateway', providerId: 'native', memberId: 'channel.3', kind: 'property',
+  } })
+  assert.equal(draft.members[1], action)
+  assert.equal(draft.modelRevision, 3)
+  assert.equal(draft.productBindingId, 'product')
+  assert.equal(draft.productRevision, 4)
+  assert.equal('customFields' in draft, false)
+  assert.equal('effectiveMembers' in draft, false)
+  assert.equal(binding.members[0], old)
+})
+test('clear only removes the explicit mapping, and cannot delete the inherited member', () => {
+  assert.deepEqual(mappingDraft(binding, reading).members, [action])
+  assert.throws(() => mappingDraft({ ...binding, members: [] }, reading))
+  assert.throws(() => mappingDraft(binding, reading, gateway, { ref: { ...sensor.ref, kind: 'action' } }))
+})
+test('uses the declared source type and rejects incompatible property types or units', async () => {
+  const source = { type: 'collector', id: 'station-1' }
+  const subject = { type: 'asset', id: 'asset-1' }
+  const property = (id, type, unit) => ({ id, valueType: { type, unit }, expands: { objectSampleAccess: true } })
+  const api = {
+    get: async path => ({ status: 200, result: path.endsWith('/_model')
+      ? { properties: [property('volume', 'double', 'm³')] }
+      : { ...binding, objectType: 'asset', objectId: 'asset-1', businessTypeId: 'meter', enabled: true } }),
+    models: async (type, id) => {
+      assert.equal(type, source.type)
+      assert.equal(id, source.id)
+      return [
+        { providerId: 'business-type:meter', metadata: { properties: [property('projected', 'double', 'm³')] } },
+        { providerId: 'offline', status: 'unavailable', metadata: { properties: [property('offline', 'double', 'm³')] } },
+        { providerId: 'readings', metadata: { properties: [
+        property('counter', 'double', 'm³'), property('pressure', 'double', 'kPa'), property('status', 'boolean'),
+      ] } }]
+    },
+  }
+  const { members, sources } = await readMapping(api, { subject, source }, 'meter', new AbortController().signal)
+  assert.equal(members[0].ref.providerId, 'business-type:meter')
+  const compatible = sources.filter(item => matchesMember(members[0], item))
+  assert.deepEqual(compatible.map(item => item.ref.id), ['counter'])
+  const draft = mappingDraft(binding, members[0], source, compatible[0])
+  assert.equal(mappedMember(draft.members, members[0]).source.objectType, 'collector')
+  assert.throws(() => mappingDraft(binding, members[0], undefined, compatible[0]))
+})
+test('save submits the draft once with its original revision and never retries a rejection', async () => {
+  const draft = mappingDraft(binding, reading, gateway, sensor)
+  for (const status of [200, 400, 403, 409]) {
+    const writes = []
+    const request = {
+      put: async (url, data) => {
+        writes.push({ url, data })
+        return { status, result: status === 200 ? { revision: 7 } : undefined }
+      },
+    }
+    const saving = saveMapping(request, binding.revision, draft)
+    if (status === 200) assert.equal((await saving).revision, 7)
+    else await assert.rejects(saving)
+    assert.deepEqual(writes, [{ url: '/relation/type-bindings', data: { binding: draft, revision: 6 } }])
+  }
+})
+
+test('rejects a stale response and does not mistake a query for a command', async () => {
+  const command = { ref: { kind: 'action', id: 'volume' } }
+  assert.equal(mappedMember(binding.members, command), action)
+  assert.equal(mappedMember(binding.members, { ref: { kind: 'query', id: 'volume' } }), undefined)
+  const request = {
+    put: async () => ({ status: 200, result: { revision: binding.revision } }),
+  }
+  await assert.rejects(saveMapping(request, binding.revision, binding))
+})
+
+test('metric and device mappings retain their member kind and unknown sources do not match', () => {
+  const metric = { ...old, source: { kind: 'metricOutput' } }
+  const unknown = { ...old, source: { kind: 'unknown' } }
+  assert.equal(mappedMember([unknown, action, metric], reading), metric)
+  assert.equal(mappedMember([unknown, metric], { ref: { ...reading.ref, kind: 'action' } }), undefined)
+})
+
+async function editor(t) {
+  const subject = { type: 'facility', id: 'a' }
+  const property = id => ({ id, name: 'Water', valueType: { type: 'double', unit: 'm³' }, expands: { objectSampleAccess: true } })
+  const command = id => ({ id, name: 'Valve', expands: { functionKind: 'action' }, inputs: [] })
+  const stored = { ...binding, objectType: subject.type, objectId: subject.id, businessTypeId: 'meter',
+    enabled: true, members: [], effectiveMembers: [] }
+  const writes = []
+  let status = 200, saved = 0
+  const request = {
+    get: async path => ({ status: 200, result: path.endsWith('/_model')
+      ? { properties: [property('same')], functions: [command('same')] } : { ...stored } }),
+    objects: async (_, ids) => ids.map(id => ({ id, name: 'Saved device' })),
+    models: async (_, id) => [{ providerId: 'native', name: 'Sensor', metadata: id === gateway.id
+      ? { properties: [property('left'), property('right')] } : { functions: [command('open')] } }],
+    put: async (_, payload) => {
+      writes.push(payload)
+      return { status, result: { revision: payload.revision + 1 } }
+    },
+  }
+  const props = shallowReactive({ target: { subject, source: gateway }, types: [{ id: 'meter' }], request })
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const state = scope.run(() => useObjectModelMapping(props, () => { saved++ }))
+  await new Promise(resolve => setImmediate(resolve))
+  return { state, writes, stored, props, status: value => { status = value }, saved: () => saved }
+}
+
+test('an empty historical model previews new members and only an explicit save adopts the new revision', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  delete stored.productBindingId
+  delete stored.productRevision
+  delete stored.customFields
+  const get = props.request.get
+  props.types = [{ id: 'meter', name: 'Meter', revision: 4 }]
+  props.request = { ...props.request, get: async (path, params) =>
+    path.endsWith('/_model') && params.modelRevision === 3
+      ? { status: 200, result: { properties: [], functions: [], events: [] } }
+      : get(path) }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.data.value.preview, 4)
+  assert.equal(state.data.value.binding.modelRevision, 3)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  const row = state.groups.value[0].rows[0]
+  state.choose(row.member, row.options[0].item)
+  await state.submit()
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].binding.modelRevision, 4)
+  assert.equal(writes[0].revision, stored.revision)
+  props.readonly = true
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.data.value.preview, undefined)
+  assert.equal(state.groups.value.length, 0)
+})
+
+test('current members, mappings, inheritance, templates and custom fields keep the applied revision', async () => {
+  const subject = { type: 'facility', id: 'a' }
+  for (const extra of [{ inherited: true }, { productBindingId: 'product' }, { members: [old] },
+    { effectiveMembers: [old] }, { customFields: { note: 'keep' } }, { existing: true }]) {
+    const request = {
+      get: async (path, params) => {
+        if (!path.endsWith('/_model')) return { status: 200, result: {
+          objectType: subject.type, objectId: subject.id, businessTypeId: 'meter',
+          modelRevision: 3, enabled: true, members: [], ...extra,
+        } }
+        assert.equal(params.modelRevision, 3)
+        return { status: 200, result: extra.existing ? { events: [{ id: 'alarm' }] } : {} }
+      },
+    }
+    const result = await readMapping(request, { subject }, 'meter', new AbortController().signal, 4)
+    assert.equal(result.preview, undefined)
+  }
+})
+
+test('different devices and same-name members share one revision and require review for changed controls', async t => {
+  const { state, writes, saved } = await editor(t)
+  const reading = state.groups.value[0].rows[0]
+  assert.equal(reading.options.length, 2)
+  assert.notEqual(reading.options[0].description, reading.options[1].description)
+  state.choose(reading.member, reading.options[1].item)
+  await state.chooseSource('action', { type: 'device', id: 'valve', name: 'Controller' })
+  const command = state.groups.value[1].rows[0]
+  assert.equal(command.single, false)
+  state.choose(command.member, command.options[0].item)
+  await state.submit()
+  assert.equal(state.reviewing.value, true)
+  assert.equal(writes.length, 0)
+  await state.submit()
+  assert.equal(saved(), 1)
+  assert.deepEqual(writes.map(w => w.revision), [6])
+  assert.deepEqual(writes[0].binding.members.map(({ source }) => [source.kind, source.objectId, source.memberId]),
+    [['property', 'gateway', 'right'], ['action', 'valve', 'open']])
+})
+
+test('save failure and revision conflict preserve choices until explicit review or context change', async t => {
+  const { state, status, writes, stored, props } = await editor(t)
+  const row = state.groups.value[0].rows[0]
+  state.choose(row.member, row.options[0].item)
+  status(403)
+  await state.submit()
+  assert.equal(state.failure.value, 'saveFailed')
+  assert.equal(state.changes.size, 1)
+  status(409)
+  await state.submit()
+  await state.submit()
+  assert.equal(writes.length, 2)
+  stored.revision++
+  stored.members = [{ ...writes[0].binding.members[0], source: { ...writes[0].binding.members[0].source, memberId: 'right' } }]
+  stored.effectiveMembers = stored.members
+  await state.compare()
+  assert.equal(state.conflicts.value.length, 1)
+  state.resolveConflict(true)
+  status(200)
+  await state.submit()
+  assert.equal(writes[2].revision, 7)
+  assert.equal(writes[2].binding.members[0].source.memberId, 'left')
+  props.target = { subject: { type: 'facility', id: 'b' } }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.changes.size, 0)
+  assert.equal(state.data.value, undefined)
+})
+
+test('monitoring and control share reads within one edit while retaining separate relations', async t => {
+  const { state, stored, props } = await editor(t)
+  stored.members = stored.effectiveMembers = ['property', 'action'].map((kind, index) => ({
+    id: 'm' + index, memberId: 'same', relationId: index ? 'controls' : 'observes',
+    source: { objectType: 'device', objectId: 'shared', providerId: 'native', kind, memberId: index ? 'open' : 'left' },
+  }))
+  const raw = props.request
+  const reads = []
+  props.request = { ...raw,
+    objects: async (type, ids) => { reads.push(['objects', type, ...ids]); return raw.objects(type, ids) },
+    models: async (type, id) => { reads.push(['models', type, id]); return raw.models(type, id) },
+  }
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads, [['objects', 'device', 'shared'], ['models', 'device', 'shared']])
+  assert.deepEqual(state.groups.value.map(g => [g.kind, g.source?.relationId]), [['property', 'observes'], ['action', 'controls']])
+  assert.equal(state.changes.size, 0)
+  props.target = { ...props.target }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads.slice(2), reads.slice(0, 2))
+})
+
+test('reopening a mixed setup shows the saved source and operation without changing the draft', async t => {
+  const { state, stored, props, writes } = await editor(t)
+  stored.members = [{ id: 'command', memberId: 'same', source: {
+    objectType: 'device', objectId: 'valve', memberId: 'open', providerId: 'native', kind: 'deviceFunction',
+  } }]
+  stored.effectiveMembers = stored.members
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  const controls = state.groups.value[1]
+  assert.equal(controls.source.name, 'Saved device')
+  assert.equal(controls.rows[0].chosen.label, 'Valve')
+  assert.equal(state.changes.size, 0)
+  state.choose(controls.rows[0].member, controls.rows[0].chosen.item)
+  assert.equal(state.changes.size, 0)
+  assert.deepEqual(writes, [])
+})
+
+test('mixed sources show authorized names per row without picking a device or loading its model', async t => {
+  const { state, stored, props } = await editor(t)
+  const { get } = props.request
+  const queries = []
+  props.request = { ...props.request,
+    get: async path => {
+      const data = await get(path)
+      if (path.endsWith('/_model')) data.result.properties.push({ ...data.result.properties[0], id: 'rate' })
+      return data
+    },
+    objects: async (type, ids) => {
+      queries.push([type, ids])
+      return [{ id: 'a', name: 'Meter A' }]
+    },
+    models: async () => { queries.push('models'); return [] },
+  }
+  stored.members = ['same', 'rate'].map((memberId, index) => ({ id: memberId, memberId, relationId: 'observes',
+    source: { kind: 'property', objectType: 'device', objectId: index ? 'b' : 'a', providerId: 'native', memberId: 'left' },
+  }))
+  stored.effectiveMembers = stored.members
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  const readings = state.groups.value[0]
+  assert.deepEqual(queries, [['device', ['a', 'b']]])
+  assert.equal(readings.source, undefined)
+  assert.deepEqual(readings.rows.map(row => row.current), ['Meter A', 'components.ObjectModelMapping.connected'])
+  assert.equal(state.changes.size, 0)
+})
+
+test('a pending choice belongs to its relation even when another relation uses the same object and member', async t => {
+  const { state, writes } = await editor(t)
+  const first = { ...gateway, relationId: 'first', mappingKinds: ['property'] }
+  const second = { ...first, relationId: 'second' }
+  const reading = () => state.groups.value[0].rows[0]
+  await state.chooseSource('property', first)
+  state.choose(reading().member, reading().options[0].item)
+  await state.chooseSource('property', second)
+  assert.equal(reading().chosen, undefined)
+  await state.chooseSource('property', first)
+  assert.equal(reading().chosen.item.ref.id, 'left')
+  await state.submit()
+  assert.equal(writes[0].binding.members[0].relationId, 'first')
+})
+
+test('a legacy kind and a missing optional relation do not create a conflict, but unlinking does', async t => {
+  const { state, stored, props } = await editor(t)
+  const source = { objectType: gateway.type, objectId: gateway.id, providerId: 'native', memberId: 'left' }
+  const direct = { id: 'volume', memberId: 'same', source: { ...source, kind: 'deviceProperty' } }
+  stored.members = stored.effectiveMembers = [direct]
+  props.target = { ...props.target }
+  await new Promise(resolve => setImmediate(resolve))
+  const reading = state.groups.value[0].rows[0]
+  state.choose(reading.member, reading.options[1].item)
+  stored.members = stored.effectiveMembers = [{ ...direct, relationId: null, source: { ...source, kind: 'property' } }]
+  await state.compare()
+  assert.equal(state.conflicts.value.length, 0)
+  state.resolveConflict(true)
+  stored.members = [{ ...direct, inactive: true }]
+  stored.effectiveMembers = []
+  await state.compare()
+  assert.equal(state.conflicts.value[0].latestName, 'components.ObjectModelMapping.inactive')
+})
+
+test('a view-only editor cannot change devices, edit or submit', async t => {
+  const { state, props, writes } = await editor(t)
+  props.readonly = true
+  await new Promise(resolve => setImmediate(resolve))
+  const reading = state.groups.value[0].rows[0]
+  state.choose(reading.member, reading.options[0].item)
+  await state.chooseSource('action', { type: 'device', id: 'other' })
+  assert.equal(state.groups.value[1].source.id, gateway.id)
+  assert.equal(state.changes.size, 0)
+  await state.submit()
+  assert.deepEqual(writes, [])
+})
+
+test('one device can supply readings and actions through distinct declared relations', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  const models = props.request.models
+  props.request = { ...props.request, models: async (...args) => {
+    const data = await models(...args)
+    data[0].metadata.functions = (await models('device', 'valve'))[0].metadata.functions
+    return data
+  } }
+  const monitor = { ...gateway, relationId: 'observes', mappingKinds: ['property'] }
+  const controller = { ...gateway, relationId: 'controls', mappingKinds: ['action'] }
+  props.target = { ...props.target, source: monitor }
+  await new Promise(resolve => setImmediate(resolve))
+  const reading = state.groups.value[0].rows[0]
+  state.choose(reading.member, reading.options[0].item)
+  await state.chooseSource('action', monitor)
+  assert.equal(state.groups.value[1].rows[0].options.length, 0)
+  await state.chooseSource('action', controller)
+  const command = state.groups.value[1].rows[0]
+  state.choose(command.member, command.options[0].item)
+  await state.submit()
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members.map(item => item.relationId), ['observes', 'controls'])
+
+  stored.members = writes[0].binding.members.map(item => ({ ...item, inactive: true }))
+  props.target = { subject: props.target.subject }
+  await new Promise(resolve => setImmediate(resolve))
+  for (const { rows: [row] } of state.groups.value) {
+    assert.equal(row.active, undefined)
+    assert.equal(row.changed, false)
+    assert.ok(row.current)
+  }
+})

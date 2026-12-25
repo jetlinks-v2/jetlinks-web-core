@@ -184,9 +184,31 @@ function hostEnvironment() {
     '@jetlinks-web-core/utils/module-registry': { moduleRegistry: environment.registry },
     '@jetlinks-web-core/store/application': { useApplication: () => environment.application },
   });
-  environment.hook = load(agentSource('useAgentConversationComponent.ts')).useAgentConversationComponent;
+  const host = load(agentSource('useAgentConversationComponent.ts'));
+  environment.hook = host.useAgentConversationComponent;
+  environment.loadTask = host.loadAgentConversationTaskRunner;
   return environment;
 }
+
+test('task discovery uses only the provider contract and respects priority and removal', async () => {
+  const env = hostEnvironment();
+  const registry = env.registry.getAllModules();
+  const register = (id, priority) => {
+    const runTask = async () => ({ sessionId: id, artifacts: [], text: id });
+    registry.set(id, { agentConversationProviders: { task: { priority, components: {}, runTask } } });
+    return runTask;
+  };
+  await assert.rejects(env.loadTask(), /agent\.task\.unavailable/);
+  const fallback = register('fallback', 0);
+  const preferred = register('preferred', 10);
+  assert.equal(await env.loadTask(), preferred);
+  registry.delete('preferred');
+  assert.equal(await env.loadTask(), fallback);
+  assert.equal(env.counts.queries, 1);
+  registry.clear();
+  env.application.queryApplication = async () => { register('lazy', 1); };
+  assert.equal((await (await env.loadTask())()).sessionId, 'lazy');
+});
 
 test('installed UI is reused and registry replacement/unload is reflected until the host is disposed', async () => {
   const environment = hostEnvironment();

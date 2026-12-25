@@ -904,6 +904,28 @@ test('消息按实际 provider 分为通知和公告，顶部定位与手动切�
   assert.deepEqual(ctx.calls.filter(call => call.method === 'changeAllStatus').at(-1).args, ['_read', ['bulletin']])
 })
 
+test('当前分类仅在来源统计完整时返回未读数，失败后保留角标但不判定为零', async t => {
+  let topics = [{ topicProvider: 'alarm', count: 0 }]
+  const { hook, ctx } = await mount(t, 'useStationMessage', [], {
+    getUnreadSummary_api: () => {
+      if (!topics) throw new Error('unavailable')
+      return { topics }
+    },
+  })
+  assert.equal(hook.activeUnreadCount.value, 0)
+  hook.selectCategory('announcement')
+  assert.equal(hook.activeUnreadCount.value, undefined)
+  topics = [{ topicProvider: 'bulletin', count: 3 }]
+  ctx.user.updateAlarm()
+  await flush()
+  assert.equal(hook.activeUnreadCount.value, 3)
+  topics = undefined
+  ctx.user.updateAlarm()
+  await flush()
+  assert.equal(hook.activeUnreadCount.value, undefined)
+  assert.equal(hook.countFor('announcement'), 3)
+})
+
 test('没有通知通道时用真实类型目录补齐候选，筛选与表头都叫类型', async t => {
   const catalog = [
     { id: 'alarm-device', name: '设备告警', type: { id: 'alarm', name: '告警通知' } },

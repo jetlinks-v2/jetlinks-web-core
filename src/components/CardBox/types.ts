@@ -1,3 +1,5 @@
+import type { FileReadSource } from '../../services/file-address'
+
 export type CardValue = string | number
 
 /** 默认等宽排列；split 将显式指定的主操作放在右侧。 */
@@ -28,6 +30,7 @@ export type CardTone = 'default' | 'info' | 'success' | 'warning' | 'error'
 /** 卡片头像只描述内容和语义色，尺寸由具体卡片骨架决定。 */
 export interface CardAvatarData {
   src?: string
+  imageSource?: FileReadSource
   alt?: string
   text?: string
   icon?: string

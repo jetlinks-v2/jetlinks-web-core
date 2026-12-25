@@ -41,6 +41,19 @@ export function useStationMessage() {
   const operationFailed = ref(false)
   const markingAll = ref(false)
   const counts = ref<Record<string, CappedUnreadCount>>({})
+  // 角标可保留上次结果，按钮只有在本轮返回当前分类全部来源时才能判定零未读。
+  const reportedCounts = ref(new Map<string, number>())
+  const activeUnreadCount = computed<number | undefined>(() => {
+    const children = activeGroup.value?.children
+    if (!children?.length) return undefined
+    let total = 0
+    for (const { provider } of children) {
+      const count = reportedCounts.value.get(provider)
+      if (count === undefined) return undefined
+      total += count
+    }
+    return total
+  })
   const requestedType = ref<MessageTypeRequest>()
   let disposed = false
   let countVersion = 0
@@ -71,10 +84,16 @@ export function useStationMessage() {
   async function refreshCounts() {
     const ids = tabs.value.flatMap(item => item.children.map(child => child.provider))
     const current = ++countVersion
+    reportedCounts.value = new Map()
     if (!ids.length) { counts.value = {}; return }
     try {
       const response = await queryNoticeUnreadSummary(ids, createUnreadQueryParams(ids, BADGE_OVERFLOW_COUNT))
       if (disposed || current !== countVersion || response?.success === false || !response?.result) return
+      for (const topic of response.result.topics || []) {
+        if (topic.topicProvider && typeof topic.count === 'number') {
+          reportedCounts.value.set(topic.topicProvider, toBadgeCount(topic))
+        }
+      }
       counts.value = createTabCountMap(
         tabs.value.map(item => ({ key: item.key, tab: item.nameKey, type: item.children.map(child => child.provider) })),
         response.result,
@@ -192,6 +211,6 @@ export function useStationMessage() {
   })
   return {
     user, records, readAll, tabOptions, tabs, activeKey, activeGroup, hasProviders, loading, failed, operationFailed, markingAll,
-    countFor, load, selectCategory, markAllRead, requestedType, clearRequestedType,
+    activeUnreadCount, countFor, load, selectCategory, markAllRead, requestedType, clearRequestedType,
   }
 }

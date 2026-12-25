@@ -51,6 +51,10 @@ test('locale resolution uses region, language and default without mutating plain
   assert.equal(i18nText('Default', messages, 'ja'), 'Default')
   assert.equal(i18nText('Default', { en: '  ' }, 'en'), 'Default')
   assert.equal(i18nText('Default', undefined, 'fr'), 'Default')
+  assert.equal(i18nText('Default', { 'ja-JP': null, ja: '名前' }, 'ja_JP'), '名前')
+  for (const ja of [undefined, null, false, 0, {}]) {
+    assert.equal(i18nText('Default', { ja }, 'ja'), 'Default')
+  }
   assert.deepEqual(updateI18nText(messages, 'en_US', ' Updated '), { ...messages, 'en-US': 'Updated' })
   assert.deepEqual(updateI18nText(messages, 'en-US', ''), { zh: '名称', en: 'Name', ja: '' })
   assert.equal(messages['en-US'], 'American name')

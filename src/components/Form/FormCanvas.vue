@@ -57,7 +57,7 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-section + .fw-section { border-top: 1px solid var(--line, #edf0f3); }
 .fw-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
 .fw-section-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
-.fw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 40px; }
+.fw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fw-field-row-gap, 28px) var(--fw-field-column-gap, 40px); }
 .fw-field { min-width: 0; position: relative; border-radius: 6px; }
 /* 留白与负外边距抵消，设计边界包住完整区块，内容仍与运行页对齐。 */
 .fw-design-canvas .fw-field { padding: 10px; margin: -10px; border-radius: 5px; cursor: pointer; }
@@ -69,7 +69,7 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-full { grid-column: 1 / -1; }
 .fw-label { display: flex; align-items: center; min-height: 22px; margin-bottom: 5px; font-size: 12px; line-height: 22px; color: var(--jet-theme-text-secondary, #697586); }
 .fw-value { min-width: 0; min-height: 26px; font-size: 14px; line-height: 26px; overflow-wrap: anywhere; }
-.fw-canvas-inline .fw-grid { gap:var(--space-4, 16px) var(--space-6, 24px); }
+.fw-canvas-inline .fw-grid { gap:var(--fw-field-row-gap, var(--space-4, 16px)) var(--fw-field-column-gap, var(--space-6, 24px)); }
 .fw-canvas-inline .fw-field { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 3fr); gap:var(--space-3, 12px); align-items:start; }
 .fw-canvas-inline .fw-label { margin:0; min-height:26px; font-size:14px; line-height:26px; }
 .fw-canvas-inline .fw-value { position:relative; }
@@ -77,7 +77,7 @@ const sections = computed(() => props.layout.sections.map(section => ({
 .fw-canvas-inline .fw-label:has(.fw-change) { flex-direction:column; align-items:flex-start; }
 .fw-canvas-inline .fw-label:has(.fw-change) :deep(.fw-label-text) { max-width:100%; }
 .fw-canvas-inline .fw-label :deep(.fw-change) { position:static; flex-shrink:0; }
-@container fw-canvas (max-width: 520px) { .fw-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; } }
+@container fw-canvas (max-width: 520px) { .fw-grid { grid-template-columns: minmax(0, 1fr); row-gap: var(--fw-field-row-gap, 26px); } }
 @container fw-canvas (max-width: 320px) { .fw-canvas-inline .fw-field { grid-template-columns:minmax(0, 1fr); gap:var(--space-1, 4px); } }
 @container fw-canvas (max-width: 600px) { .fw-design-canvas .fw-label { padding-right: 132px; } .fw-field-tools { top: 0; right: 0; opacity: 1; pointer-events: auto; } .fw-field-tools :deep(.ant-btn) { width: 44px; height: 44px; } }
 </style>

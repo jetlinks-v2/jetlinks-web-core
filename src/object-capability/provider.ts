@@ -1,4 +1,4 @@
-import { defer, map } from 'rxjs'
+import { concatMap, defer } from 'rxjs'
 import type { CapabilityContext, DataCapabilityProvider, DataSourceDefinition, DataSourceRequest, RuntimeContext, OperationDefinition, PreparedOperation } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
 import { getByPath } from '../data-capability/utils'
@@ -135,7 +135,10 @@ function operation(member: ObjectMember): OperationDefinition {
       execute(prepared, context) {
         const object = (prepared.request.config as { target: ObjectReference }).target
         return defer(() => objectCapabilitiesApi(context).command(object, member.ref.providerId, member.ref.id,
-          prepared.request.input || {}, false, context.signal)).pipe(map(result => ({ type: 'result' as const, result })))
+          prepared.request.input || {}, false, context.signal)).pipe(
+            // 单次命令以成功响应为完成依据。异常和取消不会产生完成事件。
+            concatMap(result => [{ type: 'result' as const, result }, { type: 'completed' as const }])
+          )
       },
     }),
   }

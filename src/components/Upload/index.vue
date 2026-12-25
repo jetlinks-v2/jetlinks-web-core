@@ -13,7 +13,12 @@
             >
                 <div class="upload-image-content" :style="props.style">
                     <template v-if="imageUrl">
-                        <img :src="imageUrl" width="100%" class="upload-image" />
+                        <img
+                            :referrerpolicy="props.imageSource === 'external' ? 'no-referrer' : undefined"
+                            :src="getFileReadUrl(imageUrl, props.imageSource)"
+                            width="100%"
+                            class="upload-image"
+                        />
                         <div class="upload-image-mask">{{ $t('Upload.index.805902-0') }}</div>
                     </template>
                     <template v-else>
@@ -25,7 +30,7 @@
                         <template v-else-if="bgImage">
                             <div
                                 class="upload-image"
-                                :style="`background-image: url(${bgImage});`"
+                                :style="`background-image: url(${getFileReadUrl(bgImage)});`"
                             ></div>
                             <div class="upload-image-mask">{{ $t('Upload.index.805902-0') }}</div>
                         </template>
@@ -58,6 +63,7 @@ import type { CSSProperties, PropType } from 'vue';
 import ImageCropper from './Cropper.vue';
 import { useI18n } from 'vue-i18n';
 import { uploadByRequest } from './utils'
+import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
 
 defineOptions({ name: 'JProUpload' })
 
@@ -65,9 +71,11 @@ const { t: $t } = useI18n();
 type Emits = {
     (e: 'update:modelValue', data: string): void;
     (e: 'change', data: string): void;
+    (e: 'crop-visible-change', visible: boolean): void;
 };
 interface JUploadProps extends UploadProps {
     modelValue: string;
+    imageSource?: FileReadSource;
     disabled?: boolean;
     types?: string[];
     errorMessage?: string;
@@ -80,6 +88,10 @@ interface JUploadProps extends UploadProps {
 const emit = defineEmits<Emits>();
 
 const props: JUploadProps = defineProps({
+    imageSource: {
+        type: String as PropType<FileReadSource>,
+        default: 'platform',
+    },
     modelValue: {
         type: String,
         default: '',
@@ -116,6 +128,7 @@ const imageTypes = props.types ? props.types : ['image/jpeg', 'image/png'];
 
 const cropperImg = ref()
 const cropperVisible = ref(false)
+watch(cropperVisible, visible => emit('crop-visible-change', visible))
 
 watch(
     () => props.modelValue,

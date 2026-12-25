@@ -19,6 +19,7 @@
 | `modules.ts`：模块读取与注册 | 是 | 模块菜单、初始化页和包配置 |
 | `project-runtime.ts` | 是 | 项目运行态识别、路径标准化和跳转地址；`isCloudTenantRuntime()` 以 `isCloud && !isProjectRuntime() && !isSubApp` 判断云运营端主入口 |
 | `application-scope.ts` / `application-access.ts` | 是 | 业务应用 Scope、入口参数和访问引导 |
+| `organization-scope.ts` | 是 | 顶栏组织 Scope 按会话、路径和应用隔离读写及清理 |
 | `project-path.ts` | 否 | 项目路径解析；使用深层路径前核验生产用法 |
 | `../router/login-session.ts` / `login-transition.ts` | 否 | Core 内部登录入口清理与退出导航协调；项目退出保留主账号 token，项目登录请求隔离其凭证 |
 
@@ -107,5 +108,9 @@
 业务模块通过默认导出的 `getAgentPagePoints(): AgentPagePointDeclaration[]` 声明入口，类型位于 `src/types/agent-page-point.ts`。工厂在同步时读取当前语言文案。
 
 `src/utils/agent-page-points.ts` 中的 `getAgentPagePointDeclarations()` 汇总内置入口与已启用模块的声明。同一 `clientId` 由优先级更高的模块覆盖并记录警告。菜单初始化与部署弹窗通过 `saveAgentList` 增量保存目录条目，智能体部署和授权走各自的接口。
+
+业务模块需要上传文件、执行一次智能体任务并取得结果时，通过 `layout/components/AiChat/useAgentConversationComponent.ts#loadAgentConversationTaskRunner` 获取已注册的 `runTask`。输入文件、进度和 `fs://` 产物的类型由同目录 `agentConversationContracts.ts` 定义。调用方用 `downloadArtifacts` 指定需要在会话结束前下载的文件，用 `signal` 取消任务。提供方按优先级选择，未安装时返回 `agent.task.unavailable`。回归入口为 `pnpm test:agent-boundary` 和 `node --test tests/agentPagePoints.test.mjs`。
+
+任务结果的可选字段 `visionInputPaths` 只列出当前响应中经视觉工具成功分析的输入文件相对路径。需要确认读图的调用方应核对目标路径。该字段缺失表示无法核实，不影响其他任务。工具正文不随该字段传递。
 
 上传请求、进度空闲超时及取消统一从 `utils/upload-request` 复用，接口及历史兼容路径见 [上传传输请求](upload-request.md)。

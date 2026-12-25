@@ -13,12 +13,12 @@
 
 - 通用业务组件 · 保留 · [源码和类型](index.vue) · 全局 —
 - 类型　`InstanceType<typeof RelationSelector>['$props']`
-- Props　`value?: VariableObjectSpec`、`disabled?: boolean`、`readonly?: boolean`、`options: RelationSelectorOptions`
-- Emits　`change(value?: VariableObjectSpec | undefined)`、`update:value(value?: VariableObjectSpec | undefined)`
-- Slots　—
+- Props　`value?: VariableObjectSpec`、`disabled?: boolean`、`defaultOpen?: boolean`、`readonly?: boolean`、`inline?: boolean`、`options: RelationSelectorOptions`
+- Emits　`change(value?: VariableObjectSpec | undefined, relationNames?: string[] | undefined)`、`update:value(value?: VariableObjectSpec | undefined)`
+- Slots　`footer`
 - Expose　—
 - 使用注意　涉及请求/订阅、注入。
-- 引用　[jetlinks-web-core/src/views/relation-selector/lab/index.vue L31](../../views/relation-selector/lab/index.vue#L31)（宿主）
+- 引用　[modules/jetlinks-workflow-ui/engine/ActionTargetEditor.vue L4](../../../../modules/jetlinks-workflow-ui/engine/ActionTargetEditor.vue#L4)（模块）
 
 ```ts
 import { RelationSelector } from '@jetlinks-web-core/components'

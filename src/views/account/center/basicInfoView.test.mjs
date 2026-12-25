@@ -5,6 +5,7 @@ import { createRequire, Module } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { build } from 'esbuild'
+import ts from 'typescript'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import { createRenderer, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -18,6 +19,8 @@ const fixtures = {
   './useBasicProfile': `export const useBasicProfile=()=>globalThis.${fixtureKey}`,
   '@jetlinks-web/utils': 'export const onlyMessage=()=>{}',
   '@jetlinks-web-core/utils/public-asset': 'export const resolvePublicAssetUrl=value=>value',
+  '@jetlinks-web-core/utils/user-avatar': readFileSync(join(core, 'utils/user-avatar.ts'), 'utf8'),
+  '@jetlinks-web-core/services/file-address': "export const getFileReadUrl=value=>value?.startsWith('/file/') ? '/api/file/_read?' + new URLSearchParams({url:value}) : value",
 }
 const bundle = await build({
   stdin: { contents: "export {default as BasicInfo} from './components/BasicInfo.vue';export {default as InputEditable} from '../../../components/Editable/InputEditable.vue'", resolveDir: directory, loader: 'ts' },
@@ -25,7 +28,7 @@ const bundle = await build({
   loader: { '.webp': 'dataurl' },
   plugins: [{ name: 'basic-info-boundaries', setup(builder) {
     builder.onResolve({ filter: /.*/ }, ({ path }) => Object.hasOwn(fixtures, path) ? { path, namespace: 'fixture' } : undefined)
-    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: fixtures[path] }))
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: fixtures[path], loader: 'ts' }))
     builder.onLoad({ filter: /\.vue$/ }, ({ path }) => {
       const { descriptor, errors } = parse(readFileSync(path, 'utf8'), { filename: path })
       assert.deepEqual(errors, [])
@@ -38,7 +41,7 @@ mod.filename = directory + 'basic-view-fixture.cjs'
 mod.paths = require.resolve.paths('vue')
 mod._compile(bundle.outputFiles[0].text, mod.filename)
 
-function node(type, text = '') { return { type, text, props: {}, children: [], parent: null } }
+function node(type, text = '') { return { type, text, props: {}, children: [], parent: null, focus() {} } }
 const renderer = createRenderer({
   createElement: type => node(type), createText: text => node('text', text), createComment: text => node('comment', text),
   setText: (target, text) => { target.text = text }, setElementText: (target, text) => { target.text = text; target.children = [] },
@@ -60,8 +63,8 @@ const Input = defineComponent({
   setup(props, { emit, expose }) {
     expose({ focus() {} })
     return () => h('input', { value: props.value, disabled: props.disabled,
-      input: value => emit('update:value', value), blur: () => emit('blur'), enter: () => emit('pressEnter'),
-      escape: () => emit('keydown', { key: 'Escape', stopPropagation() {} }),
+      input: value => emit('update:value', value), blur: () => emit('blur'), enter: () => emit('pressEnter', { isComposing: false }),
+      escape: () => emit('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} }),
     })
   },
 })
@@ -78,6 +81,7 @@ function text(target) { return target.type === 'comment' ? '' : target.text + ta
 const locales = Object.fromEntries(['zh', 'en', 'ja'].map(lang => [lang, JSON.parse(readFileSync(join(core, 'locales/lang', lang + '.json'), 'utf8'))]))
 
 test('姓名复用公共就地编辑的提交取消行为，头像仍接入公共裁剪入口', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const saves = []
   const names = []
   const profile = reactive({ name: '测试用户', username: 'tester', avatar: '/avatar.png', canEdit: true, items: [{ key: 'id', value: 'fixture-id' }] })
@@ -101,8 +105,13 @@ test('姓名复用公共就地编辑的提交取消行为，头像仍接入公�
   assert.equal(all(uploader, item => item.type === 'avatar-boundary')[0].props.src, '/avatar.png')
   assert.equal(all(uploader, item => item.type === 'button').length, 1)
   assert.match(text(uploader), /更换头像/)
-  uploader.props.update('/new-avatar.png')
-  assert.deepEqual(saves, ['/new-avatar.png'])
+  profile.avatar = '/file/photo.jpg?accessKey=public'
+  await nextTick()
+  const preview = '/api/file/_read?' + new URLSearchParams({ url: profile.avatar })
+  assert.equal(all(uploader, item => item.type === 'avatar-boundary')[0].props.src, preview)
+  assert.equal(uploader.props.value, profile.avatar)
+  uploader.props.update('/file/new-avatar.png')
+  assert.deepEqual(saves, ['/file/new-avatar.png'])
   globalThis[fixtureKey].saving.value = true
   await nextTick()
   assert.equal(all(root, item => item.type === 'upload-boundary').length, 0)
@@ -123,13 +132,16 @@ test('姓名复用公共就地编辑的提交取消行为，头像仍接入公�
   input.props.input('')
   await nextTick()
   input.props.enter()
-  await nextTick()
+  // 跳过保存提示的最短展示时间，等待校验完成后再输入。
+  t.mock.timers.tick(500)
+  await new Promise(setImmediate)
   assert.match(text(root), /请填写姓名/)
   assert.deepEqual(names, [])
   input.props.input(' 修改后的姓名 ')
   await nextTick()
   input.props.enter()
   input.props.blur()
+  t.mock.timers.tick(500)
   await new Promise(setImmediate)
   await nextTick()
   assert.deepEqual(names, ['修改后的姓名'])
@@ -137,10 +149,10 @@ test('姓名复用公共就地编辑的提交取消行为，头像仍接入公�
   profile.canEdit = false
   await nextTick()
   assert.equal(all(root, item => item.type === 'upload-boundary').length, 0)
-  assert.equal(all(root, item => item.type === 'avatar-boundary')[0].props.src, '/avatar.png')
+  assert.equal(all(root, item => item.type === 'avatar-boundary')[0].props.src, preview)
 })
 
-test('组织缺项提示只包含角色与组织，并随语言切换', async t => {
+test('未分配角色或组织时不展示提示文案，已分配时按语言展示说明', async t => {
   const root = node('root')
   const missing = ref(3)
   const fields = [['roles', 'AccountInfo.roles'], ['orgs', 'AccountInfo.orgs']]
@@ -154,23 +166,21 @@ test('组织缺项提示只包含角色与组织，并随语言切换', async t 
   for (const component of ['ContentPanel', 'a-space', 'a-tooltip', 'a-button', 'a-avatar', 'AIcon', 'a-descriptions', 'a-descriptions-item', 'a-tag', 'a-alert', 'ImageUpload', 'InputEditable']) app.component(component, Slot)
   app.mount(root)
   t.after(() => { app.unmount(); delete globalThis[fixtureKey] })
-  const note = () => text(all(root, item => item.props.class === 'account-basic__item-hint account-basic__organization-note')[0])
-  const combinations = ['', '角色', '组织', '角色和组织']
-  for (let mask = 0; mask < combinations.length; mask++) {
+  const noteNode = () => all(root, item => item.props.class === 'account-basic__item-hint account-basic__organization-note')[0]
+  for (const mask of [1, 2, 3]) {
     missing.value = mask
     await nextTick()
-    assert.equal(note(), mask ? `还没有分配${combinations[mask]}，请联系管理员分配。` : locales.zh['PersonalCenter.orgNote'])
+    assert.equal(noteNode(), undefined)
   }
+  missing.value = 0
+  await nextTick()
+  assert.equal(text(noteNode()), locales.zh['PersonalCenter.orgNote'])
   i18n.global.locale.value = 'en'
   await nextTick()
-  assert.equal(note(), 'Not assigned: Roles and Organizations. Contact an administrator for assignment.')
-  missing.value = 2
-  await nextTick()
-  assert.equal(note(), 'Not assigned: Organizations. Contact an administrator for assignment.')
+  assert.equal(text(noteNode()), locales.en['PersonalCenter.orgNote'])
   i18n.global.locale.value = 'ja'
-  missing.value = 3
   await nextTick()
-  assert.equal(note(), 'ロール、組織がまだ割り当てられていません。管理者に割り当てを依頼してください。')
+  assert.equal(text(noteNode()), locales.ja['PersonalCenter.orgNote'])
 })
 
 test('公共编辑器默认图标入口保留原提交事件，禁用时不能进入编辑', async t => {
@@ -203,11 +213,19 @@ test('个人中心可见语言键在三语言资源存在且无重复键', () =>
   const merged = Object.fromEntries(Object.entries(locales).map(([lang, values]) => [lang, { ...values }]))
   for (const lang of Object.keys(locales)) {
     const raw = readFileSync(join(core, 'locales/lang', lang + '.json'), 'utf8')
-    const seen = new Set()
-    for (const [, key] of raw.matchAll(/^\s*"([^"]+)"\s*:/gm)) {
-      assert.ok(!seen.has(key), `${lang} duplicate: ${key}`)
-      seen.add(key)
+    // 按 JSON 对象检查重名，允许不同分组使用同名的子键。
+    function checkKeys(node) {
+      if (ts.isObjectLiteralExpression(node)) {
+        const seen = new Set()
+        for (const property of node.properties) {
+          const key = property.name.text
+          assert.ok(!seen.has(key), `${lang} duplicate: ${key}`)
+          seen.add(key)
+        }
+      }
+      ts.forEachChild(node, checkKeys)
     }
+    checkKeys(ts.parseJsonText(lang + '.json', raw))
     for (const module of readdirSync(modules)) {
       const file = join(modules, module, 'locales/lang', lang + '.json')
       if (existsSync(file)) Object.assign(merged[lang], JSON.parse(readFileSync(file, 'utf8')))

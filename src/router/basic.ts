@@ -5,34 +5,11 @@ import { setApplicationScope } from '@jetlinks-web-core/utils/application-scope'
 import { RouteSecurityLevel } from './types'
 import { isActiveLogoutLoginReason } from './login-navigation'
 import {
+  clearLoginRedirect,
   clearLoginTransientState,
   getLoginRedirectOwner,
   rememberLoginRedirect,
 } from '@jetlinks-web-core/views/login/utils/redirect'
-
-export const WORKBENCH_ROUTE: RouteRecordRaw = {
-  path: '/workbench',
-  name: 'project/Workbench-parent',
-  redirect: '/workbench',
-  component: () => import('@jetlinks-web-core/layout/BasicLayoutPage.vue'),
-  meta: {
-    title: '工作台',
-    hideInMenu: true,
-    security: RouteSecurityLevel.AUTHENTICATED,
-  },
-  children: [
-    {
-      path: '/workbench',
-      name: 'project/Workbench',
-      meta: {
-        title: '工作台',
-        hideInMenu: true,
-        security: RouteSecurityLevel.AUTHENTICATED,
-      },
-      component: () => import('@jetlinks-web-core/views/workbench/index.vue'),
-    },
-  ],
-}
 
 export const USER_CENTER_ROUTE: RouteRecordRaw = {
   path: '/account',
@@ -74,6 +51,11 @@ export const LOGIN_ROUTE: RouteRecordRaw = {
       setApplicationScope()
       return
     }
+    const { loginMode } = to.query
+    if (Array.isArray(loginMode) ? loginMode.includes('register') : loginMode === 'register') {
+      clearLoginRedirect()
+      return
+    }
 
     const { pathname } = window.location
     const cleanPath = pathname.replace(/\/+$/, '')
@@ -96,12 +78,24 @@ export const EDGE_TOKEN_ROUTE: RouteRecordRaw = {
   component: () => import('@jetlinks-web-core/views/TokenJump/index.vue')
 }
 
+export const SsoAuthorize: RouteRecordRaw = {
+  path: '/sso/authorize/:appId?',
+  name: 'SsoAuthorize',
+  meta: {
+    title: '授权登录',
+    security: RouteSecurityLevel.PUBLIC,
+    deferSessionBootstrap: true,
+  },
+  component: () => import('@jetlinks-web-core/views/sso/authorize/index.vue'),
+}
+
 export const AccountCenterBind: RouteRecordRaw = {
   path: '/account/center/bind',
   name: 'AccountCenterBind',
   meta: {
     title: '第三方',
-    security: RouteSecurityLevel.PUBLIC
+    security: RouteSecurityLevel.PUBLIC,
+    deferSessionBootstrap: true,
   },
   component: () => import('@jetlinks-web-core/views/account/center/bind/index.vue')
 }

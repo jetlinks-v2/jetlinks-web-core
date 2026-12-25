@@ -4,8 +4,8 @@ import { test } from 'node:test'
 import { transformSync } from 'esbuild'
 
 // Run the actual pure resolver; Vite's resource glob and locale singleton are covered by the build.
-const source = readFileSync(new URL('../src/utils/menuLocale.ts', import.meta.url), 'utf8')
-  .split('\nconst baseMenus =')[0].replace(/^import .*\n/gm, '')
+const rawSource = readFileSync(new URL('../src/utils/menuLocale.ts', import.meta.url), 'utf8')
+const source = rawSource.split('\nconst baseMenus =')[0].replace(/^import .*\n/gm, '')
 const compiled = transformSync(source, { loader: 'ts', format: 'cjs' }).code
 const module = { exports: {} }
 new Function('module', 'exports', compiled)(module, module.exports)
@@ -84,4 +84,11 @@ test('untranslated menu labels are only known sources for the Chinese interface'
   const menu = { path: '/custom', meta: retainMenuSourceLabels({ title: '接入组件' }, { name: '接入组件' }) }
   assert.equal(getMenuSourceTexts([menu], 'ja').size, 0)
   assert.deepEqual([...getMenuSourceTexts([menu], 'zh')], ['接入组件'])
+})
+
+test('menu locale glob excludes module dist and node_modules build artifacts', () => {
+  const globSection = rawSource.slice(rawSource.indexOf('const baseMenus ='))
+  assert.match(globSection, /['"]\.\.\/\.\.\/\.\.\/modules\/\*\*\/baseMenu\.json['"]/)
+  assert.match(globSection, /['"]!\.\.\/\.\.\/\.\.\/modules\/\*\*\/dist\/\*\*['"]/)
+  assert.match(globSection, /['"]!\.\.\/\.\.\/\.\.\/modules\/\*\*\/node_modules\/\*\*['"]/)
 })

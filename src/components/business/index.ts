@@ -209,6 +209,7 @@ export type {
   RelationSpec
 } from '../RelationSelector'
 export * from '../ObjectOverview'
+export * from '../ProcessEditor'
 export * from '../FeatureTour'
 export {
   MetadataEditor,
@@ -233,3 +234,21 @@ export type {
 } from '../ConditionFilter/types'
 export { encodeConditionFilterQuery, decodeConditionFilterQuery, buildQueryFilter } from '../ConditionFilter/utils'
 export { default as PermissionButton } from '../PermissionButton'
+export {
+  DetailWorkspace,
+  DetailActionMenu,
+  DetailTabErrorFallback,
+  createDetailAsyncTab,
+  provideDetailLeaveGuard,
+  useRegisterDetailLeaveGuard,
+  DETAIL_LEAVE_GUARD_KEY,
+} from './DetailWorkspace'
+export type {
+  CreateDetailAsyncTabOptions,
+  DetailActionMenuItem,
+  DetailLeaveGuardContext,
+  DetailLeaveGuardFn,
+  DetailWorkspaceStatus,
+  DetailWorkspaceSubTab,
+  DetailWorkspaceTabOption,
+} from './DetailWorkspace'

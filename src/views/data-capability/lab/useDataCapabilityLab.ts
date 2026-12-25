@@ -119,7 +119,8 @@ export function useDataCapabilityLab() {
     void refreshComponentPreview()
   }
 
-  const selectCapabilityChoice = (value?: string) => {
+  const selectCapabilityChoice = (value?: unknown) => {
+    if (value != null && typeof value !== 'string') return
     if (!value) {
       selectCapability()
       return

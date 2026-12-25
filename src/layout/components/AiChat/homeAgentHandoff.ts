@@ -158,7 +158,7 @@ export const createHomeAgentMarkdownLinkHandler = (
     }
     payload.event.preventDefault()
     if (routeLink.path) {
-      void router.push(routeLink.path)
+      void router.push(routeLink.path).catch(() => undefined)
       return true
     }
     return context.navigateToRoute(routeLink.routeName, {

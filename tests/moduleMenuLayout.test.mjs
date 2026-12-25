@@ -63,12 +63,19 @@ test('继承owner与显式owner合并；本轮合成父壳也参与ID碰撞检�
   assert.ok(result.issues.some(issue => issue.type === 'id-collision' && issue.sourceCode === 'other-leaf'))
 })
 
-test('只替换旧默认分组名，保留租户自定义分组名及跨owner同code节点', () => {
-  const declaration = { ...parent, options: { previousNames: ['规则引擎', 'Rule Engine'] }, children: [leaf] }
-  const defaults = reconcileAuthorizedMenuLayout([{ ...declaration, name: '规则引擎' }], [declaration])
-  assert.equal(defaults.menus[0].name, parent.name)
-  const custom = reconcileAuthorizedMenuLayout([{ ...declaration, name: 'Tenant title' }], [declaration])
-  assert.equal(custom.menus[0].name, 'Tenant title')
+test('保留后端返回的菜单名称、图标、层级和排序，隔离跨owner同code节点', () => {
+  const declaration = {
+    ...parent,
+    icon: 'NewIcon',
+    sortIndex: 1,
+    options: { previousNames: ['规则引擎', 'Rule Engine'], previousIcons: ['OldIcon'], previousSortIndex: 99 },
+    children: [{ ...leaf, options: { previousParent: 'legacy-group', previousSortIndex: 20 } }],
+  }
+  const server = [{ ...declaration, name: '规则引擎', icon: 'OldIcon', sortIndex: 99, options: {} }]
+  const preserved = reconcileAuthorizedMenuLayout(server, [declaration])
+  assert.equal(preserved.menus[0].name, '规则引擎')
+  assert.equal(preserved.menus[0].icon, 'OldIcon')
+  assert.equal(preserved.menus[0].sortIndex, 99)
   const result = reconcileAuthorizedMenuLayout([{ ...leaf, options: {} }, { ...parent, id: 'app-parent', owner: 'app', children: [] }], catalog)
   assert.equal((result.menus.find(item => item.owner === 'app').children || []).length, 0)
   assert.equal(result.menus.find(item => item.owner === 'iot').children[0].id, leaf.id)

@@ -1,3 +1,4 @@
+import { getFileReadUrl, getFileDownloadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed } from 'vue'
 import type { Slots } from 'vue'
 import { Modal } from 'ant-design-vue'
@@ -148,7 +149,7 @@ export function useModelConfigFiles(
   async function previewFile() {
     if (!selectedFile.value?.url) return
     if (!canEditFile.value) {
-      window.open(selectedFile.value.url, '_blank')
+      window.open(getFileReadUrl(selectedFile.value.url), '_blank')
       return
     }
     contentLoading.value = true
@@ -205,7 +206,7 @@ export function useModelConfigFiles(
     const file = selectedFile.value
     if (!file?.url || typeof document === 'undefined') return
     const link = document.createElement('a')
-    link.href = file.url
+    link.href = getFileDownloadUrl(file.url)
     link.download = file.name || 'model-file'
     document.body.appendChild(link)
     link.click()

@@ -4164,6 +4164,7 @@ test('migrated business authoring uses the stable facade and internal imports st
     'modules/alarm-ui/agentCapabilities/alarmAnalysis/tools.ts',
     'modules/jetlinks-ai-ui/agentCapabilities/aiSearch/tools.ts',
     'modules/device-manager-ui/agentCapabilities/deviceAnalysis/tools.ts',
+    'modules/device-manager-ui/views/device/agentTools/propertyAggregateTool.ts',
   ]
   migratedFiles.filter(relativePath => existsSync(path.join(workspaceRoot, relativePath))).forEach((relativePath) => {
     const source = readFileSync(path.join(workspaceRoot, relativePath), 'utf8')

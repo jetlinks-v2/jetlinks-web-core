@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '../..')
 const mocks = {
   '../../utils/comm': 'export const filterSelectNode = () => true',
   '../../utils/request-context': 'export const getUploadHeaders = () => ({})',
-  '../../services/file-address': 'export const FileStaticPath = () => "/upload"',
+  '../../services/file-address': 'export const FileStaticPath = () => "/upload", getFileDownloadUrl = value => value, getFileReadUrl = value => value',
   '../../hooks/useTabSaveSuccess': 'export const useTabSaveSuccess = () => ({ onOpen: () => {} })',
   '../../api/system/user': `
     export const getDepartmentList_api = async () => ({ success: true, result: [{ id:"dept", name:"生产部" }] })
@@ -43,6 +43,7 @@ export async function bundle() {
         name: 'fixture-dependencies',
         enforce: 'pre',
         resolveId(id) {
+          if (id.replaceAll('\\', '/').endsWith('/services/file-address')) return '\0../../services/file-address'
           if (Object.hasOwn(mocks, id)) return '\0' + id
         },
         load(id) {

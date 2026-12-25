@@ -81,18 +81,20 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
   assert.equal(appliedAi.token.label, 'AI')
 })
 
-test('style.css imports split token sheets before @theme inline and token sheets define :root variables', () => {
+test('style.css imports split token sheets before :root legacy compat variables without Tailwind', () => {
   const styleCss = readFileSync(resolve(src, 'style.css'), 'utf8')
   const coreTokensCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
   const layoutTokensCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
 
   const coreImportIdx = styleCss.indexOf('@import "./styles/tokens-core.css";')
   const layoutImportIdx = styleCss.indexOf('@import "./styles/tokens-layout.css";')
-  const themeInlineIdx = styleCss.indexOf('@theme inline {')
+  const compatRootIdx = styleCss.indexOf(':root {')
 
-  assert.ok(coreImportIdx > 0, 'tokens-core.css import missing')
+  assert.ok(coreImportIdx >= 0, 'tokens-core.css import missing')
   assert.ok(layoutImportIdx > coreImportIdx, 'tokens-layout.css import ordering invalid')
-  assert.ok(themeInlineIdx > layoutImportIdx, '@import must precede @theme inline')
+  assert.ok(compatRootIdx > layoutImportIdx, '@import must precede :root compatibility block')
+  assert.doesNotMatch(styleCss, /tailwindcss|@theme\b/, 'Tailwind directives must not remain in style.css')
+  assert.match(styleCss, /:root\s*\{[\s\S]*--color-jet-primary:\s*var\(--jet-theme-primary\);[\s\S]*--radius-jet:\s*var\(--jet-theme-radius\);/)
 
   assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#282342;[\s\S]*--r-pill:\s*999px;/)
   assert.match(layoutTokensCss, /:root\s*\{[\s\S]*--shadow-1:[\s\S]*--code-dark-hover:/)

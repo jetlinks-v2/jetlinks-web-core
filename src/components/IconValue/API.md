@@ -57,7 +57,7 @@ import { IconValueEditor } from '@jetlinks-web-core/components/IconValue'
 
 - 通用业务组件 · 保留 · [源码和类型](IconValueView.vue) · 全局 —
 - 类型　`InstanceType<typeof IconValueView>['$props']`
-- Props　`value?: string | null`、`size?: number`、`fallbackText?: string`、`round?: boolean`、`borderRadius?: number`
+- Props　`value?: string | null`、`imageSource?: FileReadSource`、`size?: number`、`fallbackText?: string`、`round?: boolean`、`borderRadius?: number`
 - Emits　—
 - Slots　—
 - Expose　—

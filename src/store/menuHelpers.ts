@@ -83,6 +83,15 @@ export const getFirstMenuPath = (
   return findPath(routes)?.replace('/:page*', '')
 }
 
+// 工作台的静态路由还承担未同步菜单时的直达。动态分组只复用它，不能在切换项目时一并卸载。
+export function reuseWorkbenchRoute(route: RouteRecordRaw): RouteRecordRaw {
+  if (!route.children?.length) return route
+  const children = route.children
+    .filter(child => child.name !== 'project/Workbench' || child.path !== '/workbench')
+    .map(reuseWorkbenchRoute)
+  return { ...route, children }
+}
+
 export const prepareMicroApplicationMenus = (
   menuResult: any[],
   applicationRegistry: MicroApplicationRegistry,

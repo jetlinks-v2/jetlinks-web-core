@@ -19,6 +19,8 @@ export interface BusinessTypeDefinition extends BusinessTypeSemantics {
   codeDeclared?: boolean
   available?: boolean
   managedCreation?: boolean
+  availableSources?: string[]
+  bindingSources?: string[]
   others?: Record<string, unknown>
 }
 

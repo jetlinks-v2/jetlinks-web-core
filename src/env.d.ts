@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 /// <reference types="vue/jsx" />
+/// <reference path="./vite-env.d.ts" />
+/// <reference path="./components/base/Markdown/plugins.d.ts" />
+/// <reference path="./utils/shared/pubsub-js.d.ts" />
 
 interface ImportMetaEnv {
   readonly VITE_APP_TITLE: string;

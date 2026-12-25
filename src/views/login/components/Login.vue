@@ -1,58 +1,69 @@
 <template>
   <section class="login-workspace">
-      <LoginPanelHeader
-          :title="panelTitle"
-          :description="panelDescription"
-          :back-text="t('Login.backDefault')"
-          :show-back="activeMode !== defaultMode"
-          @back="resetToDefault"
+    <LoginPanelHeader
+      :title="panelTitle"
+      :description="panelDescription"
+      :back-text="t('Login.backPasswordAction')"
+      :show-back="activeMode === 'wechat'"
+      :show-wechat-action="!!primaryWechatBinding && activeMode !== 'wechat'"
+      :wechat-action-text="t('Login.wechatScanAction')"
+      @back="resetToDefault"
+      @toggle-wechat="openPrimaryWechat"
+    />
+
+    <LoginModeTabs
+      v-if="hasCodeLogin && activeMode !== 'wechat'"
+      :active-mode="activeMode"
+      :providers="codeProviders"
+      @change="switchMode"
+    />
+
+    <div class="login-panel-body">
+      <PasswordLogin
+        v-if="activeMode === 'password'"
+        :loading="loading"
+        :image="imageUrl"
+        :can-switch-to-code="hasCodeLogin"
+        @getCode="getCode"
+        @submit="onPasswordSubmit"
+        @switch-code="switchMode('code')"
       />
 
-      <div class="login-panel-body">
-          <PasswordLogin
-              v-if="activeMode === 'password'"
-              :loading="loading"
-              :image="imageUrl"
-              @getCode="getCode"
-              @submit="onPasswordSubmit"
-              @forgot="onForgotPassword"
-          />
-
-          <div v-else-if="activeMode === 'wechat'" class="wechat-panel">
-              <WechatScanLogin :record="selectedWechatRecord || undefined" />
-          </div>
-
-          <template v-else-if="activeMode === 'mobile' || activeMode === 'email'">
-              <CodeLogin
-                  :type="activeMode"
-                  :loading="loading"
-                  :countdown="countdown"
-                  @sendCode="onSendCode"
-                  @submit="onCodeSubmit"
-              />
-              <div class="agreement-row">
-                  <Checkbox v-model:checked="agreePrivacy">
-                      {{ t('Login.agreementPrefix') }}
-                      <a @click="onOpen('/platform-service-agreement')">{{ t('Login.platformService') }}</a>
-                      {{ t('Login.agreementSeparator') }}
-                      <a @click="onOpen('/privacy-agreement')">{{ t('Login.privacyAgreement') }}</a>
-                  </Checkbox>
-              </div>
-          </template>
+      <div v-else-if="activeMode === 'wechat'" class="wechat-panel">
+        <WechatScanLogin :record="selectedWechatRecord || undefined" />
       </div>
 
-      <MobileWechatLogin
-          v-if="activeMode === 'wechat'"
-          :record="selectedWechatRecord"
-          :is-mobile="isMobile"
-      />
+      <template v-else-if="activeMode === 'code'">
+        <CodeLogin
+          :providers="codeProviders"
+          :loading="loading"
+          :countdown="countdown"
+          @sendCode="onSendCode"
+          @submit="onCodeSubmit"
+        />
+        <div class="agreement-row">
+          <Checkbox v-model:checked="agreePrivacy">
+            {{ t('Login.agreementPrefix') }}
+            <a href="#/platform-service-agreement" @click.prevent="onOpen('/platform-service-agreement')">{{ t('Login.platformService') }}</a>
+            {{ t('Login.agreementSeparator') }}
+            <a href="#/privacy-agreement" @click.prevent="onOpen('/privacy-agreement')">{{ t('Login.privacyAgreement') }}</a>
+          </Checkbox>
+        </div>
+      </template>
+    </div>
 
-      <LoginMethodActions
-          :title="t('Login.otherMethods')"
-          :more-label="t('Login.moreSsoMethods')"
-          :methods="availableMethods"
-          @change="selectMethod"
-      />
+    <MobileWechatLogin
+      v-if="activeMode === 'wechat'"
+      :record="selectedWechatRecord"
+      :is-mobile="isMobile"
+    />
+
+    <LoginMethodActions
+      :title="t('Login.otherMethods')"
+      :more-label="t('Login.moreSsoMethods')"
+      :methods="otherMethods"
+      @change="selectMethod"
+    />
 
     <Captcha
       v-model:open="captchaOpen"
@@ -65,7 +76,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Checkbox, message } from 'ant-design-vue'
+import { Checkbox } from 'ant-design-vue'
 import i18n from '@jetlinks-web-core/locales'
 import Captcha from '@jetlinks-web-core/components/Captcha'
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
@@ -73,20 +84,19 @@ import { captchaConfig } from '@jetlinks-web-core/api/login'
 import { useRequest } from '@jetlinks-web/hooks'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useSystemStore } from '@jetlinks-web-core/store/system'
+import { resolveSsoIcon } from '@jetlinks-web-core/utils/sso-icon'
 import { useLogin } from '../hooks/useLogin'
 import { useSsoLogin, type SsoBinding } from '../hooks/useSsoLogin'
-import { resolveSsoIcon } from '@jetlinks-web-core/utils/sso-icon'
-import DefaultImage from '@jetlinks-web-core/assets/login/default.png'
-import EmailImage from '@jetlinks-web-core/assets/login/email.png'
-import PhoneImage from '@jetlinks-web-core/assets/login/phone.png'
+import type { CodeLoginProvider, CodeLoginValues, PasswordLoginValues } from '../utils/identity'
 import CodeLogin from './CodeLogin.vue'
 import LoginMethodActions from './LoginMethodActions.vue'
+import LoginModeTabs from './LoginModeTabs.vue'
 import LoginPanelHeader from './LoginPanelHeader.vue'
 import MobileWechatLogin from './MobileWechatLogin.vue'
 import PasswordLogin from './PasswordLogin.vue'
 import WechatScanLogin from './WechatScanLogin.vue'
 
-type LoginMode = 'password' | 'wechat' | 'mobile' | 'email'
+type LoginMode = 'password' | 'code' | 'wechat'
 type LoginMethodAction = {
   key: string
   label: string
@@ -106,7 +116,7 @@ const isMobile = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : f
 const {
   bindings,
   ensureLoaded: ensureBindInfoLoaded,
-  openSsoLogin
+  openSsoLogin,
 } = useSsoLogin()
 const {
   loading,
@@ -118,73 +128,103 @@ const {
   getCode,
   onCaptchaSuccess,
   handleSendCode,
-  handleLogin
+  handleLogin,
 } = useLogin(captchaConfigData)
 
 const showPhone = computed(() => providers.value.some(item => item.id === 'mobile'))
 const showEmail = computed(() => providers.value.some(item => item.id === 'email'))
+const hasCodeLogin = computed(() => showPhone.value || showEmail.value)
+const codeProviders = computed(() => ({ mobile: showPhone.value, email: showEmail.value }))
+
+const isWechatScanBinding = (item: SsoBinding) =>
+  Boolean(item.id && item.provider === 'wechat-official-account' && item.config?.appId)
+
+const wechatBindings = computed(() => bindings.value.filter(isWechatScanBinding))
+const primaryWechatBinding = computed(() => wechatBindings.value[0] || null)
 const selectedWechatRecord = ref<SsoBinding | null>(null)
 
 const panelMeta = computed<Record<LoginMode, { title: string; description: string }>>(() => {
   const systemName = (systemStore.layout.title || '').trim() || 'JetLinks Cloud'
+  const codeDescription = showPhone.value && showEmail.value
+    ? t('Login.codeDescription')
+    : showPhone.value
+      ? t('Login.mobileDescription')
+      : t('Login.emailDescription')
   return {
     password: {
       title: t('Login.passwordTitle'),
-      description: t('Login.passwordDescription', { systemName })
+      description: t('Login.passwordDescription', { systemName }),
+    },
+    code: {
+      title: t('Login.passwordTitle'),
+      description: codeDescription,
     },
     wechat: {
       title: t('Login.wechatTitle'),
-      description: t('Login.wechatDescription')
+      description: t('Login.wechatDescription'),
     },
-    mobile: {
-      title: t('Login.mobileTitle'),
-      description: t('Login.mobileDescription')
-    },
-    email: {
-      title: t('Login.emailTitle'),
-      description: t('Login.emailDescription')
-    }
   }
 })
 
 const panelTitle = computed(() => panelMeta.value[activeMode.value].title)
-const panelDescription = computed(() => activeMode.value === 'password' && privateDeployment
-  ? ''
-  : panelMeta.value[activeMode.value].description)
+const panelDescription = computed(() =>
+  activeMode.value === 'password' && privateDeployment ? '' : panelMeta.value[activeMode.value].description,
+)
 
-const availableMethods = computed<LoginMethodAction[]>(() => {
+/**
+ * 底部「其它登录方式」只承载外部 SSO 以及第二个及以上的公众号扫码入口；
+ * 账号密码与验证码已收归顶部分段器，首个公众号扫码收归标题右侧快捷入口。
+ */
+const otherMethods = computed<LoginMethodAction[]>(() => {
   const methods: LoginMethodAction[] = []
+  const primaryWechatId = primaryWechatBinding.value?.id
 
-  // 有 appId 的公众号沿用扫码登录；其它应用仍打开各自的 SSO 登录页。
-  for (const item of bindings.value) {
-    if (item.id && item.provider === 'wechat-official-account' && item.config?.appId) {
-      methods.push({ key: `wechat:${item.id}`, label: item.name || t('Login.wechatMethod'), image: resolveSsoIcon(item) })
-    }
-  }
-  if (showPhone.value) {
-    methods.push({ key: 'mobile', label: t('Login.mobileMethod'), image: PhoneImage })
-  }
-  if (showEmail.value) {
-    methods.push({ key: 'email', label: t('Login.emailMethod'), image: EmailImage })
-  }
-  if (activeMode.value !== 'password') {
-    methods.push({ key: 'password', label: t('Login.passwordMethod'), image: DefaultImage })
+  for (const item of wechatBindings.value) {
+    if (item.id === primaryWechatId) continue
+    if (activeMode.value === 'wechat' && item.id === selectedWechatRecord.value?.id) continue
+    methods.push({
+      key: `wechat:${item.id}`,
+      label: item.name || t('Login.wechatMethod'),
+      image: resolveSsoIcon(item),
+    })
   }
 
   for (const item of bindings.value) {
-    if (item.id && !(item.provider === 'wechat-official-account' && item.config?.appId)) {
-      methods.push({ key: `sso:${item.id}`, label: item.name || t('Login.ssoMethods'), image: resolveSsoIcon(item) })
+    if (item.id && !isWechatScanBinding(item)) {
+      methods.push({
+        key: `sso:${item.id}`,
+        label: item.name || t('Login.ssoMethods'),
+        image: resolveSsoIcon(item),
+      })
     }
   }
 
-  return methods.filter(item => item.key !== activeMode.value &&
-    !(activeMode.value === 'wechat' && item.key === `wechat:${selectedWechatRecord.value?.id}`))
+  return methods
 })
 
 const updateIsMobile = () => {
   if (typeof window !== 'undefined') {
     isMobile.value = window.innerWidth < 768
   }
+}
+
+const switchMode = (nextMode: LoginMode) => {
+  if (nextMode === 'wechat' && !selectedWechatRecord.value) {
+    return
+  }
+  if (nextMode === 'code' && !hasCodeLogin.value) {
+    return
+  }
+  if (nextMode === defaultMode && !imageUrl.value) {
+    getCode()
+  }
+  activeMode.value = nextMode
+}
+
+const openPrimaryWechat = () => {
+  if (!primaryWechatBinding.value) return
+  selectedWechatRecord.value = primaryWechatBinding.value
+  switchMode('wechat')
 }
 
 const selectMethod = (key: string) => {
@@ -197,26 +237,7 @@ const selectMethod = (key: string) => {
   } else if (key.startsWith('sso:')) {
     const record = bindings.value.find(item => item.id === key.slice(4))
     if (record) openSsoLogin(record)
-  } else if (key === 'password' || key === 'mobile' || key === 'email') {
-    switchMode(key)
   }
-}
-
-const switchMode = (nextMode: LoginMode) => {
-  if (nextMode === 'wechat' && !selectedWechatRecord.value) {
-    return
-  }
-  if (nextMode === 'mobile' && !showPhone.value) {
-    return
-  }
-  if (nextMode === 'email' && !showEmail.value) {
-    return
-  }
-
-  if (nextMode === defaultMode && !imageUrl.value) {
-    getCode()
-  }
-  activeMode.value = nextMode
 }
 
 const resetToDefault = () => {
@@ -227,15 +248,16 @@ const onOpen = (url: string) => {
   window.open(`#${url}`)
 }
 
-const onSendCode = (identity: string) => {
+const onSendCode = (identity: string, provider: CodeLoginProvider) => {
   formData.identity = identity
-  handleSendCode(activeMode.value)
+  formData.type = provider
+  handleSendCode(provider)
 }
 
-const onCodeSubmit = (values: any) => {
+const onCodeSubmit = (values: CodeLoginValues) => {
   formData.identity = values.identity
   formData.code = values.code
-  formData.type = activeMode.value
+  formData.type = values.provider
   if (agreePrivacy.value) {
     handleLogin('code')
   } else {
@@ -243,16 +265,12 @@ const onCodeSubmit = (values: any) => {
   }
 }
 
-const onPasswordSubmit = (values: any) => {
+const onPasswordSubmit = (values: PasswordLoginValues) => {
   formData.username = values.username
   formData.password = values.password
   formData.remember = values.remember
   formData.verifyCode = values.verifyCode
   handleLogin('password')
-}
-
-const onForgotPassword = () => {
-  message.info(t('Login.forgotPasswordTip'))
 }
 
 onMounted(() => {
