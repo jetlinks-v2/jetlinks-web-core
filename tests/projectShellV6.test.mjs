@@ -380,6 +380,16 @@ test('small and large buttons use the shell radius in both themes except for cir
     node.selectors?.includes('.ant-segmented:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after'),
   )
   assert.equal(segmentedMotionReset?.nodes.find(node => node.prop === 'background-color')?.value, 'transparent')
+  const searchStart = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-input-group-wrapper.ant-input-search:not(.ant-input-compact-item) > .ant-input-group > .ant-input-affix-wrapper:first-child'),
+  )
+  assert.equal(searchStart?.nodes.find(node => node.prop === 'border-start-start-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  assert.equal(searchStart?.nodes.find(node => node.prop === 'border-end-start-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  const searchEnd = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-input-group-wrapper.ant-input-search:not(.ant-input-compact-item) > .ant-input-group > .ant-input-group-addon:last-child .ant-input-search-button'),
+  )
+  assert.equal(searchEnd?.nodes.find(node => node.prop === 'border-start-end-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  assert.equal(searchEnd?.nodes.find(node => node.prop === 'border-end-end-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
 })
 
 test('floating headers keep the active organization colors on hover in every theme', async () => {

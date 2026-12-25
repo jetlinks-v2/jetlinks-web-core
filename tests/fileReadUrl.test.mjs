@@ -17,6 +17,17 @@ function addresses(token = 'current') {
 const parse = value => new URL(value, 'https://current.example')
 const old = 'http://192.0.2.1:9100/iot/api/file/id_1-A.jpg?accessKey=a%2Bb%2Fc%3D&thumb=50'
 
+test('explicit external images retain their original address and never receive project credentials', () => {
+  const { getFileReadUrl } = addresses()
+  for (const value of [old, 'https://catalog.example/api/file/x.jpg', '//cdn.example/api/file/y.png']) {
+    assert.equal(getFileReadUrl(value, 'external'), value)
+    assert.equal(parse(getFileReadUrl(value)).pathname, '/tenant/gateway/file/_read')
+  }
+  const relative = '/api/file/x.png'
+  assert.equal(getFileReadUrl(relative, 'external'), getFileReadUrl(relative))
+  assert.equal(getFileReadUrl(null, 'external'), '')
+})
+
 test('preview routes a platform URL through the current API, encoding the original once', () => {
   const { getFileReadUrl, isPlatformFileUrl } = addresses()
   assert.ok(isPlatformFileUrl(old))

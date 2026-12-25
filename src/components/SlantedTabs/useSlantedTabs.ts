@@ -32,7 +32,7 @@ export function useSlantedTabs(props: SlantedTabsProps, emit: SelectionEmitter) 
   const select = (key: SlantedTabKey) => {
     if (props.state.loading || key === selectedKey.value) return
     if (!props.options.some(option => option.key === key && !option.disabled)) return
-    localKey.value = key
+    if (props.activeKey === undefined) localKey.value = key
     emit('update:activeKey', key)
     emit('change', key)
   }

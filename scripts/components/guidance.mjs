@@ -79,6 +79,11 @@ DesignerPreview|通过模块资源注册表启动设计器预览|普通图表用
 DetailIdentifier|呈现详情对象标识与补充槽|普通元信息用 DetailMetaItem
 DetailHeader|承载单对象标题、返回、状态与操作|集合页用 PageHeader
 DetailMetaItem|按属性语义展示详情头的一项信息|大块属性表用 KvGrid
+DetailWorkspace|承载标准独立详情页的单返回、四态恢复、骨架、页签与未保存离开守卫|轻量只读侧滑查看用 JlDrawerShell|保留|统一方案 A 顶栏摘要加连续页签工作区，子页签通过 useRegisterDetailLeaveGuard 注册未保存拦截
+DetailWorkspaceSkeleton|按详情页几何结构展示零跳动加载骨架|局部单行占位用 SkeletonText，工作台路由骨架用 PageRouteSkeleton|保留|可同时作为路由 routeLoadingComponent、Suspense fallback 与首屏接口加载态
+DetailActionMenu|呈现详情页头部的纯白浮层溢出管理菜单与权限操作|表格行尾操作用 TableActions|保留|内置 PermissionButton 禁用保留、禁用原因提示、危险项分隔线与 popConfirm 确认
+DetailTabErrorFallback|承载详情异步子页签加载失败时的错误提示与重试入口|整页加载失败用 DetailWorkspace 的 error 态|保留|与 createDetailAsyncTab 配合避免异步分包异常静默白屏
+createDetailAsyncTab|包装详情异步子页签加载器并提供内置骨架与可重试错误回退|普通同步子组件直接静态导入|保留|返回异步宿主组件，重试时重建加载会话
 DocumentHelp|按帮助埋点、文档或正文打开帮助浮层|纯正文用 MarkdownPreview|保留|依赖帮助注册表和当前语言，远程正文统一清洗
 Echarts|按 option 管理图表渲染、尺寸和销毁|无需图形的数字用 MetricCards|保留|模板名 JEcharts。按需注册 library，处理 error 与 dispose
 Editable|在单字段展示与输入之间切换并发出变更|带远程保存与失败恢复用 InlineEditForm|重构

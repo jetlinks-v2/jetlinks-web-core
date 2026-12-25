@@ -3351,5 +3351,13 @@
   "applicationEntry.loading": "正在进入应用…",
   "applicationEntry.failed": "无法进入应用",
   "applicationEntry.invalidTarget": "应用访问地址无效，请重新打开授权地址。",
-  "applicationEntry.unavailable": "当前服务未提供应用接入信息，请联系管理员。"
+  "applicationEntry.unavailable": "当前服务未提供应用接入信息，请联系管理员。",
+  "components.DetailWorkspace.loading": "详情加载中",
+  "components.DetailWorkspace.notFoundTitle": "未找到该对象",
+  "components.DetailWorkspace.notFoundDescription": "该对象可能已被删除，或当前账号不具备查看权限。",
+  "components.DetailWorkspace.loadFailed": "详情加载失败，请稍后重试",
+  "components.DetailWorkspace.tabLoadFailed": "该页签加载失败，请重试",
+  "components.DetailWorkspace.retry": "重新加载",
+  "components.DetailWorkspace.backToList": "返回列表",
+  "components.DetailActionMenu.manage": "管理"
 }

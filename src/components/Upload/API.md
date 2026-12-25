@@ -57,7 +57,7 @@ import { ImageUpload } from '@jetlinks-web-core/components'
 
 - 通用业务组件 · 兼容 · [源码和类型](index.vue) · 全局 `ProUpload`
 - 类型　`InstanceType<typeof ProUpload>['$props']`
-- Props　`size?: number`、`disabled?: boolean`、`accept?: string`、`modelValue?: string`、`borderStyle?: Record<string, any>`、`types?: string[]`、`bgImage?: string`
+- Props　`size?: number`、`disabled?: boolean`、`accept?: string`、`modelValue?: string`、`imageSource?: FileReadSource`、`borderStyle?: Record<string, any>`、`types?: string[]`、`bgImage?: string`
 - Emits　`change(data: string)`、`update:modelValue(data: string)`
 - Slots　—
 - Expose　—

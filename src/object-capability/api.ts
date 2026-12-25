@@ -18,18 +18,19 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
   }
   const root = (object: ObjectReference) => `/relation/objects/${part(object.type)}/${part(object.id)}`
   const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
+  const ontologyRoot = '/ontology'
   return {
     queryObjects,
     businessTypes: (query: Record<string, unknown>, signal?: AbortSignal) =>
-      read<BusinessTypeDefinition[]>(http.post('/relation/object-types/_query', query, { signal, hiddenError: true })),
+      read<BusinessTypeDefinition[]>(http.post(`${ontologyRoot}/object-types/_query`, query, { signal, hiddenError: true })),
     businessTypeDeclarations: (signal?: AbortSignal) =>
-      read<BusinessTypeDefinition[]>(http.get('/relation/object-types/_declarations', undefined, { signal, hiddenError: true })),
+      read<BusinessTypeDefinition[]>(http.get(`${ontologyRoot}/object-types/_declarations`, undefined, { signal, hiddenError: true })),
     businessType: (id: string, signal?: AbortSignal) =>
-      read<BusinessTypeDefinition>(http.get(`/relation/object-types/${part(id)}`, undefined, { signal, hiddenError: true })),
+      read<BusinessTypeDefinition>(http.get(`${ontologyRoot}/object-types/${part(id)}`, undefined, { signal, hiddenError: true })),
     usageTypes: (usageId: string, cursor?: string, signal?: AbortSignal) =>
-      read<ObjectUsagePage<ObjectUsageType>>(http.get('/relation/object-usages/_types', { usageId, cursor, limit: 50 }, { signal, hiddenError: true })),
+      read<ObjectUsagePage<ObjectUsageType>>(http.get(`${ontologyRoot}/object-usages/_types`, { usageId, cursor, limit: 50 }, { signal, hiddenError: true })),
     usageObjects: (scope: ObjectUsageScope & { objectType: string; cursor?: string; keyword?: string }, signal?: AbortSignal) =>
-      read<ObjectUsagePage<ObjectUsageMember>>(http.get('/relation/object-usages/_objects', { ...scope, limit: 50 }, { signal, hiddenError: true })),
+      read<ObjectUsagePage<ObjectUsageMember>>(http.get(`${ontologyRoot}/object-usages/_objects`, { ...scope, limit: 50 }, { signal, hiddenError: true })),
     associationEndpoints: (signal?: AbortSignal) => read<ObjectAssociationEndpoint[]>(http.get('/relation/object-associations', undefined, { signal, hiddenError: true })),
     associationReferences: (query: Record<string, unknown>, signal?: AbortSignal) => read<ObjectAssociationPage>(http.post('/relation/object-associations/_references', query, { signal, hiddenError: true })),
     candidates: (signal?: AbortSignal) => read<ObjectCandidate[]>(http.get('/relation/objects/candidates', undefined, { signal, hiddenError: true })),

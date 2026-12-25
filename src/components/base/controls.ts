@@ -24,6 +24,7 @@ import ResponsiveGrid from '../ResponsiveGrid/index.vue'
 import SectionCard from '../SectionCard/index.vue'
 import StickyActionBar from '../StickyActionBar/index.vue'
 import PageRouteSkeleton from '../PageRouteSkeleton/index.vue'
+import DetailWorkspaceSkeleton from '../PageRouteSkeleton/DetailSkeleton.vue'
 import EqualHeightColumns from '../EqualHeightColumns/index.vue'
 import StatusTag from '../StatusTag/index.vue'
 import DetailMetaItem from '../DetailMetaItem'
@@ -68,6 +69,7 @@ export {
   SectionCard,
   StickyActionBar,
   PageRouteSkeleton,
+  DetailWorkspaceSkeleton,
   EqualHeightColumns,
   StatusTag,
   DetailMetaItem,
@@ -136,3 +138,4 @@ export { default as RuleLine } from '../RuleLine/index.vue'
 export { default as IconCardSelect } from '../CardSelect'
 export type { IconCardOption } from '../CardSelect/useIconCardSelect'
 export type { StatusTagStatus } from '../StatusTag/index.vue'
+export type { DetailSkeletonBodyPreset } from '../PageRouteSkeleton/DetailSkeleton.vue'

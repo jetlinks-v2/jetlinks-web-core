@@ -30,6 +30,10 @@ import { moduleFilterPlugin } from './configs/plugin/moduleFilterPlugin'
 import { hasMenuPlugin } from './configs/plugin/has-menu'
 import { configureProxyLifecycle } from './configs/proxy'
 import { dedupeWatchPlugin } from './configs/plugin/dedupe-watch'
+import {
+  WORKSPACE_WATCH_IGNORED,
+  workspaceModulesWatchPlugin
+} from './configs/plugin/workspace-modules-watch'
 
 const searchHistoryFiles = /[/\\]@jetlinks-web[/\\]components[/\\]es[/\\]Search[/\\]Advanced[/\\](Save)?History\.js$/
 const updateSearchPopover = (source: string) => source.replace('onVisibleChange: visibleChange', 'onOpenChange: visibleChange')
@@ -121,6 +125,11 @@ export default defineConfig(async ({ mode, command }) => {
         }
       },
       dedupeWatchPlugin(),
+      workspaceModulesWatchPlugin({
+        workspaceRoot: envDir,
+        moduleNames,
+        excludedModules
+      }),
       hasMenuPlugin(),
       vue({
         ...(leanVueBuild ? { compiler: leanVueBuild.compiler } : {}),
@@ -173,10 +182,9 @@ export default defineConfig(async ({ mode, command }) => {
       port: Number(env.VITE_PORT),
       cors: true,
       fs: { allow: [ envDir] },
-      // watch: {
-      //     usePolling: true,
-      //     interval: 1000
-      // },
+      watch: {
+        ignored: WORKSPACE_WATCH_IGNORED
+      },
       allowedHosts: [
         '.local-host.cn', // 允许的自定义域名
         'assure-highly-pine-dictionaries.trycloudflare.com',
