@@ -1,4 +1,10 @@
 {
+  "components.ObjectModelMapping.mapFields": "需选择字段",
+  "components.ObjectModelMapping.chooseField": "请选择来源字段",
+  "components.ObjectModelMapping.optionalField": "选择来源字段（可选）",
+  "components.ObjectModelMapping.skipField": "未绑定",
+  "components.ObjectModelMapping.fieldMissing": "原字段已不可用，请重新选择",
+  "components.ObjectModelMapping.completeFields": "请至少选择一个来源字段，并补齐必填项。",
   "components.ObjectModelMapping.title": "数据与控制",
   "components.ObjectModelMapping.readonly": "仅查看",
   "components.ObjectModelMapping.newItems": "这些是新增的配置项。保存后才会启用，取消将保留原设置。",

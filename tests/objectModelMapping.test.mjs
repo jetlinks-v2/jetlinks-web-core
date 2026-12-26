@@ -214,11 +214,12 @@ test('event-only models use a compatible notification from an eligible relation 
   assert.equal(state.groups.value[0].source, undefined)
   await state.chooseSource('event', { ...gateway, relationId: 'observes', mappingKinds: ['property', 'event'] })
   const [row] = state.groups.value[0].rows
-  assert.deepEqual(row.options.map(item => item.label), ['Alarm'])
+  assert.deepEqual(row.options.map(item => item.label), ['other', 'Alarm'])
+  assert.ok(row.options[0].fields)
   assert.equal(row.single, false)
-  assert.equal(row.options[0].description, 'components.ObjectModelMapping.checkEvent')
+  assert.equal(row.options[1].description, 'components.ObjectModelMapping.checkEvent')
   assert.equal(writes.length, 0)
-  state.choose(row.member, row.options[0].item)
+  state.choose(row.member, row.options[1].item)
   await state.submit()
   assert.equal(state.reviewing.value, false)
   assert.equal(writes.length, 1)
@@ -226,6 +227,141 @@ test('event-only models use a compatible notification from an eligible relation 
     id: 'new-mapping', memberId: 'alarm', relationId: 'observes',
     source: { objectType: 'device', objectId: gateway.id, providerId: 'sensor', kind: 'event', memberId: 'alarmRaised' },
   }])
+})
+
+async function fieldEditor(t) {
+  const fixture = await editor(t)
+  const { state, props, stored } = fixture
+  const event = (id, properties) => ({ id, valueType: { type: 'object', properties } })
+  const code = { id: 'code', name: 'Code', valueType: { type: 'string', expands: { required: true } } }
+  const count = { id: 'count', valueType: { type: 'long' } }
+  const target = event('alarm', [code, count])
+  const source = event('alarm', [
+    { id: 'raw/value', name: 'Result', valueType: { type: 'object', properties: [
+      { id: 'code.1', name: 'Number', valueType: { type: 'string' } },
+      { id: 'other', name: 'Reference', valueType: { type: 'string' } },
+    ] } },
+    { id: 'count', valueType: { type: 'int' } },
+    { id: 'weight', valueType: { type: 'long', unit: 'kg' } },
+    { id: 'ratio', valueType: { type: 'double' } },
+  ])
+  props.request = { ...props.request,
+    get: async path => ({ status: 200, result: path.endsWith('/_model') ? { events: [target] } : { ...stored } }),
+    models: async (_, id) => [{ providerId: 'native', metadata: { events: id === gateway.id
+      ? [source, event('incompatible', [count])] : [target] } }],
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  return { ...fixture, row: () => state.groups.value[0].rows[0] }
+}
+
+test('nested event fields preserve literal path segments, optional omissions and lossless widening', async t => {
+  const { state, row, writes } = await fieldEditor(t)
+  assert.equal(row().options.length, 1)
+  assert.equal(row().single, false)
+  state.choose(row().member, row().options[0].item)
+  const [code, count] = row().fieldRows
+  assert.equal(code.required, true)
+  assert.equal(code.value, undefined)
+  assert.deepEqual(code.options.map(item => item.label), ['Result / Number', 'Result / Reference'])
+  assert.deepEqual(count.options.map(item => item.path), [['count']])
+  assert.equal(count.selected, 'count')
+  assert.equal(state.incomplete.value, true)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  state.chooseField(row(), 'code', code.options[0].value)
+  assert.equal(state.incomplete.value, false)
+  state.chooseField(row(), 'count', undefined)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members[0].fields, { code: ['raw/value', 'code.1'] })
+  await state.chooseSource('event', { type: 'device', id: 'new' })
+  state.choose(row().member, row().options[0].item)
+  assert.equal(row().fieldRows.length, 0)
+  await state.submit()
+  assert.equal('fields' in writes[1].binding.members[0], false)
+})
+
+test('required flags on properties and value types both opt same-name events into field mapping', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  const event = properties => ({ id: 'alarm', valueType: { type: 'object', properties } })
+  const code = { id: 'code', valueType: { type: 'string' } }
+  const expands = { required: true }
+  const propertyRequired = { ...code, expands }
+  const typeRequired = { ...code, valueType: { ...code.valueType, expands } }
+  for (const [target, source, required] of [
+    [propertyRequired, code, true],
+    [typeRequired, code, true],
+    [propertyRequired, typeRequired, true],
+    [code, { ...code, expands: { required: false } }, false],
+  ]) {
+    props.request = { ...props.request,
+      get: async path => ({ status: 200, result: path.endsWith('/_model') ? { events: [event([target])] } : stored }),
+      models: async () => [{ providerId: 'native', metadata: { events: [event([source])] } }],
+    }
+    await new Promise(resolve => setImmediate(resolve))
+    const row = state.groups.value[0].rows[0]
+    assert.equal(row.single, false)
+    state.choose(row.member, row.options[0].item)
+    assert.equal(state.groups.value[0].rows[0].fieldRows[0].required, required)
+    await state.submit()
+    assert.deepEqual(writes.at(-1).binding.members[0].fields, { code: ['code'] })
+  }
+})
+
+test('editing an event omits retired paths and keeps required fields blocking until reselected', async t => {
+  const { state, row, stored, writes } = await fieldEditor(t)
+  const mapping = { id: 'old', memberId: 'alarm', fields: { code: ['raw/value', 'code.1'], count: ['retired'] },
+    source: { objectType: gateway.type, objectId: gateway.id, kind: 'event', memberId: 'alarm', providerId: 'native' } }
+  stored.members = stored.effectiveMembers = [mapping]
+  state.refresh.value++
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(row().fieldRows[1].selected, undefined)
+  assert.equal(state.changes.size, 0)
+  state.chooseField(row(), 'code', row().fieldRows[0].options[1].value)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members[0].fields, { code: ['raw/value', 'other'] })
+  assert.deepEqual(mapping.fields.count, ['retired'])
+  stored.members = stored.effectiveMembers = [{ ...mapping, fields: { code: ['retired'] } }]
+  state.refresh.value++
+  await new Promise(resolve => setImmediate(resolve))
+  state.chooseField(row(), 'count', row().fieldRows[1].options[0].value)
+  assert.equal(state.incomplete.value, true)
+  await state.submit()
+  assert.equal(writes.length, 1)
+  state.chooseField(row(), 'code', row().fieldRows[0].options[0].value)
+  assert.equal(state.incomplete.value, false)
+})
+
+test('field-only edits reopen and compare independently of the event identity', async t => {
+  const { state, row, writes, stored, props, status } = await fieldEditor(t)
+  const mapping = { id: 'existing', memberId: 'alarm', fields: { code: ['raw/value', 'code.1'] },
+    source: { objectType: gateway.type, objectId: gateway.id, kind: 'event', memberId: 'alarm', providerId: 'native' } }
+  stored.members = stored.effectiveMembers = [mapping]
+  props.readonly = true
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(row().fieldRows[0].selected, 'Result / Number')
+  const [first, second] = row().fieldRows[0].options
+  state.chooseField(row(), 'code', second.value)
+  assert.equal(state.changes.size, 0)
+  props.readonly = false
+  await new Promise(resolve => setImmediate(resolve))
+  state.chooseField(row(), 'code', second.value)
+  state.chooseField(row(), 'code', first.value)
+  assert.equal(state.changes.size, 0)
+  state.chooseField(row(), 'code', second.value)
+  status(409)
+  await state.submit()
+  assert.equal(writes[0].binding.members[0].id, 'existing')
+  assert.deepEqual(writes[0].binding.members[0].fields, { code: ['raw/value', 'other'] })
+  stored.revision++
+  stored.members = stored.effectiveMembers = [{ ...mapping, fields: { ...mapping.fields, count: ['count'] } }]
+  await state.compare()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.conflicts.value.length, 1)
+  assert.match(row().current, /Code ← Result \/ Reference/)
+  assert.match(row().latestName, /Code ← Result \/ Number/)
+  state.resolveConflict(false)
+  assert.equal(row().fieldRows[1].selected, 'count')
+  assert.equal(state.changes.size, 0)
 })
 
 test('legacy events reopen beside same-id readings and controls without sharing edits or reloading the model', async t => {

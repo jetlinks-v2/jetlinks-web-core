@@ -1,4 +1,10 @@
 {
+  "components.ObjectModelMapping.mapFields": "Choose matching fields",
+  "components.ObjectModelMapping.chooseField": "Choose a source field",
+  "components.ObjectModelMapping.optionalField": "Choose a source field (optional)",
+  "components.ObjectModelMapping.skipField": "Not mapped",
+  "components.ObjectModelMapping.fieldMissing": "Source field unavailable. Choose another field.",
+  "components.ObjectModelMapping.completeFields": "Select at least one source field and complete all required fields.",
   "components.ObjectModelMapping.title": "Data & controls",
   "components.ObjectModelMapping.readonly": "View only",
   "components.ObjectModelMapping.newItems": "These new items take effect when you save. Cancel to keep the current settings.",

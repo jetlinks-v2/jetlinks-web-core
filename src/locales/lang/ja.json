@@ -1,4 +1,10 @@
 {
+  "components.ObjectModelMapping.mapFields": "項目の対応を設定",
+  "components.ObjectModelMapping.chooseField": "参照元の項目を選択",
+  "components.ObjectModelMapping.optionalField": "参照元の項目を選択（任意）",
+  "components.ObjectModelMapping.skipField": "未設定",
+  "components.ObjectModelMapping.fieldMissing": "元の項目は利用できません。選び直してください。",
+  "components.ObjectModelMapping.completeFields": "参照元の項目を少なくとも1つ選び、必須項目をすべて設定してください。",
   "components.ObjectModelMapping.title": "データと操作",
   "components.ObjectModelMapping.readonly": "閲覧のみ",
   "components.ObjectModelMapping.newItems": "新しい設定項目は保存すると有効になります。キャンセルすると現在の設定が保持されます。",

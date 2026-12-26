@@ -3,17 +3,18 @@ import { useI18n } from 'vue-i18n'
 import { mappingMemberKind } from './metadata'
 import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
+import { eventFieldRows, initialEventFields } from './eventFieldMapping'
 import {
-  batchMappingDraft, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
-  readMapping, readMappingSources, sameMappingSource, savedMappingCatalogs, saveMapping,
-  type MappingEdit, type MappingKind, type MappingMember, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
+  batchMappingDraft, eventProperties, fieldRequirement, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
+  needsEventFields, readMapping, readMappingSources, sameMapping, sameMappingSource, savedMappingCatalogs, saveMapping,
+  type EventFields, type MappingEdit, type MappingKind, type MappingMember, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
 
 type MappingData = Awaited<ReturnType<typeof readMapping>>
 type Catalog = { source: MappingSourceReference; members: MappingMember[] }
 
 function editedChoice(edit: MappingEdit) {
-  return edit ? mappingChoice(edit.source, edit.member) : undefined
+  return edit ? mappingChoice(edit.source, edit.member, edit.fields) : undefined
 }
 
 export function useObjectModelMapping(
@@ -152,11 +153,15 @@ export function useObjectModelMapping(
       const edit = changes.get(key)
       const options = candidates
         .filter(({ item }) => matchesMember(member, item))
-        .map(({ item, name, label, detail }) => ({
-          value: memberKey(item), item, name, label,
-          description: [detail, kind === 'event' && item.ref.id !== member.ref.id
-            ? t('components.ObjectModelMapping.checkEvent') : undefined].filter(Boolean).join(' · '),
-        }))
+        .flatMap(({ item, name, label, detail }) => {
+          const fields = needsEventFields(member, item) ? eventFieldRows(member, item, locale.value) : undefined
+          if (fields && (!fields.some(row => row.options.length) || fields.some(row => row.required && !row.options.length))) return []
+          return [{
+            value: memberKey(item), item, name, label, fields,
+            description: [detail, fields && t('components.ObjectModelMapping.mapFields'),
+              kind === 'event' && item.ref.id !== member.ref.id && t('components.ObjectModelMapping.checkEvent')].filter(Boolean).join(' · '),
+          }]
+        })
       const changed = edit !== undefined
       const selection = changed ? editedChoice(edit) : active
       const findOption = (choice: typeof selection) => catalog && choice
@@ -166,17 +171,33 @@ export function useObjectModelMapping(
       const inherited = !direct && !!active && !changed
       const next = latest.value?.binding
       const previous = next && mappedMember(next.members, member)
-      const conflict = !!next && changed && !sameMappingSource(direct, previous) && !sameMappingSource(previous, selection)
+      const conflict = !!next && changed && !sameMapping(direct, previous) && !sameMapping(previous, selection)
+      const fields = edit?.fields ?? (selection?.fields && Object.keys(selection.fields).length ? selection.fields : undefined)
+      const fieldRows = chosen && fields
+        ? (chosen.fields ?? eventFieldRows(member, chosen.item, locale.value)).map(row => {
+          const value = JSON.stringify(fields[row.id])
+          return { ...row, value, selected: row.options.find(option => option.value === value)?.label }
+        }) : []
+      const incomplete = !!edit?.fields && (!Object.keys(edit.fields).length || eventProperties(member)
+        .some(field => fieldRequirement(field).required && !edit.fields?.[field.id]))
+
+      function fieldSummary(item: MappingMember, values?: EventFields) {
+        if (!conflict || !values) return
+        return eventFieldRows(member, item, locale.value).flatMap(field => {
+          const selected = field.options.find(option => option.value === JSON.stringify(values[field.id]))
+          return selected ? [field.label + ' ← ' + selected.label] : []
+        }).join(' · ')
+      }
 
       function describe(mapping: ReturnType<typeof mappedMember>, fallback: 'connected' | 'other') {
         if (!mapping) return
         if (mapping.inactive) return t('components.ObjectModelMapping.inactive')
         const match = saved && savedItems.find(({ item }) => sameMappingSource(mapping, mappingChoice(saved.source, item)))
-        if (match) return [saved.source.name, match.label].join(' · ')
+        if (match) return [saved.source.name, match.label, fieldSummary(match.item, mapping.fields)].filter(Boolean).join(' · ')
         const source = mapping.source
         const sourceName = savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
-        const label = findOption(mapping)?.label
-        if (label) return [sourceName, label].filter(Boolean).join(' · ')
+        const option = findOption(mapping)
+        if (option) return [sourceName, option.label, fieldSummary(option.item, mapping.fields)].filter(Boolean).join(' · ')
         if (!sourceName) return t('components.ObjectModelMapping.' + fallback)
         // 混合来源不逐个加载模型。仅在同一成员由多个提供方声明时补充提供方标识。
         const otherProvider = (ref: typeof source) => ref.providerId !== source.providerId
@@ -188,22 +209,24 @@ export function useObjectModelMapping(
         return [sourceName, ambiguous && source.providerId, source.memberId].filter(Boolean).join(' · ')
       }
       const latestName = describe(previous, 'other') ?? t('components.ObjectModelMapping.unset')
-      const current = edit ? [edit.source.name || edit.source.id, name(edit.member), edit.detail].filter(Boolean).join(' · ')
+      const current = edit ? [edit.source.name || edit.source.id, name(edit.member), edit.detail,
+        fieldSummary(edit.member, edit.fields)].filter(Boolean).join(' · ')
         : edit === null ? t('components.ObjectModelMapping.removing')
           : describe(active ?? (direct?.inactive ? direct : undefined), 'connected')
       const unit = 'valueType' in member.metadata ? member.metadata.valueType?.unit : undefined
       const single = kind !== 'action' && !direct && !active && !changed && options.length === 1
-        && options[0].item.ref.id === member.ref.id
-      return { member, key, label, unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
+        && options[0].item.ref.id === member.ref.id && !options[0].fields
+      return { member, key, label, unit, options, fieldRows, incomplete, conflict, latestName, direct, active, changed, inherited, chosen, current,
         canRestore: !!binding.productBindingId, single, otherSource: !!selection && !chosen }
     })
     return { kind, source: catalog?.source, rows }
   }
   const groups = computed(() => data.value ? mappingKinds.map(group).filter(g => g.rows.length) : [])
+  const incomplete = computed(() => groups.value.some(group => group.rows.some(row => row.incomplete)))
   const conflicts = computed(() => groups.value.flatMap(g => g.rows.filter(row => row.conflict)))
   const controls = computed(() => groups.value.find(g => g.kind === 'action')?.rows.filter(row => row.changed) ?? [])
 
-  function choose(member: MappingMember, selected?: MappingMember) {
+  function choose(member: MappingMember, selected?: MappingMember, fields?: EventFields) {
     const binding = data.value?.binding
     if (props.readonly || !binding || member.ref.kind === 'query' || saving.value || loading.value) return
     const catalog = catalogs[member.ref.kind]
@@ -211,11 +234,24 @@ export function useObjectModelMapping(
     const edit = selected && catalog ? {
       source: catalog.source,
       member: selected,
+      fields: fields ?? (needsEventFields(member, selected)
+        ? initialEventFields(eventFieldRows(member, selected, locale.value)) : undefined),
       detail: sourceLabels(catalog, member.ref.kind).find(({ item }) => item === selected)?.detail,
     } : null
     const prior = mappedMember(selected ? binding.effectiveMembers ?? binding.members : binding.members, member)
-    if (sameMappingSource(prior, editedChoice(edit))) changes.delete(memberKey(member))
+    if (sameMapping(prior, editedChoice(edit))) changes.delete(memberKey(member))
     else changes.set(memberKey(member), edit)
+  }
+
+  function chooseField(row: ReturnType<typeof group>['rows'][number], id: string, value?: unknown) {
+    if (!row.chosen) return
+    // 只有编辑本事件时才移除来源模型中已失效的路径，其他映射仍原样保存。
+    const fields = Object.fromEntries(row.fieldRows.flatMap(field => {
+      const selected = field.id === id ? value : field.value
+      const path = field.options.find(option => option.value === selected)?.path
+      return path ? [[field.id, path]] : []
+    }))
+    choose(row.member, row.chosen.item, fields)
   }
 
   // 发生并发更新时重新拉取并保留草稿。新修订只在用户主动核对后用于下一次提交。
@@ -250,14 +286,14 @@ export function useObjectModelMapping(
       const edit = changes.get(key)
       if (edit === undefined) continue
       const current = mappedMember(binding.members, member)
-      if ((!keep && stale.has(key)) || sameMappingSource(current, editedChoice(edit))) changes.delete(key)
+      if ((!keep && stale.has(key)) || sameMapping(current, editedChoice(edit))) changes.delete(key)
     }
     data.value = latest.value
     latest.value = failure.value = undefined
   }
 
   async function submit() {
-    if (props.readonly || props.busy || !data.value || saving.value || loading.value || !changes.size || latest.value
+    if (props.readonly || props.busy || !data.value || saving.value || loading.value || !changes.size || incomplete.value || latest.value
       || needsComparison.value || failure.value === 'changed') return
     if (controls.value.length && !reviewing.value) {
       reviewing.value = true
@@ -281,6 +317,6 @@ export function useObjectModelMapping(
       if (!scope.aborted) saving.value = false
     }
   }
-  return { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing,
+  return { type, data, groups, controls, changes, choose, chooseField, incomplete, chooseSource, expanded, reviewing,
     loading, saving, failure, needsComparison, refresh, submit, latest, conflicts, compare, resolveConflict }
 }

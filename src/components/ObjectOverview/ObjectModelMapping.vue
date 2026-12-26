@@ -99,6 +99,21 @@
                       {{ t(row.canRestore ? 'restore' : 'remove') }}
                     </a-button>
                   </div>
+                  <div v-if="row.fieldRows.length" class="mapping-fields">
+                    <div v-for="field in row.fieldRows" :key="field.id" class="mapping-field-row">
+                      <span><span v-if="field.required && !readonly" class="required">*</span>{{ field.label }}</span>
+                      <span v-if="readonly || !field.options.length" class="mapping-context">
+                        {{ field.selected || t(field.value ? 'fieldMissing' : 'skipField') }}
+                      </span>
+                      <a-select v-else show-search option-filter-prop="label" :allow-clear="!field.required"
+                        :aria-label="row.label + ' · ' + field.label" :disabled="blocked"
+                        :value="field.selected ? field.value : undefined" :options="field.options"
+                        :placeholder="t(field.value ? 'fieldMissing' : field.required ? 'chooseField' : 'optionalField')"
+                        @dropdown-visible-change="picking = $event" @keydown.esc.stop
+                        @change="chooseField(row, field.id, $event)" />
+                    </div>
+                  </div>
+                  <div v-if="row.incomplete" class="mapping-context field-hint">{{ t('completeFields') }}</div>
                 </div>
                 <p v-if="group.kind === 'action' && !readonly">{{ t('controlHint') }}</p>
               </template>
@@ -121,7 +136,7 @@
         </a-space>
         <a-space v-else>
           <a-button :disabled="locked" @click="close">{{ t(reviewing ? 'back' : 'cancel') }}</a-button>
-          <a-button type="primary" :loading="saving" :disabled="!changes.size || blocked" @click="submit">
+          <a-button type="primary" :loading="saving" :disabled="!changes.size || incomplete || blocked" @click="submit">
             {{ t(reviewing ? 'confirm' : controls.length ? 'reviewSave' : 'save') }}
           </a-button>
         </a-space>
@@ -143,7 +158,7 @@ const emit = defineEmits<{ close: []; saved: [] }>()
 const placeholders = { property: 'chooseReading', event: 'chooseEvent', action: 'chooseControl' }
 const { t: translate } = useI18n()
 const t = (key: string, values = {}) => translate('components.ObjectModelMapping.' + key, values)
-const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure, needsComparison,
+const { type, data, groups, controls, changes, choose, chooseField, incomplete, chooseSource, expanded, reviewing, saving, loading, failure, needsComparison,
   refresh, submit, latest, conflicts, compare, resolveConflict } = useObjectModelMapping(props, () => emit('saved'))
 const units = useValueUnits()
 watch(() => groups.value.some(group => group.rows.some(row => row.unit)), hasUnit => {
@@ -190,17 +205,25 @@ section { padding-block: var(--space-3); }
 section + section { border-top: 1px solid var(--jet-theme-border-color-1); }
 h3 { margin: 0; font-size: var(--fs-16); font-weight: 600; }
 p { margin: var(--space-2) 0 0; }
-.mapping-row {
+.mapping-row, .mapping-field-row {
   display: grid;
   grid-template-columns: 29% minmax(0, 1fr);
   gap: var(--space-3);
   align-items: center;
+}
+.mapping-row {
   min-height: 58px;
   padding-block: var(--space-2);
   overflow-wrap: anywhere;
 }
 .mapping-row + .mapping-row { border-top: 1px solid var(--jet-theme-border-color-1); }
 .mapping-field > :first-child { flex: 1; min-width: 0; }
+.mapping-fields, .field-hint { grid-column: 1 / -1; }
+.mapping-fields { display: grid; gap: var(--space-2); }
+.mapping-field-row { font-size: var(--fs-13); }
+.mapping-field-row > span:first-child { padding-inline-start: var(--space-4); }
+.mapping-field-row > .ant-select { min-width: 0; }
+.required { color: var(--ant-color-error); margin-inline-end: var(--space-1); }
 .mapping-single {
   border: 0;
   border-radius: var(--jet-theme-radius-md, 12px);
@@ -211,7 +234,8 @@ p { margin: var(--space-2) 0 0; }
   span:last-child { color: var(--ant-color-link); white-space: nowrap; }
 }
 @media (max-width: 740px) {
-  .mapping-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .mapping-row, .mapping-field-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .mapping-field-row > span:first-child { padding-inline-start: 0; }
   .mapping-group, .mapping-footer { flex-wrap: wrap; }
 }
 </style>

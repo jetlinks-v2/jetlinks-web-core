@@ -15,7 +15,8 @@ export type MappingMember = Pick<ObjectMember, 'name' | 'sourceName'> & {
 }
 
 type MappingSource = { objectType: string; objectId: string; providerId: string; memberId: string; kind: string }
-type MappingChoice = { source: MappingSource; relationId?: string; inactive?: boolean }
+export type EventFields = Record<string, string[]>
+type MappingChoice = { source: MappingSource; relationId?: string; inactive?: boolean; fields?: EventFields }
 type Mapping = MappingChoice & { id: string; memberId: string }
 export type MappingSourceReference = ObjectReference & { relationId?: string; mappingKinds?: readonly string[] }
 type Binding = {
@@ -50,9 +51,10 @@ export function mappedMember(rows: Mapping[] | undefined, member: MappingMember)
   return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
-export function mappingChoice(source: MappingSourceReference, { ref }: MappingMember): MappingChoice {
+export function mappingChoice(source: MappingSourceReference, { ref }: MappingMember, fields?: EventFields): MappingChoice {
   return {
     ...(source.relationId ? { relationId: source.relationId } : {}),
+    ...(fields ? { fields } : {}),
     source: { objectType: ref.type, objectId: source.id, providerId: ref.providerId, kind: ref.kind, memberId: ref.id },
   }
 }
@@ -63,6 +65,7 @@ export function mappingDraft(
   member: MappingMember,
   source?: MappingSourceReference,
   selected?: MappingMember,
+  fields?: EventFields,
 ) {
   const previous = mappedMember(binding.members, member)
   const members = [...binding.members]
@@ -74,7 +77,7 @@ export function mappingDraft(
     members[index] = {
       id: previous?.id ?? randomString(),
       memberId: member.ref.id,
-      ...mappingChoice(source, selected),
+      ...mappingChoice(source, selected, fields),
     }
   } else {
     if (!previous) throw new Error('invalidMapping')
@@ -180,13 +183,36 @@ export function matchesMember(member: MappingMember, candidate: MappingMember) {
   const right = 'valueType' in actual ? actual.valueType : undefined
   if (left?.type !== right?.type || (left?.unit ?? null) !== (right?.unit ?? null)) return false
   // 同一事件的指标投影与原始通知可能同名，按声明区分。
-  return member.ref.kind !== 'event' || (!!expected.expands?.metricUpdates === !!actual.expands?.metricUpdates
-    && sameFields(left?.properties, right?.properties))
+  return member.ref.kind !== 'event' || !!expected.expands?.metricUpdates === !!actual.expands?.metricUpdates
+}
+
+export function eventProperties(member: MappingMember) {
+  return member.ref.kind === 'event' && 'valueType' in member.metadata && member.metadata.valueType?.type === 'object'
+    ? member.metadata.valueType.properties ?? [] : []
+}
+
+export function fieldRequirement(field: ObjectPropertyMetadata) {
+  const property = field.expands?.required
+  const type = field.valueType.expands?.required
+  return { property, type, required: property === true || type === true }
+}
+
+export function needsEventFields(target: MappingMember, source: MappingMember) {
+  if (target.ref.kind !== 'event') return false
+  const left = eventProperties(target)
+  const right = eventProperties(source)
+  return !sameFields(left, right) || left.some((field, i) => {
+    // 直接绑定保留声明位置及显式 false，字段映射才按目标字段的实际必填性处理。
+    const expected = fieldRequirement(field)
+    const actual = fieldRequirement(right[i])
+    return (field.valueType?.unit ?? '') !== (right[i].valueType?.unit ?? '')
+      || expected.property !== actual.property || expected.type !== actual.type
+  })
 }
 
 export const memberKey = (member: MappingMember) => objectMemberKey(member.ref)
 
-export type MappingEdit = { source: MappingSourceReference; member: MappingMember } | null
+export type MappingEdit = { source: MappingSourceReference; member: MappingMember; fields?: EventFields } | null
 
 /** 一类对象只提交一个修订。未修改的成员（含当前无权读取的来源）逐项保留。 */
 export function batchMappingDraft(binding: Binding, members: MappingMember[], changes: Map<string, MappingEdit>) {
@@ -194,12 +220,12 @@ export function batchMappingDraft(binding: Binding, members: MappingMember[], ch
   for (const member of members) {
     const change = changes.get(memberKey(member))
     if (change === undefined) continue
-    draft = mappingDraft(draft ?? binding, member, change?.source, change?.member)
+    draft = mappingDraft(draft ?? binding, member, change?.source, change?.member, change?.fields)
   }
   return draft
 }
 
-/** 选中、撤销和版本冲突都按同一来源比较，旧版的空关系与未指定等价。 */
+/** 候选按来源定位，旧版的空关系与未指定等价。 */
 export function sameMappingSource(a?: MappingChoice, b?: MappingChoice) {
   if (!a || !b) return a === b
   const left = a.source
@@ -209,4 +235,11 @@ export function sameMappingSource(a?: MappingChoice, b?: MappingChoice) {
     && left.objectType === right.objectType && left.objectId === right.objectId
     && left.providerId === right.providerId && left.memberId === right.memberId
     && (mappingMemberKind(left.kind) ?? left.kind) === (mappingMemberKind(right.kind) ?? right.kind)
+}
+
+/** 字段改选也参与撤销和版本冲突比较，字段顺序不影响结果。 */
+export function sameMapping(a?: MappingChoice, b?: MappingChoice) {
+  const entries = Object.entries(a?.fields ?? {})
+  return sameMappingSource(a, b) && entries.length === Object.keys(b?.fields ?? {}).length
+    && entries.every(([id, path]) => JSON.stringify(b?.fields?.[id]) === JSON.stringify(path))
 }
