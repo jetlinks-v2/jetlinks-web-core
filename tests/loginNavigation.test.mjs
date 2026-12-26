@@ -37,7 +37,7 @@ const unauthorized = config => new axios.AxiosError('Unauthorized', 'ERR_BAD_REQ
 })
 
 // 执行生产 router、退出 API、存储和 Axios 拦截器；仅隔离无关模块、浏览器与网络。
-const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false, coldStart = false } = {}) => {
+const fixture = (t, { vue = Vue, environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, subApp = false, coldStart = false } = {}) => {
   let location
   const navigations = []
   const tokensAtNavigation = []
@@ -85,7 +85,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
   const menu = { initialized: true, hasRouteMenu: () => true }
   const environmentConfig = { VITE_APP_ENVIRONMENT: environment, VITE_APP_RUNTIME_SCOPE: scope, BASE_URL: base }
   const dependencies = {
-    vue: Vue, pinia: Pinia, axios, rxjs: Rxjs, 'lodash-es': { isFunction, isObject },
+    vue, pinia: Pinia, axios, rxjs: Rxjs, 'lodash-es': { isFunction, isObject },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': {
       ...VueRouter,
@@ -102,10 +102,6 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     'ant-design-vue': { notification: { error() {} } },
     '@jetlinks-web-core/views/verify/index.vue': {},
     '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
-    '@jetlinks-web-core/utils/request-context': {
-      getRequestTenantDomain: flag => flag === false ? '' : projectCode,
-      getBaseApi: () => '/api', getRequestBaseApi: () => '/api/', isFromCloud: () => false, stripEdgeRequestHeaders() {},
-    },
     '@jetlinks-web-core/utils/navigation': {},
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/module-registry': {},
@@ -766,6 +762,90 @@ test('a fixed private deployment retains its installation base path', t => {
     runtimeConfig: { fixedProject: true, basePath: '/iot/', projectCode }, origin: 'http://localhost:9100',
   }), 'http://localhost:9100/iot/#/login?reason=logout&clearToken=true')
 })
+
+for (const [name, path, domain, options, route = '/login'] of [
+  ['project', `/${projectCode}/`, projectCode, {}],
+  ['trailing slash', `/${projectCode}/`, projectCode, {}, '/login/'],
+  ['case-insensitive login', `/${projectCode}/`, projectCode, {}, '/Login'],
+  ['first project visit', '/new-project/', 'new-project', {}],
+  ['host', '/', undefined, {}],
+  ['application', '/app/app-a/', undefined, {}],
+  ['private installation', '/iot/', undefined, { environment: '', scope: 'project', base: '/iot/' }],
+]) {
+  test(`identity login uses only the current entry domain on ${name}`, async t => {
+    const f = fixture(t, { ...options, href: `http://localhost:9100${path}#${route}` })
+    assert.equal(f.router.resolve(route).name, 'Login')
+    f.storage.setItem(`project_${projectCode}`, JSON.stringify({ token: 'old', domain: 'old-project' }))
+    f.storage.setItem('project_app-a', JSON.stringify({ token: 'old', domain: 'old-project' }))
+    if (domain === projectCode) {
+      f.storage.setItem(tokenKey, 'old-root')
+      f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'old', token: 'old' }))
+    }
+    f.client.defaults.headers.common['X-Asset-Scope'] = 'org:previous'
+    const sent = []
+    f.client.defaults.adapter = async config => { sent.push(config); return success(config, []) }
+    await f.api.getIdentityProviders()
+    await f.api.loginWithoutProjectContext({ username: 'user' })
+    await f.api.identityRequest({ provider: 'email' })
+    await f.api.identityConfirm({ provider: 'email' })
+    assert.equal(sent.length, 4)
+    for (const { headers } of sent) {
+      assert.equal(headers.get('X-Tenant-Domain'), domain)
+      assert.equal(headers.get('X-Asset-Scope'), undefined)
+      assert.equal(headers.get(tokenKey), undefined)
+      assert.equal(headers.get('x-verify-key'), undefined)
+      assert.equal(headers.get('x-verify-token'), undefined)
+    }
+    await delay(0)
+  })
+}
+
+for (const [environment, path, domain] of [
+  ['cloud', '/#/login', undefined],
+  ['saas', `/${projectCode}/#/login`, projectCode],
+  ['saas', `/${projectCode}/#/login/`, projectCode],
+]) {
+  test(`identity login keeps only the current captcha proof on retry at ${path}`, async t => {
+    const previous = globalThis.document
+    t.after(() => { globalThis.document = previous })
+    const vue = {
+      ...Vue,
+      createApp: ({ render }) => ({
+        use() { return this },
+        mount() {
+          const { verifyResult, onSuccess } = render().props
+          onSuccess({ ...verifyResult, token: 'current-proof' })
+        },
+        unmount() {},
+      }),
+    }
+    const f = fixture(t, { vue, environment, href: 'http://localhost:9100' + path })
+    await f.router.push(f.window.location.hash.slice(1))
+    globalThis.document = { createElement: () => ({ remove() {} }), body: { appendChild() {} } }
+    f.storage.setItem(tokenKey, 'old-session')
+    f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'old-key', token: 'old-proof' }))
+    const sent = []
+    f.client.defaults.adapter = async config => {
+      sent.push(config.headers.toJSON())
+      if (sent.length === 1) {
+        throw new axios.AxiosError('verify required', 'ERR_BAD_REQUEST', config, null, {
+          config, status: 403, headers: {},
+          data: { code: 'verify.required', result: { key: 'current-key', type: 'captcha', disposable: true } },
+        })
+      }
+      return success(config)
+    }
+    await f.api.identityRequest({ provider: 'email' })
+    await f.api.getIdentityProviders()
+    assert.deepEqual(sent.map(h => h['x-verify-key']), [undefined, 'current-key', undefined])
+    assert.deepEqual(sent.map(h => h['x-verify-token']), [undefined, 'current-proof', undefined])
+    for (const headers of sent) {
+      assert.equal(headers[tokenKey], undefined)
+      assert.equal(headers['X-Tenant-Domain'], domain)
+    }
+    await delay(0)
+  })
+}
 
 test('project logout preserves the cloud session while login and every ALTCHA step exclude its credentials', async t => {
   const f = fixture(t, { href: `http://localhost:9100/${projectCode}/#/login?reason=logout&clearToken=true&token=old-url-token&from=old-entry&applicationAccess=old-bootstrap&loginRedirect=1&applicationScope=old-app&redirect=%2Foverview&pCode=${projectCode}` })

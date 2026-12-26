@@ -143,6 +143,10 @@ node scripts/audit-components.mjs --json
 
 `ResponsiveSplitter` 与 `useResponsivePanel` 从根入口具名导出，前者组合原位分区、临时抽屉、边缘点击／拖动和内容保留；后者供已有布局组合适配与手动折叠偏好，使用契约见 [响应式收放](Splitter/README.md#响应式收放)。两者不全局注册、不读取或持久化业务偏好。
 
+### 通知渠道配置
+
+[NotificationConfig](NotificationConfig/index.vue) 接收 [metadata](NotificationConfig/types.ts)，分别双向绑定 `configuration` 和 `template`。业务模块提供默认插槽和可选的 `previewText`，负责读取、校验业务规则与保存。可选的 `queryCommand` 回调由调用方按自身权限执行配置查询。编辑器可将候选项传给 `NotificationFields`，字段仍可手填。组件从 `componentsRegistry` 的 `notification-config:<type>` 中按服务商 ID 匹配 `code`，注册项可通过 `extraOptions.labelKey` 提供服务商的名称翻译键，编辑器负责字段文案。没有注册项时使用元数据名称和字段表单，仅两种旧渠道保留兼容译文。注册项不扩展服务端提供的候选范围。
+
 ### 已选名称摘要
 
 [`SelectionSummary`](SelectionSummary/README.md) 将已选名称显示为标签，宽度不足时显示 `+数量`；只处理展示与尺寸变化。提供根入口具名导出及目录默认导出，不全局注册。物联告警、视觉告警的通知对象共用该组件；资源查询及选择由业务模块负责。

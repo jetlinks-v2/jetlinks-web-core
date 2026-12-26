@@ -149,6 +149,7 @@ test('useIdentityVerify enforces disabled-before-send, email-first default, cros
   // 2. 点击获取验证码：解锁输入框、进入倒计时、防止重复获取
   const sentEmail = await v1.sendCode()
   assert.equal(sentEmail, true)
+  assert.equal(sendCalls[0].payload.key, 'verify-key-1')
   assert.equal(sendCalls.length, 1)
   assert.equal(v1.codeInputDisabled.value, false)
   assert.equal(v1.canSendCode.value, false)
@@ -181,8 +182,16 @@ test('useIdentityVerify enforces disabled-before-send, email-first default, cros
   v1.dispose()
   scope1.stop()
 
+  const otherScope = effectScope()
+  const other = otherScope.run(() => identityVerify.useIdentityVerify({ getVerifyKey: () => 'verify-key-2' }))
+  await other.loadIdentities()
+  assert.ok(other.countdown.value > 0)
+  assert.equal(other.codeInputDisabled.value, true)
+  other.dispose()
+  otherScope.stop()
+
   const scope2 = effectScope()
-  const v2 = scope2.run(() => identityVerify.useIdentityVerify({ getVerifyKey: () => 'verify-key-2' }))
+  const v2 = scope2.run(() => identityVerify.useIdentityVerify({ getVerifyKey: () => 'verify-key-1' }))
   await v2.loadIdentities()
 
   assert.equal(v2.selectedIdentity.value?.id, 'mail-1')
@@ -196,6 +205,7 @@ test('useIdentityVerify enforces disabled-before-send, email-first default, cros
   const token = await v2.confirm()
   assert.equal(token, 'verified-token')
   assert.equal(confirmCalls.length, 1)
+  assert.equal(confirmCalls[0].key, 'verify-key-1')
   assert.equal(confirmCalls[0].provider, 'email')
   assert.equal(confirmCalls[0].params.code, '123456')
 

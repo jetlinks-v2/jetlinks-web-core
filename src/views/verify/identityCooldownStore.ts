@@ -1,4 +1,5 @@
 export interface IdentityValidationSession {
+  verifyKey: string
   requestId: string
   token: string
   context?: Record<string, unknown>

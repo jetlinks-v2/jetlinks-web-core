@@ -108,18 +108,18 @@ export const prevalidateAltchaCaptcha = (
 ) => postCaptchaRequest<AltchaCaptchaProof>(url, data, options)
 
 /** 身份校验：请求验证（发送短信/邮件等） */
-export const requestIdentityVerify = (identityId: string, data: { provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
+export const requestIdentityVerify = (identityId: string, data: { key?: string; provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
   request.post(
     `/verify/identity/${identityId}/_request`,
-    data, { projectContext: false }
+    data
   )
 
 /** 身份校验：确认 */
 export const confirmIdentityVerify = (data: IdentityVerifyRequest): Promise<AxiosResponseRewrite<VerifyResultResponse>> =>
-  request.post('/verify/identity/_confirm', data, { projectContext: false })
+  request.post('/verify/identity/_confirm', data)
 
 /** 获取当前用户已绑定的身份列表（用于身份校验选择） */
 export const getSelfIdentitiesForVerify = (): Promise<AxiosResponseRewrite<Array<{ id: string; userId: string; provider: string; identity: string }>>> =>
   request.get(
-    '/user/identity/_me'
+    '/user/identity/_me?verifyOnly=true'
   )

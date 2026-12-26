@@ -11,13 +11,16 @@ const TENANT_DOMAIN_KEY = 'X-Tenant-Domain'
 const VERIFY_CACHE_KEY = 'jetlinks_verify_cache'
 
 /** 应用路径不是租户域名；应用仅复用已保存的项目域名，不能用应用 ID 兜底。 */
-export const getRequestTenantDomain = (tenantDomain?: false): string | undefined => {
+export const getRequestTenantDomain = (tenantDomain?: false, entryOnly = false): string | undefined => {
   if (tenantDomain === false || !isProjectStorageEnabled()) return undefined
+
+  const entry = getApplicationRuntimeEntry()
+  // 匿名登录只采用明确的项目路径，不沿用旧会话的域名。无项目路径时由服务端识别 Host。
+  if (entryOnly) return entry.type === 'project' ? getProjectCodeFromPathname() || undefined : undefined
 
   const code = getProjectIdFromLocation()
   const storedDomain = code ? getProjectStorage(code)?.domain : undefined
   const domain = typeof storedDomain === 'string' ? storedDomain.trim() : ''
-  const entry = getApplicationRuntimeEntry()
   if (entry.type === 'application') {
     return domain && domain !== entry.applicationId ? domain : undefined
   }
