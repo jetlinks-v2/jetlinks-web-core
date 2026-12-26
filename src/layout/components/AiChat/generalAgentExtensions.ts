@@ -7,9 +7,7 @@ import {
 import {
   homeAgentCapabilityRegistry,
 } from './homeAgentRegistry';
-import type {
-  GeneralAgentCapabilityProvider,
-} from './generalAgentRuntime';
+import type { HomeAgentCapabilityProvider } from './homeAgentContracts';
 import { normalizeText, toArray } from './homeAgentShared';
 
 export interface GeneralAgentConversationMessage {
@@ -375,7 +373,7 @@ export interface GeneralAgentConversationExtension {
 export interface GeneralAgentExtension {
   id: string;
   order?: number;
-  provider?: GeneralAgentCapabilityProvider;
+  provider?: HomeAgentCapabilityProvider;
   conversation?: GeneralAgentConversationExtension;
 }
 
@@ -389,7 +387,8 @@ class GeneralAgentExtensionRegistry {
     this.versionState.value += 1;
   }
 
-  register(extension: GeneralAgentExtension, scope = 'general') {
+  // Conversation renderers share one protocol. Executable tools belong to the loading host.
+  register(extension: GeneralAgentExtension, scope = 'general', providerScope?: string) {
     const id = normalizeText(extension?.id);
     if (!id) return () => undefined;
 
@@ -402,7 +401,7 @@ class GeneralAgentExtensionRegistry {
       token,
     }]);
     const unregisterProvider = extension.provider
-      ? homeAgentCapabilityRegistry.register(extension.provider, normalizedScope)
+      ? homeAgentCapabilityRegistry.register(extension.provider, normalizeText(providerScope) || normalizedScope)
       : undefined;
     this.emitChange();
 

@@ -17,6 +17,7 @@ import {
   type AiClientToolCanonicalOutputField,
   type AiClientToolClaim,
   type AiClientToolFailureOptions,
+  type AiClientToolMetricDescriptor,
   type AiClientToolOutputBinding,
   type AiClientToolOutputField,
   type AiClientToolOrdering,
@@ -582,6 +583,8 @@ interface ClientToolOutputBase<TResult> {
     fields: readonly AiClientToolOutputField[],
     locale?: string,
   ) => string | undefined
+  /** Metric from this producer read, attached only to the selected output. */
+  resolveMetric?: (result: TResult) => AiClientToolMetricDescriptor | undefined
   optional?: boolean
   /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
   defaultPurpose?: AiClientToolOutputContract['defaultPurpose']
@@ -2477,6 +2480,15 @@ const adaptExecutionResult = async <TResult>(
   const analyticalResolution = resolveAnalyticalExecution(execution, args, selected, analytical)
   execution = analyticalResolution.execution
   const boundedOutput = analyticalResolution.boundedOutput
+  const pages = selected.filter(({ output }) => output.kind === 'recordSet')
+  const counts = execution.cardinality
+  // A page total belongs to the one matching record set, never to lookup arrays or sibling outputs.
+  const page = pages.length === 1 && execution.requestSatisfied === true
+    && typeof execution.facts?.hasMore === 'boolean' && counts?.kind === 'record-set'
+    && Array.isArray(pages[0].value) && pages[0].value.length === counts.returnedCount
+    && Number.isSafeInteger(counts.totalCount) && counts.totalCount >= counts.returnedCount
+    && counts.recordCount === counts.totalCount
+    ? { output: pages[0].output, totalCount: counts.totalCount } : undefined
 
   const inlineValues: Record<string, unknown> = {}
   let materialized: unknown
@@ -2485,9 +2497,10 @@ const adaptExecutionResult = async <TResult>(
     const resolvedFields = boundedOutput?.name === output.name ? boundedOutput.fields : fields
     const resolvedOrdering = output.resolveOrdering ? ordering : ordering || output.ordering
     const prepared = prepareMaterializedValue(value, output, resolvedFields, label, resolvedOrdering)
+    const metric = output.resolveMetric?.(execution.data)
     if (prepared) {
       if (materialized) throw createSelectionError(toolId, output.name)
-      materialized = prepared
+      materialized = metric ? { ...prepared, metric } : prepared
       return
     }
     if (output.kind === 'artifact') {
@@ -2497,10 +2510,12 @@ const adaptExecutionResult = async <TResult>(
     inlineValues[slot] = value
     const state: AiClientToolContractOutputState = {
       name: output.name,
+      ...(metric ? { metric } : {}),
       ...(label ? { label } : {}),
       path: outputSlotPath(index),
       ...(Array.isArray(value) ? { recordCount: value.length } : {}),
-      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount } : {}),
+      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount }
+        : page?.output === output ? { totalCount: page.totalCount } : {}),
       complete: execution.complete,
       truncated: execution.truncated,
       ...(execution.requestSatisfied !== undefined ? { requestSatisfied: execution.requestSatisfied } : {}),
@@ -2521,7 +2536,6 @@ const adaptExecutionResult = async <TResult>(
   // Only remove the identical inline page, never separately authored candidates or previews.
   let summary = execution.summary
   if (summary && !execution.complete && !materialized && selected.every(({ output }) => output.audience === 'model-evidence')) {
-    const pages = selected.filter(({ output }) => output.kind === 'recordSet')
     summary = Object.fromEntries(Object.entries(summary).filter(([, item]) =>
       !Array.isArray(item) || !item.length || !pages.some(({ value }) => value === item)))
   }

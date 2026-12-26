@@ -1203,7 +1203,7 @@
   "components.AiChat.homeAgent.tools.search.progressText": "利用可能な機能を検索中",
   "components.AiChat.homeAgent.tools.search.description": "キーワードで、現在のアカウントが参照できるメニュー、機能、モジュール登録済みの機能を検索します。",
   "components.AiChat.homeAgent.tools.search.keyword": "検索キーワード。名前、説明、メニューコード、ルート、機能IDに一致します。",
-  "components.AiChat.homeAgent.tools.search.kind": "機能の種類。menu、feature、agent、tool、guide から選択できます。空の場合はすべてを検索します。",
+  "components.AiChat.homeAgent.tools.search.kind": "登録区分（メニュー menu、機能 feature、アシスタント agent、ツール tool、ガイド guide）に完全一致。省略すると全区分を検索します。",
   "components.AiChat.homeAgent.tools.search.category": "機能のカテゴリ。空の場合はカテゴリを限定しません。",
   "components.AiChat.homeAgent.tools.search.limit": "返す最大件数。デフォルトは20、最大は100です。",
   "components.AiChat.homeAgent.tools.openMenu.displayName": "ページを開く",

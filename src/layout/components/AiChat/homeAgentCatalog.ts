@@ -35,6 +35,7 @@ const compactContinuation = (value: unknown) => {
 
 export const compactHomeAgentCapability = (item: HomeAgentCapability) => {
   const menuAnchor = item.menuCode || item.routeName
+  const objectType = typeof item.metadata?.objectType === 'string' && item.metadata.objectType.trim()
   const link = menuAnchor && item.entry
     ? `#feature=${encodeURIComponent(item.id)}`
     : menuAnchor
@@ -53,6 +54,9 @@ export const compactHomeAgentCapability = (item: HomeAgentCapability) => {
     markdownLink: link ? `[${item.name}](${link})` : undefined,
     clientId: item.clientId,
     clientType: item.clientType,
+    ...(objectType && {
+      discovery: { tool: 'object_describe', arguments: { section: 'members', objectType } },
+    }),
     continuation: compactContinuation(item.metadata?.continuation),
   }
 }

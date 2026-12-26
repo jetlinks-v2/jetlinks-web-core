@@ -31,6 +31,8 @@ type GeneralAgentExtensionModule = {
 };
 
 export interface LoadHomeAgentCapabilityProvidersOptions {
+  /** Supplied by the host. Route arguments are not a menu grant. */
+  visibleMenus?: HomeAgentCapabilityContext['menus'];
   menuCode?: string;
   routeName?: string;
   path?: string;
@@ -61,10 +63,13 @@ export interface AgentProviderActivationManifest {
 export interface AgentCapabilityProviderResource {
   loader: HomeAgentCapabilityProviderLoader;
   activation: AgentProviderActivationManifest;
+  /** Also expose a general extension on home when its registered menu is available. */
+  includeInHome?: boolean;
 }
 
 interface DiscoveredProviderResource {
   modulePath: string;
+  includeInHome?: boolean;
   loader?: HomeAgentCapabilityProviderLoader;
   activation?: AgentProviderActivationManifest;
   legacy: boolean;
@@ -75,7 +80,7 @@ type ProviderResourceName = 'generalAgentExtensions' | 'homeAgentProviders';
 type ProviderScope = 'general' | 'home';
 
 const loadedModules = new Map<string, Array<() => void>>();
-const loadingModules = new Map<string, Promise<LoadHomeAgentCapabilityProvidersResult>>();
+const loadingModules = new Map<string, Promise<unknown>>();
 
 const normalizeText = (value: unknown) => String(value || '').trim();
 const isRecord = (value: unknown): value is Record<string, unknown> => (
@@ -158,6 +163,7 @@ const getProviderResources = (resourceName: ProviderResourceName): DiscoveredPro
         modulePath,
         loader,
         activation,
+        includeInHome: resourceName === 'generalAgentExtensions' && isRecord(resource) && resource.includeInHome === true,
         legacy: false,
         valid: !!loader && !!activation,
       });
@@ -226,13 +232,22 @@ const loadProviderModule = async (
   if (!loader) {
     throw new Error(`Provider loader is unavailable: ${modulePath}`);
   }
-  const module = await loader() as HomeAgentCapabilityProviderModule & GeneralAgentExtensionModule;
-  const unregisters = scope === 'general'
+  // Both routes and the host can request a module. Only the current load can register it.
+  const pending = loadingModules.get(scopedModulePath) || loader();
+  loadingModules.set(scopedModulePath, pending);
+  let module: HomeAgentCapabilityProviderModule & GeneralAgentExtensionModule;
+  try {
+    module = await pending as HomeAgentCapabilityProviderModule & GeneralAgentExtensionModule;
+    if (loadingModules.get(scopedModulePath) !== pending) return { loaded: false, modulePath };
+  } finally {
+    if (loadingModules.get(scopedModulePath) === pending) loadingModules.delete(scopedModulePath);
+  }
+  const unregisters = scope === 'general' || resource.includeInHome
     ? resolveGeneralAgentExtensions(module)
-      .map(extension => generalAgentExtensionRegistry.register(extension, scope))
+      .map(extension => generalAgentExtensionRegistry.register(extension, 'general', scope))
     : resolveHomeModuleProviders(module)
       .map(provider => homeAgentCapabilityRegistry.register(provider, scope));
-  const registrations = scope === 'home'
+  const registrations = scope === 'home' && !resource.includeInHome
     ? module.registerHomeAgentProvider?.()
     : undefined;
   if (registrations) {
@@ -246,28 +261,32 @@ const loadProviderModule = async (
   };
 };
 
+const unloadProviderModule = (key: string) => {
+  loadingModules.delete(key);
+  const unregisters = loadedModules.get(key);
+  loadedModules.delete(key);
+  unregisters?.forEach(unregister => unregister());
+};
+
 const loadCapabilityProviders = async (
   resourceName: ProviderResourceName,
   scope: ProviderScope,
   options: LoadHomeAgentCapabilityProvidersOptions = {},
 ): Promise<LoadHomeAgentCapabilityProvidersResult> => {
   const resources = getProviderResources(resourceName);
+  if (scope === 'home' && options.visibleMenus) {
+    const owned = new Set(resources.map(resource => resource.modulePath));
+    for (const extension of getProviderResources('generalAgentExtensions')) {
+      if (!extension.includeInHome || owned.has(extension.modulePath)) continue;
+      if (options.visibleMenus.some(menu => matchesOptions(extension, {
+        menuCode: menu.code, routeName: menu.routeName, path: menu.path,
+      }))) resources.push(extension);
+      else unloadProviderModule(`home:${extension.modulePath}`);
+    }
+  }
   const rejectedResources = resources.filter(resource => !resource.valid);
   const matchedResources = resources.filter(resource => matchesOptions(resource, options));
-  const cacheKey = JSON.stringify({
-    scope,
-    resourceName,
-    menuCode: normalizeRouteKey(options.menuCode),
-    routeName: normalizeRouteKey(options.routeName),
-    path: normalizeRouteKey(options.path),
-    loadAll: !!options.loadAll,
-  });
-
-  if (loadingModules.has(cacheKey)) {
-    return loadingModules.get(cacheKey)!;
-  }
-
-  const promise = Promise.all(matchedResources.map(async (resource) => {
+  return Promise.all(matchedResources.map(async (resource) => {
     try {
       return {
         ...(await loadProviderModule(resource, scope)),
@@ -296,13 +315,7 @@ const loadCapabilityProviders = async (
         skipped: accepted.filter(item => !item.loaded).map(item => item.modulePath),
         rejected: Array.from(new Set(rejected)),
       };
-    })
-    .finally(() => {
-      loadingModules.delete(cacheKey);
     });
-
-  loadingModules.set(cacheKey, promise);
-  return promise;
 };
 
 export const loadHomeAgentCapabilityProviders = (
@@ -314,11 +327,9 @@ export const loadGeneralAgentExtensions = (
 ) => loadCapabilityProviders('generalAgentExtensions', 'general', options);
 
 const unloadCapabilityProviders = (scope: ProviderScope) => {
-  loadedModules.forEach((unregisters, key) => {
-    if (!key.startsWith(`${scope}:`)) return;
-    unregisters.forEach((unregister) => unregister());
-    loadedModules.delete(key);
-  });
+  for (const key of [...loadedModules.keys(), ...loadingModules.keys()]) {
+    if (key.startsWith(`${scope}:`)) unloadProviderModule(key);
+  }
 };
 
 export const unloadHomeAgentCapabilityProviders = () => unloadCapabilityProviders('home');
@@ -393,6 +404,7 @@ const createCapabilityLoaderTool = (
   owner: { module: 'jetlinks-web-core', group: 'home-agent' },
   execute: async (args, context) => {
     const result = await loadProviders({
+      visibleMenus: context.menus,
       menuCode: args.menuCode,
       routeName: args.routeName || context.currentRoute.name,
       path: args.path || context.currentRoute.path,
