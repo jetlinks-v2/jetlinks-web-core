@@ -16,7 +16,7 @@ function editedChoice(edit: MappingEdit) {
 }
 
 export function useObjectModelMapping(
-  props: { target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean },
+  props: { target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean; busy?: boolean },
   saved: () => void,
 ) {
   const { locale, t } = useI18n()
@@ -27,13 +27,14 @@ export function useObjectModelMapping(
 
   const data = shallowRef<MappingData>()
   const latest = shallowRef<MappingData>()
-  const changes = shallowReactive(new Map<string, MappingEdit>())
+  const changes = shallowReactive(new Map<string, (MappingEdit & { detail?: string }) | null>())
   const savedNames = shallowReactive(new Map<string, string>())
   const catalogs = shallowReactive<Partial<Record<MappingKind, Catalog>>>({})
   const existing = shallowReactive<Partial<Record<MappingKind, Catalog>>>({})
   const loading = ref(false)
   const saving = ref(false)
-  const failure = ref<'read' | 'saveFailed' | 'source' | 'conflict' | 'changed'>()
+  const failure = ref<'read' | 'saveFailed' | 'source' | 'conflict' | 'compareFailed' | 'changed'>()
+  const needsComparison = computed(() => failure.value === 'conflict' || failure.value === 'compareFailed')
   const refresh = ref(0)
   const reviewing = ref(false)
   const expanded = ref(false)
@@ -44,6 +45,30 @@ export function useObjectModelMapping(
     return readMapping(props.request, props.target, typeId, signal, revision)
   }
 
+  // 回显不阻塞编辑。切换修订后，旧请求不能覆盖新的来源。
+  function showSources(result: MappingData, scope: AbortSignal) {
+    const source = props.target.source
+    const saved = savedMappingCatalogs(props.request, result.binding, source, result.sources, scope)
+    savedNames.clear()
+    for (const kind of mappingKinds) {
+      if (!result.members.some(item => item.ref.kind === kind)) continue
+      if (catalogs[kind] === existing[kind]) delete catalogs[kind]
+      delete existing[kind]
+      if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
+        catalogs[kind] ??= { source, members: result.sources }
+      }
+      void saved(kind).then(catalog => {
+        if (scope.aborted || !catalog || (latest.value ?? data.value) !== result) return
+        if (catalog instanceof Map) {
+          for (const [key, name] of catalog) if (name) savedNames.set(key, name)
+          return
+        }
+        existing[kind] = catalog
+        catalogs[kind] ??= catalog
+      }).catch(() => { /* 不可见的来源只显示已设置。 */ })
+    }
+  }
+
   watch([type, () => props.target, () => props.request, () => props.readonly, refresh], async (_, __, cleanup) => {
     const controller = new AbortController()
     cleanup(() => controller.abort())
@@ -51,7 +76,6 @@ export function useObjectModelMapping(
     data.value = latest.value = failure.value = undefined
     saving.value = loading.value = reviewing.value = expanded.value = false
     changes.clear()
-    savedNames.clear()
     for (const kind of mappingKinds) catalogs[kind] = existing[kind] = undefined
     if (!type.value || !props.types.some(item => item.id === type.value)) return
     loading.value = true
@@ -59,24 +83,7 @@ export function useObjectModelMapping(
       const result = await read(type.value, signal)
       if (controller.signal.aborted) return
       data.value = result
-      const source = props.target.source
-      const saved = savedMappingCatalogs(props.request, result.binding, source, result.sources, signal)
-      for (const kind of mappingKinds) {
-        if (!result.members.some(item => item.ref.kind === kind)) continue
-        if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
-          catalogs[kind] = existing[kind] = { source, members: result.sources }
-        }
-        // 展示补充信息不阻塞配置，也不能覆盖用户刚选择的设备。
-        void saved(kind).then(catalog => {
-          if (controller.signal.aborted || !catalog) return
-          if (catalog instanceof Map) {
-            for (const [key, name] of catalog) if (name) savedNames.set(key, name)
-            return
-          }
-          existing[kind] = catalog
-          catalogs[kind] ??= catalog
-        }).catch(() => { /* 不可见的来源只显示已设置。 */ })
-      }
+      showSources(result, controller.signal)
     } catch {
       if (!controller.signal.aborted) failure.value = 'read'
     } finally {
@@ -94,6 +101,16 @@ export function useObjectModelMapping(
       const known = [...Object.values(catalogs), ...Object.values(existing)].find(c => c?.source.type === source.type && c.source.id === source.id)
       const catalog = { source, members: known?.members ?? await readMappingSources(props.request, source, scope) }
       if (scope.aborted) return
+      // 仅在关系明确支持时共用监测候选，保留独立的来源、草稿和已有映射。
+      if (kind !== 'action') {
+        const sibling = kind === 'property' ? 'event' : 'property'
+        const other = groups.value.find(group => group.kind === sibling)
+        if (source.mappingKinds?.includes(sibling) && other
+          && (!other.source || other.source === props.target.source)
+          && other.rows.every(row => !row.active && !row.direct && !row.changed)) {
+          catalogs[sibling] = catalog
+        }
+      }
       catalogs[kind] = catalog
       if (failure.value === 'source') failure.value = undefined
     } catch {
@@ -104,27 +121,41 @@ export function useObjectModelMapping(
   }
 
   const name = (item: MappingMember) => valueFieldName(item.metadata, locale.value, item.name)
+  function labelsFor(items: MappingMember[]) {
+    const labels = items.map(name)
+    const counts = new Map<string, number>()
+    for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
+    return items.map((item, i) => {
+      const name = labels[i]
+      if (counts.get(name) === 1) return { item, name, label: name }
+      const detail = [item.ref.providerId, item.ref.id].join(' · ')
+      return { item, name, label: [name, detail].join(' · '), detail }
+    })
+  }
+
+  function sourceLabels(catalog: Catalog | undefined, kind: MappingKind) {
+    return labelsFor(catalog?.members.filter(item => item.ref.kind === kind) ?? [])
+  }
+
   function group(kind: MappingKind) {
     const { binding, members } = data.value!
     const catalog = catalogs[kind]
-    const rows = members.filter(member => member.ref.kind === kind).map(member => {
+    const saved = existing[kind]
+    const candidates = sourceLabels(catalog, kind)
+    const savedItems = saved === catalog ? candidates : sourceLabels(saved, kind)
+    const targets = members.filter(member => member.ref.kind === kind)
+    const rows = labelsFor(targets).map(({ item: member, label }) => {
       const key = memberKey(member)
       const direct = mappedMember(binding.members, member)
       const active = binding.effectiveMembers ? mappedMember(binding.effectiveMembers, member) : direct?.inactive ? undefined : direct
       const edit = changes.get(key)
-      const compatible = catalog?.members.filter(candidate => matchesMember(member, candidate)) ?? []
-      const labels = compatible.map(name)
-      const names = new Set<string>()
-      const duplicates = new Set<string>()
-      for (const label of labels) {
-        if (names.has(label)) duplicates.add(label)
-        names.add(label)
-      }
-      const options = compatible.map((item, index) => ({
-        value: memberKey(item), item, label: labels[index],
-        description: !duplicates.has(labels[index]) ? undefined
-          : [item.sourceName, item.ref.id].filter(Boolean).join(' · '),
-      }))
+      const options = candidates
+        .filter(({ item }) => matchesMember(member, item))
+        .map(({ item, name, label, detail }) => ({
+          value: memberKey(item), item, name, label,
+          description: [detail, kind === 'event' && item.ref.id !== member.ref.id
+            ? t('components.ObjectModelMapping.checkEvent') : undefined].filter(Boolean).join(' · '),
+        }))
       const changed = edit !== undefined
       const selection = changed ? editedChoice(edit) : active
       const findOption = (choice: typeof selection) => catalog && choice
@@ -135,20 +166,25 @@ export function useObjectModelMapping(
       const next = latest.value?.binding
       const previous = next && mappedMember(next.members, member)
       const conflict = !!next && changed && !sameMappingSource(direct, previous) && !sameMappingSource(previous, selection)
-      const latestName = previous?.inactive ? t('components.ObjectModelMapping.inactive')
-        : findOption(previous)?.label ?? t(previous ? 'components.ObjectModelMapping.other' : 'components.ObjectModelMapping.unset')
-      const saved = existing[kind]
-      const original = active && saved?.members.find(item => sameMappingSource(active, mappingChoice(saved.source, item)))
-      const source = active?.source
-      const savedName = source && savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
-      const current = edit ? [edit.source.name || edit.source.id, name(edit.member)].join(' · ')
+
+      function describe(mapping: ReturnType<typeof mappedMember>, fallback: 'connected' | 'other') {
+        if (!mapping) return
+        if (mapping.inactive) return t('components.ObjectModelMapping.inactive')
+        const match = saved && savedItems.find(({ item }) => sameMappingSource(mapping, mappingChoice(saved.source, item)))
+        if (match) return [saved.source.name, match.label].join(' · ')
+        const source = mapping.source
+        return savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
+          ?? findOption(mapping)?.label ?? t('components.ObjectModelMapping.' + fallback)
+      }
+      const latestName = describe(previous, 'other') ?? t('components.ObjectModelMapping.unset')
+      const current = edit ? [edit.source.name || edit.source.id, name(edit.member), edit.detail].filter(Boolean).join(' · ')
         : edit === null ? t('components.ObjectModelMapping.removing')
-          : original ? [saved?.source.name, name(original)].join(' · ')
-            : active ? savedName ?? t('components.ObjectModelMapping.connected')
-              : direct?.inactive ? t('components.ObjectModelMapping.inactive') : undefined
+          : describe(active ?? (direct?.inactive ? direct : undefined), 'connected')
       const unit = 'valueType' in member.metadata ? member.metadata.valueType?.unit : undefined
-      return { member, key, label: name(member), unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
-        canRestore: !!binding.productBindingId, single: kind !== 'action' && !active && !changed && options.length === 1 }
+      const single = kind !== 'action' && !direct && !active && !changed && options.length === 1
+        && options[0].item.ref.id === member.ref.id
+      return { member, key, label, unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
+        canRestore: !!binding.productBindingId, single, otherSource: !!selection && !chosen }
     })
     return { kind, source: catalog?.source, rows }
   }
@@ -159,9 +195,13 @@ export function useObjectModelMapping(
   function choose(member: MappingMember, selected?: MappingMember) {
     const binding = data.value?.binding
     if (props.readonly || !binding || member.ref.kind === 'query' || saving.value || loading.value) return
-    const source = catalogs[member.ref.kind]?.source
-    if (selected && !source) return
-    const edit = selected && source ? { source, member: selected } : null
+    const catalog = catalogs[member.ref.kind]
+    if (selected && !catalog) return
+    const edit = selected && catalog ? {
+      source: catalog.source,
+      member: selected,
+      detail: sourceLabels(catalog, member.ref.kind).find(({ item }) => item === selected)?.detail,
+    } : null
     const prior = mappedMember(selected ? binding.effectiveMembers ?? binding.members : binding.members, member)
     if (sameMappingSource(prior, editedChoice(edit))) changes.delete(memberKey(member))
     else changes.set(memberKey(member), edit)
@@ -183,8 +223,9 @@ export function useObjectModelMapping(
         return
       }
       latest.value = next
+      showSources(next, scope)
     } catch {
-      if (!scope.aborted) failure.value = 'conflict'
+      if (!scope.aborted) failure.value = 'compareFailed'
     } finally {
       if (!scope.aborted) loading.value = false
     }
@@ -205,8 +246,8 @@ export function useObjectModelMapping(
   }
 
   async function submit() {
-    if (props.readonly || !data.value || saving.value || loading.value || !changes.size || latest.value
-      || failure.value === 'conflict' || failure.value === 'changed') return
+    if (props.readonly || props.busy || !data.value || saving.value || loading.value || !changes.size || latest.value
+      || needsComparison.value || failure.value === 'changed') return
     if (controls.value.length && !reviewing.value) {
       reviewing.value = true
       return
@@ -230,5 +271,5 @@ export function useObjectModelMapping(
     }
   }
   return { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing,
-    loading, saving, failure, refresh, submit, latest, conflicts, compare, resolveConflict }
+    loading, saving, failure, needsComparison, refresh, submit, latest, conflicts, compare, resolveConflict }
 }

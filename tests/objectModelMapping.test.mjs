@@ -215,6 +215,8 @@ test('event-only models use a compatible notification from an eligible relation 
   await state.chooseSource('event', { ...gateway, relationId: 'observes', mappingKinds: ['property', 'event'] })
   const [row] = state.groups.value[0].rows
   assert.deepEqual(row.options.map(item => item.label), ['Alarm'])
+  assert.equal(row.single, false)
+  assert.equal(row.options[0].description, 'components.ObjectModelMapping.checkEvent')
   assert.equal(writes.length, 0)
   state.choose(row.member, row.options[0].item)
   await state.submit()
@@ -266,6 +268,65 @@ test('legacy events reopen beside same-id readings and controls without sharing 
   assert.equal(writes.length, 1)
 })
 
+test('an explicit monitoring source is shared once without selecting events or replacing drafts', async t => {
+  const { state, stored, props, writes } = await editor(t)
+  const enter = { id: 'enter', name: 'Entered', valueType: { type: 'boolean' } }
+  const model = { ...(await props.request.get('/_model')).result, events: [enter, { ...enter, id: 'exit', name: 'Exited' }] }
+  const loads = []
+  props.target = { subject: props.target.subject }
+  props.request = { ...props.request,
+    get: async path => ({ status: 200, result: path.endsWith('/_model') ? model : stored }),
+    models: async (_, id) => {
+      loads.push(id)
+      return [{ providerId: 'native', metadata: { ...model, events: [enter] } }]
+    },
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  const monitor = { ...gateway, name: 'Monitor A', relationId: 'observes', mappingKinds: ['property', 'event'] }
+  await state.chooseSource('property', monitor)
+  const [readings, events, controls] = state.groups.value
+  assert.deepEqual(loads, [gateway.id])
+  assert.equal(events.source, monitor)
+  assert.equal(controls.source, undefined)
+  assert.deepEqual(events.rows.map(row => row.single), [true, false])
+  assert.equal(state.changes.size, 0)
+  for (const { rows: [row] } of [readings, events]) state.choose(row.member, row.options[0].item)
+  await state.chooseSource('event', { ...monitor, id: 'other', name: 'Monitor B' })
+  assert.equal(state.groups.value[0].source, monitor)
+  const [row] = state.groups.value[1].rows
+  assert.equal(row.chosen, undefined)
+  assert.equal(row.current, 'Monitor A · Entered')
+  state.choose(row.member, row.options[0].item)
+  props.busy = true
+  await state.submit()
+  assert.equal(writes.length, 0)
+  props.busy = false
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members.map(({ source }) => [source.kind, source.objectId]),
+    [['property', gateway.id], ['event', 'other']])
+})
+
+test('a conflicting revision resolves the new source name and keeps it when the draft is discarded', async t => {
+  const { state, status, props, stored, writes } = await editor(t)
+  const row = state.groups.value[0].rows[0]
+  state.choose(row.member, row.options[0].item)
+  status(409)
+  await state.submit()
+  const [choice] = writes[0].binding.members
+  stored.revision++
+  stored.members = stored.effectiveMembers = [{ ...choice, source: { ...choice.source, objectId: 'other' } }]
+  const models = props.request.models
+  props.request.models = () => models('device', gateway.id)
+  await state.compare()
+  await new Promise(resolve => setImmediate(resolve))
+  const latest = 'Saved device · ' + row.options[0].label
+  assert.equal(state.conflicts.value[0].latestName, latest)
+  state.resolveConflict(false)
+  assert.equal(state.groups.value[0].rows[0].current, latest)
+  assert.equal(state.changes.size, 0)
+  assert.equal(writes.length, 1)
+})
+
 test('different devices and same-name members share one revision and require review for changed controls', async t => {
   const { state, writes, saved } = await editor(t)
   const reading = state.groups.value[0].rows[0]
@@ -303,6 +364,8 @@ test('save failure and revision conflict preserve choices until explicit review 
   stored.effectiveMembers = stored.members
   await state.compare()
   assert.equal(state.conflicts.value.length, 1)
+  assert.ok(state.conflicts.value[0].latestName.endsWith(row.options[1].label))
+  assert.ok(state.conflicts.value[0].current.endsWith(row.options[0].label))
   state.resolveConflict(true)
   status(200)
   await state.submit()

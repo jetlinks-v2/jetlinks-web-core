@@ -1,6 +1,6 @@
 <template>
-  <a-modal open centered class="jl-modal--plain" :width="764" :closable="!saving" :mask-closable="false"
-    :keyboard="!saving && !picking" @cancel="close">
+  <a-modal open centered class="jl-modal--plain" :width="764" :closable="!locked" :mask-closable="false"
+    :keyboard="!locked && !picking" @cancel="close">
     <template #title>
       <div class="mapping-heading">
         <slot name="icon" />
@@ -37,39 +37,42 @@
       </section>
       <template v-else>
         <a-select v-if="types.length > 1" v-model:value="type" class="type-select" :options="types"
-          :disabled="saving || changes.size > 0" :field-names="{ label: 'name', value: 'id' }"
+          :disabled="locked || changes.size > 0" :field-names="{ label: 'name', value: 'id' }"
           :placeholder="t('chooseType')" :aria-label="t('chooseType')" />
         <a-alert v-if="failure" type="error" show-icon :message="t(failure)">
           <template #action>
-            <a-button v-if="failure === 'conflict'" type="link" :loading="loading" @click="compare">{{ t('compare') }}</a-button>
+            <a-button v-if="needsComparison" type="link" :loading="loading" @click="compare">{{ t('compare') }}</a-button>
             <a-button v-else-if="failure === 'read'" type="link" @click="refresh++">{{ t('retry') }}</a-button>
           </template>
         </a-alert>
         <a-alert v-if="data?.preview" type="info" show-icon :message="t('newItems')" />
-        <a-spin :spinning="loading">
+        <a-spin :spinning="loading || busy">
           <a-empty v-if="data && !groups.length" :description="t('empty')" />
           <a-form v-else-if="data" :disabled="blocked" @submit.prevent>
             <section v-for="group in groups" :key="group.kind">
               <div class="mapping-group">
                 <h3>{{ t(group.kind) }} <a-tag v-if="group.kind === 'action' && !readonly">{{ t('optional') }}</a-tag></h3>
-                <span v-if="readonly" class="mapping-context">{{ group.source?.name }}</span>
-                <a-button v-else-if="group.kind === 'action' && !showControls" size="small" @click="expanded = true">
-                  {{ t('setControls') }}
-                </a-button>
-                <slot v-else name="source" :kind="group.kind" :source="group.source" :disabled="blocked"
-                  :select="(source: MappingSourceReference) => chooseSource(group.kind, source)">
-                  <span class="mapping-context">{{ group.source?.name }}</span>
-                </slot>
+                <template v-if="!readonly">
+                  <a-button v-if="group.kind === 'action' && !showControls" size="small" @click="expanded = true">
+                    {{ t('setControls') }}
+                  </a-button>
+                  <slot v-else name="source" :kind="group.kind" :source="group.source" :disabled="blocked"
+                    :select="(source: MappingSourceReference) => chooseSource(group.kind, source)">
+                    <span class="mapping-context">{{ group.source?.name }}</span>
+                  </slot>
+                </template>
               </div>
               <p v-if="group.kind === 'action' && !showControls">{{ t(readonly ? 'unset' : 'optionalHint') }}</p>
-              <p v-else-if="!readonly && !group.source && group.rows.every(row => !row.active && !row.direct && !row.changed)">
-                {{ t('noSource') }}
-              </p>
               <template v-else>
                 <div v-for="row in group.rows" :key="row.key" class="mapping-row">
-                  <div>{{ row.label }} <small v-if="row.unit">{{ units.format(row.unit) }}</small></div>
+                  <div>
+                    {{ row.label }} <small v-if="row.unit">{{ units.format(row.unit) }}</small>
+                    <div v-if="!readonly && row.current && !row.chosen && row.options.length" class="mapping-context">
+                      {{ row.otherSource ? t('currentSource', { value: row.current }) : row.current }}
+                    </div>
+                  </div>
                   <div v-if="readonly" class="mapping-field">
-                    <span>{{ row.chosen?.label || row.current || t('unset') }}</span>
+                    <span>{{ row.current || row.chosen?.label || t('unset') }}</span>
                     <a-tag v-if="row.inherited">{{ t('default') }}</a-tag>
                   </div>
                   <div v-else class="mapping-field">
@@ -77,16 +80,16 @@
                       @click="choose(row.member, row.options[0].item)">
                       <span>{{ row.options[0].label }}</span><span>＋ {{ t('use') }}</span>
                     </button>
-                    <a-select v-else-if="row.options.length" show-search option-filter-prop="label"
+                    <a-select v-else-if="row.options.length" show-search option-filter-prop="label" option-label-prop="label"
                       :aria-label="row.label" :value="row.chosen?.value" :disabled="blocked"
-                      :placeholder="row.current || t(placeholders[group.kind])"
+                      :placeholder="t(placeholders[group.kind])"
                       @dropdown-visible-change="picking = $event" @keydown.esc.stop
                       @change="pick(row, $event)">
                       <a-select-option v-for="option in row.options" :key="option.value" :value="option.value" :label="option.label">
-                        <SelectOption :label="option.label" :description="option.description" />
+                        <SelectOption :label="option.name" :description="option.description" />
                       </a-select-option>
                     </a-select>
-                    <span v-else class="mapping-context">{{ row.current || t(group.source ? 'noMatch' : 'noSource') }}</span>
+                    <span v-else class="mapping-context">{{ row.current || t(group.source ? 'noMatch' : 'unset') }}</span>
                     <a-tag v-if="row.inherited">{{ t('default') }}</a-tag>
                     <a-button v-if="row.changed" :aria-label="row.label + ' · ' + t('undo')"
                       type="link" size="small" @click="changes.delete(row.key)">
@@ -107,9 +110,9 @@
     <template #footer>
       <div class="mapping-footer">
         <span class="mapping-context">{{ changes.size ? t('pending', { count: changes.size }) : '' }}</span>
-        <a-button v-if="readonly" @click="close">{{ t('close') }}</a-button>
+        <a-button v-if="readonly" :disabled="locked" @click="close">{{ t('close') }}</a-button>
         <a-space v-else-if="discard">
-          <a-button @click="emit('close')">{{ t('discard') }}</a-button>
+          <a-button :disabled="locked" @click="!locked && emit('close')">{{ t('discard') }}</a-button>
           <a-button type="primary" @click="discard = false">{{ t('continue') }}</a-button>
         </a-space>
         <a-space v-else-if="latest">
@@ -117,7 +120,7 @@
           <a-button type="primary" @click="resolveConflict(true)">{{ t('keep') }}</a-button>
         </a-space>
         <a-space v-else>
-          <a-button :disabled="saving" @click="close">{{ t(reviewing ? 'back' : 'cancel') }}</a-button>
+          <a-button :disabled="locked" @click="close">{{ t(reviewing ? 'back' : 'cancel') }}</a-button>
           <a-button type="primary" :loading="saving" :disabled="!changes.size || blocked" @click="submit">
             {{ t(reviewing ? 'confirm' : controls.length ? 'reviewSave' : 'save') }}
           </a-button>
@@ -135,12 +138,12 @@ import SelectOption from '../SelectOption/index.vue'
 import type { MappingSourceReference, MappingTarget, MappingType, MappingRequest } from '../../object-capability/modelMapping'
 import { useObjectModelMapping } from '../../object-capability/useObjectModelMapping'
 
-const props = defineProps<{ target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean }>()
+const props = defineProps<{ target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean; busy?: boolean }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
 const placeholders = { property: 'chooseReading', event: 'chooseEvent', action: 'chooseControl' }
 const { t: translate } = useI18n()
 const t = (key: string, values = {}) => translate('components.ObjectModelMapping.' + key, values)
-const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure,
+const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure, needsComparison,
   refresh, submit, latest, conflicts, compare, resolveConflict } = useObjectModelMapping(props, () => emit('saved'))
 const units = useValueUnits()
 watch(() => groups.value.some(group => group.rows.some(row => row.unit)), hasUnit => {
@@ -149,7 +152,8 @@ watch(() => groups.value.some(group => group.rows.some(row => row.unit)), hasUni
 
 const showControls = computed(() => expanded.value || groups.value.some(group =>
   group.kind === 'action' && group.rows.some(row => row.active || row.direct || row.changed)))
-const blocked = computed(() => props.readonly || saving.value || loading.value || failure.value === 'conflict' || failure.value === 'changed')
+const locked = computed(() => saving.value || props.busy)
+const blocked = computed(() => props.readonly || locked.value || loading.value || needsComparison.value || failure.value === 'changed')
 const discard = ref(false)
 const picking = ref(false)
 
@@ -159,7 +163,7 @@ function pick(row: (typeof groups.value)[number]['rows'][number], value: unknown
 }
 
 function close() {
-  if (saving.value) return
+  if (locked.value) return
   if (reviewing.value) reviewing.value = false
   else if (discard.value) discard.value = false
   else if (changes.size) discard.value = true
