@@ -342,15 +342,12 @@ test('production SFC, styles and fixture compile with wrap-safe layouts', () => 
 })
 
 test('components entry exposes the session viewer and device option type', () => {
-  // 仅解析公开入口及其转导链，避免加载整个应用的依赖。
-  const files = ['../index.ts', '../business/index.ts', 'index.ts', 'types.ts'].map(file => resolve(root, file))
-  const program = ts.createProgram(files, { noResolve: true, noLib: true, types: [], moduleResolution: ts.ModuleResolutionKind.Bundler })
-  const checker = program.getTypeChecker()
-  const entry = checker.getSymbolAtLocation(program.getSourceFile(files[0]))
-  const members = checker.getExportsOfModule(entry)
-  const viewer = members.find(symbol => symbol.name === 'DeviceSessionViewer')
-  const option = members.find(symbol => symbol.name === 'DeviceSessionDeviceOption')
-  assert.ok(viewer && checker.getAliasedSymbol(viewer).valueDeclaration, 'DeviceSessionViewer')
-  assert.ok(!viewer.declarations.some(ts.isTypeOnlyExportDeclaration), 'DeviceSessionViewer must be usable at runtime')
-  assert.ok(option && (checker.getAliasedSymbol(option).flags & ts.SymbolFlags.Type), 'DeviceSessionDeviceOption')
+  const file = resolve(import.meta.dirname, 'runtimeDeviceSessions.type-test.ts')
+  const program = ts.createProgram([file], {
+    noEmit: true, strict: true, types: [],
+    target: ts.ScriptTarget.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  })
+  // 只检查调用方，公共入口的转导路径交给 TypeScript 解析。
+  const diagnostics = ts.getPreEmitDiagnostics(program, program.getSourceFile(file))
+  assert.deepEqual(diagnostics.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), [])
 })
