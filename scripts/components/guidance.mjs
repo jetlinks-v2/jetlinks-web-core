@@ -79,6 +79,11 @@ DesignerPreview|通过模块资源注册表启动设计器预览|普通图表用
 DetailIdentifier|呈现详情对象标识与补充槽|普通元信息用 DetailMetaItem
 DetailHeader|承载单对象标题、返回、状态与操作|集合页用 PageHeader
 DetailMetaItem|按属性语义展示详情头的一项信息|大块属性表用 KvGrid
+DetailWorkspace|承载标准独立详情页的单返回、四态恢复、骨架、页签与未保存离开守卫|轻量只读侧滑查看用 JlDrawerShell|保留|统一方案 A 顶栏摘要加连续页签工作区，子页签通过 useRegisterDetailLeaveGuard 注册未保存拦截
+DetailWorkspaceSkeleton|按详情页几何结构展示零跳动加载骨架|局部单行占位用 SkeletonText，工作台路由骨架用 PageRouteSkeleton|保留|可同时作为路由 routeLoadingComponent、Suspense fallback 与首屏接口加载态
+DetailActionMenu|呈现详情页头部的纯白浮层溢出管理菜单与权限操作|表格行尾操作用 TableActions|保留|内置 PermissionButton 禁用保留、禁用原因提示、危险项分隔线与 popConfirm 确认
+DetailTabErrorFallback|承载详情异步子页签加载失败时的错误提示与重试入口|整页加载失败用 DetailWorkspace 的 error 态|保留|与 createDetailAsyncTab 配合避免异步分包异常静默白屏
+createDetailAsyncTab|包装详情异步子页签加载器并提供内置骨架与可重试错误回退|普通同步子组件直接静态导入|保留|返回异步宿主组件，重试时重建加载会话
 DocumentHelp|按帮助埋点、文档或正文打开帮助浮层|纯正文用 MarkdownPreview|保留|依赖帮助注册表和当前语言，远程正文统一清洗
 Echarts|按 option 管理图表渲染、尺寸和销毁|无需图形的数字用 MetricCards|保留|模板名 JEcharts。按需注册 library，处理 error 与 dispose
 Editable|在单字段展示与输入之间切换并发出变更|带远程保存与失败恢复用 InlineEditForm|重构
@@ -144,6 +149,8 @@ PageRouteView|协调路由视图、过渡与共享加载状态|业务页用 Full
 PanelCollapseButton|控制分栏折叠与展开|整套面板用 ResponsiveSplitter
 PanelResizeHandle|按尺寸限制拖动分隔条|常规分栏用 Splitter
 Player|按协议选择媒体播放器并公开播放控制|画布与仪表盘用 DashBoardCanvas|保留|视频、流和叠加绘制由播放 hooks 释放，接口由模块提供
+ProcessPhrase|共用句子中可编辑、可移除的词组，保留词组与连接词的断行关系|需要单独保存字段用 InlineEditForm
+ProcessEditor|按对象声明配置动作、条件分支及等待时限，确认后只更新宿主草稿|立即调用单个操作用 ObjectOperationPanel|保留|用 useProcessEditor 管理草稿，保存前先以 finishEditing 接收完整步骤，再以 validate 复核最新对象能力
 QuickFilterSidebar|把分组快捷项与 ConditionFilter 条件同步|自由组合条件用 ConditionFilter|拆分
 RegistryComponent|按 pageCode 与 code 合并本地注册项和插槽|远程模块加载用 RemoteComponent|保留|依赖路由、注册表和稳定 key，保留扩展顺序
 RelationSelector|选择关系起点、方向和关联对象|只选对象用 ObjectNavigator
@@ -202,12 +209,14 @@ ObjectDataView|按类型展示枚举、文件、地理位置和复合值|写入�
 ObjectInputValue|按对象字段协议编辑标量或复合值|只读用 ObjectDataView|重构|数组行编辑使用父级作用域插槽，保留嵌套路径与校验
 ObjectLinkView|呈现关联边及端点交互|单端点用 ObjectReferenceDisplay
 ObjectMemberValue|按成员展示扩展显示对象值|无成员上下文用 ObjectDataView
+ObjectModelMapping|为已应用的业务类型选择属性或动作来源，按修订保存或解除映射|查看对象模型用 ObjectModelView，执行动作用 ObjectOperationPanel
 ObjectModelView|按对象模型组织成员视图|编辑模型文档用 MetadataEditor
 ObjectOperationDialog|弹出当前对象的操作面板|页内执行用 ObjectOperationPanel
 ObjectOperationPanel|组合操作参数、执行状态和结果|独立参数编辑用 ObjectParameters
 ObjectOverview|按对象身份装载概览视图和扩展|已有条目只读展示用 ObjectReadingView
 ObjectParameters|收集并校验对象操作参数|普通表单用 FormRenderer
 ObjectReadingView|按视图布局展示已解析的对象内容|完整对象工作区用 ObjectOverview
+ObjectTargetPicker|从当前对象或固定对象选择直接目标或关联对象|只选单一引用用 ObjectReferenceSelect，已有起点只选关系用 RelationSelector
 ObjectReferenceDisplay|展示对象引用并按配置允许定位|编辑引用用 ObjectReferenceSelect
 ObjectReferenceSelect|编辑类型受限的对象引用|直接导航用 ObjectNavigator
 ObjectSelectOption|展示对象选择候选行|普通下拉行用 SelectOption
@@ -253,6 +262,10 @@ Pagination|承载 ProTable 内部分页与插槽|页面独立分页用 CorePagin
 
 // 未独立发布的子视图也逐项说明，避免把文件名或同名标签当成公开契约。
 export const internal = {
+  'ProcessEditor/StepList': '按层级展示并调整过程步骤，保留分支边界',
+  'ProcessEditor/ConditionSentence': '编辑对象属性判断、持续时长和等待上限',
+  'ProcessEditor/OperationSentence': '按成员展示声明呈现可逐词编辑的动作语句',
+  'ProcessEditor/OperationEditor': '在列表内编辑单步操作的目标、操作和参数',
   'base/EditTable/group': '组织编辑表格分组行',
   GroupLabel: '展示编辑分组标题和校验提示',
   'base/LocaleProvider/index': '提供该应用的组件语言包',

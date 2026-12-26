@@ -77,7 +77,7 @@ const createProjectContextAdapter = (
     void router.push({
       path: normalizeProjectRuntimePath(path),
       query: options?.query || {},
-    })
+    }).catch(() => undefined)
     return true
   },
   navigateToRoute: (routeName, options) => {
@@ -86,7 +86,7 @@ const createProjectContextAdapter = (
       name: routeName,
       params: options?.params || {},
       query: options?.query || {},
-    })
+    }).catch(() => undefined)
     return true
   },
 })

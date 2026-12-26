@@ -350,10 +350,10 @@ export const aggregateMenusToApps = (
             keptChildren.push(child)
           }
         })
-        if (keptChildren.length || !node.children.length) {
+        if (keptChildren.length) {
           ensureBucket(effective.code, effective).menus.push({
             ...node,
-            children: keptChildren.length ? keptChildren : undefined,
+            children: keptChildren,
           })
         }
       } else {

@@ -217,7 +217,8 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
   }
 
   const loadAuthorization = async (): Promise<CurrentAuthorization> => {
-    const response = await getMe_api({ applicationScope: false, hiddenError: true })
+    const options = { applicationScope: false, orgScope: false, hiddenError: true } as const
+    const response = await getMe_api(options)
     if (response.success === false || !Array.isArray(response.result?.dimensions)) {
       throw new Error('Current authorization query failed')
     }

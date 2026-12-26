@@ -9,6 +9,7 @@ function profile({ write = async () => ({ success: true }), read = async () => {
     setUserInfo(value) { this.userInfo = value }, getUserInfo: read,
   })
   const { useBasicProfile } = createDashboardLoader({
+    'vue-clipboard3': () => ({ toClipboard: async () => {} }),
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web/utils': { onlyMessage: (...notice) => notices.push(notice) },
     '@jetlinks-web-core/store/user': { useUserStore: () => user },

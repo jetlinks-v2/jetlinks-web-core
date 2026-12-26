@@ -1,3 +1,4 @@
+import type { AxiosResponseRewrite } from '@jetlinks-web/types'
 import { Request, request } from '@jetlinks-web/core'
 
 // 公共验证码接口用于登录前，不从入口路径推断租户。
@@ -62,20 +63,20 @@ export interface IdentityVerifyRequest {
 }
 
 /** 获取验证码配置（与登录一致，走 CaptchaController） */
-export const getVerifyCaptchaConfig = () =>
-  request.get<{ result: { enabled: boolean; type: string; types?: string[]; [key: string]: unknown } }>(
+export const getVerifyCaptchaConfig = (): Promise<AxiosResponseRewrite<{ enabled: boolean; type: string; types?: string[]; [key: string]: unknown }>> =>
+  request.get(
     '/authorize/captcha/config', {}, publicCaptchaRequestConfig
   )
 
 /** 获取验证码图片（与登录一致） */
-export const getVerifyCaptchaImage = (params?: { width?: number; height?: number }) =>
-  request.get<{ result: { base64: string; key: string } }>(
+export const getVerifyCaptchaImage = (params?: { width?: number; height?: number }): Promise<AxiosResponseRewrite<{ base64: string; key: string }>> =>
+  request.get(
     `/authorize/captcha/image?width=${params?.width ?? 130}&height=${params?.height ?? 40}`, {}, publicCaptchaRequestConfig
   )
 
 /** 验证码确认（VerifyController） */
-export const confirmCaptcha = (data: VerifyCaptchaRequest) =>
-  request.post<{ result: VerifyResultResponse }>('/verify/captcha/_confirm', data, captchaRequestConfig)
+export const confirmCaptcha = (data: VerifyCaptchaRequest): Promise<AxiosResponseRewrite<VerifyResultResponse>> =>
+  request.post('/verify/captcha/_confirm', data, captchaRequestConfig)
 
 const captchaRequestConfig = { ...publicCaptchaRequestConfig, withCredentials: true }
 
@@ -107,18 +108,18 @@ export const prevalidateAltchaCaptcha = (
 ) => postCaptchaRequest<AltchaCaptchaProof>(url, data, options)
 
 /** 身份校验：请求验证（发送短信/邮件等） */
-export const requestIdentityVerify = (identityId: string, data: { provider: string; identity: string; params?: Record<string, unknown> }) =>
-  request.post<{ result: { requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number } }>(
+export const requestIdentityVerify = (identityId: string, data: { provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
+  request.post(
     `/verify/identity/${identityId}/_request`,
     data, { projectContext: false }
   )
 
 /** 身份校验：确认 */
-export const confirmIdentityVerify = (data: IdentityVerifyRequest) =>
-  request.post<{ result: VerifyResultResponse }>('/verify/identity/_confirm', data, { projectContext: false })
+export const confirmIdentityVerify = (data: IdentityVerifyRequest): Promise<AxiosResponseRewrite<VerifyResultResponse>> =>
+  request.post('/verify/identity/_confirm', data, { projectContext: false })
 
 /** 获取当前用户已绑定的身份列表（用于身份校验选择） */
-export const getSelfIdentitiesForVerify = () =>
-  request.get<{ result: Array<{ id: string; userId: string; provider: string; identity: string }> }>(
+export const getSelfIdentitiesForVerify = (): Promise<AxiosResponseRewrite<Array<{ id: string; userId: string; provider: string; identity: string }>>> =>
+  request.get(
     '/user/identity/_me'
   )

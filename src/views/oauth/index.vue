@@ -110,9 +110,9 @@ type LoginParam = {
   verifyKey?: string;
 };
 
-const formModel = reactive({
-  username: undefined,
-  password: undefined,
+const formModel = reactive<LoginParam>({
+  username: '',
+  password: '',
   verifyCode: undefined
 })
 
@@ -160,10 +160,10 @@ const changeAccount = () => {
 
 const getLoginUser = async (data?: any) => {
   if (getToken()) { // 未登录
-    const res = await getMe_api()
+    const res = await getMe_api({ applicationScope: false, orgScope: false })
     console.log(params.value, data)
     if (res.success) {
-      userName.value = res.result?.user?.name
+      userName.value = res.result?.user?.name ?? '-'
       isLogin.value = true
       getApplication(data?.client_id || params.value.client_id)
       // if (data?.internal === 'true' || internal.value === 'true') { // 是否走oauth2
@@ -210,7 +210,7 @@ const RsaConfig = reactive<any>({
 })
 
 const doLogin = () => {
-  formRef.value.validate().then( async data => {
+  formRef.value.validate().then(async () => {
     const resq:any = await encryptionConfig()
       if(resq.status === 200){
           if(resq.result?.encrypt){
@@ -260,7 +260,7 @@ const initPage = async () => {
     redirectUrl = items.redirect_uri
   }
 
-  internal.value = item
+  internal.value = item ?? 'false'
   params.value = {
     ...items,
     redirect_uri: redirectUrl,

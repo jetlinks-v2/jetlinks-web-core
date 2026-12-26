@@ -1,7 +1,6 @@
 <template>
   <div class="code-login">
     <Form
-      ref="formRef"
       :model="formState"
       :rules="rules"
       layout="vertical"
@@ -85,7 +84,7 @@
           :loading="loading && !!formState.code"
           class="submit-button"
         >
-          {{ loading && !!formState.code ? t('Login.loggingIn') : t('Login.loginButton') }}
+          {{ loading && !!formState.code ? t('Login.loggingIn') : submitText || t('Login.loginButton') }}
         </Button>
       </FormItem>
     </Form>
@@ -93,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { Form, FormItem, Input, Button } from 'ant-design-vue'
 import type { Rule } from 'ant-design-vue/es/form'
 import i18n from '@jetlinks-web-core/locales'
@@ -101,6 +100,7 @@ import {
   resolveCodeLoginProvider,
   validateCodeIdentity,
   type CodeLoginProvider,
+  type CodeLoginValues,
   type CodeProviderAvailability,
 } from '../utils/identity'
 
@@ -109,6 +109,7 @@ const t = i18n.global.t
 const props = withDefaults(
   defineProps<{
     loading?: boolean
+    submitText?: string
     countdown?: number
     providers?: CodeProviderAvailability
     /** 兼容历史只传单一 type 的调用方。 */
@@ -123,11 +124,10 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  (e: 'submit', payload: { identity: string; code: string; provider: CodeLoginProvider }): void
+  (e: 'submit', payload: CodeLoginValues): void
   (e: 'sendCode', identity: string, provider: CodeLoginProvider): void
 }>()
 
-const formRef = ref()
 const formState = reactive({
   identity: '',
   code: '',
@@ -180,10 +180,10 @@ const resolveInvalidMessage = () => {
   return availability.value.mobile ? t('Login.mobileInvalid') : t('Login.emailInvalid')
 }
 
-const rules: Record<string, Rule[]> = {
+const rules = computed<Record<string, Rule[]>>(() => ({
   identity: [
     {
-      validator: (_rule: any, value: string) => {
+      validator: (_rule, value: string) => {
         const result = validateCodeIdentity(value, availability.value)
         if (result.valid) {
           return Promise.resolve()
@@ -194,7 +194,7 @@ const rules: Record<string, Rule[]> = {
     },
   ],
   code: [{ required: true, message: t('Login.verifyCodeRequired'), trigger: 'blur' }],
-}
+}))
 
 const handleSendCode = () => {
   const identity = formState.identity.trim()
@@ -219,122 +219,4 @@ const handleFinish = () => {
 }
 </script>
 
-<style scoped lang="less">
-.code-login {
-  .login-prefix-icon {
-    color: var(--shell-ink-muted, #8f959e);
-  }
-
-  .field-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.375rem;
-  }
-
-  .field-label {
-    color: var(--shell-ink-2, #4e5969);
-    font-size: 0.78125rem;
-    font-weight: 500;
-    line-height: 1.4;
-  }
-
-  .detected-provider-tag {
-    display: inline-flex;
-    align-items: center;
-    height: 1.375rem;
-    padding: 0 0.5rem;
-    border-radius: 0.375rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-
-    &.is-mobile {
-      background: var(--shell-status-success-bg, #e8ffea);
-      color: var(--shell-status-success-ink, #00803a);
-    }
-
-    &.is-email {
-      background: var(--shell-status-info-bg, #e8f3ff);
-      color: var(--shell-status-info-text, #0958d9);
-    }
-  }
-
-  .code-input-group {
-    display: flex;
-    align-items: stretch;
-    gap: 0.5rem;
-    width: 100%;
-  }
-
-  .code-input {
-    flex: 1 1 0;
-    min-width: 0;
-
-    :deep(input) {
-      font-family: 'SF Mono', Menlo, Consolas, ui-monospace, monospace;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.08em;
-
-      &::placeholder {
-        font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
-        letter-spacing: normal;
-      }
-    }
-  }
-
-  .code-btn {
-    flex: none;
-    min-width: 6.75rem;
-    height: 2.75rem !important;
-    padding: 0 0.875rem;
-    border: 0 !important;
-    border-radius: var(--shell-radius-inner, 0.75rem) !important;
-    background: var(--shell-control-bg, #f2f3f5) !important;
-    color: var(--shell-ink-1, #1f2329) !important;
-    font-size: 0.8125rem !important;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    box-shadow: none !important;
-    transition:
-      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-
-    &:hover:not(:disabled) {
-      background: var(--shell-control-hover, #e5e6eb) !important;
-    }
-
-    &:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    &:disabled {
-      background: var(--shell-btn-disabled-bg, #f2f3f5) !important;
-      color: var(--shell-btn-disabled-ink, #c9cdd4) !important;
-      cursor: not-allowed;
-    }
-  }
-
-  .submit-form-item {
-    margin-top: 0.25rem;
-    margin-bottom: 0;
-  }
-}
-
-@media (max-width: 48rem) {
-  .code-login {
-    .code-btn {
-      min-width: 6rem;
-      padding: 0 0.75rem;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .code-login .code-btn {
-    transition-duration: 0.01ms !important;
-  }
-}
-</style>
+<style scoped lang="less" src="./CodeLogin.less"></style>

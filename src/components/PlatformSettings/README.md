@@ -50,7 +50,7 @@ Logo 图片格式限制：`PlatformImageSetting.vue` 的 `logo` 分支在调用 
 
 实现入口：`runtime-ui/modules/saas-runtime-ui/index.ts` 使用 `createHiddenBasisFormFields(fields, shouldHide)` 注册条件隐藏；core 的 `fieldRegistry.ts` 在消费时解析条件，`PlatformSettingsFields.ts` 和 `src/hooks/usePlatformSettings.ts` 共用该结果，保持配置行、预览、校验和提交过滤一致。身份晚于配置加载时回显新开放字段的已保存值，身份失去编辑资格后再次提交会过滤这些字段；隐藏字段及未知配置继续原样保留。运营端、后端接口、菜单和登录认证不变。
 
-登录背景由 `src/utils/login-background.ts` 统一解析，供 `src/views/login/index.vue`、`PlatformLoginPreview.vue` 和上传缩略图复用。SaaS 超管配置的自定义背景在实际登录页生效；未配置及历史 `images/login/login.png` 占位图仍采用模块／SaaS 默认图，私有化保持原回退规则。
+登录背景由 `src/utils/login-background.ts` 统一解析，供 `src/views/login/index.vue`、`PlatformLoginPreview.vue` 和上传缩略图复用。登录页与预览通过返回值 `custom` 判断是否显示自定义背景。未配置背景或沿用 SaaS 历史占位图 `images/login/login.png` 时显示默认点阵背景。
 
 超管开放验证：core 中执行 `node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs tests/loginEntry.test.mjs`，46 项通过，覆盖实际 SaaS 注册、超管／项目负责人／项目管理员／普通账号／未加载身份、两种保存模式、身份晚加载及收回后的字段保护、备案必填与开关、背景保存失败重试，以及实际登录组件的自定义背景、旧默认图及备案显示。运行时工作区执行完整 `pnpm build --outDir /private/tmp/jetlinks-superadmin-appearance.sEtOG7/build` 通过（宿主 1 分 58 秒，包含 709 个播放器资源文件），保留既有资源路径、依赖及分块体积提示。全量 `pnpm exec vue-tsc --noEmit --pretty false -p jetlinks-web-core/tsconfig.json` 修改前后均为 513 条诊断，忽略行号后完全一致，无新增诊断；需修复既有类型问题后重跑。无独立 lint 脚本，Vue／样式编译随定向测试通过，变更文件差异空白检查通过。
 
@@ -70,9 +70,7 @@ Logo 图片格式限制：`PlatformImageSetting.vue` 的 `logo` 分支在调用 
 
 上传入口验证（2026-11-12）：core 中 `node --test tests/platformSettings.test.mjs tests/inlineEditForm.test.mjs` 的 23 项通过；运行时工作区执行 `node ../ui/scripts/check-ui-style.mjs --files jetlinks-web-core/src/components/PlatformSettings/PlatformImageSetting.vue jetlinks-web-core/src/components/PlatformSettings/PlatformImageTrigger.vue` 通过；`pnpm -F jetlinks-web-core build --outDir /private/tmp/jetlinks-basis-upload-build -- --module-name authentication-manager-ui` 通过（28.18 秒），保留既有 CSS 注释与大包提示。真实组件配合模拟接口完成设置页 / 初始化页 × 私有化 / SaaS × 1440 / 390px 共 8 组浏览器检查，确认两个按钮均为 48×48px、边框一致、padding 为 0、无“更换”文字、Logo 点击打开裁剪且取消不写入；另 4 组 ICO 上传检查覆盖保存失败重试与初始化仅更新草稿，只读入口不显示上传按钮。没有提交真实后端请求；真实环境上传持久化仍待联调。工作区无独立 lint 脚本，本次未重跑全量类型检查，需要时执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`。
 
-平台外观未配置登录背景时，预览沿用当前登录页的默认图规则：优先使用模块的 `--jet-login-bg-image`，私有化兜底 `public/images/login/login.png`，SaaS 兜底 `src/assets/login/login-bg.png`。可编辑背景字段时优先显示已配置的自定义图，SaaS 历史默认占位图按未配置处理；非超管仍隐藏背景字段。默认背景仅用于展示，不回填到配置草稿。
-
-登录预览与实际登录页共享 `src/views/login/components/LoginPageLayout.vue` 的左侧登录区、顶部品牌及语言入口、右侧背景和底部备案布局，并复用 `LoginPanelHeader`、`PasswordLogin` 的展示。预览按桌面登录页比例缩放，保留名称、Logo、背景和备案的定位事件；表单与语言操作不可交互，不挂载登录请求、验证码或 SSO 流程。真实登录页只迁移展示布局，认证行为保持原有入口。
+登录预览与实际登录页共享 `src/views/login/components/LoginPageLayout.vue` 的居中卡片、顶部品牌、语言入口、背景和底部备案布局，并复用 `LoginPanelHeader`、`PasswordLogin`。预览按桌面登录页比例缩放，保留名称、Logo、背景和备案的定位事件。表单与语言操作不可交互，不挂载登录请求、验证码或 SSO 流程。隐藏背景字段时预览使用默认点阵背景，默认背景不写入配置草稿。
 
 浏览器外框：`PlatformAppearancePreview.vue` 保留窗口控制点与活动页签，去掉 URL 地址栏所在的整行工具栏及站点地址读取，登录页与顶栏共用页面视口。左侧显示背景配置项时沿用 8:5；隐藏 `background` 时改为 12:5，即同宽下高度为原来的 2/3，预览卡片按内容高度显示。`PlatformLoginPreview.vue` 同步使用 1440×600 的紧凑画布，保留登录表单完整展示；仅未上传背景图时不缩短。名称和页签图标沿用草稿及字段定位；浏览器装饰不触发导航或配置写入。页签及顶栏的长名称省略显示，窄屏切换预览时保持窗口尺寸；真实登录页和保存契约保持原约定。
 

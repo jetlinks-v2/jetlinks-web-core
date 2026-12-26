@@ -77,7 +77,7 @@ The legacy public contract remains separate:
 | `--jet-theme-radius` | `12px` |
 | `--jet-theme-radius-lg` | `14px` |
 
-The Tailwind `--radius-jet*` mapping continues to point to those legacy tokens. Do not redirect `--r-1..4` to `--jet-theme-radius*`; doing so would turn a semantic scale migration into a site-wide radius change.
+The `--radius-jet*` `:root` compatibility mapping in `style.css` continues to point to those legacy tokens. Do not redirect `--r-1..4` to `--jet-theme-radius*`; doing so would turn a semantic scale migration into a site-wide radius change.
 
 ## Menu 与 Chrome 契约
 
@@ -146,9 +146,9 @@ The invalid name `--jet-theme-border-color` is not part of the compatibility lay
 | `--primary-color-hover` | Existing compatibility token written by `theme-color.ts`; keep until hover naming is confirmed. |
 | `--jet-theme-primary-3`, `--jet-theme-primary-4`, `--jet-theme-primary-5` | Keep as compatibility color scales until the full primary scale is defined. |
 | `--ink-5` | Low-frequency weak text or divider helper. Confirm the concrete semantic use before replacing. |
-| `--color-jet-*` | Tailwind `@theme` mapping layer. Do not treat as a primary migration target in this pass. |
-| `--radius-jet*` | Tailwind `@theme` mapping for the preserved `10/12/14px` legacy radius contract. Do not map it to `--r-1..4`. |
-| `--shadow-jet*` | Tailwind `@theme` mapping layer. Do not treat as a primary migration target in this pass. |
+| `--color-jet-*` | Legacy `:root` compatibility layer in `style.css` (formerly Tailwind `@theme`). Preserved for existing consumers; do not add new usages. |
+| `--radius-jet*` | Legacy `:root` compatibility layer for the preserved `10/12/14px` radius contract. Do not map it to `--r-1..4` or add new usages. |
+| `--shadow-jet*` | Legacy `:root` compatibility layer in `style.css` (formerly Tailwind `@theme`). Preserved for existing consumers; do not add new usages. |
 
 ## 后续实施规则
 
@@ -175,7 +175,7 @@ pnpm -F jetlinks-web-core build
 Compatibility aliases may be removed only when all of these conditions are met:
 
 1. `rg` finds no production, test, documentation, or downstream package consumer of the legacy name.
-2. Runtime theme writers, static fallbacks, Tailwind mappings, and published module examples all use the semantic name.
+2. Runtime theme writers, static fallbacks, `:root` compatibility mappings, and published module examples all use the semantic name.
 3. The removal is announced through the normal release/deprecation boundary; an unreleased in-branch implementation does not justify keeping a second alias direction.
 
 For `--jet-z-index-custom-drawer`, migrate the existing custom drawer consumer first, then remove the alias only after the repository and downstream package check is clean. The `--jet-theme-radius*` and `--radius-jet*` contracts are broader public compatibility layers and are not candidates for opportunistic removal in a menu-style task.

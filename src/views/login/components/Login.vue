@@ -11,37 +11,12 @@
       @toggle-wechat="openPrimaryWechat"
     />
 
-    <!-- 原生高频认证方式（密码 / 验证码）使用顶部分段胶囊切换；未开启验证码通道时自动隐藏。 -->
-    <div
+    <LoginModeTabs
       v-if="hasCodeLogin && activeMode !== 'wechat'"
-      class="login-mode-segmented"
-      :data-active-index="activeMode === 'code' ? '1' : '0'"
-      role="tablist"
-      :aria-label="t('Login.passwordTitle')"
-    >
-      <span class="login-mode-segmented__thumb" aria-hidden="true" />
-      <button
-        type="button"
-        role="tab"
-        class="login-mode-segmented__tab"
-        :class="{ 'is-active': activeMode === 'password' }"
-        :aria-selected="activeMode === 'password'"
-        @click="switchMode('password')"
-      >
-        {{ t('Login.passwordTab') }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="login-mode-segmented__tab"
-        :class="{ 'is-active': activeMode === 'code' }"
-        :aria-selected="activeMode === 'code'"
-        :aria-label="codeTabAriaLabel"
-        @click="switchMode('code')"
-      >
-        {{ codeTabLabel }}
-      </button>
-    </div>
+      :active-mode="activeMode"
+      :providers="codeProviders"
+      @change="switchMode"
+    />
 
     <div class="login-panel-body">
       <PasswordLogin
@@ -112,9 +87,10 @@ import { useSystemStore } from '@jetlinks-web-core/store/system'
 import { resolveSsoIcon } from '@jetlinks-web-core/utils/sso-icon'
 import { useLogin } from '../hooks/useLogin'
 import { useSsoLogin, type SsoBinding } from '../hooks/useSsoLogin'
-import type { CodeLoginProvider } from '../utils/identity'
+import type { CodeLoginProvider, CodeLoginValues, PasswordLoginValues } from '../utils/identity'
 import CodeLogin from './CodeLogin.vue'
 import LoginMethodActions from './LoginMethodActions.vue'
+import LoginModeTabs from './LoginModeTabs.vue'
 import LoginPanelHeader from './LoginPanelHeader.vue'
 import MobileWechatLogin from './MobileWechatLogin.vue'
 import PasswordLogin from './PasswordLogin.vue'
@@ -166,18 +142,6 @@ const isWechatScanBinding = (item: SsoBinding) =>
 const wechatBindings = computed(() => bindings.value.filter(isWechatScanBinding))
 const primaryWechatBinding = computed(() => wechatBindings.value[0] || null)
 const selectedWechatRecord = ref<SsoBinding | null>(null)
-
-const codeTabLabel = computed(() => {
-  if (showPhone.value && showEmail.value) return t('Login.codeTab')
-  if (showPhone.value) return t('Login.mobileTitle')
-  return t('Login.emailTitle')
-})
-
-const codeTabAriaLabel = computed(() => {
-  if (showPhone.value && !showEmail.value) return t('Login.mobileMethod')
-  if (showEmail.value && !showPhone.value) return t('Login.emailMethod')
-  return t('Login.codeTab')
-})
 
 const panelMeta = computed<Record<LoginMode, { title: string; description: string }>>(() => {
   const systemName = (systemStore.layout.title || '').trim() || 'JetLinks Cloud'
@@ -290,7 +254,7 @@ const onSendCode = (identity: string, provider: CodeLoginProvider) => {
   handleSendCode(provider)
 }
 
-const onCodeSubmit = (values: { identity: string; code: string; provider: CodeLoginProvider }) => {
+const onCodeSubmit = (values: CodeLoginValues) => {
   formData.identity = values.identity
   formData.code = values.code
   formData.type = values.provider
@@ -301,7 +265,7 @@ const onCodeSubmit = (values: { identity: string; code: string; provider: CodeLo
   }
 }
 
-const onPasswordSubmit = (values: any) => {
+const onPasswordSubmit = (values: PasswordLoginValues) => {
   formData.username = values.username
   formData.password = values.password
   formData.remember = values.remember

@@ -77,7 +77,7 @@ interface TransformTreeType<S>{
     title?: string
     key?: string
     children?: string
-    [key: string]: string
+    [key: string]: string | undefined
   },
   handleNode?: (item: S) => void
 }
@@ -94,8 +94,8 @@ export const transformTree = <T extends Record<string, any>, S extends T>(data: 
   function walk(node: T, sourcePath: string[] = []): S {
     const key = node[mapKey]
 
-    Object.keys(filedNames).forEach((targetKey: string) => {
-      (node as Record<string, any>)[targetKey] = node[filedNames[targetKey]]
+    Object.entries(filedNames).forEach(([targetKey, sourceKey]) => {
+      if (sourceKey !== undefined) Object.assign(node, { [targetKey]: node[sourceKey] })
     })
 
     if (isFunction(_options.handleNode)) {
@@ -107,7 +107,7 @@ export const transformTree = <T extends Record<string, any>, S extends T>(data: 
       (node[childrenKey] as S[]) = children.map((item: T) => walk(item, [...sourcePath, key ]))
     }
 
-    node.__sourcePath__ = sourcePath
+    Object.assign(node, { __sourcePath__: sourcePath })
 
     if (key) {
       nodeMap.set(key, omit(node, ['children']))

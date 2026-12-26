@@ -5,7 +5,7 @@
       viewBox="0 0 64 64"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      class="mx-auto mb-1 opacity-80 animate-bounce"
+      class="success-illustration"
   >
     <circle cx="32" cy="32" r="28" fill="#F0F9FF" />
     <path
@@ -31,3 +31,26 @@
     />
   </svg>
 </template>
+
+<style scoped lang="less">
+.success-illustration {
+  display: block;
+  margin-inline: auto;
+  margin-bottom: var(--space-1, 0.25rem);
+  opacity: 0.8;
+  animation: success-illustration-bounce 1s infinite;
+}
+
+@keyframes success-illustration-bounce {
+  0%,
+  100% {
+    transform: translateY(-25%);
+    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+  }
+
+  50% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+  }
+}
+</style>

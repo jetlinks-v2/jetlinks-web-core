@@ -36,13 +36,7 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
 </script>
 <style lang="less">
 .login-container {
-  input:-webkit-autofill,
-  input:-webkit-autofill:hover,
-  input:-webkit-autofill:focus,
-  input:-webkit-autofill:active {
-    -webkit-text-fill-color: var(--shell-ink-1, #1f2329) !important;
-    transition: background-color 5000s ease-in-out 0s;
-  }
+  --autofill-text: var(--shell-ink-1);
 
   * {
     -webkit-tap-highlight-color: transparent;

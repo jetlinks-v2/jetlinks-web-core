@@ -64,7 +64,7 @@ const {
 
 const navigate = (path: string) => {
   if (currentPath.value !== path) {
-    void router.push(path)
+    void router.push(path).catch(() => undefined)
   }
 }
 </script>

@@ -13,7 +13,12 @@
             >
                 <div class="upload-image-content" :style="props.style">
                     <template v-if="imageUrl">
-                        <img :src="getFileReadUrl(imageUrl)" width="100%" class="upload-image" />
+                        <img
+                            :referrerpolicy="props.imageSource === 'external' ? 'no-referrer' : undefined"
+                            :src="getFileReadUrl(imageUrl, props.imageSource)"
+                            width="100%"
+                            class="upload-image"
+                        />
                         <div class="upload-image-mask">{{ $t('Upload.index.805902-0') }}</div>
                     </template>
                     <template v-else>
@@ -58,7 +63,7 @@ import type { CSSProperties, PropType } from 'vue';
 import ImageCropper from './Cropper.vue';
 import { useI18n } from 'vue-i18n';
 import { uploadByRequest } from './utils'
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
 
 defineOptions({ name: 'JProUpload' })
 
@@ -70,6 +75,7 @@ type Emits = {
 };
 interface JUploadProps extends UploadProps {
     modelValue: string;
+    imageSource?: FileReadSource;
     disabled?: boolean;
     types?: string[];
     errorMessage?: string;
@@ -82,6 +88,10 @@ interface JUploadProps extends UploadProps {
 const emit = defineEmits<Emits>();
 
 const props: JUploadProps = defineProps({
+    imageSource: {
+        type: String as PropType<FileReadSource>,
+        default: 'platform',
+    },
     modelValue: {
         type: String,
         default: '',

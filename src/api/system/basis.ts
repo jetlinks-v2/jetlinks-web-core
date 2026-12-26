@@ -4,7 +4,7 @@ import { request, type Request } from '@jetlinks-web/core'
 export const save_api = (data: any) => request.post(`/system/config/scope/_save`, data)
 /** 按调用方的请求身份批量读取系统配置。 */
 export const getDetails_api = (scopes: readonly string[], client: Pick<Request, 'post'> = request) =>
-  client.post('/system/config/scopes', scopes, { applicationScope: false })
+  client.post('/system/config/scopes', scopes, { applicationScope: false, orgScope: false })
 
 /**
  * 系统版本
@@ -20,4 +20,4 @@ export const settingDetail = (scopes: string) => request.get(`/system/config/${s
 /**
  * 判断预处理数据是否开启
  */
-export const preprocessorExists = () => request.get(`/command-supports/service/metadataPreprocessor/exists`, undefined, { applicationScope: false })
+export const preprocessorExists = () => request.get(`/command-supports/service/metadataPreprocessor/exists`, undefined, { applicationScope: false, orgScope: false })

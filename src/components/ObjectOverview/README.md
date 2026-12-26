@@ -1,5 +1,25 @@
 # 对象概览与连续阅读
 
+## 对象引用选择
+
+`ObjectReferenceSelect` 在表单模式下只提交对象 ID。收起时保留本次选中的名称，外部传入的 `valueLabel` 优先。切换引用范围后清除原名称，重新展开时按当前权限获取候选。
+
+`objectCapabilitiesApi(context)` 通过 `/relation` 读取业务类型和用途。共享视图统一使用 `/relation/object-views/shared`。业务调用方无需选择部署模块。动态配置、发现和管理页面保留各自的本体接口。
+
+## 物模型映射
+
+同一次打开映射编辑器时，已保存的监测和控制配置按对象类型与 ID 合并查询名称，同一设备只读取一次模型。各用途分别保留原关系。混用多个来源的分组仅显示可见名称，不预选设备。切换编辑对象或重新打开时重新按当前权限读取。
+
+从托管关系选取来源时，`target.source` 和来源插槽的 `select` 可传入目录声明的 `relationId` 和 `mappingKinds`。选择器只向适用的成员组提供该来源。编辑器保存关系标识，在成员失效时提示重新选择。设备自身和原有直连调用可继续仅传对象引用。
+
+从 `@jetlinks-web-core/components/ObjectOverview` 导入 `ObjectModelMapping`。传入 `target`（含原对象 `subject` 和可选来源 `source`）、已应用的 `types` 列表及支持 GET、POST、PUT 的 `request`。宿主负责授权、项目范围和可见性，收到 `close` 时卸载，收到 `saved` 时卸载并刷新详情。
+
+宿主可在 `MappingType.revision` 传入当前声明修订。只有可编辑、原模型为空且无映射、继承、模板和自定义字段时，才预览新版可配项。取消不写入。显式保存使用新模型修订和原应用修订，冲突时重新核对。未传修订的调用保持原行为。用途目录 `usageTypes(usageId, cursor, signal, limit)` 允许调整页长，默认 50，按返回的游标继续读取。
+
+组件按已应用的模型修订展示采集数据和可选的远程控制。宿主可传入 `target.location`、`readonly` 和 `source` 插槽。插槽接收 `kind`、`source`、`disabled` 与 `select`，宿主按当前权限提供候选，将选中的对象引用交给 `select`。采集和控制可以分别选来源。同组成员引用同一对象、同一关系且来源可读取时，自动选中该来源。多来源按行回显可见名称，不预选整组来源。单位按平台字典显示，字典不可用时显示原单位。
+
+同一类型的多项更改按一个修订保存。提交前仅核对改动过的控制，提交不执行动作。保存冲突时保留选择，核对最新设置后再提交。同一成员经不同关系关联时分别识别，旧版来源类别按标准成员语义比较。只读模式不提供关联或写入操作。
+
 ## 模块扩展消费
 
 业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册内容组件，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约；参数使用字段渲染器，执行始终由公共面板沿原 runtime 完成。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。

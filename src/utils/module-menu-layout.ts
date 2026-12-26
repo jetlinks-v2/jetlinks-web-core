@@ -1,12 +1,19 @@
 import type { MenuItem } from '../types/module'
 import { applyMenuRouteTargets } from '../store/menuRouteTarget'
 
-const clone = (menus: MenuItem[]): MenuItem[] => menus.map(item => ({ ...item, options: item.options && { ...item.options }, children: item.children && clone(item.children) }))
+const clone = (menus: MenuItem[]): MenuItem[] => menus.map(item => ({
+  ...item,
+  ...(item.options && { options: { ...item.options } }),
+  children: item.children && clone(item.children),
+}))
 const ownerOf = (item: MenuItem, inherited = '') => item.owner || inherited
 const identity = (owner: string, code: string) => JSON.stringify([owner, code])
 type Entry = { item: MenuItem; owner: string }
 function entries(menus: MenuItem[], owner = ''): Entry[] {
-  return menus.flatMap(item => [{ item, owner: ownerOf(item, owner) }, ...entries(item.children || [], ownerOf(item, owner))])
+  return menus.flatMap(item => {
+    const resolvedOwner = ownerOf(item, owner)
+    return [{ item, owner: resolvedOwner }, ...entries(item.children || [], resolvedOwner)]
+  })
 }
 
 /** Catalog composition never crosses owner boundaries; installed groups share one stable code/ID. */
@@ -24,32 +31,30 @@ export function mergeModuleMenuCatalog(catalog: MenuItem[], inheritedOwner = '')
 
 export type ModuleMenuLayoutIssue = { sourceCode: string; target: string; type: 'id-collision' | 'missing-target' | 'circular-target' }
 
+function groupShell(seed: MenuItem, owner: string): MenuItem {
+  const group: MenuItem = {
+    id: seed.id, code: seed.code, name: seed.name, i18nName: seed.i18nName,
+    url: seed.url, icon: seed.icon, sortIndex: seed.sortIndex, owner, buttons: [], children: [],
+  }
+  if ('i18nMessages' in seed) Object.assign(group, { i18nMessages: seed.i18nMessages })
+  return group
+}
+
 /**
- * Reconcile only backend-authorized nodes with installed declarations. Catalog leaves and permissions
- * never enter this tree; a missing target may contribute only a declared, permission-free parent shell.
+ * Reconcile only backend-authorized nodes with declared cross-module route targets.
+ * Backend menu names, icons, parent hierarchy, and sort order are preserved as-is;
+ * catalog leaves and permissions never enter this tree.
  */
 export function reconcileAuthorizedMenuLayout(authorized: MenuItem[], catalog: MenuItem[]): { menus: MenuItem[]; issues: ModuleMenuLayoutIssue[] } {
   const menus = clone(authorized)
   const declarations = entries(mergeModuleMenuCatalog(catalog))
+  const issues: ModuleMenuLayoutIssue[] = []
   const current = entries(menus)
   const declared = new Map(declarations.map(entry => [identity(entry.owner, entry.item.code), entry.item]))
   const available = new Map(current.map(entry => [identity(entry.owner, entry.item.code), entry.item]))
-  const issues: ModuleMenuLayoutIssue[] = []
   for (const entry of current) {
     const declaration = declared.get(identity(entry.owner, entry.item.code))
     if (!declaration) continue
-    // Only known previous defaults are renamed; tenant-authored group titles remain intact.
-    const previousNames = declaration.options?.previousNames
-    if (entry.item.children?.length && Array.isArray(previousNames) && previousNames.includes(entry.item.name)) {
-      entry.item.name = declaration.name
-      entry.item.i18nName = declaration.i18nName
-      if ('i18nMessages' in declaration) Object.assign(entry.item, { i18nMessages: declaration.i18nMessages })
-    }
-    // Upgrade declared former defaults without replacing administrator-selected icons.
-    const previousIcons = declaration.options?.previousIcons
-    if (declaration.icon && Array.isArray(previousIcons) && previousIcons.includes(entry.item.icon)) {
-      entry.item.icon = declaration.icon
-    }
     const targetCode = declaration.options?.routeTarget
     if (typeof targetCode !== 'string' || !targetCode || entry.item.children?.length) continue
     const targetKey = identity(entry.owner, targetCode)
@@ -61,12 +66,7 @@ export function reconcileAuthorizedMenuLayout(authorized: MenuItem[], catalog: M
         issues.push({ sourceCode: entry.item.code, target: targetCode, type: 'id-collision' })
         continue
       }
-      target = {
-        id: seed.id, code: seed.code, name: seed.name, i18nName: seed.i18nName,
-        url: seed.url, icon: seed.icon, sortIndex: seed.sortIndex, owner: entry.owner,
-        buttons: [], children: [],
-      }
-      if ('i18nMessages' in seed) Object.assign(target, { i18nMessages: seed.i18nMessages })
+      target = groupShell(seed, entry.owner)
       menus.push(target)
       available.set(targetKey, target)
     }

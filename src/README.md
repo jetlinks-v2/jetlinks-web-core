@@ -1,6 +1,6 @@
 # `@jetlinks-web-core` 能力文档导航
 
-新页面先查[场景矩阵和架构边界](components/README.md)，再按需打开[基础组件](components/base/README.md)、[平台业务](components/business/README.md)或[布局契约](layout/API.md)。全量调用、风险和内部组件见[组件治理清单](../docs/组件治理清单.md)。
+新页面先查[标准页面规范](../docs/design/标准页面规范.md)与[场景矩阵和架构边界](components/README.md)，再按需打开[基础组件](components/base/README.md)、[平台业务](components/business/README.md)或[布局契约](layout/API.md)。全量调用、风险和内部组件见[组件治理清单](../docs/组件治理清单.md)。
 
 本工作区的组件、hooks 和工具从 core 公开入口选择。查看[公共能力迁移清单](../docs/公共能力迁移清单.md)可查到新旧入口、模块使用量和兼容范围。
 
@@ -49,7 +49,7 @@
 
 ## 页面资源加载失败
 
-`App.vue` 的 `vite:preloadError` 监听识别动态 JS/CSS 加载失败，复用 Ant Design Vue 警告弹窗；同一时间仅展示一个弹窗，只提供“刷新页面”按钮，点击后重新加载当前地址。关闭图标、遮罩关闭和 Esc 关闭均禁用。文案位于 `locales/lang/zh.json`、`en.json`、`ja.json`，说明可能发生系统更新，并单独换行显示“注意：刷新会清除尚未保存的内容！”；原始异常继续传播，供路由错误处理结束加载状态。组件卸载时移除监听并销毁弹窗。该能力只调整运营端 core 的失败反馈，不包含版本轮询、自动刷新或部署配置变更，也不能覆盖入口脚本自身尚未加载成功的情况。
+`App.vue` 的 `vite:preloadError` 监听和 `router.onError` 共同识别动态 JS/CSS 加载失败，复用 `utils/resource-load-error.ts` 的 Ant Design Vue 警告弹窗；同一时间仅展示一个弹窗，只提供“刷新页面”按钮，点击后重新加载当前地址。开发环境的 `Failed to fetch dynamically imported module`、`Outdated Optimize Dep`、`Importing a module script failed` 等路由组件错误同样会提示，导航入口会消费 `router.push` 拒绝以避免未捕获 Promise。关闭图标、遮罩关闭和 Esc 关闭均禁用。文案位于 `locales/lang/zh.json`、`en.json`、`ja.json`，说明可能发生系统更新，并单独换行显示“注意：刷新会清除尚未保存的内容！”；原始异常继续传播，供路由错误处理结束加载状态。组件卸载时移除监听并销毁弹窗。该能力只调整运营端 core 的失败反馈，不包含版本轮询、自动刷新或部署配置变更，也不能覆盖入口脚本自身尚未加载成功的情况。
 
 验证：Vue SFC 编译、新增错误处理的定向严格类型检查、三种语言资源、样式门禁与差异空白检查通过；在 Chromium 中使用实际错误处理代码、Vue、vue-i18n 和 Ant Design Vue，验证单按钮、并发错误去重、非资源错误忽略、关闭限制、真实整页刷新与卸载清理通过。生产构建在加载 Vite 配置时因当前环境缺少 `vite-plugin-mkcert` 中止，尚未验证完整应用构建及线上发布后的真实资源失效场景。当前无独立 lint 脚本；补齐依赖后，在 `ui/` 重跑 `pnpm build`，并在生产预览中模拟旧 JS/CSS 404 验证完整路由恢复。隔离验证脚本、截图及构建日志位于 `/tmp/jetlinks-resource-dialog.7t5BBH/`。
 

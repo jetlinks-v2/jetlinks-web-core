@@ -67,6 +67,7 @@ import {
 } from './login-navigation'
 import { completeLoginNavigation, requestLoginNavigation } from './login-transition'
 import { FORBIDDEN_PATH, NO_MENU_REASON, forbiddenLocation } from './forbidden'
+import { showResourceLoadErrorDialog } from '@jetlinks-web-core/utils/resource-load-error'
 
 const NOT_FOUND_PATH = '/404'
 const PROJECT_RUNTIME_ROOT_PATH = '/'
@@ -561,8 +562,10 @@ router.afterEach((to, _from, failure) => {
   useRouteLoadingStore().finishNavigation()
 })
 
-router.onError((_error, to) => {
+router.onError((error, to) => {
   if (initialTenantSession?.to === to) initialTenantSession = undefined
+  // 动态路由模块加载失败时补齐 App 只在生产 preload 事件中提供的恢复提示。
+  showResourceLoadErrorDialog(error)
   useRouteLoadingStore().reset()
 })
 

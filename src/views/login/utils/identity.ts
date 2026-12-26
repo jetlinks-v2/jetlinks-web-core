@@ -5,6 +5,19 @@
 
 export type CodeLoginProvider = 'mobile' | 'email'
 
+export interface PasswordLoginValues {
+  username: string
+  password: string
+  remember: boolean
+  verifyCode?: string
+}
+
+export interface CodeLoginValues {
+  identity: string
+  code: string
+  provider: CodeLoginProvider
+}
+
 export interface CodeProviderAvailability {
   mobile: boolean
   email: boolean

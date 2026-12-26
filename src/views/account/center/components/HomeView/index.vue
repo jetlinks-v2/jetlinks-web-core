@@ -19,7 +19,7 @@ const isApiUser = ref<boolean>();
 
 function getViews() {
     // 判断是否是api用户 不是则获取选中的视图
-    getMe_api()
+    getMe_api({ applicationScope: false, orgScope: false })
         .then((resp: any) => {
             if (resp && resp.status === 200) {
                 isApiUser.value = resp.result.dimensions.find(

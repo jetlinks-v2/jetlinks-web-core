@@ -38,9 +38,7 @@
         <a-col :span="12">
           <a-form-item :label="$t('EditInfo.index.557023-7')">
             <a-input
-                :value="
-                                form.roleList.map((item) => item.name).join(',')
-                            "
+                :value="membershipNames(form.roleList)"
                 :placeholder="$t('EditInfo.index.557023-8')"
                 disabled
             />
@@ -49,9 +47,7 @@
         <a-col :span="12">
           <a-form-item :label="$t('EditInfo.index.557023-9')">
             <a-input
-                :value="
-                                form.orgList.map((item) => item.name).join(',')
-                            "
+                :value="membershipNames(form.orgList)"
                 :placeholder="$t('EditInfo.index.557023-10')"
                 disabled
             />
@@ -60,9 +56,7 @@
         <a-col :span="12" v-if="isNoCommunity">
           <a-form-item :label="$t('EditInfo.index.557023-18')">
             <a-input
-                :value="
-                                (form.positions || []).map((item) => item.name).join(',')
-                            "
+                :value="membershipNames(form.positions)"
                 :placeholder="$t('EditInfo.index.557023-19')"
                 disabled
             />
@@ -116,15 +110,23 @@ import {isNoCommunity} from "@jetlinks-web-core/utils";
 
 const {t: $t} = useI18n();
 const emits = defineEmits(['save', 'close']);
-const props = defineProps({
-  data: {
-    type: Object,
-    default: () => {
-    },
-  },
-});
-const loading = ref(false);
-const form = ref<any>(cloneDeep(props.data));
+function membershipNames(items?: unknown[]) {
+  if (!Array.isArray(items)) return ''
+  return items.flatMap(item => item && typeof item === 'object' && 'name' in item && typeof item.name === 'string'
+    ? [item.name] : []).join(',')
+}
+interface Profile {
+  name?: string
+  username?: string
+  telephone?: string
+  email?: string
+  roleList?: unknown[]
+  orgList?: unknown[]
+  positions?: unknown[]
+}
+const props = defineProps<{ data?: Profile }>()
+const loading = ref(false)
+const form = ref(cloneDeep(props.data ?? {}))
 const formRef = ref<any>();
 
 

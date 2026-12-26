@@ -380,10 +380,41 @@ test('small and large buttons use the shell radius in both themes except for cir
     node.selectors?.includes('.ant-segmented:not(.ant-segmented-disabled) .ant-segmented-thumb ~ .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled)::after'),
   )
   assert.equal(segmentedMotionReset?.nodes.find(node => node.prop === 'background-color')?.value, 'transparent')
+  const searchStart = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-input-group-wrapper.ant-input-search:not(.ant-input-compact-item) > .ant-input-group > .ant-input-affix-wrapper:first-child'),
+  )
+  assert.equal(searchStart?.nodes.find(node => node.prop === 'border-start-start-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  assert.equal(searchStart?.nodes.find(node => node.prop === 'border-end-start-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  const searchEnd = rawResult.root.nodes.find(node =>
+    node.selectors?.includes('.ant-input-group-wrapper.ant-input-search:not(.ant-input-compact-item) > .ant-input-group > .ant-input-group-addon:last-child .ant-input-search-button'),
+  )
+  assert.equal(searchEnd?.nodes.find(node => node.prop === 'border-start-end-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
+  assert.equal(searchEnd?.nodes.find(node => node.prop === 'border-end-end-radius')?.value, 'var(--shell-field-radius, var(--shell-radius-control))')
 })
 
-test('status pill text meets AA on default, project and dark surfaces', () => {
-  const css = readFileSync(resolve(src, 'style.css'), 'utf8')
+test('floating headers keep the active organization colors on hover in every theme', async () => {
+  const filename = resolve(src, 'style/layout-floating-shell.less')
+  const { errors, rawResult } = await compileStyleAsync({
+    filename, source: readFileSync(filename, 'utf8'), id: 'data-v-shell', scoped: false, preprocessLang: 'less',
+  })
+  assert.deepEqual(errors, [])
+  const header = '.basic-layout-page .ant-pro-basicLayout.cloud-project .ant-pro-top-nav-header .right-content '
+  const button = header + '.org-switch.ant-btn'
+  const rules = []
+  rawResult.root.walkRules(rule => { rules.push(rule) })
+  const findRule = selector => rules.find(rule => rule.selectors.includes(selector))
+  assert.ok(findRule(header + '.language-switch.ant-btn').selectors.includes(button))
+  const label = findRule(button + ' .org-switch__label')
+  assert.equal(label.nodes.find(node => node.prop === 'display')?.value, 'none')
+  const active = findRule(button + '.is-active')
+  assert.equal(active.nodes.find(node => node.prop === 'background')?.value, 'var(--shell-active-bg)')
+  assert.equal(active.nodes.find(node => node.prop === 'color')?.value, 'var(--shell-active-ink)')
+  assert.ok(findRule(header + '.language-switch.ant-btn:hover').selectors.includes(button + ':not(.is-active):hover'))
+  assert.equal(findRule(button + ':hover'), undefined)
+})
+
+test('status pill text and active organization icon meet AA on default, project and dark surfaces', () => {
+  const css = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
   function luminance(hex) {
     assert.match(hex, /^#[0-9a-f]{6}$/i)
     const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
@@ -394,6 +425,10 @@ test('status pill text meets AA on default, project and dark surfaces', () => {
   }
   for (const selector of [':root', ':root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"])', ':root[data-theme-style="dark"]']) {
     const block = css.split(selector + ' {')[1].split('}')[0]
+    const activeInk = luminance(block.match(/--shell-active-ink: ([^;]+);/)[1])
+    const activeBg = luminance(block.match(/--shell-active-bg: ([^;]+);/)[1])
+    const activeRatio = (Math.max(activeInk, activeBg) + 0.05) / (Math.min(activeInk, activeBg) + 0.05)
+    assert.ok(activeRatio >= 4.5, selector + ' organization switch contrast ' + activeRatio)
     const tokens = Object.fromEntries([...block.matchAll(/--shell-status-([\w-]+): ([^;]+);/g)].map(([, key, value]) => [key, value]))
     for (const tone of ['success', 'warning', 'error', 'disabled', 'info']) {
       const text = tone === 'info' ? tokens['info-text'] : tokens[tone + '-ink']
@@ -628,8 +663,31 @@ test('language switch popover explicitly disables its arrow', () => {
   assert.match(source, /<a-popover\b[^>]*\s:arrow="false"/)
 })
 
+test('organization popover separates search from choices within the viewport', async () => {
+  const filename = resolve(src, 'layout/components/Org.vue')
+  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
+  const { errors, rawResult } = await compileStyleAsync({
+    filename, source: descriptor.styles[0].content, id: 'data-v-org', scoped: false, preprocessLang: 'less',
+  })
+  assert.deepEqual(errors, [])
+  const menu = rawResult.root.nodes.find(rule => rule.selectors?.includes('.org-switch__menu'))
+  const style = Object.fromEntries(menu.nodes.map(node => [node.prop, node.value]))
+  assert.equal(style.display, 'flex')
+  assert.equal(style['flex-direction'], 'column')
+  assert.equal(style.gap, 'var(--space-1)')
+  assert.equal(style['max-width'], 'calc(100vw - 2rem)')
+})
+
+test('application shell keys its route view by the organization revision', () => {
+  const filename = resolve(src, 'layout/shells/ApplicationLayoutPage.vue')
+  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
+  assert.match(descriptor.template.content, /<PageRouteView\b[^>]*:key="organizationScope\.revision"[^>]*\btransition\b/)
+  assert.match(descriptor.scriptSetup.content, /const organizationScope = useOrganizationScopeStore\(\)/)
+})
+
 test('project shell SFCs compile with TypeScript and stay within 300 lines', async () => {
   for (const path of [
+    'shells/ApplicationLayoutPage.vue',
     'shells/ProjectLayoutPage.vue',
     'components/project-shell/ProjectShellHeader.vue',
     'components/project-shell/ProjectShellSider.vue',
@@ -637,6 +695,7 @@ test('project shell SFCs compile with TypeScript and stay within 300 lines', asy
     'components/project-shell/ProjectHeaderAiAction.vue',
     'components/LayoutSidebarUser.vue',
     'components/Language.vue',
+    'components/Org.vue',
     'components/AiChat/index.vue',
   ]) {
     const filename = resolve(src, 'layout', path)

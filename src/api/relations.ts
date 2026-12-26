@@ -18,6 +18,12 @@ function result<T>(response: { result: T; success?: boolean; status?: number; me
 export const relationApi = {
   types: async () => result(await http.get<RelationObjectType[]>('/relation/types', undefined, options)),
   relations: async (type: string) => result(await http.get<RelationInfo[]>(`/relation/${path(type)}/relations/_all`, undefined, options)),
+  paths: async (type: string, targetType: string, depth: number) =>
+    result(await http.get<{ paths: { steps: { relation: string; targetType: string; reverse: boolean }[] }[]; limited: boolean }>(
+      `/relation/${path(type)}/relations/_paths`, { targetType, depth }, options)),
+  resolve: async (spec: ObjectSpec) => result(await http.post<{
+    objects: { type: string; id: string }[]; limited: boolean
+  }>('/relation/objects/_resolve?limit=2', spec, options)),
   /** 使用不返回总数的批查询；pageSize 限制每次读取，不下载全部实例。 */
   objects: async (type: string, keyword: string, pageIndex = 0) => result(await http.post<RelationObjectData[]>(
     '/relation/objects/_query/no-paging', {

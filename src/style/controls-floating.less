@@ -228,6 +228,17 @@
   --shell-field-radius: var(--shell-radius-inner, 0.75rem);
 }
 
+/* 独立输入框没有外层底色，自动填充时用当前状态的底色补回背景。 */
+:is(input, textarea).ant-input:is(:autofill, :-webkit-autofill) {
+  --autofill-surface: inset 0 0 0 100vmax var(--input-surface);
+  --autofill-focus: var(--shell-input-focus-ring), var(--autofill-surface);
+}
+
+.input-surface(@bg) {
+  --input-surface: @bg;
+  background: var(--input-surface);
+}
+
 /* 2. 单行扁平输入控件（柔雾浅灰填底、常态无硬边、聚焦切白显墨边） */
 input.ant-input,
 .ant-input-affix-wrapper:not(.ant-input-textarea-affix-wrapper):not(.menu-search__input) {
@@ -239,24 +250,25 @@ input.ant-input,
     box-shadow var(--duration-fast) var(--ease-out);
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
-    background: var(--shell-input-bg);
+    .input-surface(var(--shell-input-bg));
     border-color: transparent;
-    box-shadow:none;
+    box-shadow:var(--autofill-surface, none);
 
     &:hover {
-      background: var(--shell-input-hover-bg);
+      .input-surface(var(--shell-input-hover-bg));
       border-color: transparent;
     }
   }
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
-    background: var(--shell-input-focus-bg);
+    .input-surface(var(--shell-input-focus-bg));
     border-color: var(--shell-input-focus-border);
-    box-shadow:var(--shell-input-focus-ring);
+    box-shadow:var(--autofill-focus, var(--shell-input-focus-ring));
   }
 
   &:is(.ant-input-disabled, .ant-input-affix-wrapper-disabled) {
-    background: var(--shell-btn-disabled-bg);
+    .input-surface(var(--shell-btn-disabled-bg));
+    box-shadow:var(--autofill-surface, none);
     border-color: transparent;
   }
 }
@@ -380,20 +392,20 @@ textarea.ant-input,
     box-shadow var(--duration-fast) var(--ease-out);
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-status-error):not(.ant-input-status-warning):not(.ant-input-affix-wrapper-focused):not(:focus):not(:focus-within) {
-    background: var(--shell-input-bg);
+    .input-surface(var(--shell-input-bg));
     border-color: transparent;
-    box-shadow:none;
+    box-shadow:var(--autofill-surface, none);
 
     &:hover {
-      background: var(--shell-input-hover-bg);
+      .input-surface(var(--shell-input-hover-bg));
       border-color: transparent;
     }
   }
 
   &:not(.ant-input-borderless):not(.ant-input-affix-wrapper-borderless):not(.ant-input-status-error):not(.ant-input-status-warning):is(:focus, :focus-within, .ant-input-affix-wrapper-focused) {
-    background: var(--shell-input-focus-bg);
+    .input-surface(var(--shell-input-focus-bg));
     border-color: var(--shell-input-focus-border);
-    box-shadow:var(--shell-input-focus-ring);
+    box-shadow:var(--autofill-focus, var(--shell-input-focus-ring));
   }
 }
 
@@ -439,47 +451,99 @@ textarea.ant-input,
 }
 
 /* 4. 组合输入与紧凑按钮组（外端胶囊、拼接内缝保持平直） */
-.ant-input-group-wrapper .ant-input-wrapper {
-  > .ant-input-group-addon:first-child {
-    border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
-    border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
-    background: var(--shell-control-bg);
-    border-color: transparent;
+.ant-input-group-wrapper {
+  &:not(.ant-input-compact-item),
+  &.ant-input-compact-first-item {
+    .ant-input-wrapper {
+      > .ant-input:first-child,
+      > .ant-input-affix-wrapper:first-child {
+        border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+        border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+      }
+    }
   }
 
-  > .ant-input-group-addon:last-child {
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
-    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
-    background: var(--shell-control-bg);
-    border-color: transparent;
+  &:not(.ant-input-compact-item),
+  &.ant-input-compact-last-item {
+    .ant-input-wrapper {
+      > .ant-input:last-child,
+      > .ant-input-affix-wrapper:last-child {
+        border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+        border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+      }
+    }
   }
 
-  > .ant-input:not(:first-child),
-  > .ant-input-affix-wrapper:not(:first-child) {
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
-  }
+  .ant-input-wrapper {
+    > .ant-input-group-addon:first-child {
+      border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+      border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+      background: var(--shell-control-bg);
+      border-color: transparent;
+    }
 
-  > .ant-input:not(:last-child),
-  > .ant-input-affix-wrapper:not(:last-child) {
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
+    > .ant-input-group-addon:last-child {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+      border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+      border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+      background: var(--shell-control-bg);
+      border-color: transparent;
+    }
+
+    > .ant-input:not(:first-child),
+    > .ant-input-affix-wrapper:not(:first-child) {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    > .ant-input:not(:last-child),
+    > .ant-input-affix-wrapper:not(:last-child) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
   }
 }
 
-.ant-input-search > .ant-input-group > .ant-input-group-addon:last-child {
-  border: 0;
-  background: transparent;
+/* AntD 4 会以较高权重将 .ant-input-search 左侧 .ant-input-affix-wrapper 重置为默认圆角，此处保持外端对称 */
+.ant-input-group-wrapper.ant-input-search {
+  &:not(.ant-input-compact-item),
+  &.ant-input-compact-first-item {
+    > .ant-input-group > .ant-input:first-child,
+    > .ant-input-group > .ant-input-affix-wrapper:first-child {
+      border-start-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+      border-end-start-radius: var(--shell-field-radius, var(--shell-radius-control));
+    }
+  }
 
-  .ant-input-search-button {
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
-    border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
-    border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+  > .ant-input-group {
+    > .ant-input:is(:hover, :focus) + .ant-input-group-addon:last-child .ant-input-search-button:not(.ant-btn-primary) {
+      border-inline-start-color: transparent;
+    }
+
+    > .ant-input-group-addon:last-child {
+      border: 0;
+      background: transparent;
+
+      .ant-input-search-button {
+        border-start-start-radius: 0;
+        border-end-start-radius: 0;
+
+        &:active {
+          scale: none;
+        }
+      }
+    }
+  }
+
+  &:not(.ant-input-compact-item),
+  &.ant-input-compact-last-item {
+    > .ant-input-group > .ant-input-group-addon:last-child .ant-input-search-button {
+      border-start-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+      border-end-end-radius: var(--shell-field-radius, var(--shell-radius-control));
+    }
   }
 }
 

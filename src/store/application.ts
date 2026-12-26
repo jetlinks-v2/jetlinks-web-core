@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { uiList } from "@jetlinks-web-core/api/application";
 import { isSubApp } from '@jetlinks-web-core/utils/consts'
 
-type ApplicationItemType = {
+export type ApplicationItemType = {
   id: string
   path: string
   name: string

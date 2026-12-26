@@ -38,6 +38,12 @@
 .quick-filter-sidebar__section-title:disabled {
   cursor: default;
 }
+.quick-filter-sidebar__section-meta {
+  margin-inline-start: auto;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .quick-filter-sidebar__caret {
   color: var(--ink-4);
   font-size: var(--fs-12);

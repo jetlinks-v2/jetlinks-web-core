@@ -1,15 +1,24 @@
 import { defineStore } from 'pinia'
 import { getMe_api } from '@jetlinks-web-core/api/auth'
 import { detail } from '@jetlinks-web-core/api/system/user'
+import { isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { tabList } from "@jetlinks-web-core/views/account/center/data";
 import { getToken, LocalStore } from '@jetlinks-web/utils'
-import { onScopeDispose } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { pick } from 'lodash-es'
+import { useOrganizationScopeStore } from './organizationScope'
 import { isSelfRegistered, platformAdminFromDimensions, type RegistrationSource } from './platformAdmin'
+
+interface UserOrganization {
+  id: string
+  name: string
+  fullName?: string
+}
 
 export interface UserInfo {
   id: string;
   username: string;
+  avatar?: string;
   type: {
     name: string;
     id: string;
@@ -20,7 +29,7 @@ export interface UserInfo {
   name: string;
   createTime: number;
   roleList: unknown[];
-  orgList: unknown[];
+  orgList: UserOrganization[];
   parentOrgList: unknown[];
   childrenOrgList: unknown[];
   positions: unknown[];
@@ -55,6 +64,23 @@ export const useUserStore = defineStore('user', () => {
   const isSuperAdmin = ref(false)
   const isAdmin = ref(false)
   const isPlatformAdmin = ref(false)
+  const organizationScope = useOrganizationScopeStore()
+  const availableOrganizations = computed(() => {
+    if (isCloudTenantRuntime() || isSuperAdmin.value || isPlatformAdmin.value) return []
+    if (!Array.isArray(userInfo.value.orgList)) return []
+    const organizations = new Map<string, UserOrganization>()
+    for (const item of userInfo.value.orgList) {
+      if (typeof item?.id !== 'string' || typeof item.name !== 'string') continue
+      const id = item.id.trim()
+      const name = item.name.trim()
+      const fullName = typeof item.fullName === 'string' ? item.fullName.trim() : undefined
+      if (id && name) organizations.set(id, { id, name, fullName })
+    }
+    return [...organizations.values()]
+  })
+  const syncOrganizations = () => {
+    organizationScope.syncAvailableOrganizations(availableOrganizations.value.map(item => item.id))
+  }
   let platformAdminQuery: Promise<boolean> | undefined
   const clearPlatformAdmin = () => {
     platformAdminQuery = undefined
@@ -83,6 +109,7 @@ export const useUserStore = defineStore('user', () => {
     sessionToken = token
     userInfo.value = data
     isSuperAdmin.value = data.username === 'admin'
+    if (isSuperAdmin.value || (data.id && Array.isArray(data.orgList))) syncOrganizations()
   }
 
   const resolvePlatformAdmin = (): Promise<boolean> => {
@@ -95,7 +122,8 @@ export const useUserStore = defineStore('user', () => {
     if (platformAdminQuery) return platformAdminQuery
 
     isPlatformAdmin.value = false
-    const pending: Promise<boolean> = getMe_api({ applicationScope: false, hiddenError: true })
+    const options = { applicationScope: false, orgScope: false, hiddenError: true } as const
+    const pending: Promise<boolean> = getMe_api(options)
       .catch(() => undefined)
       .then(response => {
         if (platformAdminQuery !== pending || token !== getToken()) return false
@@ -106,6 +134,7 @@ export const useUserStore = defineStore('user', () => {
         const result = response?.success ? platformAdminFromDimensions(response.result?.dimensions) : undefined
         if (result === undefined) platformAdminQuery = undefined
         isPlatformAdmin.value = result ?? isSuperAdmin.value
+        if (isPlatformAdmin.value) syncOrganizations()
         return isPlatformAdmin.value
       })
     platformAdminQuery = pending
@@ -136,6 +165,7 @@ export const useUserStore = defineStore('user', () => {
 
   const init = () => {
     sessionVersion++
+    organizationScope.reset()
     setUserInfo({})
     isAdmin.value = false
     isApplicationUser.value = false
@@ -153,6 +183,7 @@ export const useUserStore = defineStore('user', () => {
     other,
     messageInfo,
     userInfo,
+    availableOrganizations,
     alarmUpdateCount,
     unreadNoticeCount,
     isSuperAdmin,

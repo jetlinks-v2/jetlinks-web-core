@@ -4,7 +4,7 @@ import * as vue from 'vue'
 import { createDashboardLoader, passthrough } from './helpers/dashboardRuntime.mjs'
 import { createComponentRenderer, flush, textContent, walk } from './helpers/componentRuntime.mjs'
 
-function harness(t, headerItems, appearance = 'card') {
+function harness(t, headerItems, appearance = 'card', items) {
   const profile = { id: 'archive-1', object: { type: 'space', id: 'S1' }, providerId: 'fire', profileKey: 'archive',
     name: 'Fire', available: true, record: { type: 'fire-archive', id: 'A1' } }
   const state = { contact: 'old', reads: 0, lists: 0, mounts: 0 }, opened = []
@@ -35,7 +35,7 @@ function harness(t, headerItems, appearance = 'card') {
   const Profiles = load('components/ObjectPage/ObjectBusinessProfiles.vue').default
   const root = vue.ref(), view = createComponentRenderer()
   const app = view.renderer.createApp({ render: () => vue.h(Profiles, { ref: root, object: profile.object, appearance,
-    source: { list: async () => { state.lists++; return [structuredClone(profile)] },
+    source: { list: async () => { state.lists++; return items ? structuredClone(items) : [structuredClone(profile)] },
       patch: async () => { throw new Error('Independent pages use domain actions') } },
     onOpen: object => opened.push(object) }) })
   for (const tag of ['a-spin', 'a-alert', 'a-button', 'a-space', 'a-empty', 'a-skeleton', 'a-flex']) app.component(tag, passthrough(tag))
@@ -93,4 +93,12 @@ test('continuous sections reuse the same page without an additional card surface
   assert.match(textContent(section), /old/)
   h.state.contact = 'new'; await h.host.value.refresh(); await flush()
   assert.equal(h.state.mounts, 1); assert.match(textContent(section), /new/)
+})
+
+test('renders nothing when no profiles, error, loading or applications slot exist', async t => {
+  const h = harness(t, undefined, 'sections', []); await flush()
+  assert.equal(walk(h.root, node => node.type === 'a-empty').length, 0)
+  assert.equal(walk(h.root, node => node.type === 'a-spin').length, 0)
+  assert.equal(walk(h.root, node => String(node.props?.class || '').includes('object-business-profiles')).length, 0)
+  assert.equal(textContent(h.root).trim(), '')
 })
