@@ -15,6 +15,7 @@ export function useObjectReferenceOptions(
   const api = objectCapabilitiesApi({ request: useDataCapabilityRequest() })
   const rows = shallowRef<RelationObjectData[]>([]), keyword = ref(''), loading = ref(false), error = ref(''), hasMore = ref(false)
   const known = shallowRef(new Map<string, RelationObjectData>())
+  const selectedLabel = shallowRef<{ id: string; name: string }>()
   const displays = shallowRef<Awaited<ReturnType<typeof readReferenceDisplay>>>(new Map())
   let generation = 0, page = -1, controller = new AbortController()
   let cursor: string | undefined
@@ -22,8 +23,10 @@ export function useObjectReferenceOptions(
     const value = input().value
     const visible = [...rows.value]
     const keepSelection = input().mode !== 'field' || !keyword.value
-    if (value && keepSelection && !visible.some(row => row.id === value))
-      visible.unshift(known.value.get(value) || { id: value, name: input().valueLabel || value })
+    if (value && keepSelection && !visible.some(row => row.id === value)) {
+      const name = input().valueLabel || (selectedLabel.value?.id === value && selectedLabel.value.name) || value
+      visible.unshift(known.value.get(value) || { id: value, name })
+    }
     return visible.map(row => ({ value: row.id, label: row.name || row.id, row, disabled: !known.value.has(row.id) }))
   })
   async function ensureValue(token = generation) {
@@ -84,7 +87,11 @@ export function useObjectReferenceOptions(
     keyword.value = value.trim()
     void load(true)
   }
-  watch([active, () => JSON.stringify([input().reference, input().selection, input().current, input().owner])], ([enabled]) => {
+  watch([active, () => JSON.stringify([input().reference, input().selection, input().current, input().owner])], ([enabled, scope], [, previousScope]) => {
+    // 关闭后只保留选中项的名称，不把上次查询的结果当作可用候选。
+    const value = input().value
+    const row = !enabled && scope === previousScope && value ? known.value.get(value) : undefined
+    selectedLabel.value = row?.name ? { id: row.id, name: row.name } : undefined
     known.value = new Map(); displays.value = new Map(); keyword.value = ''
     if (enabled) void load(true)
     else {
