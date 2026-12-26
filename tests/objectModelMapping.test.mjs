@@ -188,6 +188,17 @@ test('current members, mappings, inheritance, templates and custom fields keep t
   }
 })
 
+test('event candidates treat a missing level as ordinary and retain explicit notification levels', () => {
+  const event = level => ({ ref: { kind: 'event', id: 'alarm' }, metadata: {
+    valueType: { type: 'object' }, expands: level ? { level } : undefined,
+  } })
+  assert.equal(matchesMember(event(), event('ordinary')), true)
+  assert.equal(matchesMember(event('ordinary'), event()), true)
+  assert.equal(matchesMember(event('warn'), event('warn')), true)
+  assert.equal(matchesMember(event(), event('warn')), false)
+  assert.equal(matchesMember(event('warn'), event('urgent')), false)
+})
+
 test('event-only models use a compatible notification from an eligible relation without a control review', async t => {
   const { state, props, stored, writes } = await editor(t)
   const fields = [{ id: 'code', valueType: { type: 'string' } }, { id: 'count', valueType: { type: 'int' } }]
@@ -199,6 +210,7 @@ test('event-only models use a compatible notification from an eligible relation 
       provider('business-type:meter', [event]),
       { ...provider('offline', [event]), status: 'unavailable' },
       provider('derived', [{ ...event, expands: { metricUpdates: { eventType: 'report' } } }]),
+      provider('warning', [{ ...event, expands: { level: 'warn' } }]),
       provider('sensor', [
         { id: 'value', valueType: { type: 'double' } },
         { id: 'other', valueType: { type: 'object', properties: [...fields].reverse() } },
@@ -278,6 +290,90 @@ test('nested event fields preserve literal path segments, optional omissions and
   assert.equal(row().fieldRows.length, 0)
   await state.submit()
   assert.equal('fields' in writes[1].binding.members[0], false)
+})
+
+test('nested source paths are shared by matching targets and editing does not rebuild candidates', async t => {
+  const { state, props, row } = await fieldEditor(t)
+  const { get } = props.request
+  props.request = { ...props.request, get: async path => {
+    const result = await get(path)
+    const events = result.result.events
+    if (events) events.push({ ...events[0], id: 'otherAlarm' })
+    return result
+  } }
+  await new Promise(resolve => setImmediate(resolve))
+  const [first, other] = state.groups.value[0].rows
+  const option = first.options[0].fields[0].options[0]
+  assert.equal(other.options[0].fields[0].options[0], option)
+  state.choose(first.member, first.options[0].item)
+  state.chooseField(row(), 'code', option.value)
+  assert.equal(row().options, first.options)
+  assert.equal(row().fieldRows[0].selected, 'Result / Number')
+  assert.equal(state.groups.value[0].rows[1].changed, false)
+})
+
+test('saved event fields reopen over the subject default without rereading either model on reselection', async t => {
+  const { state, props, row, stored, writes } = await fieldEditor(t)
+  const subject = { type: 'device', id: 'self', name: 'Self' }
+  stored.objectType = subject.type
+  stored.objectId = subject.id
+  stored.members = stored.effectiveMembers = [{
+    id: 'existing', memberId: 'alarm', relationId: 'observes', fields: { code: ['raw/value', 'code.1'] },
+    source: { objectType: gateway.type, objectId: gateway.id, kind: 'deviceEvent', memberId: 'alarm', providerId: 'native' },
+  }]
+  const reads = []
+  const { models } = props.request
+  props.request = { ...props.request, models: async (type, id) => {
+    reads.push(id)
+    return models(type, id)
+  } }
+  props.target = { subject, source: subject }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.groups.value[0].source.id, gateway.id)
+  assert.equal(state.groups.value[0].source.relationId, 'observes')
+  assert.equal(row().fieldRows[0].selected, 'Result / Number')
+  assert.equal(state.changes.size, 0)
+  await state.chooseSource('event', subject)
+  assert.equal(row().chosen, undefined)
+  state.choose(row().member, row().options[0].item)
+  await state.submit()
+  assert.deepEqual(reads, [subject.id, gateway.id])
+  const [saved] = writes[0].binding.members
+  assert.equal(saved.source.objectId, subject.id)
+  assert.equal(saved.relationId, undefined)
+  assert.equal(saved.fields, undefined)
+
+  // A source hidden by permissions cannot replace the default or disclose any paths.
+  reads.length = 0
+  props.request = { ...props.request, objects: async () => [] }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads, [subject.id])
+  assert.equal(state.groups.value[0].source.id, subject.id)
+  assert.equal(row().fieldRows.length, 0)
+  assert.equal(row().current, 'components.ObjectModelMapping.connected')
+})
+
+test('a late saved source cannot override a selection or edit made on the default source', async t => {
+  const { state, props, row, stored } = await fieldEditor(t)
+  const subject = { type: 'device', id: 'self', name: 'Self' }
+  stored.objectType = subject.type
+  stored.objectId = subject.id
+  stored.members = stored.effectiveMembers = [{
+    id: 'existing', memberId: 'alarm', fields: { code: ['raw/value', 'code.1'] },
+    source: { objectType: gateway.type, objectId: gateway.id, kind: 'event', memberId: 'alarm', providerId: 'native' },
+  }]
+  props.target = { subject, source: subject }
+  for (const edit of [false, true]) {
+    let finish
+    props.request = { ...props.request, objects: () => new Promise(resolve => { finish = resolve }) }
+    await new Promise(resolve => setImmediate(resolve))
+    if (edit) state.choose(row().member, row().options[0].item)
+    else await state.chooseSource('event', { type: 'device', id: 'manual' })
+    finish([{ id: gateway.id, name: 'Saved' }])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(state.groups.value[0].source.id, edit ? subject.id : 'manual')
+    assert.equal(row().changed, edit)
+  }
 })
 
 test('required flags on properties and value types both opt same-name events into field mapping', async t => {

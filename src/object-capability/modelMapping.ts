@@ -182,8 +182,10 @@ export function matchesMember(member: MappingMember, candidate: MappingMember) {
   const left = 'valueType' in expected ? expected.valueType : undefined
   const right = 'valueType' in actual ? actual.valueType : undefined
   if (left?.type !== right?.type || (left?.unit ?? null) !== (right?.unit ?? null)) return false
-  // 同一事件的指标投影与原始通知可能同名，按声明区分。
-  return member.ref.kind !== 'event' || !!expected.expands?.metricUpdates === !!actual.expands?.metricUpdates
+  if (member.ref.kind !== 'event') return true
+  // 和 Things 一致，省略等级表示普通事件。同名的指标投影、原始通知和不同等级不能互换。
+  return !!expected.expands?.metricUpdates === !!actual.expands?.metricUpdates
+    && (expected.expands?.level ?? 'ordinary') === (actual.expands?.level ?? 'ordinary')
 }
 
 export function eventProperties(member: MappingMember) {

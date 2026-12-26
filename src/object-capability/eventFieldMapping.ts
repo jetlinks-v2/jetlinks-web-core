@@ -21,9 +21,20 @@ function sourceFields(fields: ObjectPropertyMetadata[], locale: string, parent: 
   })
 }
 
-/** 只投影事件载荷。来源按路径段保存，字段标识中的点和斜线原样保留。 */
-export function eventFieldRows(target: MappingMember, source: MappingMember, locale: string) {
-  const fields = sourceFields(eventProperties(source), locale)
+/** 同一批候选中每个来源只展开一次，路径段保留字段标识中的点和斜线。 */
+export function createEventFieldRows(locale: string) {
+  const sources = new Map<MappingMember, SourceField[]>()
+  return (target: MappingMember, source: MappingMember) => {
+    let fields = sources.get(source)
+    if (!fields) {
+      fields = sourceFields(eventProperties(source), locale)
+      sources.set(source, fields)
+    }
+    return eventFieldRows(target, fields, locale)
+  }
+}
+
+function eventFieldRows(target: MappingMember, fields: SourceField[], locale: string) {
   return eventProperties(target).map(field => {
     const options = fields.filter(option => compatible(field.valueType, option.type))
     return {

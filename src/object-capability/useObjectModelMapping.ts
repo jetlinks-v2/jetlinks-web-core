@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { mappingMemberKind } from './metadata'
 import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
-import { eventFieldRows, initialEventFields } from './eventFieldMapping'
+import { createEventFieldRows, initialEventFields } from './eventFieldMapping'
 import {
   batchMappingDraft, eventProperties, fieldRequirement, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
   needsEventFields, readMapping, readMappingSources, sameMapping, sameMappingSource, savedMappingCatalogs, saveMapping,
@@ -49,16 +49,16 @@ export function useObjectModelMapping(
 
   // 回显不阻塞编辑。切换修订后，旧请求不能覆盖新的来源。
   function showSources(result: MappingData, scope: AbortSignal) {
-    const source = props.target.source
+    const { source, subject } = props.target
     const saved = savedMappingCatalogs(props.request, result.binding, source, result.sources, scope)
     savedNames.clear()
     for (const kind of mappingKinds) {
       if (!result.members.some(item => item.ref.kind === kind)) continue
       if (catalogs[kind] === existing[kind]) delete catalogs[kind]
       delete existing[kind]
-      if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
-        catalogs[kind] ??= { source, members: result.sources }
-      }
+      const initial = source && (!source.mappingKinds || source.mappingKinds.includes(kind))
+        ? { source, members: result.sources } : undefined
+      catalogs[kind] ??= initial
       void saved(kind).then(catalog => {
         if (scope.aborted || !catalog || (latest.value ?? data.value) !== result) return
         if (catalog instanceof Map) {
@@ -66,7 +66,12 @@ export function useObjectModelMapping(
           return
         }
         existing[kind] = catalog
-        catalogs[kind] ??= catalog
+        // 对象自身只是默认候选。已保存的来源可替换默认值，但不能覆盖用户刚改选的来源或草稿。
+        if (!catalogs[kind] || (catalogs[kind] === initial && source && !source.relationId
+          && source.type === subject.type && source.id === subject.id
+          && !result.members.some(item => item.ref.kind === kind && changes.has(memberKey(item))))) {
+          catalogs[kind] = catalog
+        }
       }).catch(() => { /* 不可见的来源只显示已设置。 */ })
     }
   }
@@ -100,8 +105,10 @@ export function useObjectModelMapping(
     const scope = signal
     loading.value = true
     try {
-      const known = [...Object.values(catalogs), ...Object.values(existing)].find(c => c?.source.type === source.type && c.source.id === source.id)
-      const catalog = { source, members: known?.members ?? await readMappingSources(props.request, source, scope) }
+      const initial = props.target.source
+      const known = initial?.type === source.type && initial.id === source.id ? data.value.sources
+        : [...Object.values(catalogs), ...Object.values(existing)].find(c => c?.source.type === source.type && c.source.id === source.id)?.members
+      const catalog = { source, members: known ?? await readMappingSources(props.request, source, scope) }
       if (scope.aborted) return
       // 仅在关系明确支持时共用监测候选，保留独立的来源、草稿和已有映射。
       if (kind !== 'action') {
@@ -139,29 +146,38 @@ export function useObjectModelMapping(
     return labelsFor(catalog?.members.filter(item => item.ref.kind === kind) ?? [])
   }
 
-  function group(kind: MappingKind) {
-    const { binding, members } = data.value!
-    const catalog = catalogs[kind]
-    const saved = existing[kind]
-    const candidates = sourceLabels(catalog, kind)
-    const savedItems = saved === catalog ? candidates : sourceLabels(saved, kind)
-    const targets = members.filter(member => member.ref.kind === kind)
+  // 候选只依赖目录、模型和语言。字段编辑复用同一份选项，不重新遍历来源模型。
+  function choices(kind: MappingKind) {
+    const candidates = sourceLabels(catalogs[kind], kind)
+    const targets = data.value!.members.filter(member => member.ref.kind === kind)
+    const eventFieldRows = createEventFieldRows(locale.value)
     const rows = labelsFor(targets).map(({ item: member, label }) => {
-      const key = memberKey(member)
-      const direct = mappedMember(binding.members, member)
-      const active = binding.effectiveMembers ? mappedMember(binding.effectiveMembers, member) : direct?.inactive ? undefined : direct
-      const edit = changes.get(key)
       const options = candidates
         .filter(({ item }) => matchesMember(member, item))
         .flatMap(({ item, name, label, detail }) => {
-          const fields = needsEventFields(member, item) ? eventFieldRows(member, item, locale.value) : undefined
+          const fields = needsEventFields(member, item) ? eventFieldRows(member, item) : undefined
           if (fields && (!fields.some(row => row.options.length) || fields.some(row => row.required && !row.options.length))) return []
           return [{
-            value: memberKey(item), item, name, label, fields,
+            value: memberKey(item), item, name, label, detail, fields,
             description: [detail, fields && t('components.ObjectModelMapping.mapFields'),
               kind === 'event' && item.ref.id !== member.ref.id && t('components.ObjectModelMapping.checkEvent')].filter(Boolean).join(' · '),
           }]
         })
+      return { member, key: memberKey(member), label, options }
+    })
+    return { kind, rows, candidates, eventFieldRows }
+  }
+  const available = computed(() => data.value ? mappingKinds.map(choices) : [])
+
+  function group({ kind, rows: targets, candidates, eventFieldRows }: ReturnType<typeof choices>) {
+    const { binding } = data.value!
+    const catalog = catalogs[kind]
+    const saved = existing[kind]
+    const savedItems = saved === catalog ? candidates : sourceLabels(saved, kind)
+    const rows = targets.map(({ member, key, label, options }) => {
+      const direct = mappedMember(binding.members, member)
+      const active = binding.effectiveMembers ? mappedMember(binding.effectiveMembers, member) : direct?.inactive ? undefined : direct
+      const edit = changes.get(key)
       const changed = edit !== undefined
       const selection = changed ? editedChoice(edit) : active
       const findOption = (choice: typeof selection) => catalog && choice
@@ -174,7 +190,7 @@ export function useObjectModelMapping(
       const conflict = !!next && changed && !sameMapping(direct, previous) && !sameMapping(previous, selection)
       const fields = edit?.fields ?? (selection?.fields && Object.keys(selection.fields).length ? selection.fields : undefined)
       const fieldRows = chosen && fields
-        ? (chosen.fields ?? eventFieldRows(member, chosen.item, locale.value)).map(row => {
+        ? (chosen.fields ?? eventFieldRows(member, chosen.item)).map(row => {
           const value = JSON.stringify(fields[row.id])
           return { ...row, value, selected: row.options.find(option => option.value === value)?.label }
         }) : []
@@ -183,7 +199,7 @@ export function useObjectModelMapping(
 
       function fieldSummary(item: MappingMember, values?: EventFields) {
         if (!conflict || !values) return
-        return eventFieldRows(member, item, locale.value).flatMap(field => {
+        return eventFieldRows(member, item).flatMap(field => {
           const selected = field.options.find(option => option.value === JSON.stringify(values[field.id]))
           return selected ? [field.label + ' ← ' + selected.label] : []
         }).join(' · ')
@@ -221,7 +237,7 @@ export function useObjectModelMapping(
     })
     return { kind, source: catalog?.source, rows }
   }
-  const groups = computed(() => data.value ? mappingKinds.map(group).filter(g => g.rows.length) : [])
+  const groups = computed(() => available.value.map(group).filter(g => g.rows.length))
   const incomplete = computed(() => groups.value.some(group => group.rows.some(row => row.incomplete)))
   const conflicts = computed(() => groups.value.flatMap(g => g.rows.filter(row => row.conflict)))
   const controls = computed(() => groups.value.find(g => g.kind === 'action')?.rows.filter(row => row.changed) ?? [])
@@ -230,13 +246,14 @@ export function useObjectModelMapping(
     const binding = data.value?.binding
     if (props.readonly || !binding || member.ref.kind === 'query' || saving.value || loading.value) return
     const catalog = catalogs[member.ref.kind]
-    if (selected && !catalog) return
-    const edit = selected && catalog ? {
+    const option = selected && available.value.find(group => group.kind === member.ref.kind)?.rows
+      .find(row => row.member === member)?.options.find(item => item.item === selected)
+    if (selected && (!catalog || !option)) return
+    const edit = option && catalog ? {
       source: catalog.source,
-      member: selected,
-      fields: fields ?? (needsEventFields(member, selected)
-        ? initialEventFields(eventFieldRows(member, selected, locale.value)) : undefined),
-      detail: sourceLabels(catalog, member.ref.kind).find(({ item }) => item === selected)?.detail,
+      member: option.item,
+      fields: fields ?? (option.fields && initialEventFields(option.fields)),
+      detail: option.detail,
     } : null
     const prior = mappedMember(selected ? binding.effectiveMembers ?? binding.members : binding.members, member)
     if (sameMapping(prior, editedChoice(edit))) changes.delete(memberKey(member))
