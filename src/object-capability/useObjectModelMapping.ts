@@ -143,46 +143,47 @@ export function useObjectModelMapping(
   }
 
   function sourceLabels(catalog: Catalog | undefined, kind: MappingKind) {
-    return labelsFor(catalog?.members.filter(item => item.ref.kind === kind) ?? [])
+    if (!catalog) return []
+    return labelsFor(catalog.members.filter(item => item.ref.kind === kind)).map(label => ({
+      ...label, value: memberKey(label.item), choice: mappingChoice(catalog.source, label.item),
+    }))
   }
 
   // 候选只依赖目录、模型和语言。字段编辑复用同一份选项，不重新遍历来源模型。
   function choices(kind: MappingKind) {
     const candidates = sourceLabels(catalogs[kind], kind)
+    const savedItems = existing[kind] === catalogs[kind] ? candidates : sourceLabels(existing[kind], kind)
     const targets = data.value!.members.filter(member => member.ref.kind === kind)
     const eventFieldRows = createEventFieldRows(locale.value)
     const rows = labelsFor(targets).map(({ item: member, label }) => {
-      const options = candidates
-        .filter(({ item }) => matchesMember(member, item))
-        .flatMap(({ item, name, label, detail }) => {
-          const fields = needsEventFields(member, item) ? eventFieldRows(member, item) : undefined
-          if (fields && (!fields.some(row => row.options.length) || fields.some(row => row.required && !row.options.length))) return []
-          return [{
-            value: memberKey(item), item, name, label, detail, fields,
-            description: [detail, fields && t('components.ObjectModelMapping.mapFields'),
-              kind === 'event' && item.ref.id !== member.ref.id && t('components.ObjectModelMapping.checkEvent')].filter(Boolean).join(' · '),
-          }]
-        })
+      const options = candidates.flatMap(candidate => {
+        const { item, detail } = candidate
+        if (!matchesMember(member, item)) return []
+        const fields = needsEventFields(member, item) ? eventFieldRows(member, item) : undefined
+        if (fields && (!fields.some(row => row.options.length) || fields.some(row => row.required && !row.options.length))) return []
+        return [{
+          ...candidate, fields,
+          description: [detail, fields && t('components.ObjectModelMapping.mapFields'),
+            kind === 'event' && item.ref.id !== member.ref.id && t('components.ObjectModelMapping.checkEvent')].filter(Boolean).join(' · '),
+        }]
+      })
       return { member, key: memberKey(member), label, options }
     })
-    return { kind, rows, candidates, eventFieldRows }
+    return { kind, rows, savedItems, eventFieldRows }
   }
   const available = computed(() => data.value ? mappingKinds.map(choices) : [])
 
-  function group({ kind, rows: targets, candidates, eventFieldRows }: ReturnType<typeof choices>) {
+  function group({ kind, rows: targets, savedItems, eventFieldRows }: ReturnType<typeof choices>) {
     const { binding } = data.value!
     const catalog = catalogs[kind]
     const saved = existing[kind]
-    const savedItems = saved === catalog ? candidates : sourceLabels(saved, kind)
     const rows = targets.map(({ member, key, label, options }) => {
       const direct = mappedMember(binding.members, member)
       const active = binding.effectiveMembers ? mappedMember(binding.effectiveMembers, member) : direct?.inactive ? undefined : direct
       const edit = changes.get(key)
       const changed = edit !== undefined
       const selection = changed ? editedChoice(edit) : active
-      const findOption = (choice: typeof selection) => catalog && choice
-        ? options.find(option => sameMappingSource(choice, mappingChoice(catalog.source, option.item)))
-        : undefined
+      const findOption = (choice: typeof selection) => choice && options.find(option => sameMappingSource(choice, option.choice))
       const chosen = findOption(selection)
       const inherited = !direct && !!active && !changed
       const next = latest.value?.binding
@@ -192,7 +193,8 @@ export function useObjectModelMapping(
       const fieldRows = chosen && fields
         ? (chosen.fields ?? eventFieldRows(member, chosen.item)).map(row => {
           const value = JSON.stringify(fields[row.id])
-          return { ...row, value, selected: row.options.find(option => option.value === value)?.label }
+          const selected = row.options.find(option => option.value === value)
+          return { ...row, value, selected: selected?.label, path: selected?.path }
         }) : []
       const incomplete = !!edit?.fields && (!Object.keys(edit.fields).length || eventProperties(member)
         .some(field => fieldRequirement(field).required && !edit.fields?.[field.id]))
@@ -200,7 +202,8 @@ export function useObjectModelMapping(
       function fieldSummary(item: MappingMember, values?: EventFields) {
         if (!conflict || !values) return
         return eventFieldRows(member, item).flatMap(field => {
-          const selected = field.options.find(option => option.value === JSON.stringify(values[field.id]))
+          const value = JSON.stringify(values[field.id])
+          const selected = field.options.find(option => option.value === value)
           return selected ? [field.label + ' ← ' + selected.label] : []
         }).join(' · ')
       }
@@ -208,7 +211,7 @@ export function useObjectModelMapping(
       function describe(mapping: ReturnType<typeof mappedMember>, fallback: 'connected' | 'other') {
         if (!mapping) return
         if (mapping.inactive) return t('components.ObjectModelMapping.inactive')
-        const match = saved && savedItems.find(({ item }) => sameMappingSource(mapping, mappingChoice(saved.source, item)))
+        const match = saved && savedItems.find(option => sameMappingSource(mapping, option.choice))
         if (match) return [saved.source.name, match.label, fieldSummary(match.item, mapping.fields)].filter(Boolean).join(' · ')
         const source = mapping.source
         const sourceName = savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
@@ -264,8 +267,7 @@ export function useObjectModelMapping(
     if (!row.chosen) return
     // 只有编辑本事件时才移除来源模型中已失效的路径，其他映射仍原样保存。
     const fields = Object.fromEntries(row.fieldRows.flatMap(field => {
-      const selected = field.id === id ? value : field.value
-      const path = field.options.find(option => option.value === selected)?.path
+      const path = field.id === id ? field.options.find(option => option.value === value)?.path : field.path
       return path ? [[field.id, path]] : []
     }))
     choose(row.member, row.chosen.item, fields)

@@ -24,7 +24,7 @@ const result = await build({
   }}],
 })
 
-const { mappingDraft, mappedMember, matchesMember, saveMapping, readMapping, useObjectModelMapping } = await import(
+const { mappingDraft, mappedMember, matchesMember, sameMapping, saveMapping, readMapping, useObjectModelMapping } = await import(
   'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'))
 const gateway = { type: 'device', id: 'gateway' }
 const reading = { ref: { kind: 'property', id: 'volume' } }
@@ -188,6 +188,16 @@ test('current members, mappings, inheritance, templates and custom fields keep t
   }
 })
 
+test('field comparison ignores key order but preserves literal path segments and legacy direct events', () => {
+  const source = { kind: 'event', memberId: 'alarm', objectType: 'device', objectId: 'a', providerId: 'native' }
+  const legacy = { source: { ...source, kind: 'deviceEvent' } }
+  const mapping = { source, fields: { code: ['raw', 'id.1'], count: ['count'] } }
+  assert.equal(sameMapping(legacy, { source, fields: {} }), true)
+  assert.equal(sameMapping(mapping, { ...legacy, fields: { count: ['count'], code: ['raw', 'id.1'] } }), true)
+  assert.equal(sameMapping(mapping, { source, fields: { count: ['count'], code: ['raw.id', '1'] } }), false)
+  assert.equal(sameMapping(mapping, { source, fields: { count: ['count'], code: ['id.1', 'raw'] } }), false)
+})
+
 test('event candidates treat a missing level as ordinary and retain explicit notification levels', () => {
   const event = level => ({ ref: { kind: 'event', id: 'alarm' }, metadata: {
     valueType: { type: 'object' }, expands: level ? { level } : undefined,
@@ -303,6 +313,8 @@ test('nested source paths are shared by matching targets and editing does not re
   } }
   await new Promise(resolve => setImmediate(resolve))
   const [first, other] = state.groups.value[0].rows
+  assert.equal(first.options[0].choice.source.memberId, 'alarm')
+  assert.equal(first.options[0].choice, other.options[0].choice)
   const option = first.options[0].fields[0].options[0]
   assert.equal(other.options[0].fields[0].options[0], option)
   state.choose(first.member, first.options[0].item)

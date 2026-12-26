@@ -1,4 +1,5 @@
 import { randomString } from '@jetlinks-web/utils'
+import { isEqual } from 'lodash-es'
 import type { Request } from '@jetlinks-web/core'
 import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
@@ -241,7 +242,5 @@ export function sameMappingSource(a?: MappingChoice, b?: MappingChoice) {
 
 /** 字段改选也参与撤销和版本冲突比较，字段顺序不影响结果。 */
 export function sameMapping(a?: MappingChoice, b?: MappingChoice) {
-  const entries = Object.entries(a?.fields ?? {})
-  return sameMappingSource(a, b) && entries.length === Object.keys(b?.fields ?? {}).length
-    && entries.every(([id, path]) => JSON.stringify(b?.fields?.[id]) === JSON.stringify(path))
+  return sameMappingSource(a, b) && isEqual(a?.fields ?? {}, b?.fields ?? {})
 }
