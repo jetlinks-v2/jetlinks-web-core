@@ -1,5 +1,6 @@
 import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { mappingMemberKind } from './metadata'
 import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
 import {
@@ -173,8 +174,18 @@ export function useObjectModelMapping(
         const match = saved && savedItems.find(({ item }) => sameMappingSource(mapping, mappingChoice(saved.source, item)))
         if (match) return [saved.source.name, match.label].join(' · ')
         const source = mapping.source
-        return savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
-          ?? findOption(mapping)?.label ?? t('components.ObjectModelMapping.' + fallback)
+        const sourceName = savedNames.get(objectUsageKey({ type: source.objectType, id: source.objectId }))
+        const label = findOption(mapping)?.label
+        if (label) return [sourceName, label].filter(Boolean).join(' · ')
+        if (!sourceName) return t('components.ObjectModelMapping.' + fallback)
+        // 混合来源不逐个加载模型。仅在同一成员由多个提供方声明时补充提供方标识。
+        const otherProvider = (ref: typeof source) => ref.providerId !== source.providerId
+          && ref.objectType === source.objectType && ref.objectId === source.objectId
+          && ref.memberId === source.memberId && mappingMemberKind(ref.kind) === kind
+        const applied = next ?? binding
+        const ambiguous = (selection && otherProvider(selection.source))
+          || (applied.effectiveMembers ?? applied.members).some(row => !row.inactive && otherProvider(row.source))
+        return [sourceName, ambiguous && source.providerId, source.memberId].filter(Boolean).join(' · ')
       }
       const latestName = describe(previous, 'other') ?? t('components.ObjectModelMapping.unset')
       const current = edit ? [edit.source.name || edit.source.id, name(edit.member), edit.detail].filter(Boolean).join(' · ')

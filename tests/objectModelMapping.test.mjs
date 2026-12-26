@@ -441,8 +441,57 @@ test('mixed sources show authorized names per row without picking a device or lo
   const readings = state.groups.value[0]
   assert.deepEqual(queries, [['device', ['a', 'b']]])
   assert.equal(readings.source, undefined)
-  assert.deepEqual(readings.rows.map(row => row.current), ['Meter A', 'components.ObjectModelMapping.connected'])
+  assert.deepEqual(readings.rows.map(row => row.current), ['Meter A · left', 'components.ObjectModelMapping.connected'])
   assert.equal(state.changes.size, 0)
+})
+
+test('mixed event sources retain the actual members on reopen and during conflict review', async t => {
+  const { state, props, stored, status, writes } = await editor(t)
+  const events = ['identified', 'entered', 'exited'].map(id => ({ id, valueType: { type: 'boolean' } }))
+  const link = (memberId, objectId, original, providerId = 'native') => ({
+    id: memberId, memberId, relationId: 'observes',
+    source: { objectType: 'device', objectId, providerId, kind: 'event', memberId: original },
+  })
+  stored.members = stored.effectiveMembers = [
+    link('identified', 'a', 'tag'), link('entered', 'b', 'out'), link('exited', 'b', 'in'),
+  ]
+  const requests = []
+  props.target = { subject: props.target.subject }
+  props.readonly = true
+  props.request = { ...props.request,
+    get: async path => ({ status: 200, result: path.endsWith('/_model') ? { events } : { ...stored } }),
+    objects: async (_, ids) => {
+      requests.push(ids)
+      return [{ id: 'a', name: 'Reader' }, { id: 'b', name: 'Sensor' }]
+    },
+    models: async (_, id) => {
+      requests.push(id)
+      return [{ providerId: 'native', metadata: { events } }]
+    },
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  const group = () => state.groups.value[0]
+  assert.deepEqual(group().rows.map(row => row.current), ['Reader · tag', 'Sensor · out', 'Sensor · in'])
+  assert.deepEqual(requests, [['a', 'b']])
+  assert.equal(group().source, undefined)
+
+  props.readonly = false
+  await new Promise(resolve => setImmediate(resolve))
+  await state.chooseSource('event', { type: 'device', id: 'a', name: 'Reader', relationId: 'observes' })
+  const row = group().rows[1]
+  state.choose(row.member, row.options[1].item)
+  status(409)
+  await state.submit()
+  stored.revision++
+  stored.members = stored.effectiveMembers = stored.members.map(item =>
+    item.memberId === 'entered' ? link('entered', 'b', 'in', 'external') : item)
+  await state.compare()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.conflicts.value[0].latestName, 'Sensor · external · in')
+  state.resolveConflict(false)
+  assert.deepEqual(group().rows.slice(1).map(row => row.current), ['Sensor · external · in', 'Sensor · native · in'])
+  assert.deepEqual(requests.filter(item => typeof item === 'string'), ['a'])
+  assert.equal(writes.length, 1)
 })
 
 test('a pending choice belongs to its relation even when another relation uses the same object and member', async t => {
