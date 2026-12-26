@@ -134,7 +134,10 @@ onMounted(() => { if (props.defaultOpen || props.embedded) setOpen(true) })
       <slot name="footer" />
     </section>
   </DefinePanel>
-  <Panel v-if="embedded" />
+  <div v-if="readonly && $slots.display" class="relation-selector-display" :class="{ 'is-disabled': disabled, 'is-invalid': invalid }">
+    <slot name="display" :text="summary" :labels="labels" :invalid="invalid" :failed="displayFailed" />
+  </div>
+  <Panel v-else-if="embedded" />
   <div v-else class="relation-selector" :class="{ 'is-disabled': disabled, 'is-invalid': invalid, 'is-inline': inline }">
     <a-popover :open="open" trigger="click" placement="bottomLeft" :destroy-tooltip-on-hide="true" @open-change="setOpen">
       <template #content>
@@ -151,6 +154,7 @@ onMounted(() => { if (props.defaultOpen || props.embedded) setOpen(true) })
 </template>
 
 <style scoped>
+.relation-selector-display { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .relation-selector { display: flex; align-items: center; min-width: 0; width: 100%; border: 1px solid var(--color-jet-border, #d9d9d9); border-radius: 6px; background: var(--color-jet-bg-container, #fff); transition: border-color .15s; }
 .relation-selector:focus-within, .relation-selector:hover { border-color: var(--color-jet-primary, #1677ff); }
 .relation-selector.is-disabled { background: var(--color-jet-bg-layout, #f5f5f5); }
