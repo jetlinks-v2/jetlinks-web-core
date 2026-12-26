@@ -2,16 +2,14 @@ import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
-import type { ObjectMember } from './types'
 import {
-  batchMappingDraft, mappedMember, mappingChoice, matchesMember, memberKey,
+  batchMappingDraft, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
   readMapping, readMappingSources, sameMappingSource, savedMappingCatalogs, saveMapping,
-  type MappingEdit, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
+  type MappingEdit, type MappingKind, type MappingMember, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
 
 type MappingData = Awaited<ReturnType<typeof readMapping>>
-type Group = 'property' | 'action'
-type Catalog = { source: MappingSourceReference; members: ObjectMember[] }
+type Catalog = { source: MappingSourceReference; members: MappingMember[] }
 
 function editedChoice(edit: MappingEdit) {
   return edit ? mappingChoice(edit.source, edit.member) : undefined
@@ -31,8 +29,8 @@ export function useObjectModelMapping(
   const latest = shallowRef<MappingData>()
   const changes = shallowReactive(new Map<string, MappingEdit>())
   const savedNames = shallowReactive(new Map<string, string>())
-  const catalogs = shallowReactive<Partial<Record<Group, Catalog>>>({})
-  const existing = shallowReactive<Partial<Record<Group, Catalog>>>({})
+  const catalogs = shallowReactive<Partial<Record<MappingKind, Catalog>>>({})
+  const existing = shallowReactive<Partial<Record<MappingKind, Catalog>>>({})
   const loading = ref(false)
   const saving = ref(false)
   const failure = ref<'read' | 'saveFailed' | 'source' | 'conflict' | 'changed'>()
@@ -54,7 +52,7 @@ export function useObjectModelMapping(
     saving.value = loading.value = reviewing.value = expanded.value = false
     changes.clear()
     savedNames.clear()
-    catalogs.property = catalogs.action = existing.property = existing.action = undefined
+    for (const kind of mappingKinds) catalogs[kind] = existing[kind] = undefined
     if (!type.value || !props.types.some(item => item.id === type.value)) return
     loading.value = true
     try {
@@ -63,7 +61,8 @@ export function useObjectModelMapping(
       data.value = result
       const source = props.target.source
       const saved = savedMappingCatalogs(props.request, result.binding, source, result.sources, signal)
-      for (const kind of ['property', 'action'] as const) {
+      for (const kind of mappingKinds) {
+        if (!result.members.some(item => item.ref.kind === kind)) continue
         if (source && (!source.mappingKinds || source.mappingKinds.includes(kind))) {
           catalogs[kind] = existing[kind] = { source, members: result.sources }
         }
@@ -86,7 +85,7 @@ export function useObjectModelMapping(
   }, { immediate: true })
 
   // 选择某一组的来源只改变候选，保留已配置的数据和其他设备上的草稿。
-  async function chooseSource(kind: Group, source: MappingSourceReference) {
+  async function chooseSource(kind: MappingKind, source: MappingSourceReference) {
     if (source.mappingKinds && !source.mappingKinds.includes(kind)) return
     if (props.readonly || !data.value || saving.value || loading.value) return
     const scope = signal
@@ -104,8 +103,8 @@ export function useObjectModelMapping(
     }
   }
 
-  const name = (item: ObjectMember) => valueFieldName(item.metadata, locale.value, item.name)
-  function group(kind: Group) {
+  const name = (item: MappingMember) => valueFieldName(item.metadata, locale.value, item.name)
+  function group(kind: MappingKind) {
     const { binding, members } = data.value!
     const catalog = catalogs[kind]
     const rows = members.filter(member => member.ref.kind === kind).map(member => {
@@ -149,15 +148,15 @@ export function useObjectModelMapping(
               : direct?.inactive ? t('components.ObjectModelMapping.inactive') : undefined
       const unit = 'valueType' in member.metadata ? member.metadata.valueType?.unit : undefined
       return { member, key, label: name(member), unit, options, conflict, latestName, direct, active, changed, inherited, chosen, current,
-        canRestore: !!binding.productBindingId, single: kind === 'property' && !active && !changed && options.length === 1 }
+        canRestore: !!binding.productBindingId, single: kind !== 'action' && !active && !changed && options.length === 1 }
     })
     return { kind, source: catalog?.source, rows }
   }
-  const groups = computed(() => data.value ? [group('property'), group('action')].filter(g => g.rows.length) : [])
+  const groups = computed(() => data.value ? mappingKinds.map(group).filter(g => g.rows.length) : [])
   const conflicts = computed(() => groups.value.flatMap(g => g.rows.filter(row => row.conflict)))
   const controls = computed(() => groups.value.find(g => g.kind === 'action')?.rows.filter(row => row.changed) ?? [])
 
-  function choose(member: ObjectMember, selected?: ObjectMember) {
+  function choose(member: MappingMember, selected?: MappingMember) {
     const binding = data.value?.binding
     if (props.readonly || !binding || member.ref.kind === 'query' || saving.value || loading.value) return
     const source = catalogs[member.ref.kind]?.source

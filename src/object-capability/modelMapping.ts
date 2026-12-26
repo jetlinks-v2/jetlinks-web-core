@@ -4,8 +4,15 @@ import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
 import { resolveReferenceNames } from './references'
 import { objectUsageKey } from './usages'
-import { mappingMemberKind, objectCapabilityId, objectMembers } from './metadata'
-import type { ObjectMember, ObjectModel, ObjectReference } from './types'
+import { mappingMemberKind, objectMemberKey, objectMembers, type ModelMemberRef } from './metadata'
+import type { ObjectEventMetadata, ObjectMember, ObjectModel, ObjectPropertyMetadata, ObjectProviderModel, ObjectReference } from './types'
+
+export const mappingKinds = ['property', 'event', 'action'] as const
+export type MappingKind = typeof mappingKinds[number]
+export type MappingMember = Pick<ObjectMember, 'name' | 'sourceName'> & {
+  ref: ModelMemberRef
+  metadata: ObjectMember['metadata'] | ObjectEventMetadata
+}
 
 type MappingSource = { objectType: string; objectId: string; providerId: string; memberId: string; kind: string }
 type MappingChoice = { source: MappingSource; relationId?: string; inactive?: boolean }
@@ -25,12 +32,25 @@ const endpoint = '/relation/type-bindings'
 // 对应 ObjectTypeBinding.businessTypeKey，类型投影仅作目标，不能递归充当映射来源。
 const businessTypePrefix = 'business-type:'
 
-/** 同名属性和动作属于不同命名空间。 */
-export function mappedMember(rows: Mapping[] | undefined, member: ObjectMember) {
+function mappingMembers(type: string, providers: ObjectProviderModel[]): MappingMember[] {
+  const members: MappingMember[] = objectMembers(type, providers).filter(item => item.ref.kind !== 'query')
+  for (const { providerId, name, metadata } of providers) {
+    for (const event of metadata.events ?? []) {
+      members.push({
+        ref: { type, providerId, kind: 'event', id: event.id },
+        name: event.name || event.id, sourceName: name, metadata: event,
+      })
+    }
+  }
+  return members
+}
+
+/** 同名属性、事件和动作属于不同命名空间。 */
+export function mappedMember(rows: Mapping[] | undefined, member: MappingMember) {
   return rows?.find(row => row.memberId === member.ref.id && mappingMemberKind(row.source.kind) === member.ref.kind)
 }
 
-export function mappingChoice(source: MappingSourceReference, { ref }: ObjectMember): MappingChoice {
+export function mappingChoice(source: MappingSourceReference, { ref }: MappingMember): MappingChoice {
   return {
     ...(source.relationId ? { relationId: source.relationId } : {}),
     source: { objectType: ref.type, objectId: source.id, providerId: ref.providerId, kind: ref.kind, memberId: ref.id },
@@ -40,9 +60,9 @@ export function mappingChoice(source: MappingSourceReference, { ref }: ObjectMem
 /** 保留旧映射 ID、其他成员以及已确认的模板修订。 */
 export function mappingDraft(
   binding: Omit<Binding, 'revision'>,
-  member: ObjectMember,
+  member: MappingMember,
   source?: MappingSourceReference,
-  selected?: ObjectMember,
+  selected?: MappingMember,
 ) {
   const previous = mappedMember(binding.members, member)
   const members = [...binding.members]
@@ -87,18 +107,16 @@ export async function readMapping(
     && !binding.inherited && !binding.productBindingId && !binding.members.length && !binding.effectiveMembers?.length
     && !Object.keys(binding.customFields ?? {}).length ? availableRevision : undefined
   const metadata = preview ? await model(preview) : current
-  const members = objectMembers(subject.type, [{ providerId: businessTypePrefix + type, name: type, metadata, identity: false }])
-    .filter(item => item.ref.kind !== 'query')
+  const members = mappingMembers(subject.type, [{ providerId: businessTypePrefix + type, name: type, metadata, identity: false }])
   const sources = members.length && source ? await readMappingSources(http, source, signal) : []
   return { binding, members, sources, preview: members.length ? preview : undefined }
 }
 
 export async function readMappingSources(http: MappingRequest, source: ObjectReference, signal: AbortSignal) {
   const providers = await objectCapabilitiesApi({ request: http }).models(source.type, source.id, signal)
-  return objectMembers(source.type, providers.filter(provider =>
+  return mappingMembers(source.type, providers.filter(provider =>
     provider.status !== 'unavailable' && !provider.providerId.startsWith(businessTypePrefix),
-  )).filter(item => item.ref.kind === 'action'
-    || (item.ref.kind === 'property' && item.metadata.expands?.objectSampleAccess === true))
+  )).filter(item => item.ref.kind !== 'property' || item.metadata.expands?.objectSampleAccess === true)
 }
 
 /** 一次回显共用名称和设备模型，监测与控制各自保留原关系。 */
@@ -106,7 +124,7 @@ export function savedMappingCatalogs(
   http: MappingRequest,
   binding: Binding,
   initial: MappingSourceReference | undefined,
-  members: ObjectMember[],
+  members: MappingMember[],
   signal: AbortSignal,
 ) {
   const active = (binding.effectiveMembers ?? binding.members).filter(row => !row.inactive && mappingMemberKind(row.source.kind))
@@ -116,10 +134,10 @@ export function savedMappingCatalogs(
   }))
   const names = resolveReferenceNames([{ items, limited: false }], (type, ids) => api.objects(type, ids, signal))
     .then(([resolved]) => new Map(resolved.items.map(item => [objectUsageKey(item), item.name])))
-  const models = new Map<string, Promise<ObjectMember[]>>()
+  const models = new Map<string, Promise<MappingMember[]>>()
   if (initial) models.set(objectUsageKey(initial), Promise.resolve(members))
 
-  return async (kind: 'property' | 'action') => {
+  return async (kind: MappingKind) => {
     const rows = active.filter(row => mappingMemberKind(row.source.kind) === kind)
     const first = rows[0]?.source
     if (!first?.objectId || !first.objectType) return
@@ -145,26 +163,33 @@ export async function saveMapping(http: MappingRequest, revision: number, bindin
   return saved.result
 }
 
+function sameFields(expected: ObjectPropertyMetadata[] = [], actual: ObjectPropertyMetadata[] = []) {
+  return expected.length === actual.length && expected.every((field, index) =>
+    field.id === actual[index].id && field.valueType?.type === actual[index].valueType?.type)
+}
+
 /** 仅去掉明确不相符的候选，完整输入、输出及语义校验由服务端保存时执行。 */
-export function matchesMember(member: ObjectMember, candidate: ObjectMember) {
+export function matchesMember(member: MappingMember, candidate: MappingMember) {
   if (member.ref.kind !== candidate.ref.kind) return false
   const expected = member.metadata
   const actual = candidate.metadata
-  if ('valueType' in expected && 'valueType' in actual) {
-    return expected.valueType?.type === actual.valueType?.type && (expected.valueType?.unit ?? null) === (actual.valueType?.unit ?? null)
+  if (member.ref.kind === 'action') {
+    return sameFields('inputs' in expected ? expected.inputs : undefined, 'inputs' in actual ? actual.inputs : undefined)
   }
-  if ('valueType' in expected || 'valueType' in actual) return false
-  const inputs = actual.inputs ?? []
-  return (expected.inputs?.length ?? 0) === inputs.length && inputs.every((input, index) =>
-    input.id === expected.inputs?.[index]?.id && input.valueType?.type === expected.inputs?.[index]?.valueType?.type)
+  const left = 'valueType' in expected ? expected.valueType : undefined
+  const right = 'valueType' in actual ? actual.valueType : undefined
+  if (left?.type !== right?.type || (left?.unit ?? null) !== (right?.unit ?? null)) return false
+  // 同一事件的指标投影与原始通知可能同名，按声明区分。
+  return member.ref.kind !== 'event' || (!!expected.expands?.metricUpdates === !!actual.expands?.metricUpdates
+    && sameFields(left?.properties, right?.properties))
 }
 
-export const memberKey = (member: ObjectMember) => objectCapabilityId(member.ref)
+export const memberKey = (member: MappingMember) => objectMemberKey(member.ref)
 
-export type MappingEdit = { source: MappingSourceReference; member: ObjectMember } | null
+export type MappingEdit = { source: MappingSourceReference; member: MappingMember } | null
 
 /** 一类对象只提交一个修订。未修改的成员（含当前无权读取的来源）逐项保留。 */
-export function batchMappingDraft(binding: Binding, members: ObjectMember[], changes: Map<string, MappingEdit>) {
+export function batchMappingDraft(binding: Binding, members: MappingMember[], changes: Map<string, MappingEdit>) {
   let draft
   for (const member of members) {
     const change = changes.get(memberKey(member))

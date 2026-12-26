@@ -79,9 +79,9 @@
                     </button>
                     <a-select v-else-if="row.options.length" show-search option-filter-prop="label"
                       :aria-label="row.label" :value="row.chosen?.value" :disabled="blocked"
-                      :placeholder="row.current || t(group.kind === 'action' ? 'chooseControl' : 'chooseReading')"
+                      :placeholder="row.current || t(placeholders[group.kind])"
                       @dropdown-visible-change="picking = $event" @keydown.esc.stop
-                      @change="value => pick(row, value)">
+                      @change="pick(row, $event)">
                       <a-select-option v-for="option in row.options" :key="option.value" :value="option.value" :label="option.label">
                         <SelectOption :label="option.label" :description="option.description" />
                       </a-select-option>
@@ -137,6 +137,7 @@ import { useObjectModelMapping } from '../../object-capability/useObjectModelMap
 
 const props = defineProps<{ target: MappingTarget; types: MappingType[]; request: MappingRequest; readonly?: boolean }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
+const placeholders = { property: 'chooseReading', event: 'chooseEvent', action: 'chooseControl' }
 const { t: translate } = useI18n()
 const t = (key: string, values = {}) => translate('components.ObjectModelMapping.' + key, values)
 const { type, data, groups, controls, changes, choose, chooseSource, expanded, reviewing, saving, loading, failure,

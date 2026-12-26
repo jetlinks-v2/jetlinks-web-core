@@ -188,6 +188,84 @@ test('current members, mappings, inheritance, templates and custom fields keep t
   }
 })
 
+test('event-only models use a compatible notification from an eligible relation without a control review', async t => {
+  const { state, props, stored, writes } = await editor(t)
+  const fields = [{ id: 'code', valueType: { type: 'string' } }, { id: 'count', valueType: { type: 'int' } }]
+  const event = { id: 'alarm', valueType: { type: 'object', properties: fields } }
+  const provider = (providerId, events) => ({ providerId, metadata: { events } })
+  props.request = { ...props.request,
+    get: async path => ({ status: 200, result: path.endsWith('/_model') ? { events: [event] } : stored }),
+    models: async () => [
+      provider('business-type:meter', [event]),
+      { ...provider('offline', [event]), status: 'unavailable' },
+      provider('derived', [{ ...event, expands: { metricUpdates: { eventType: 'report' } } }]),
+      provider('sensor', [
+        { id: 'value', valueType: { type: 'double' } },
+        { id: 'other', valueType: { type: 'object', properties: [...fields].reverse() } },
+        { ...event, id: 'alarmRaised', name: 'Alarm' },
+      ]),
+    ],
+  }
+  props.target = { subject: props.target.subject, source: { ...gateway, mappingKinds: ['property'] } }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(state.groups.value.map(group => group.kind), ['event'])
+  assert.equal(state.groups.value[0].source, undefined)
+  await state.chooseSource('event', { ...gateway, relationId: 'controls', mappingKinds: ['action'] })
+  assert.equal(state.groups.value[0].source, undefined)
+  await state.chooseSource('event', { ...gateway, relationId: 'observes', mappingKinds: ['property', 'event'] })
+  const [row] = state.groups.value[0].rows
+  assert.deepEqual(row.options.map(item => item.label), ['Alarm'])
+  assert.equal(writes.length, 0)
+  state.choose(row.member, row.options[0].item)
+  await state.submit()
+  assert.equal(state.reviewing.value, false)
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0].binding.members, [{
+    id: 'new-mapping', memberId: 'alarm', relationId: 'observes',
+    source: { objectType: 'device', objectId: gateway.id, providerId: 'sensor', kind: 'event', memberId: 'alarmRaised' },
+  }])
+})
+
+test('legacy events reopen beside same-id readings and controls without sharing edits or reloading the model', async t => {
+  const { state, stored, props, writes } = await editor(t)
+  const event = { id: 'same', name: 'Alarm', valueType: { type: 'boolean' } }
+  stored.members = stored.effectiveMembers = ['deviceProperty', 'deviceEvent', 'deviceFunction'].map(kind => ({
+    id: kind, memberId: 'same', relationId: kind === 'deviceFunction' ? 'controls' : 'observes',
+    source: { objectType: 'device', objectId: 'shared', providerId: 'native', kind, memberId: 'same' },
+  }))
+  const model = { ...(await props.request.get('/_model')).result, events: [event] }
+  let loads = 0
+  props.target = { subject: props.target.subject }
+  props.request = { ...props.request,
+    get: async path => ({ status: 200, result: path.endsWith('/_model') ? model : stored }),
+    models: async () => {
+      loads++
+      return [{ providerId: 'native', metadata: model }]
+    },
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  const rows = state.groups.value.map(group => group.rows[0])
+  assert.equal(loads, 1)
+  assert.deepEqual(rows.map(row => row.chosen?.label), ['Water', 'Alarm', 'Valve'])
+  assert.equal(new Set(rows.map(row => row.key)).size, 3)
+  state.choose(rows[1].member, rows[1].chosen.item)
+  assert.equal(state.changes.size, 0)
+  state.choose(rows[1].member)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members, [stored.members[0], stored.members[2]])
+
+  stored.members[1].inactive = true
+  stored.effectiveMembers = writes[0].binding.members
+  props.readonly = true
+  await new Promise(resolve => setImmediate(resolve))
+  const row = state.groups.value[1].rows[0]
+  assert.equal(row.chosen, undefined)
+  assert.equal(row.current, 'components.ObjectModelMapping.inactive')
+  state.choose(row.member)
+  await state.submit()
+  assert.equal(writes.length, 1)
+})
+
 test('different devices and same-name members share one revision and require review for changed controls', async t => {
   const { state, writes, saved } = await editor(t)
   const reading = state.groups.value[0].rows[0]
