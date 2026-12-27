@@ -1424,7 +1424,7 @@ const mergeArtifactResult = <TPreview>(
     ...(delivery.path ? { path: delivery.path } : {}),
     ...(delivery.fileRef ? { fileRef: delivery.fileRef, contentRef: delivery.fileRef } : {}),
     mimeType: artifact.mimeType,
-    size: delivery.size,
+    ...(delivery.producedFile ? { size: delivery.size } : {}),
   }
   // Producer-authored coverage axes must survive materialization; legacy complete/truncated are compatibility mirrors.
   return withAiClientToolEvidence(result, {

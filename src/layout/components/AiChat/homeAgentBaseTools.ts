@@ -6,7 +6,8 @@ import {
   defineClientTools,
   type ClientToolDefinition,
 } from './clientToolApi'
-import type { HomeAgentCapabilityContext } from './homeAgentContracts'
+import type { HomeAgentCapabilityContext, HomeAgentContextAdapter } from './homeAgentContracts'
+import { openApprovedHomeAgentMenu } from './homeAgentContext'
 import {
   compactHomeAgentCapability,
   filterHomeAgentCapabilities,
@@ -17,7 +18,7 @@ const defineHomeClientTool = (
   definition: ClientToolDefinition<Record<string, any>, HomeAgentCapabilityContext, any>,
 ) => defineClientTool(definition)
 
-export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabilityContext>([
+export const createHomeAgentBaseTools = (contextAdapter?: HomeAgentContextAdapter) => defineClientTools<HomeAgentCapabilityContext>([
   defineHomeClientTool({
     id: 'home_agent_get_context',
     description: {
@@ -182,16 +183,16 @@ export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabil
       transition: 'NAVIGATION',
     }),
     owner: { module: 'jetlinks-web-core', group: 'home-agent' },
-    execute: (args, context) => {
+    execute: async (args, context) => {
       const menuCode = String(args.menuCode || args.routeName || '')
       const menu = context.findMenu(menuCode)
-      const opened = context.navigateToMenu(menuCode, {
+      const opened = !!menu && await openApprovedHomeAgentMenu(menuCode, menu, {
         query: isPlainRecord(args.query) ? args.query : {},
         params: isPlainRecord(args.params) ? args.params : {},
-      })
+      }, contextAdapter)
       return {
         ok: opened,
-        menu: menu ? {
+        menu: opened && menu ? {
           code: menu.code,
           title: menu.title,
           breadcrumb: menu.breadcrumb,

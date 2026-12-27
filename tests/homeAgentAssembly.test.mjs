@@ -30,6 +30,7 @@ const request = Object.fromEntries(['get', 'post', 'put', 'remove'].map(method =
 }]))
 const cache = new Map()
 const navigationRoutes = new Map()
+const menuStore = { siderMenus: [] }
 const router = {
   currentRoute: vue.ref({ name: 'resources/Dashboard', path: '/resources/dashboard' }),
   push: async path => { calls.push({ method: 'navigate', path }) },
@@ -69,7 +70,7 @@ const load = filename => {
     if (id === '@jetlinks-web-core/utils/ai-client-tool-request') return { withAiClientToolSilentRequest: fn => fn() }
     if (id === '@jetlinks-web-core/router') return { __esModule: true, default: router }
     if (id === '@jetlinks-web-core/store/auth') return { useAuthStore: () => ({ hasPermission: key => permissions.has(key) }) }
-    if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => ({ siderMenus: [] }) }
+    if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => menuStore }
     if (id === '@device-manager-ui/api/device') return {
       queryDevicePage_api: async args => (await request.post('/device/instance/detail/_query', args)).result,
       getDeviceDetail_api: async id => (await request.post('/device/instance/detail/_query', { id })).result,
@@ -96,6 +97,99 @@ const load = filename => {
 const ai = name => load(resolve(core, `layout/components/AiChat/${name}.ts`))
 const providers = Object.fromEntries(['Domain', 'DashBoard', 'Instance', 'Product'].map(name => [name, load(resolve(device, `views/device/${name}/homeAgentProvider.ts`)).default]))
 const menu = (code, path) => ({ code, routeName: code, name: code, title: code, path, breadcrumb: [], keywords: [] })
+
+test('approved menu navigation rechecks the visible destination and waits for the router receipt', async t => {
+  const { createRouter, createMemoryHistory } = require('vue-router')
+  const target = menu('reports', '/reports/:id')
+  const routes = createRouter({ history: createMemoryHistory(), routes: [
+    { name: 'home', path: '/', component: {} },
+    { name: target.code, path: target.path, component: {} },
+    { name: 'other', path: '/other', component: {} },
+  ] })
+  await routes.push('/')
+  const original = router.currentRoute
+  router.currentRoute = routes.currentRoute
+  t.mock.method(router, 'push', routes.push)
+  let pushes = 0
+  menuStore.siderMenus = [target]
+  menuStore.routerPush = (name, options) => {
+    pushes++
+    return routes.push({ name, ...options })
+  }
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime()
+  t.after(() => {
+    runtime.dispose()
+    menuStore.siderMenus = []
+    delete menuStore.routerPush
+    router.currentRoute = original
+  })
+  const args = { menuCode: target.code, params: { id: 'one' }, query: { view: 'table' } }
+  const open = (visible, input = args) => runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu',
+    arguments: input,
+    requestConfirmation: async () => {
+      if (visible) menuStore.siderMenus = visible
+      return { approved: true }
+    },
+  })
+  const failed = result => {
+    assert.equal(result.ok, false)
+    assert.equal(result.menu, undefined)
+    assert.notEqual(result.success, true)
+    assert.notEqual(result.requestSatisfied, true)
+  }
+  for (const visible of [[], [{ ...target, routeName: 'other' }], [{ ...target, path: '/other' }]]) {
+    menuStore.siderMenus = [target]
+    failed(await open(visible))
+    assert.equal(pushes, 0)
+  }
+  menuStore.siderMenus = [target]
+  routes.onError(() => {})
+  for (const guard of [
+    () => false,
+    () => '/other',
+    () => '/reports/two',
+    () => '/reports/two', // The same redirect now ends on the current route and returns a duplicate.
+    () => { throw new Error('blocked') },
+  ]) {
+    const before = pushes
+    const stop = routes.beforeEach(to => to.path === '/reports/one' ? guard() : true)
+    failed(await open())
+    stop()
+    assert.equal(pushes, before + 1)
+  }
+  for (const alreadyThere of [false, true]) {
+    assert.equal(routes.currentRoute.value.path === '/reports/one', alreadyThere)
+    const result = await open([{ ...target, title: 'Updated label' }])
+    assert.equal(routes.currentRoute.value.fullPath, '/reports/one?view=table')
+    assert.equal(result.__clientToolOutputs.output0.ok, true)
+    assert.equal(result.requestSatisfied, true)
+  }
+  const deepLink = { title: 'Archive', path: '/other' }
+  menuStore.siderMenus = [deepLink]
+  const arrival = await open([{ ...deepLink }], { menuCode: '/other', query: { tab: 'all' } })
+  assert.equal(routes.currentRoute.value.fullPath, '/other?tab=all')
+  assert.equal(arrival.requestSatisfied, true)
+})
+
+test('custom hosts keep synchronous menu navigation and recheck visibility only for the approved action', async t => {
+  let menus = [menu('reports', '/reports')]
+  const navigated = []
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({ contextAdapter: {
+    getMenus: () => menus,
+    navigateToMenu: code => { navigated.push(code); return true },
+  } })
+  t.after(runtime.dispose)
+  assert.equal(runtime.getContext().navigateToMenu('reports'), true)
+  const open = visible => runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu', arguments: { menuCode: 'reports' },
+    requestConfirmation: async () => { menus = visible; return { approved: true } },
+  })
+  assert.equal((await open(menus)).requestSatisfied, true)
+  assert.equal((await open([])).ok, false)
+  assert.deepEqual(navigated, ['reports', 'reports'])
+})
+
 const context = menus => ({
   currentRoute: router.currentRoute.value, menus, capabilities: [],
   findMenu: value => menus.find(item => item.code === value || item.path === value),
@@ -215,6 +309,45 @@ test('home skill discovery groups direct and lazy tools by authorized provider w
   assert.ok(legacy.clientTools.every(entry => !entry.expands?.['x-ai-skill']))
   assert.equal(createAiClientToolCatalogSnapshot(legacy.clientTools).wireDefinitions.find(t => t.id === 'read_direct').name, 'read_direct')
   assert.deepEqual(legacy.skillBindings, home.skillBindings)
+})
+
+test('catalog preferences are caller-owned, session-local and independent of published skill bindings', t => {
+  const { createHomeAgentRuntime } = ai('homeAgentRuntime')
+  const unregister = ai('homeAgentRegistry').homeAgentCapabilityRegistry.register({
+    id: 'reports',
+    getClientTools: ctx => ctx.menus.length ? [{ id: 'read_report', execute: () => ({}) }] : [],
+    getSkillBindings: () => [{ bindingId: 'published' }],
+  })
+  t.after(unregister)
+  let menus = [menu('reports', '/reports')]
+  const open = (preferredCatalogSkillIds, providerSkillDiscovery = true) => {
+    const runtime = createHomeAgentRuntime({
+      providerSkillDiscovery, preferredCatalogSkillIds, contextAdapter: { getMenus: () => menus },
+    })
+    t.after(runtime.dispose)
+    return runtime
+  }
+  for (const malformed of ['reports', { reports: true }]) {
+    assert.throws(() => open(malformed), TypeError)
+  }
+  const selection = ['reports', 'retired', 'reports']
+  const selected = open(selection)
+  assert.deepEqual(selected.parameters.preferredCatalogSkillIds, ['reports', 'retired'])
+  assert.deepEqual(selected.skillBindings, [{ bindingId: 'published' }])
+  assert.deepEqual(open(['reports']).parameters.preferredCatalogSkillIds, ['reports'])
+  for (const automatic of [open(), open([]), open(selection, false)]) {
+    assert.equal(Object.hasOwn(automatic.parameters, 'preferredCatalogSkillIds'), false)
+    assert.deepEqual(automatic.skillBindings, selected.skillBindings)
+    assert.ok(automatic.clientTools.some(tool => tool.id === 'read_report'))
+  }
+  menus = []
+  selected.refreshContext()
+  assert.ok(!selected.clientTools.some(tool => tool.id === 'read_report'))
+  assert.deepEqual(selected.parameters.preferredCatalogSkillIds, ['reports', 'retired'])
+  selection.length = 0
+  assert.deepEqual(selected.parameters.preferredCatalogSkillIds, ['reports', 'retired'])
+  selected.refreshContext()
+  assert.equal(Object.hasOwn(selected.parameters, 'preferredCatalogSkillIds'), false)
 })
 
 test('home skill groups refresh with visible types, lose revoked tools and never become explicit bindings', async t => {

@@ -81,6 +81,8 @@ export interface HomeAgentRuntimeOptions {
   capabilityDiscovery?: boolean
   /** The system home host can advertise authorized provider tools for server-side skill discovery. */
   providerSkillDiscovery?: boolean
+  /** Caller-selected catalog groups. Omit for automatic discovery. This never grants tool access. */
+  preferredCatalogSkillIds?: readonly string[]
   currentView?: string | (() => string | undefined)
   contextAdapter?: HomeAgentContextAdapter
   subjectType?: string | (() => string | undefined)

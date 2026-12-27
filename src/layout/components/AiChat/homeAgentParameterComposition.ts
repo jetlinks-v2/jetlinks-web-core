@@ -103,11 +103,19 @@ export const composeHomeAgentParameters = ({
   const subjectId = resolveOptionText(options.subjectId) || HOME_AGENT_CLIENT_ID
   const subjectName = resolveOptionText(options.subjectName) || translate('components.AiChat.homeAgent.subjectName')
   const conversationTitle = resolveOptionText(options.conversationTitle) || translate('components.AiChat.homeAgent.conversationTitle')
+  const preferred = options.providerSkillDiscovery ? options.preferredCatalogSkillIds : undefined
+  if (preferred != null && !Array.isArray(preferred)) {
+    throw new TypeError('preferredCatalogSkillIds must be an array')
+  }
 
   return {
     promptExamples,
     skillBindings: getProviderSkillBindings(context, providers),
     parameters: {
+      // Preserve stale or invalid selections for the server to verify against this turn's authorized catalog.
+      ...(preferred?.length
+        ? { preferredCatalogSkillIds: [...new Set(preferred)] }
+        : {}),
       subjectType,
       subjectId,
       subjectName,

@@ -281,6 +281,7 @@ const conversationBaseParameters = computed(() => {
     clientToolsName,
     clientToolsDescription,
     skillBindings,
+    preferredCatalogSkillIds,
     clientToolCatalogDigest,
     markdownLinkHandler,
     onMarkdownLinkClick,
@@ -316,6 +317,9 @@ const conversationParameters = computed(() => ({
 const conversationExpands = computed(() => ({
   clientId: conversationClientId.value,
   clientType: activeAgent.value?.clientType,
+  // Selection belongs to the caller, never to persisted parameters or deployment defaults.
+  ...(props.parameters?.preferredCatalogSkillIds?.length
+    ? { preferredCatalogSkillIds: props.parameters.preferredCatalogSkillIds } : {}),
   ...buildAgentSubjectPayload(conversationSubject.value),
 }));
 

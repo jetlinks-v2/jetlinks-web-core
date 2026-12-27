@@ -51,6 +51,18 @@ export const GENERAL_AGENT_TOOL_ACTION_KEY: InjectionKey<
   (action: GeneralAgentToolAction, content: string) => Promise<void>
 > = Symbol('generalAgentToolAction');
 
+/** A mounted renderer supplies its own reauthorized, read-only detail action. */
+export interface PresentedItemHandler {
+  messageId: string;
+  renderer: string;
+  source: string;
+  open: (position: number, current: () => boolean) => Promise<boolean>;
+}
+
+export const GENERAL_AGENT_PRESENTED_ITEM_KEY: InjectionKey<
+  (handler: PresentedItemHandler) => () => void
+> = Symbol('generalAgentPresentedItem');
+
 export interface GeneralAgentConversationDisplayContext {
   capabilityKey: string;
   debug: boolean;

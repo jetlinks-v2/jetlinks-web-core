@@ -291,6 +291,7 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
 
   const createRuntimeParameters = (runtime: HomeAgentRuntime) => ({
     ...runtime.parameters,
+    preferredCatalogSkillIds: runtime.parameters.preferredCatalogSkillIds,
     // Home keeps business queries, charts, reports and file access; specialist assistants own dataset processing.
     'builtinToolGroup.dataset.enabled': false,
     'builtinToolGroup.json.enabled': false,
@@ -408,13 +409,18 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     scheduleSync();
   };
 
+  // Invalidate revoked bindings before another call can use the old menu snapshot.
   watch(
-    () => [
-      route.fullPath,
-      menuStore.initialized,
-      menuStore.siderMenus,
-      menuStore.siderMenus.length,
-    ],
+    [() => menuStore.siderMenus, () => menuStore.siderMenus.length],
+    () => {
+      if (activeRuntime) applyRuntimeParameters(refreshHomeRuntime());
+      scheduleSync();
+    },
+    { flush: 'sync' },
+  );
+
+  watch(
+    () => [route.fullPath, menuStore.initialized],
     scheduleSync,
     { immediate: true, flush: 'post' },
   );

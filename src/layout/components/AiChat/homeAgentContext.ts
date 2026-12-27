@@ -1,10 +1,16 @@
-import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  type RouteLocationNormalizedLoaded,
+  type RouteRecordRaw,
+} from 'vue-router'
 import router from '@jetlinks-web-core/router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type {
   HomeAgentCapability,
   HomeAgentCapabilityContext,
   HomeAgentCapabilityProvider,
+  HomeAgentContextAdapter,
   HomeAgentMenuEntry,
   HomeAgentNavigationOptions,
   HomeAgentRouteLink,
@@ -206,8 +212,35 @@ const normalizeNavigationOptions = (
   params: isPlainRecord(options?.params) ? options?.params : {},
 })
 
+const pushMenuTarget = (routeName: string | undefined, path: string | undefined, options?: HomeAgentNavigationOptions) => {
+  const navigation = normalizeNavigationOptions(options)
+  if (routeName) return useMenuStore().routerPush(routeName, navigation)
+  if (path) return router.push({ path, query: navigation.query })
+  return false
+}
+
+/** The conversation confirms a menu from its earlier snapshot. Only this action needs a fresh target and arrival. */
+export const openApprovedHomeAgentMenu = async (
+  value: string,
+  approved: HomeAgentMenuEntry,
+  navigation: HomeAgentNavigationOptions,
+  contextAdapter?: HomeAgentContextAdapter,
+) => {
+  const menu = createFindMenu(collectHomeAgentVisibleMenus({ contextAdapter }))(value)
+  if (!menu || menu.code !== approved.code || menu.routeName !== approved.routeName || menu.path !== approved.path) {
+    return false
+  }
+  if (contextAdapter?.navigateToMenu) return contextAdapter.navigateToMenu(value, navigation)
+
+  const failure = await pushMenuTarget(menu.routeName, menu.path, navigation)
+  if (failure !== undefined && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
+  const current = router.currentRoute.value
+  // A guard can redirect to the page already open, which Vue Router reports as duplicated.
+  if ((failure?.to ?? current).redirectedFrom) return false
+  return menu.routeName ? current.name === menu.routeName : current.path === menu.path
+}
+
 const createMenuNavigator = (
-  menus: HomeAgentMenuEntry[],
   findMenu: (value: string) => HomeAgentMenuEntry | undefined,
   options?: HomeAgentRuntimeOptions,
 ) => (value: string, navigationOptions?: HomeAgentNavigationOptions) => {
@@ -217,21 +250,13 @@ const createMenuNavigator = (
   const text = normalizeText(value)
   if (!text) return false
 
-  const menuStore = useMenuStore()
   const storeMenu = findMenuFromStore(text)
   const menu = findMenu(text)
   const routeName = normalizeText(storeMenu?.routeName || menu?.routeName || storeMenu?.name)
-  const navOptions = normalizeNavigationOptions(navigationOptions)
-  if (storeMenu || routeName) {
-    menuStore.routerPush(routeName || text, navOptions)
-    return true
-  }
-  const target = menu || menus.find(item => normalizeText(item.path) === text)
-  if (target?.path) {
-    void router.push({ path: target.path, query: navOptions.query }).catch(() => undefined)
-    return true
-  }
-  return false
+  const pending = pushMenuTarget(routeName || (storeMenu && text), menu?.path, navigationOptions)
+  if (pending === false) return false
+  void pending?.catch(() => undefined)
+  return true
 }
 
 const createRouteNavigator = (options?: HomeAgentRuntimeOptions) => (
@@ -260,7 +285,7 @@ export const createHomeAgentAssembly = (
     menus,
     capabilities: [],
     findMenu,
-    navigateToMenu: createMenuNavigator(menus, findMenu, options),
+    navigateToMenu: createMenuNavigator(findMenu, options),
     navigateToRoute: createRouteNavigator(options),
   }
   const providers = homeAgentCapabilityRegistry.getProviders(options.providerScopes || 'home')

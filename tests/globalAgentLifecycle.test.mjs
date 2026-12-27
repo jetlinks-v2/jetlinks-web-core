@@ -379,6 +379,26 @@ function globalHarness(t, {
   return { ...h, route, menu, runtimeOptions, unmount, counts: () => ({ creations, disposals, refreshes }) }
 }
 
+test('home replaces menu bindings synchronously before deferred provider loading', async t => {
+  const h = globalHarness(t, { project: false, bindings: () => h.menu.siderMenus.map(m => ({ bindingId: m.name })) })
+  await h.flush()
+  const previous = h.store.parameters.clientToolsVersion
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'a' }])
+
+  h.menu.siderMenus = [{ name: 'b' }]
+  assert.ok(h.store.parameters.clientToolsVersion > previous)
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'b' }])
+  h.menu.siderMenus = []
+  assert.deepEqual(h.store.parameters.skillBindings, [])
+  await h.flush()
+  assert.equal(h.queries(), 1)
+  assert.equal(h.counts().creations, 1)
+  h.unmount()
+  const after = h.counts()
+  h.menu.siderMenus = [{ name: 'a' }]
+  assert.deepEqual(h.counts(), after)
+})
+
 for (const project of [true, false]) {
   test(`${project ? 'project' : 'home'} owner reuses one runtime and deployment across routes and menu replacements`, async t => {
     const h = globalHarness(t, { project })

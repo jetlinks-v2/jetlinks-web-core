@@ -749,6 +749,9 @@ test('prepared client-tool actions validate before confirmation and execute norm
   assert.equal(tool.confirm?.localConfirmation, true)
   assert.equal(tool.risk?.needsApproval, false)
   assert.equal(published?.expands?.needsApproval, false)
+  const routing = published?.expands?.['x-ai-routing'] as { evidencePolicy?: string, stages?: string[] }
+  assert.equal(routing.evidencePolicy, 'optional')
+  assert.deepEqual(routing.stages, ['execution'])
   assert.equal(published?.confirm, undefined)
 
   const result = await runtime.handleClientToolCall({
