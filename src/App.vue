@@ -257,7 +257,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
     setProjectStorage(query.pCode as string, {
       domain: query.pCode as string,
       token: query.token as string,
-      name: query.pNmae as string,
+      name: query.pName as string,
       runtime: query.pRuntime as string,
       id: query.pId as string,
       organizationId: typeof query.pOrg === 'string' ? query.pOrg : undefined,

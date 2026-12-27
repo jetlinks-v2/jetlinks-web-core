@@ -1339,6 +1339,37 @@ test('App 启动消费跨源登录参数，业务 query 保留，回跳标记不
   assert.equal(f.storage.getItem('loginRedirect'), null)
 })
 
+for (const querySource of ['hash', 'route']) {
+  test(`App 跨源项目入口保存 pName 和完整项目上下文（${querySource} query）`, async t => {
+    const pName = '2026年12月21日生成项目'
+    const params = new URLSearchParams({
+      token: 'project-token', pName, pFrom: 'http://localhost:9100',
+      pRuntime: '61', pId: 'project-id', pCode: 'project-code', pOrg: 'org-id',
+    })
+    const f = fixture(t, {
+      coldStart: true,
+      href: `http://localhost:9201/${projectCode}/#/overview${querySource === 'hash' ? `?${params}` : ''}`,
+    })
+    const app = readFileSync(resolve(root, 'src/App.vue'), 'utf8')
+    const source = app.slice(app.indexOf('const parseHashQuery'), app.indexOf('installEdgeImageProxy()'))
+    const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
+    const route = { query: querySource === 'route' ? Object.fromEntries(params) : {}, hash: '', meta: {} }
+    const bindings = {
+      ...f.load('router/login-session'),
+      setProjectStorage: f.load('utils/project-storage').setProjectStorage,
+      route, router: { resolve: f.router.resolve, replace() {} },
+      watch: (_source, callback) => callback(),
+      clearVerifyCache: f.packageApi.clearVerifyCache,
+      changingSessionDocument: { value: false }, isSubApp: false, setToken: f.utils.setToken,
+    }
+    new Function(...Object.keys(bindings), code)(...Object.values(bindings))
+    assert.deepEqual(JSON.parse(f.storage.getItem('project_project-code')), {
+      domain: 'project-code', token: 'project-token', name: pName,
+      runtime: '61', id: 'project-id', organizationId: 'org-id',
+    })
+  })
+}
+
 for (const fromCloud of [true, false]) {
   test(`application logout keeps the selected application (cloud source: ${fromCloud})`, async t => {
     const f = fixture(t, { href: 'http://localhost:9201/app/a/#/overview' })
