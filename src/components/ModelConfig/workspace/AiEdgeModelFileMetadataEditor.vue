@@ -50,6 +50,7 @@ interface MetadataRow {
   id: number
   key: string
   value: string
+  valueType: 'text' | 'json'
 }
 
 const props = defineProps({
@@ -86,11 +87,15 @@ function initialize(value?: string) {
     const parsed = JSON.parse(source)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       mode.value = 'kv'
-      rows.value = Object.entries(parsed).map(([key, item]) => ({
-        id: nextRowId++,
-        key,
-        value: displayValue(item),
-      }))
+      rows.value = Object.entries(parsed).map(([key, item]) => {
+        const displayed = displayValue(item)
+        return {
+          id: nextRowId++,
+          key,
+          value: displayed.value,
+          valueType: displayed.valueType,
+        }
+      })
       textValue.value = ''
       return
     }
@@ -102,16 +107,19 @@ function initialize(value?: string) {
   textValue.value = source
 }
 
-function displayValue(value: unknown) {
-  return typeof value === 'string' ? value : JSON.stringify(value)
+function displayValue(value: unknown): Pick<MetadataRow, 'value' | 'valueType'> {
+  return typeof value === 'string'
+    ? { value, valueType: 'text' }
+    : { value: JSON.stringify(value), valueType: 'json' }
 }
 
-function parseValue(value: string) {
-  if (!value.trim()) return ''
+function parseValue(row: Pick<MetadataRow, 'value' | 'valueType'>) {
+  if (row.valueType === 'text') return row.value
+  if (!row.value.trim()) return ''
   try {
-    return JSON.parse(value)
+    return JSON.parse(row.value)
   } catch {
-    return value
+    return row.value
   }
 }
 
@@ -139,7 +147,7 @@ function serialize(showError = true, compact = false) {
       return undefined
     }
     keys.add(key)
-    result[key] = parseValue(row.value)
+    result[key] = parseValue(row)
   }
   error.value = ''
   return rows.value.length ? JSON.stringify(result, null, compact ? undefined : 2) : undefined
@@ -166,7 +174,7 @@ function validate() {
 }
 
 function addRow() {
-  rows.value.push({ id: nextRowId++, key: '', value: '' })
+  rows.value.push({ id: nextRowId++, key: '', value: '', valueType: 'text' })
   syncMetadata()
 }
 
@@ -201,11 +209,15 @@ function switchToKv() {
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
   mode.value = 'kv'
-  rows.value = Object.entries(parsed).map(([key, item]) => ({
-    id: nextRowId++,
-    key,
-    value: displayValue(item),
-  }))
+  rows.value = Object.entries(parsed).map(([key, item]) => {
+    const displayed = displayValue(item)
+    return {
+      id: nextRowId++,
+      key,
+      value: displayed.value,
+      valueType: displayed.valueType,
+    }
+  })
   textValue.value = ''
   error.value = ''
   syncMetadata()

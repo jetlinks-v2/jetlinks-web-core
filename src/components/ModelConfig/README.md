@@ -9,7 +9,7 @@
 - 编辑器：metadata 为空或为顶层 JSON 对象时提供键值编辑视图，支持新增、删除和编辑键值。其他内容使用文本视图。键值视图可切到文本视图，文本视图在内容为空或为顶层 JSON 对象时可切回键值视图。键值校验在点击确认时执行。
 - 保存：运营端更新版本草稿，发布时随 `metadata.files` 提交。运行端复用模型文件保存接口并提交完整文件字段，保存成功后刷新文件列表。替换文件保留原 metadata。
 - 标签：开发中心模型创建表单保存识别目标 ID 和行业 ID。识别目标必填，行业 ID 可为空。
-- 验证：完成两份 core 和两个宿主的定向类型检查、SFC 解析、样式检查与 `git diff --check`。不新增单元测试，不自动打开浏览器。
+- 验证：完成两份 core 和两个宿主的定向类型检查、SFC 解析、样式检查与 `git diff --check`。本次补充 metadata 往返定向测试，不自动打开浏览器。
 
 ## AI-edge 驱动模型文件卡片
 
@@ -152,3 +152,19 @@
 ### 宿主文件新增弹窗
 
 模型目录可用 `#model-add-file-dialog`、其他目录可用 `#add-file-dialog` 接管新增弹窗，作用域包含 `open`、`path`、`locale`、`showBatchUpload`、`setOpen`、`submit`、`submitBatch` 和 `complete`。宿主继续转发常规新增和批量新增；外部保存成功后调用 `complete(true)` 关闭弹窗并刷新文件目录。未提供对应插槽时仍使用内置弹窗。
+
+#### PR #389 审核修复计划（2026-12-28）
+
+- 当前结论：AI-edge 元数据键值编辑器会把未修改的字符串值重新解析为布尔、数字、`null` 或数组；`update-file-metadata` 事件在未接入的宿主中会让编辑器持续处于保存中；新增 AI-edge 文案在宿主 locale 中没有完整映射；运行端存在对 `ModelConfig/workspace` 私有文件的深路径引用。
+- 影响范围：`src/components/ModelConfig/workspace/AiEdgeModelFileMetadataEditor.vue`、`useModelConfigFiles.ts`、`defaultLocale.ts`、`src/components/index.ts`，以及运营端和运行端两个独立 core 检出。
+- 实施步骤：为键值行显式记录文本/JSON 类型并保持未修改值的原类型；保持保存成功和失败都结束等待；补齐公共导出和两个宿主的三语 locale 映射；运行端改为从 `@jetlinks-web-core/components` 稳定入口导入。
+- 明确不做：不改变 metadata 后端字段类型、不新增业务 API、不把宿主保存逻辑下沉到 core；两份 core 检出保持同一实现。
+- 验证：执行 metadata 往返测试、保存成功/失败分支、三语键校验、受影响 SFC/TypeScript 检查、core 组件测试和 `git diff --check`。
+
+#### PR #389 审核修复结果（2026-12-28）
+
+- AI-edge 元数据键值行显式记录文本/JSON 类型，未修改的字符串值在确认时保持字符串，不再被重新解析成数字、布尔、`null` 或数组。
+- 两份 core 的 `AiEdgeModelFileMetadataEditor` 实现保持一致，并从 `src/components/index.ts` 提供稳定具名导出；运行端宿主已改为使用公共导出。
+- 运营端和运行端宿主均对 `update-file-metadata` 的成功、失败回调负责，文件保存结束后释放等待状态；未改变 metadata 后端字段契约。
+- 运行端 ModelConfig locale 补齐 AI-edge 上传、元数据和修改状态三语映射。
+- 验证：两份 core 的 `tests/aiEdgeModelFileMetadataEditor.test.mjs` 通过，JSON 与 `git diff --check` 通过；运行端 `jetlinks-ai-ui` 定向构建通过。共享 UI 测试另有既有分层门禁失败和本机缺少 Playwright Chromium，运营端构建被既有 `edge-cloud-ui/api/project.ts` 导出缺失阻断。

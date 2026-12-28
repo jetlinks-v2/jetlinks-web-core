@@ -8,6 +8,7 @@ export * from './base/controls'
 export * from './business'
 export { PermissionButton } from './base'
 export { default as FullPage } from '../layout/FullPage.vue'
+export { default as AiEdgeModelFileMetadataEditor } from './ModelConfig/workspace/AiEdgeModelFileMetadataEditor.vue'
 
 // 保留旧具名 install 的轻量语义。宿主仅在默认插件中装配整个平台。
 export default {
