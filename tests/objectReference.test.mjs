@@ -456,3 +456,99 @@ test('navigation defaults must be explicit and unique within the authorized sour
   assert.equal(pick([inherited, field('alternative', true)]), undefined)
   assert.equal(pick([]), undefined)
 })
+
+test('tree directory references render hierarchical tree data, filter locally with ancestors, and respect restricted scopes', async t => {
+  const calls = []
+  const treeRows = [
+    {
+      id: 'cn', name: '中国', code: '100000',
+      children: [
+        { id: 'cq', name: '重庆', code: '500000', children: [{ id: 'yb', name: '渝北区', code: '500112', i18nMessages: { name: { en: 'Yubei District' } } }] },
+        { id: 'sc', name: '四川省', code: '510000', children: [{ id: 'cd', name: '成都市', code: '510100' }] },
+      ],
+    },
+  ]
+  const directory = { mode: 'tree', load: async () => { calls.push('tree'); return treeRows } }
+  const h = mount(t, { queryObjects: async () => { calls.push('query'); return { data: [], total: 0 } } }, {
+    active: false, mode: 'field', reference: { targetType: 'area' }, directory, value: 'yb', valueLabel: '渝北区', locale: 'zh',
+  })
+  await flush()
+  assert.equal(h.state.treeMode.value, true)
+  assert.equal(calls.length, 0)
+  assert.equal(h.state.treeData.value[0].label, '渝北区')
+  assert.equal(h.state.treeData.value[0].disabled, true)
+
+  h.props.active = true; await flush()
+  assert.deepEqual(calls, ['tree'])
+  assert.equal(h.state.treeData.value[0].value, 'cn')
+  assert.equal(h.state.treeData.value[0].children[0].children[0].value, 'yb')
+  assert.equal(h.state.treeData.value[0].children[0].children[0].disabled, false)
+
+  h.state.search('500112'); await flush()
+  assert.deepEqual(calls, ['tree'], 'tree search filters in memory without re-fetching')
+  assert.deepEqual(h.state.filteredExpandedKeys.value, ['cn', 'cq'])
+  assert.equal(h.state.treeData.value[0].children.length, 1)
+  assert.equal(h.state.treeData.value[0].children[0].value, 'cq')
+
+  h.props.locale = 'en'; await flush()
+  assert.equal(h.state.treeData.value[0].children[0].children[0].label, 'Yubei District')
+
+  h.props.valueLabel = undefined
+  h.props.active = false; await flush()
+  assert.equal(h.state.treeData.value[0].label, 'Yubei District')
+
+  // Scoped usage / matchCurrent must not bypass restricted candidates with the full tree.
+  h.props.reference = { targetType: 'area', matchCurrent: true }; await flush()
+  assert.equal(h.state.treeMode.value, false)
+})
+
+test('ObjectReferenceSelect renders a-tree-select for tree directories and expands ancestors of the selected node', async t => {
+  const width = vue.ref(200), events = []
+  const treeRows = [
+    { id: 'cn', name: '中国', children: [{ id: 'cq', name: '重庆', children: [{ id: 'yb', name: '渝北区' }] }] },
+  ]
+  const modules = new Map([['geo', { objectPresentations: { area: { typeId: 'area', fields: [], directory: { mode: 'tree', load: async () => treeRows } } } }]])
+  const Component = createComponentLoader({
+    'vue-i18n': { useI18n: () => ({ t: key => key, locale: vue.ref('zh') }) },
+    '@vueuse/core': {
+      watchDebounced() {}, useElementSize: () => ({ width }),
+      watchOnce: (source, callback) => vue.watch(source, callback, { once: true }),
+    },
+    '../IconValue/ObjectTypeIcon.vue': { __esModule: true, default: vue.defineComponent({ setup: () => () => vue.h('icon') }) },
+    '../../object-capability/api': { objectCapabilitiesApi: () => ({ objects: async () => [], queryObjects: async () => ({ data: [], total: 0 }) }) },
+    '../../data-capability/request': { useDataCapabilityRequest: () => ({}) },
+    '../utils/module-registry-state': { moduleRegistry: { getAllModules: () => modules, onChange: () => () => {} } },
+  })('components/ObjectOverview/ObjectReferenceSelect.vue').default
+  const { renderer, root } = createComponentRenderer()
+  const app = renderer.createApp({ setup: () => () => vue.h(Component, {
+    reference: { targetType: 'area' }, mode: 'field', label: '地区', value: 'yb', valueLabel: '渝北区',
+    'onUpdate:value': value => events.push(['value', value]),
+    onSelect: item => events.push(['select', item]),
+  }) })
+  app.component('a-tree-select', vue.defineComponent({
+    props: ['treeData', 'treeExpandedKeys', 'open', 'dropdownMatchSelectWidth'],
+    emits: ['dropdownVisibleChange', 'change', 'search'],
+    setup: (props, { emit }) => () => vue.h('tree-select-stub', {
+      treeData: props.treeData,
+      expanded: props.treeExpandedKeys,
+      open: props.open,
+      matchWidth: props.dropdownMatchSelectWidth,
+      toggle: value => emit('dropdownVisibleChange', value),
+      pick: value => emit('change', value),
+      search: value => emit('search', value),
+    }),
+  }))
+  app.component('a-select', vue.defineComponent({ setup: () => () => vue.h('flat-select-stub') }))
+  app.config.warnHandler = () => {}
+  app.mount(root)
+  t.after(() => app.unmount())
+  const stub = () => walk(root, node => node.type === 'tree-select-stub')[0]
+  assert.ok(stub(), 'expected a-tree-select to render for area')
+  assert.equal(walk(root, node => node.type === 'flat-select-stub').length, 0)
+  assert.equal(stub().props.matchWidth, false, 'narrow inline field unlocks dropdown width')
+  stub().props.toggle(true); await flush()
+  assert.deepEqual(stub().props.expanded, ['cn', 'cq'])
+  stub().props.pick('cq'); await flush()
+  assert.deepEqual(events[0], ['value', 'cq'])
+  assert.equal(events[1][1].name, '重庆')
+})
