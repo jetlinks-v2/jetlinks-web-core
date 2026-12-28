@@ -6,10 +6,11 @@
     aria-hidden="true"
   >
     <img
-      v-if="parsed.kind === 'image'"
+      v-if="parsed.kind === 'image' && image.src.value"
       class="icon-value-view__img"
-      :referrerpolicy="imageSource === 'external' ? 'no-referrer' : undefined"
-      :src="getFileReadUrl(parsed.url, imageSource)"
+      :referrerpolicy="image.referrerpolicy.value"
+      :src="image.src.value"
+      @error="image.handleError"
       alt=""
     />
     <div
@@ -32,7 +33,8 @@
 import { computed } from 'vue'
 import { useIconfontSymbols } from '../IconLibrary/useIconfontSymbols'
 import { parseIconValue } from './iconValue'
-import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 
 const props = withDefaults(
   defineProps<{
@@ -60,6 +62,7 @@ const props = withDefaults(
 
 const iconfontSymbols = useIconfontSymbols()
 const parsed = computed(() => parseIconValue(props.value, iconfontSymbols.value))
+const image = useFileReadImage(() => parsed.value.kind === 'image' ? parsed.value.url : '', () => props.imageSource)
 
 /** 色块上文字：优先 color 内嵌标签，否则用 fallback 取前 2 个 Unicode 字符 */
 const solidText = computed(() => {

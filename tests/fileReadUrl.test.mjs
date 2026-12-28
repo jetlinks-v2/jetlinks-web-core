@@ -93,3 +93,32 @@ test('a cloud page keeps the original edge routing prefix on file reads', () => 
   assert.equal(url.pathname, '/tenant/gateway/edge/device/gw-1/_/file/_read')
   assert.equal(url.searchParams.get('url'), 'http://old.example/api/edge/device/gw-1/_/file/img.jpg')
 })
+
+test('fallback returns only safe original platform web addresses after a rewritten read URL', () => {
+  const { getFileReadFallbackUrl } = addresses()
+  const cases = [
+    [old, 'platform', old],
+    ['https://cloud-uat.jetlinks.cn/api/file/x.jpg?accessKey=secret', 'platform', 'https://cloud-uat.jetlinks.cn/api/file/x.jpg?accessKey=secret'],
+    ['/api/file/x.jpg', 'platform', ''],
+    [old, 'external', ''],
+    ['https://cdn.example/image.png', 'platform', ''],
+    ['', 'platform', ''],
+  ]
+  for (const [value, source, expected] of cases) assert.equal(getFileReadFallbackUrl(value, source), expected)
+  assert.equal(getFileReadFallbackUrl(old), old)
+  assert.equal(getFileReadFallbackUrl(old).includes(':token'), false)
+})
+
+test('fallback blocks same-origin and HTTPS-to-HTTP downgrade targets', () => {
+  const previous = globalThis.window
+  try {
+    globalThis.window = { location: { href: 'https://current.example/page', origin: 'https://current.example', protocol: 'https:' } }
+    const { getFileReadFallbackUrl } = addresses()
+    assert.equal(getFileReadFallbackUrl('https://current.example/api/file/x.jpg'), '')
+    assert.equal(getFileReadFallbackUrl('http://old.example/api/file/x.jpg'), '')
+    assert.equal(getFileReadFallbackUrl('https://old.example/api/file/x.jpg'), 'https://old.example/api/file/x.jpg')
+  } finally {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  }
+})

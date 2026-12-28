@@ -10,9 +10,10 @@
       <img
         v-if="hasImage"
         class="icon-badge__image"
-        :src="getFileReadUrl(props.image) || undefined"
+        :src="image.src.value || undefined"
+        :referrerpolicy="image.referrerpolicy.value"
         :alt="props.alt"
-        @error="handleImageError"
+        @error="image.handleError"
       >
       <AIcon
         v-else-if="props.icon"
@@ -24,8 +25,9 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
 
 const props = withDefaults(
   defineProps<{
@@ -36,6 +38,7 @@ const props = withDefaults(
     /** 图片不可用时展示的 Ant Design Vue 图标名。 */
     icon?: string | null
     alt?: string
+    imageSource?: FileReadSource
     /** 外圈边长，单位 px。 */
     size?: number
     /** 内层内容边长，单位 px，默认比外圈小 16px。 */
@@ -43,26 +46,20 @@ const props = withDefaults(
   }>(),
   {
     alt: '',
+    imageSource: 'platform',
     size: 48,
     innerSize: undefined
   }
 )
 
-const imageFailed = ref(false)
-const hasImage = computed(() => Boolean(props.image?.trim()) && !imageFailed.value)
+const image = useFileReadImage(() => props.image, () => props.imageSource)
+const hasImage = computed(() => Boolean(image.src.value))
 const contentSize = computed(() => props.innerSize ?? Math.max(1, props.size - 16))
 const badgeStyle = computed<Record<string, string>>(() => ({
   '--icon-badge-size': `${props.size}px`,
   '--icon-badge-content-size': `${contentSize.value}px`
 }))
 
-watch(() => props.image, () => {
-  imageFailed.value = false
-})
-
-function handleImageError() {
-  imageFailed.value = true
-}
 </script>
 
 <style scoped lang="less">

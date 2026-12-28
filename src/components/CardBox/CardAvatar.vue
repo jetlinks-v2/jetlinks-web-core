@@ -2,7 +2,8 @@
   <a-avatar
     class="card-avatar"
     :class="[`card-avatar--size-${size}`, `card-avatar--tone-${avatar.tone ?? 'info'}`]"
-    :src="getFileReadUrl(avatar.src, avatar.imageSource)"
+    :src="image.src.value || undefined"
+    :load-error="image.handleError"
     :alt="avatar.alt"
   >
     <AIcon v-if="avatar.icon" :type="avatar.icon" />
@@ -11,13 +12,13 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import type { PropType } from 'vue'
 import type { CardAvatarData } from './types'
 
 defineOptions({ name: 'CardAvatar' })
 
-defineProps({
+const props = defineProps({
   avatar: {
     type: Object as PropType<CardAvatarData>,
     required: true,
@@ -27,6 +28,7 @@ defineProps({
     default: 'default',
   },
 })
+const image = useFileReadImage(() => props.avatar.src, () => props.avatar.imageSource)
 </script>
 
 <style scoped>

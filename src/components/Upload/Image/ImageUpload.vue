@@ -19,7 +19,9 @@
         <div class="upload-image-content" :style="style">
           <slot name="content" :imageUrl="imageUrl" :loading="loading">
             <template v-if="imageUrl">
-              <img :src="displayImageUrl" width="100%" class="upload-image" draggable="false" @dragstart.prevent />
+              <img :src="previewImage.src.value || (previewImage.failed.value ? DEFAULT_IMAGE_FALLBACK : '')"
+                :referrerpolicy="previewImage.referrerpolicy.value"
+                @error="handlePreviewError" width="100%" class="upload-image" draggable="false" @dragstart.prevent />
               <div class="upload-image-mask">{{ $t('Image.ImageUpload.825077-0') }}</div>
             </template>
             <AIcon
@@ -58,7 +60,8 @@ import { useI18n } from "vue-i18n";
 import i18n from "@jetlinks-web-core/locales";
 import { uploadByRequest } from '../utils'
 import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
+import { DEFAULT_IMAGE_FALLBACK } from '../../Image/fallback'
 
 defineOptions({ name: 'ImageUpload' })
 
@@ -122,7 +125,8 @@ const cropper = reactive({
 })
 const loading = ref(false) // 上传图片状态
 const imageUrl = ref<string | undefined >('')
-const displayImageUrl = computed(() => getFileReadUrl(resolvePublicAssetUrl(imageUrl.value)))
+const previewImage = useFileReadImage(() => resolvePublicAssetUrl(imageUrl.value))
+const handlePreviewError = () => { if (!previewImage.failed.value) previewImage.handleError() }
 
 const mergedCropperProps = computed(() => ({
   zIndex: 200000,

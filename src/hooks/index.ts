@@ -26,3 +26,5 @@ export type { StreamListOptions, StreamListChunk } from './useStreamList'
 export { useVisibleSubscription } from './useVisibleSubscription'
 export type { VisibleSubscriptionOptions } from './useVisibleSubscription'
 export * from './shared'
+
+export * from './useFileReadImage'

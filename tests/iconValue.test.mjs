@@ -31,6 +31,7 @@ const { parseIconValue } = values
 const View = component('IconValueView.vue', {
   './iconValue': values,
   '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
+  '@jetlinks-web-core/hooks/useFileReadImage': { useFileReadImage: () => ({ src: { value: '' }, referrerpolicy: { value: undefined }, handleError: () => true }) },
 })
 const AIcon = require('@jetlinks-web/components/lib/Icon/icon.js').default
 

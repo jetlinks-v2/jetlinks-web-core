@@ -31,6 +31,20 @@ export function getFileReadUrl(value?: string | null, source: FileReadSource = '
   return value && isPlatformFileUrl(value) ? getFileUrlById(value) : value ?? ''
 }
 
+export function getFileReadFallbackUrl(value?: string | null, source: FileReadSource = 'platform'): string {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw || source === 'external' || !/^(?:https?:)?\/\//i.test(raw) || !isPlatformFileUrl(raw)) return ''
+  const resolved = getFileReadUrl(raw, source)
+  if (!resolved || resolved === raw || !resolved.includes('/file/_read')) return ''
+  if (typeof window !== 'undefined' && window?.location) {
+    let target: URL
+    try { target = new URL(raw, window.location.href) } catch { return '' }
+    if (window.location.protocol === 'https:' && target.protocol === 'http:') return ''
+    if (window.location.origin && target.origin === window.location.origin) return ''
+  }
+  return raw
+}
+
 export function getFileDownloadUrl(value: string): string {
   const url = getFileReadUrl(value)
   const [path, query] = url.split('?', 2)

@@ -14,8 +14,9 @@
                 <div class="upload-image-content" :style="props.style">
                     <template v-if="imageUrl">
                         <img
-                            :referrerpolicy="props.imageSource === 'external' ? 'no-referrer' : undefined"
-                            :src="getFileReadUrl(imageUrl, props.imageSource)"
+                            :src="previewImage.src.value || (previewImage.failed.value ? DEFAULT_IMAGE_FALLBACK : '')"
+                            @error="handlePreviewError"
+                            :referrerpolicy="previewImage.referrerpolicy.value"
                             width="100%"
                             class="upload-image"
                         />
@@ -63,7 +64,9 @@ import type { CSSProperties, PropType } from 'vue';
 import ImageCropper from './Cropper.vue';
 import { useI18n } from 'vue-i18n';
 import { uploadByRequest } from './utils'
-import { getFileReadUrl, type FileReadSource } from '@jetlinks-web-core/services/file-address'
+import type { FileReadSource } from '@jetlinks-web-core/services/file-address'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
+import { DEFAULT_IMAGE_FALLBACK } from '../Image/fallback'
 
 defineOptions({ name: 'JProUpload' })
 
@@ -124,6 +127,8 @@ const props: JUploadProps = defineProps({
 
 const loading = ref<boolean>(false);
 const imageUrl = ref<string>(props?.modelValue || '');
+const previewImage = useFileReadImage(() => imageUrl.value, () => props.imageSource)
+const handlePreviewError = () => { if (!previewImage.failed.value) previewImage.handleError() }
 const imageTypes = props.types ? props.types : ['image/jpeg', 'image/png'];
 
 const cropperImg = ref()

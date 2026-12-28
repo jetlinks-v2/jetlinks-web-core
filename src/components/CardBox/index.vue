@@ -42,7 +42,9 @@
                   :width="80"
                   :height="80"
                   v-if="imgUrl"
-                  :src="getFileReadUrl(imgUrl)"
+                  :src="cardImage.src.value || (cardImage.failed.value ? DEFAULT_IMAGE_FALLBACK : '')"
+                  :referrerpolicy="cardImage.referrerpolicy.value"
+                  @error="handleCardImageError"
               />
             </slot>
           </div>
@@ -95,7 +97,8 @@
 </template>
 
 <script setup lang="ts">
-import { getFileReadUrl } from '@jetlinks-web-core/services/file-address';
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage';
+import { DEFAULT_IMAGE_FALLBACK } from '../Image/fallback';
 import {getHexColor} from '@jetlinks-web-core/components/base/BadgeStatus/color';
 import {useSlots, type PropType} from 'vue';
 import i18n from '@jetlinks-web-core/locales';
@@ -176,6 +179,9 @@ const appearanceStyle = useCardAppearanceStyle(() => props.backgroundOpacity);
 const handleClick = () => {
   emit('click', props.value);
 };
+
+const cardImage = useFileReadImage(() => props.imgUrl)
+const handleCardImageError = () => { if (!cardImage.failed.value) cardImage.handleError() }
 </script>
 
 <style scoped src="./style.css"></style>
