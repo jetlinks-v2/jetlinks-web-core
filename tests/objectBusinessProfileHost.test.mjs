@@ -96,7 +96,9 @@ test('continuous sections reuse the same page without an additional card surface
 })
 
 test('renders nothing when no profiles, error, loading or applications slot exist', async t => {
-  const h = harness(t, undefined, 'sections', []); await flush()
+  const h = harness(t, undefined, 'sections', [])
+  assert.equal(walk(h.root, node => node.type === 'a-spin').length, 0)
+  await flush()
   assert.equal(walk(h.root, node => node.type === 'a-empty').length, 0)
   assert.equal(walk(h.root, node => node.type === 'a-spin').length, 0)
   assert.equal(walk(h.root, node => String(node.props?.class || '').includes('object-business-profiles')).length, 0)
