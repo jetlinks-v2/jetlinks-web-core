@@ -2,12 +2,14 @@
 import { defineAsyncComponent, defineComponent, useSlots } from 'vue'
 import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ProjectSecondaryMenu from '@jetlinks-web-core/layout/components/ProjectSecondaryMenu.vue'
+import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import BasicInfo from './components/BasicInfo.vue'
 import { useCenter, type AccountCenterTab } from './useCenter'
 
 defineOptions({ name: 'Center' })
 const props = defineProps<{ embedded?: boolean; hideNavigation?: boolean; extensionTab?: AccountCenterTab }>()
 
+const menu = useMenuStore()
 const fullPageProps = { transparentBackground: true, fixed: false, padding: 0, margin: '0' }
 
 const slots = useSlots()
@@ -61,6 +63,12 @@ const {
           variant="plain"
           :class="{ 'personal-center__basic-header': activeKey === 'BasicInfo' }"
           :title="activeKey === 'Subscribe' ? $t('PersonalCenter.notificationReceivingMethods') : (activeTitle || '')"
+        />
+        <a-alert
+          v-if="menu.isProjectAccountHome && activeKey === 'BasicInfo'"
+          type="info"
+          show-icon
+          :message="$t('AccountCenter.noProjectMenus')"
         />
         <a-alert v-if="loadError && activeKey === 'BasicInfo'" type="warning" show-icon :message="$t('AccountCenter.loadError')">
           <template #action><a-button type="link" @click="loadAccount">{{ $t('AccountCenter.retry') }}</a-button></template>

@@ -10,7 +10,7 @@ import {
 } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled } from './project-storage'
 import { isPrivateDeployment } from './deployment'
-import { edgeDefaultUrl, isCloud, isSubApp } from './consts'
+import { edgeDefaultUrl, isCloud, isSaaS, isSubApp } from './consts'
 import {
   APPLICATION_SCOPE_QUERY_KEY,
   createApplicationRuntimeHref,
@@ -244,6 +244,11 @@ export const getApplicationRuntimeEntry = () => resolveApplicationRuntimeEntry(
   isProjectRuntime(),
   getProjectContext()?.storage?.scope,
   !!isSubApp,
+)
+
+/** SaaS 项目主入口，不包括独立应用或嵌入的子应用。 */
+export const isSaaSProjectRuntime = () => (
+  isSaaS && !isSubApp && getApplicationRuntimeEntry().type === 'project'
 )
 
 export const isApplicationRuntime = () => getApplicationRuntimeEntry().type === 'application'

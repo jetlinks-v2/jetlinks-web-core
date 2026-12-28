@@ -15,7 +15,7 @@ import { getExtraRouters } from '@jetlinks-web-core/router/extraMenu'
 import i18n from '@jetlinks-web-core/locales'
 import { getMenuSourceTexts } from '@jetlinks-web-core/utils/menuLocale'
 import { builtInLanguage, DEFAULT_LANGUAGE } from '@jetlinks-web-core/locales/translation/languages'
-import { getProjectIdFromLocation, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectIdFromLocation, isCloudTenantRuntime, isSaaSProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import {
   normalizeModuleAppId,
   resolveMenuApplicationScope,
@@ -32,6 +32,7 @@ import {
   prepareMicroApplicationMenus,
   reuseWorkbenchRoute,
 } from './menuHelpers'
+import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useApplication } from './application'
 import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
 import { forbiddenLocation } from '@jetlinks-web-core/router/forbidden'
@@ -205,9 +206,11 @@ const prepareRuntimeMenus = (menus: any[]) => (
 
 export const useMenuStore = defineStore('menu', () => {
   const app = useApplication()
+  const userStore = useUserStore()
   const rawMenus = ref<ProjectMenuItem[]>([])
   const projectId = ref()
   const hasCloudTenantEntry = () => isCloudTenantRuntime() && router.hasRoute('saas-tenant-root')
+  const hasProjectAccountEntry = () => isSaaSProjectRuntime() && router.hasRoute('account/center')
 
   const runtime = createMenuStoreRuntime({
     getAsyncRoutes: getGlobModules,
@@ -240,7 +243,9 @@ export const useMenuStore = defineStore('menu', () => {
     afterHandleMenus: (context) => {
       if (hasCloudTenantEntry()) {
         // 仅 SaaS 租户端在服务端确认空树时展示默认导航，不能把过滤后为空的授权树当作空响应。
-        if (!context.hasResponseMenu) {
+        // 只有管理员在服务端没有业务菜单时才回退到租户默认工作台。
+        // 普通子账号的空授权结果必须保持为空,不能通过静态导航获得菜单入口。
+        if (!context.hasResponseMenu && userStore.isAdmin) {
           const workspace = getCoreRouteOverrideMenus({ hasResponeMenu: false })
             .find(route => route.name === 'saas-console')
           context.menus = workspace?.children ?? []
@@ -269,7 +274,10 @@ export const useMenuStore = defineStore('menu', () => {
             : router.hasRoute('project/Workbench') ? '/workbench' : undefined
           const defaultRootRedirect: RouteRecordRedirectOption = firstPath
             ? (isProject && workbenchPath ? workbenchPath : firstPath)
-            : (to => forbiddenLocation(to.query, true))
+            // 空授权只改变登录落点，个人中心不计入业务菜单或按钮权限。
+            : hasProjectAccountEntry()
+              ? { name: 'account/center', query: { tab: 'BasicInfo' } }
+              : (to => forbiddenLocation(to.query, true))
           context.menuRoutes.push({
             path: '/',
             redirect: defaultRootRedirect,
@@ -309,6 +317,7 @@ export const useMenuStore = defineStore('menu', () => {
   // 只有云端菜单已加载且服务端返回空树时，才使用租户工作台的账号入口。
   const isTenantWorkspace = computed(() => runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value)
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
+  const isProjectAccountHome = computed(() => hasNoAccessibleMenu.value && hasProjectAccountEntry())
 
   let menuRequestId = 0
   let menuRequestController: AbortController | undefined
@@ -517,6 +526,7 @@ export const useMenuStore = defineStore('menu', () => {
     defaultEntryPath,
     isTenantWorkspace,
     hasNoAccessibleMenu,
+    isProjectAccountHome,
     menuResultCache: runtime.menuResultCache,
     hasResponeMenu: runtime.hasResponeMenu,
     hasRouteMenu: runtime.hasRouteMenu,

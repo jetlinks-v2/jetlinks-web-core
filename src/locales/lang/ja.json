@@ -522,6 +522,7 @@
   "AccountCenter.createTime": "作成日時",
   "AccountCenter.manageBindings": "バインドの管理",
   "AccountCenter.editField": "{field}の編集",
+  "AccountCenter.noProjectMenus": "利用できるプロジェクトメニューがありません。プロジェクト管理者にアクセス権限の付与を依頼してください。",
   "AccountCenter.loadError": "一部のアカウント情報の読み込みに失敗しました",
   "AccountCenter.retry": "再試行",
   "AccountInfo.basic": "基本情報",

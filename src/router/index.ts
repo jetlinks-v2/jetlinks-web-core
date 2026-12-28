@@ -37,6 +37,7 @@ import {
   redirectLegacyProjectHash,
   isProjectRuntime,
   isCloudTenantRuntime,
+  isSaaSProjectRuntime,
   getApplicationRuntimeEntry,
 } from '@jetlinks-web-core/utils/project-runtime'
 import {
@@ -152,7 +153,7 @@ function isPublicRoute(to: RouteLocationNormalized): boolean {
  * 检查是否跳过菜单权限检查
  */
 function shouldSkipMenuFetch(to: RouteLocationNormalized): boolean {
-  // 模块可以覆盖个人中心路径；命名路由仍须遵循无菜单拦截。
+  // 个人中心仍要加载菜单，以保留有权限的侧栏并区分无菜单与请求失败。
   if (to.name === 'account/center') return false
 
   // 精确匹配
@@ -367,8 +368,11 @@ const getRoutesByServer = async (
       return
     }
 
-    if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to)
-      && ((to.name === 'account/center' && isProjectRuntime())
+    const isProjectAccount = to.name === 'account/center' && isSaaSProjectRuntime()
+    // 兼容未同步工作台菜单的静态路由，只在空业务授权时收起这个例外。
+    const isUnavailableWorkbench = menu.isProjectAccountHome && to.name === 'project/Workbench'
+    if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to) && !isProjectAccount
+      && (isUnavailableWorkbench || (to.name === 'account/center' && isProjectRuntime())
         || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
       && (menu.hasNoAccessibleMenu || (hasTenantEntry && !menu.hasResponeMenu))) {
       next(forbiddenLocation(to.query, true))

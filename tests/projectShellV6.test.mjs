@@ -835,6 +835,41 @@ test('the project brand opens the registered workbench or falls back to the proj
   }
 })
 
+test('an account-only project hides the static workbench and the brand opens project home instead', t => {
+  const route = vue.reactive({ path: '/account/center', query: {} })
+  const menu = vue.reactive({ isProjectAccountHome: true, $onAction() {} })
+  const targets = []
+  const empty = vue.ref([])
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: name => name === 'project/Workbench' }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
+    '@jetlinks-web-core/utils/project-runtime': {},
+    '@jetlinks-web-core/utils/project-storage': {},
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({ narrow: vue.ref(false), state: {} }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({
+      pinnedTopGroups: empty, mainSiderGroups: empty, pinnedBottomGroups: empty,
+      activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
+      hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
+      navigateWorkbench: () => targets.push('/workbench'), navigateToTarget: path => targets.push(path),
+    }) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({}) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: false }) },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+  assert.equal(view.siderNavigation.value.showWorkbench, false)
+  view.navigateWorkbench()
+  assert.deepEqual(targets, ['/'])
+
+  menu.isProjectAccountHome = false
+  assert.equal(view.siderNavigation.value.showWorkbench, true)
+  view.navigateWorkbench()
+  assert.deepEqual(targets, ['/', '/workbench'])
+})
+
 test('the project workspace clips both islands at matching insets and keeps the responsive route skeleton', () => {
   const shell = readFileSync(resolve(src, 'layout/shells/ProjectLayoutPage.less'), 'utf8')
   assert.match(shell, /height: 100vh;\s*height: 100dvh;/)
