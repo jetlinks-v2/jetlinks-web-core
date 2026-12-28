@@ -5,6 +5,7 @@ import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, Objec
 export function mappingMemberKind(kind: string) {
   switch (kind) {
     case 'property': case 'deviceProperty': case 'metricOutput': return 'property'
+    case 'event': case 'deviceEvent': return 'event'
     case 'action': case 'deviceFunction': return 'action'
   }
 }
@@ -63,11 +64,16 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
   ])
 }
 
-/** Reversible identifiers preserve Unicode and punctuation without display-name matching. */
-export function objectCapabilityId(ref: ObjectMemberRef): string {
+/** 事件可参与映射，但不作为可执行的读写能力。 */
+export type ModelMemberRef = Omit<ObjectMemberRef, 'kind'> & { kind: ObjectMemberRef['kind'] | 'event' }
+
+export function objectMemberKey(ref: ModelMemberRef): string {
   const bytes = new TextEncoder().encode(JSON.stringify({ type: ref.type, providerId: ref.providerId, kind: ref.kind, id: ref.id }))
-  const key = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-  return `object.${ref.kind === 'action' ? 'action' : 'read'}.${key}`
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
+export function objectCapabilityId(ref: ObjectMemberRef): string {
+  return `object.${ref.kind === 'action' ? 'action' : 'read'}.${objectMemberKey(ref)}`
 }
 export function parseObjectCapabilityId(id: string): ObjectMemberRef {
   const key = id.split('.').slice(2).join('.').replaceAll('-', '+').replaceAll('_', '/')

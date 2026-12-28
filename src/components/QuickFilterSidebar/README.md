@@ -9,7 +9,7 @@
 | `title` | 侧栏标题 | `string` | - |
 | `variant` | 侧栏变体 | `QuickFilterSidebarVariant` | list |
 | `allowDeselect` | 允许取消选中 | `boolean` | false |
-| `sections` | 快捷筛选分组 | `QuickFilterSidebarSection[]` | [] |
+| `sections` | 快捷筛选分组，可通过 `section.icon` 在标题前展示图标 | `QuickFilterSidebarSection[]` | [] |
 | `fields` | 条件字段 | `ConditionFilterField[]` | [] |
 | `modelValue` | 条件值 | `ConditionFilterTerm[]` | [] |
 | `openKeys` | 受控展开分组 | `string[]` | - |
@@ -40,5 +40,6 @@
 
 #### Rules
 
+- 分组可选配 `icon` 和 `meta`，分别显示标题前的图标和右侧的辅助信息。省略时保留纯文字标题。
 - openKeys 传入数组时为受控模式；不传则由 defaultOpenKeys 初始化内部状态。
 - 快捷项与通用条件最终都汇总为 ConditionFilterTerm[]。
