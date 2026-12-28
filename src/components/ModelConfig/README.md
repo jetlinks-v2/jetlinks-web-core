@@ -167,4 +167,5 @@
 - 两份 core 的 `AiEdgeModelFileMetadataEditor` 实现保持一致，并从 `src/components/index.ts` 提供稳定具名导出；运行端宿主已改为使用公共导出。
 - 运营端和运行端宿主均对 `update-file-metadata` 的成功、失败回调负责，文件保存结束后释放等待状态；未改变 metadata 后端字段契约。
 - 运行端 ModelConfig locale 补齐 AI-edge 上传、元数据和修改状态三语映射。
+- `ModelConfig` 对宿主暴露 `hasUnsavedChanges()`，宿主可在发布等提交动作前阻止未暂存草稿继续提交。
 - 验证：两份 core 的 `tests/aiEdgeModelFileMetadataEditor.test.mjs` 通过，JSON 与 `git diff --check` 通过；运行端 `jetlinks-ai-ui` 定向构建通过。共享 UI 测试另有既有分层门禁失败和本机缺少 Playwright Chromium，运营端构建被既有 `edge-cloud-ui/api/project.ts` 导出缺失阻断。
