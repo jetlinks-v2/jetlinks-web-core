@@ -10,7 +10,7 @@
         :aria-expanded="active"
         @click="toggle"
       >
-        <picture class="flex">
+        <picture>
           <source media="(prefers-reduced-motion: reduce)" :srcset="`${aiChatIcon}#still`" />
           <img :src="aiChatIcon" width="28" height="28" alt="" draggable="false" />
         </picture>
