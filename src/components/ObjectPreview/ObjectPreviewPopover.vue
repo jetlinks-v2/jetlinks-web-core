@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ObjectReference } from '../../object-capability/types'
 import ObjectPreview from './ObjectPreview.vue'
-import { resolveObjectPreviewPosition } from './position'
+import { resolveObjectPreviewPlacement, type ObjectPreviewVerticalSide } from './position'
 
 export interface ObjectPreviewAnchor { x: number; y: number }
 export interface ObjectPreviewPopoverProps {
@@ -30,8 +30,12 @@ const { t } = useI18n({ useScope: 'local', messages: {
 } })
 const root = ref<HTMLElement>()
 const position = ref({ left: 0, top: 0 })
+const positioned = ref(false)
 const visible = computed(() => !!props.anchor)
 const target = computed(() => props.getContainer?.() || props.container || null)
+const objectKey = computed(() => `${props.object.type}:${props.object.id}:${props.businessTypeId || ''}`)
+let lockedVertical: ObjectPreviewVerticalSide | undefined
+let lastAnchor: ObjectPreviewAnchor | null = null
 
 function closeOnEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && visible.value) {
@@ -62,7 +66,7 @@ function closeOnOutside(event: MouseEvent) {
   emit('close')
 }
 
-function updatePosition() {
+function updatePosition(anchorChanged = false) {
   if (!props.anchor) return
   const element = root.value
   const host = target.value
@@ -75,40 +79,71 @@ function updatePosition() {
   const width = element.offsetWidth || Math.min(maxWidth, 320)
   const height = element.offsetHeight || Math.min(maxHeight, 260)
   const bounds = { width: hostRect?.width || window.innerWidth, height: hostRect?.height || window.innerHeight }
-  const next = resolveObjectPreviewPosition(props.anchor, { width, height }, bounds)
+  const reserveHeight = Math.min(maxHeight, 320)
+  // 仅在画布平移/缩放导致锚点明显移出当前侧空间时才重新评估上下方向；异步内容撑高期间始终锁定方向，避免从下方跳到上方。
+  if (anchorChanged && lockedVertical) {
+    const spaceBelow = bounds.height - 12 - (props.anchor.y + 12)
+    const spaceAbove = props.anchor.y - 12 - 12
+    const currentSpace = lockedVertical === 'below' ? spaceBelow : spaceAbove
+    const oppositeSpace = lockedVertical === 'below' ? spaceAbove : spaceBelow
+    if (currentSpace < height && oppositeSpace >= height) lockedVertical = undefined
+  }
+  const next = resolveObjectPreviewPlacement(props.anchor, { width, height }, bounds, 12, 12, {
+    preferredVertical: lockedVertical,
+    reserveHeight,
+  })
+  lockedVertical = next.vertical
   position.value = { left: next.x, top: next.y }
+  positioned.value = true
 }
 
 let resizeObserver: ResizeObserver | undefined
-watch(() => [props.anchor, target.value], async () => { await nextTick(); updatePosition() }, { deep: true })
+watch(objectKey, () => {
+  lockedVertical = undefined
+  lastAnchor = null
+})
+watch(() => props.anchor, anchor => {
+  if (!anchor) {
+    lockedVertical = undefined
+    lastAnchor = null
+    positioned.value = false
+    return
+  }
+  const moved = !lastAnchor || Math.hypot(anchor.x - lastAnchor.x, anchor.y - lastAnchor.y) > 1
+  lastAnchor = { x: anchor.x, y: anchor.y }
+  updatePosition(moved)
+}, { deep: true, flush: 'post' })
 watch(target, next => {
   resizeObserver?.disconnect()
   if (next && resizeObserver) resizeObserver.observe(next)
   if (root.value && resizeObserver) resizeObserver.observe(root.value)
-  void nextTick(updatePosition)
+  void nextTick(() => updatePosition(true))
 })
 watch(root, next => {
   if (next && resizeObserver) resizeObserver.observe(next)
-})
+  if (next && props.anchor) updatePosition(false)
+}, { flush: 'post' })
+const onViewportChange = () => updatePosition(true)
+const onResizeObserved = () => updatePosition(false)
 onMounted(() => {
   document.addEventListener('keydown', closeOnEscape)
   document.addEventListener('pointerdown', onOutsidePointerDown, true)
   document.addEventListener('click', closeOnOutside)
-  window.addEventListener('resize', updatePosition)
-  window.addEventListener('scroll', updatePosition, true)
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, true)
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(updatePosition)
+    resizeObserver = new ResizeObserver(onResizeObserved)
     if (target.value) resizeObserver.observe(target.value)
     if (root.value) resizeObserver.observe(root.value)
   }
-  void nextTick(updatePosition)
+  void nextTick(() => updatePosition(false))
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', closeOnEscape)
   document.removeEventListener('pointerdown', onOutsidePointerDown, true)
   document.removeEventListener('click', closeOnOutside)
-  window.removeEventListener('resize', updatePosition)
-  window.removeEventListener('scroll', updatePosition, true)
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
   resizeObserver?.disconnect()
 })
 </script>
@@ -118,7 +153,7 @@ onBeforeUnmount(() => {
     <aside
       ref="root"
       class="object-preview-popover"
-      :style="{ left: `${position.left}px`, top: `${position.top}px` }"
+      :style="{ left: `${position.left}px`, top: `${position.top}px`, visibility: positioned ? 'visible' : 'hidden' }"
       role="dialog"
       @click.stop
       @pointerdown.stop

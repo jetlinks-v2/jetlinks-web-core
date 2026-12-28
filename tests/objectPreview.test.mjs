@@ -124,10 +124,53 @@ test('ObjectPreview resolves facility previews for classified managed objects on
 })
 
 test('preview popover placement flips and clamps within the host bounds', () => {
-  const { resolveObjectPreviewPosition } = createDashboardLoader()('components/ObjectPreview/position.ts')
+  const { resolveObjectPreviewPosition, resolveObjectPreviewPlacement } = createDashboardLoader()('components/ObjectPreview/position.ts')
   assert.deepEqual(resolveObjectPreviewPosition({ x: 100, y: 100 }, { width: 120, height: 80 }, { width: 500, height: 400 }), { x: 112, y: 112 })
   assert.deepEqual(resolveObjectPreviewPosition({ x: 490, y: 390 }, { width: 120, height: 80 }, { width: 500, height: 400 }), { x: 358, y: 298 })
   assert.deepEqual(resolveObjectPreviewPosition({ x: 4, y: 4 }, { width: 300, height: 240 }, { width: 320, height: 260 }), { x: 12, y: 12 })
+
+  // Lower-half anchor with a short loading card reserves full preview height so it opens above immediately instead of flipping after load.
+  const initial = resolveObjectPreviewPlacement(
+    { x: 240, y: 630 },
+    { width: 320, height: 90 },
+    { width: 1000, height: 760 },
+    12,
+    12,
+    { reserveHeight: 320 },
+  )
+  assert.equal(initial.vertical, 'above')
+  assert.equal(initial.y, 630 - 12 - 90)
+  const loaded = resolveObjectPreviewPlacement(
+    { x: 240, y: 630 },
+    { width: 320, height: 220 },
+    { width: 1000, height: 760 },
+    12,
+    12,
+    { preferredVertical: initial.vertical, reserveHeight: 320 },
+  )
+  assert.equal(loaded.vertical, 'above')
+  assert.equal(loaded.y, 630 - 12 - 220)
+
+  // Mid-screen anchor that opened below stays below and gently clamps rather than jumping over the marker when tall content loads.
+  const midInitial = resolveObjectPreviewPlacement(
+    { x: 240, y: 380 },
+    { width: 320, height: 90 },
+    { width: 1000, height: 760 },
+    12,
+    12,
+    { reserveHeight: 320 },
+  )
+  assert.equal(midInitial.vertical, 'below')
+  const midTall = resolveObjectPreviewPlacement(
+    { x: 240, y: 380 },
+    { width: 320, height: 380 },
+    { width: 1000, height: 760 },
+    12,
+    12,
+    { preferredVertical: midInitial.vertical, reserveHeight: 320 },
+  )
+  assert.equal(midTall.vertical, 'below')
+  assert.equal(midTall.y, 760 - 380 - 12)
 })
 
 test('preview popover owns dismissal and canvas propagation boundaries', () => {
