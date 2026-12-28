@@ -8,6 +8,42 @@ let navigationStarted = false
 let navigationScheduled = false
 let pendingNavigation: { reason: LoginNavigationReason; navigate: LoginNavigation } | undefined
 let navigationGeneration = 0
+const sameAccountReloginSuccessors = new Map<string, string>()
+
+/** 仅在明确核验同账号续登成功后登记旧凭证到新凭证的内存映射，供安全写请求重放复核。 */
+export const recordSameAccountReloginToken = (
+  previousToken: string | undefined,
+  nextToken: string | undefined,
+) => {
+  if (!previousToken || !nextToken || previousToken === nextToken) return
+  sameAccountReloginSuccessors.set(previousToken, nextToken)
+  if (sameAccountReloginSuccessors.size > 32) {
+    const oldest = sameAccountReloginSuccessors.keys().next().value
+    if (oldest) sameAccountReloginSuccessors.delete(oldest)
+  }
+}
+
+export const isSameAccountReloginSuccessor = (
+  expectedToken: string | undefined,
+  activeToken: string | undefined,
+): boolean => {
+  if (!expectedToken || !activeToken) return false
+  if (expectedToken === activeToken) return true
+  let cursor: string | undefined = expectedToken
+  const visited = new Set<string>()
+  while (cursor && !visited.has(cursor)) {
+    visited.add(cursor)
+    const next = sameAccountReloginSuccessors.get(cursor)
+    if (!next) return false
+    if (next === activeToken) return true
+    cursor = next
+  }
+  return false
+}
+
+export const clearSameAccountReloginTokens = () => {
+  sameAccountReloginSuccessors.clear()
+}
 
 /** 登录路由成功落地后结束本轮协调；同文档重新登录时必须允许再次退出。 */
 export const completeLoginNavigation = () => {
@@ -32,7 +68,15 @@ const scheduleLoginNavigation = () => {
     const { reason, navigate } = pendingNavigation
     pendingNavigation = undefined
     navigationStarted = true
-    navigate(logoutSucceeded ? 'logout' : reason)
+    try {
+      navigate(logoutSucceeded ? 'logout' : reason)
+    } catch (error) {
+      // 导航回调若因外部环境异常中断，必须释放锁，避免后续主动退出或失效回跳被永久阻塞。
+      if (generation === navigationGeneration) {
+        navigationStarted = false
+      }
+      console.error('[Router] 登录回跳执行失败:', error)
+    }
   })
 }
 

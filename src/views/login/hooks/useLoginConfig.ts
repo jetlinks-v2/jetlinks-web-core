@@ -1,30 +1,41 @@
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { isCancel } from 'axios'
 import { getIdentityProviders } from '@jetlinks-web-core/api/login'
 import type { IdentityProvider } from '@jetlinks-web-core/api/login'
-import { message } from 'ant-design-vue'
 
 export function useLoginConfig() {
   const loading = ref(false)
   const providers = ref<IdentityProvider[]>([])
+  let controller: AbortController | undefined
 
   const fetchProviders = async () => {
+    controller?.abort()
+    const current = new AbortController()
+    controller = current
     loading.value = true
     try {
-      const resp = await getIdentityProviders()
-      if (resp.success) {
+      const resp = await getIdentityProviders({ signal: current.signal })
+      if (!current.signal.aborted && resp.success) {
         providers.value = resp.result
       }
     } catch (error) {
-      console.error('Failed to get identity providers:', error)
-      // Optional: Display error if critical
-      // message.error('获取登录配置失败')
+      if (!isCancel(error) && !current.signal.aborted) {
+        console.error('Failed to get identity providers:', error)
+      }
     } finally {
-      loading.value = false
+      if (controller === current) {
+        loading.value = false
+      }
     }
   }
 
   onMounted(() => {
     fetchProviders()
+  })
+
+  onBeforeUnmount(() => {
+    controller?.abort()
+    controller = undefined
   })
 
   return {

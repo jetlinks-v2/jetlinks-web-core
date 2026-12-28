@@ -82,17 +82,17 @@ const sampleMenus = () => [
     ],
   },
   {
-    path: '/space',
-    name: 'space',
+    path: '/space-management',
+    name: 'space-management',
     meta: { title: '空间管理', icon: 'ApartmentOutlined' },
     children: [
       {
-        path: '/space/area-group',
-        name: 'space-area-group',
-        meta: { title: '空间与设施' },
+        path: '/resources/space',
+        name: 'resources-space',
+        meta: { title: '空间管理' },
         children: [
-          { path: '/space/area', name: 'space/AreaManagement', meta: { title: '空间配置' } },
-          { path: '/space/situation', name: 'space/Situation', meta: { title: '空间态势' } },
+          { path: '/resources/space/situation', name: 'space/Situation', meta: { title: '空间列表' } },
+          { path: '/resources/space/facilities', name: 'space/Facility', meta: { title: '设施列表' } },
         ],
       },
     ],
@@ -142,17 +142,84 @@ function setupNav(t, { path = '/resources/devices/list', meta = {}, menus = samp
   return { nav, route, pushes, menuRef }
 }
 
-test('single-area groups flatten into direct sider rows while keeping topbar L3 tabs', (t) => {
-  const { nav, route } = setupNav(t, { path: '/space/area' })
+test('a lone visible area stays selectable under its group and supplies the topbar title', async t => {
+  const menus = [{
+    path: '/resources', name: 'resources', meta: { title: '资源中心' },
+    children: [{ path: '/resources/regions', name: 'system/Region', meta: { title: '地区管理' } }],
+  }]
+  const { nav, route, pushes } = setupNav(t, { menus, path: '/resources/regions' })
+  const [group] = nav.mainSiderGroups.value
+  assert.equal(group.kind, 'group')
+  assert.equal(group.label, '资源中心')
+  assert.deepEqual(group.areas.map(area => area.label), ['地区管理'])
+  assert.equal(nav.openGroupKey.value, '/resources')
+  assert.equal(nav.activeAreaKey.value, '/resources/regions')
+  assert.equal(nav.topbarContext.value.mode, 'title')
+  assert.equal(nav.topbarContext.value.title, '地区管理')
+  assert.equal(nav.topbarContext.value.areaLabel, '地区管理')
 
-  const spaceGroup = nav.siderGroups.value.find(group => group.key === '/space')
-  assert.equal(spaceGroup.kind, 'single')
-  assert.deepEqual(spaceGroup.tabs.map(tab => tab.label), ['空间配置', '空间态势'])
-  assert.equal(nav.topbarContext.value.mode, 'tabs')
-  assert.equal(nav.topbarContext.value.activeTabKey, '/space/area')
+  nav.navigateGroup(group)
   assert.equal(nav.openGroupKey.value, '')
+  route.path = '/workbench'
+  await vue.nextTick()
+  nav.navigateGroup(group)
+  assert.equal(nav.openGroupKey.value, '/resources')
+  assert.deepEqual(pushes, [])
+  nav.navigateArea(group.areas[0])
+  assert.deepEqual(pushes, ['/resources/regions'])
+})
 
-  // 单页叶节点不显示页签，只显示纯文本标题
+test('a lone area with the same label as its group keeps its own row and L3 tabs', t => {
+  const { nav } = setupNav(t, { path: '/resources/space/situation' })
+  const group = nav.mainSiderGroups.value.find(item => item.key === '/space-management')
+  assert.equal(group.kind, 'group')
+  assert.equal(group.label, '空间管理')
+  assert.deepEqual(group.areas.map(area => area.label), ['空间管理'])
+  assert.equal(nav.openGroupKey.value, '/space-management')
+  assert.equal(nav.activeAreaKey.value, '/resources/space')
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(nav.topbarContext.value.tabs.map(tab => tab.label), ['空间列表', '设施列表'])
+  assert.equal(nav.topbarContext.value.activeTabKey, '/resources/space/situation')
+})
+
+test('the pinned workbench opens directly and projects its synthetic area into topbar tabs', t => {
+  const menus = [{
+    path: '/project-workbench', name: 'workbench-group', meta: { title: '工作台' },
+    children: [{
+      path: '/project-workbench/pages', name: 'workbench-pages',
+      children: [
+        { path: '/workbench', meta: { title: '工作台' } },
+        { path: '/overview', meta: { title: '数据概览' } },
+        { path: '/rule-engine/business-goals', meta: { title: '业务目标' } },
+      ],
+    }],
+  }]
+  const { nav, route, pushes } = setupNav(t, { menus, path: '/resources/regions' })
+  const [group] = nav.pinnedTopGroups.value
+  assert.equal(group.kind, 'single')
+  nav.navigateGroup(group)
+  assert.deepEqual(pushes, ['/workbench'])
+  route.path = '/workbench'
+  assert.equal(nav.activeAreaKey.value, '/project-workbench/pages')
+  assert.equal(nav.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(nav.topbarContext.value.tabs.map(tab => tab.label), ['工作台', '数据概览', '业务目标'])
+  assert.equal(nav.topbarContext.value.activeTabKey, '/workbench')
+})
+
+test('top-level pages with no children or only hidden details remain direct rows', t => {
+  const menus = [
+    { path: '/overview', meta: { title: '数据概览' } },
+    {
+      path: '/org', meta: { title: '组织架构' },
+      children: [{ path: '/org/detail/:id', meta: { hideInMenu: true } }],
+    },
+  ]
+  const { nav, route } = setupNav(t, { menus, path: '/org' })
+  assert.deepEqual(nav.siderGroups.value.map(group => group.kind), ['single', 'single'])
+  assert.equal(nav.pinnedBottomGroups.value[0].areas.length, 0)
+  assert.equal(nav.openGroupKey.value, '')
+  assert.equal(nav.topbarContext.value.title, '组织架构')
+
   route.path = '/overview'
   assert.equal(nav.topbarContext.value.mode, 'title')
   assert.equal(nav.topbarContext.value.title, '数据概览')
@@ -217,18 +284,18 @@ test('detail breadcrumbs retain the parent selection and its last list filters',
 
 test('detail breadcrumbs keep distinct destinations and deduplicate titles from the nearest level', t => {
   const { nav, route, menuRef, pushes } = setupNav(t, {
-    path: '/space/situation/detail/1', meta: { title: '态势详情' },
+    path: '/resources/space/facilities/detail/1', meta: { title: '设施详情' },
     previous: '/unrelated?foo=bar',
   })
   const labels = () => nav.topbarContext.value.breadcrumbs.map(item => item.label)
-  assert.deepEqual(labels(), ['空间与设施', '空间态势', '态势详情'])
+  assert.deepEqual(labels(), ['空间管理', '设施列表', '设施详情'])
   nav.topbarContext.value.breadcrumbs.slice(0, -1).forEach(item => nav.navigateTab(item.tab))
-  assert.deepEqual(pushes, ['/space/area', '/space/situation'])
-  menuRef.value[2].children[0].meta.title = '空间态势'
-  assert.deepEqual(labels(), ['空间态势', '态势详情'])
-  assert.equal(nav.topbarContext.value.breadcrumbs[0].tab.entryPath, '/space/situation')
-  route.meta.title = '空间态势'
-  assert.deepEqual(labels(), ['空间态势'])
+  assert.deepEqual(pushes, ['/resources/space/situation', '/resources/space/facilities'])
+  menuRef.value[2].children[0].meta.title = '设施列表'
+  assert.deepEqual(labels(), ['设施列表', '设施详情'])
+  assert.equal(nav.topbarContext.value.breadcrumbs[0].tab.entryPath, '/resources/space/facilities')
+  route.meta.title = '设施列表'
+  assert.deepEqual(labels(), ['设施列表'])
   assert.equal(nav.topbarContext.value.breadcrumbs[0].current, true)
   route.path = '/overview/item'
   route.meta.title = '概览详情'
@@ -501,7 +568,7 @@ test('sider pins shortcuts and administration without reordering the original na
   const keys = groups => groups.value.map(group => group.key)
   assert.deepEqual(keys(nav.siderGroups), menus.map(menu => menu.path))
   assert.deepEqual(keys(nav.pinnedTopGroups), ['/ai-search-hub', '/workbench'])
-  assert.deepEqual(keys(nav.mainSiderGroups), ['/overview', '/resources', '/space', '/automation'])
+  assert.deepEqual(keys(nav.mainSiderGroups), ['/overview', '/resources', '/space-management', '/automation'])
   assert.deepEqual(keys(nav.pinnedBottomGroups), ['/system', '/org', '/other'])
   assert.equal(nav.hasWorkbenchInMenus.value, true)
   assert.equal(nav.mainSiderGroups.value[1], nav.siderGroups.value[2])

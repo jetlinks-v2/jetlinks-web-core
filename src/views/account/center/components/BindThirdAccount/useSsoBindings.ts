@@ -5,6 +5,8 @@ import { getSsoBinds_api, unBind_api, getSsoBindingEvents_api } from '@jetlinks-
 import { DingTalk, WeixinCorp } from '@jetlinks-web-core/assets/notice'
 import { InternalStandalone, ThirdParty } from '@jetlinks-web-core/assets/apply'
 import { getApplicationSsoLoginUrl } from '@jetlinks-web-core/utils/application-sso'
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { createAccountSessionGuard } from '../../sessionGuard'
 import { canBindSso } from './ssoBindingCapability'
 
 export interface SsoBinding {
@@ -15,6 +17,7 @@ export interface SsoBinding {
 
 /** 绑定沿用平台跳转流程；窗口返回时刷新，监听只在当前页存活。 */
 export function useSsoBindings() {
+  const user = useUserStore()
   const bindings = ref<SsoBinding[]>([])
   const loading = ref(false)
   const failed = ref(false)
@@ -55,6 +58,8 @@ export function useSsoBindings() {
   }
   function bind(item: SsoBinding) {
     if (!canBindSso(item)) return
+    const session = createAccountSessionGuard(user, () => disposed)
+    if (!session.isSessionValid()) return
     if (!['wechat-official-account', 'dingtalk-ent-app'].includes(item.provider)) {
       localStorage.setItem('onBind', 'false')
       localStorage.setItem('onLogin', 'yes')
@@ -67,7 +72,7 @@ export function useSsoBindings() {
     const current = bindingVersion
     bindingSubscription = getSsoBindingEvents_api(item.id).subscribe({
       next(event) {
-        if (current !== bindingVersion) return
+        if (current !== bindingVersion || !session.isSessionValid()) return
         if (event.type === 'init') {
           authorizationUrl.value = event.result
           bindingState.value = 'active'
@@ -77,7 +82,7 @@ export function useSsoBindings() {
           if (event.result.bound) {
             // 成功事件还需绑定列表读回确认，不消费任何登录凭证。
             void load().then(() => {
-              if (current !== bindingVersion) return
+              if (current !== bindingVersion || !session.isSessionValid()) return
               if (bindings.value.some(value => value.id === item.id && value.bound)) closeBinding()
               else bindingState.value = 'failed'
             })
@@ -87,9 +92,9 @@ export function useSsoBindings() {
           bindingState.value = 'failed'
         }
       },
-      error() { if (current === bindingVersion) bindingState.value = 'failed' },
+      error() { if (current === bindingVersion && session.isSessionValid()) bindingState.value = 'failed' },
       complete() {
-        if (current === bindingVersion && ['loading', 'active'].includes(bindingState.value)) {
+        if (current === bindingVersion && session.isSessionValid() && ['loading', 'active'].includes(bindingState.value)) {
           authorizationUrl.value = ''
           bindingState.value = 'expired'
         }
@@ -98,12 +103,17 @@ export function useSsoBindings() {
   }
   async function unbind(id: string) {
     if (unbinding.value) return
+    const session = createAccountSessionGuard(user, () => disposed)
+    if (!session.isSessionValid()) return
     unbinding.value = id
     try {
-      const response = await unBind_api(id)
+      const response = session.expectedToken !== undefined
+        ? await unBind_api(id, { expectedToken: session.expectedToken })
+        : await unBind_api(id)
+      if (!session.isSessionValid()) return
       if (response.success === false || (response.success !== true && response.status !== 200)) throw new Error('Unbind failed')
       await load()
-    } catch { failed.value = true }
+    } catch { if (session.isSessionValid()) failed.value = true }
     finally { unbinding.value = '' }
   }
   function onStorage(event: StorageEvent) {

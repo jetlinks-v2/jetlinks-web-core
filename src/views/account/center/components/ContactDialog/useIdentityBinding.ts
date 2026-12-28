@@ -5,8 +5,14 @@ import {
   getSelfIdentities_api, requestIdentityValidation_api,
   confirmIdentityValidation_api, unbindIdentity_api,
 } from '@jetlinks-web-core/api/account/center'
+import { getToken } from '../../../../../utils/shared/storage'
+import { isSameAccountReloginSuccessor } from '../../../../../router/login-transition'
 
 export type IdentityProvider = 'mobile' | 'email'
+export interface IdentityBindingSession {
+  expectedToken?: string
+  isSessionValid?: () => boolean
+}
 interface Identity { id: string; provider: string; identity: string; isPrimary?: boolean }
 interface Validation { requestId: string; token: string; context?: Record<string, unknown>; identity: string }
 
@@ -52,35 +58,56 @@ export function useIdentityBinding(provider: IdentityProvider, enabled: boolean 
     errorKey.value = key
   }
 
-  async function load() {
+  async function load(session?: IdentityBindingSession) {
     if (!isEnabled.value) return
+    if (session?.isSessionValid && !session.isSessionValid()) return
     const current = version
     loading.value = true
     try {
-      const response = await getSelfIdentities_api()
+      const response = session?.expectedToken !== undefined
+        ? await getSelfIdentities_api({ expectedToken: session.expectedToken })
+        : await getSelfIdentities_api()
       if (response?.success === false || !Array.isArray(response?.result)) throw response
-      if (current === version) {
+      if (current === version && (!session?.isSessionValid || session.isSessionValid())) {
         identities.value = (response.result || []).filter(item => item.provider === provider)
         loadFailed.value = false
         clearError()
       }
     } catch (error) {
-      if (current === version) {
+      if (current === version && (!session?.isSessionValid || session.isSessionValid())) {
         loadFailed.value = true
         reportFailure('PersonalCenter.identityLoadFailed', error)
       }
     }
     finally { if (current === version) loading.value = false }
   }
-  async function sendCode() {
+  async function sendCode(session?: IdentityBindingSession) {
     if (!isEnabled.value || loading.value || loadFailed.value || busy.value || countdown.value || !validIdentity.value) return
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+    const expectedToken = session?.expectedToken !== undefined
+      ? session.expectedToken
+      : (hasRuntimeStorage ? (getToken() || '') : undefined)
+    const isSessionValid = () => {
+      if (session?.isSessionValid && !session.isSessionValid()) return false
+      if (expectedToken !== undefined && hasRuntimeStorage) {
+        const currentToken = getToken() || ''
+        if (currentToken !== expectedToken && !isSameAccountReloginSuccessor(expectedToken, currentToken)) {
+          return false
+        }
+      }
+      return true
+    }
+    if (!isSessionValid()) return
     const current = ++version
     const target = identity.value.trim()
     busy.value = true
     clearError()
     try {
-      const response = await requestIdentityValidation_api({ provider, identity: target })
-      if (current !== version || target !== identity.value.trim()) return
+      const payload = { provider, identity: target }
+      const response = expectedToken !== undefined
+        ? await requestIdentityValidation_api(payload, { expectedToken })
+        : await requestIdentityValidation_api(payload)
+      if (current !== version || target !== identity.value.trim() || !isSessionValid()) return
       if (response?.success === false || (response?.success !== true && response?.status !== 200)) throw response
       if (!response.result?.requestId || !response.result?.token) throw response
       validation.value = { ...response.result, identity: target }
@@ -91,43 +118,68 @@ export function useIdentityBinding(provider: IdentityProvider, enabled: boolean 
         countdown.value = Math.max(0, countdown.value - 1)
         if (!countdown.value) stopTimer()
       }, 1000)
-    } catch (error) { if (current === version) reportFailure('PersonalCenter.identitySendFailed', error) }
+    } catch (error) { if (current === version && isSessionValid()) reportFailure('PersonalCenter.identitySendFailed', error) }
     finally { if (current === version) busy.value = false }
   }
-  async function confirm(): Promise<boolean> {
+  async function confirm(session?: IdentityBindingSession): Promise<boolean> {
     const state = validation.value
     if (!isEnabled.value || busy.value || !code.value.trim() || !state || state.identity !== identity.value.trim()) return false
+    if (session?.isSessionValid && !session.isSessionValid()) return false
     const current = version
     busy.value = true
     clearError()
     try {
-      const response = await confirmIdentityValidation_api(provider, {
+      const payload = {
         requestId: state.requestId, token: state.token, context: state.context, params: { code: code.value.trim() },
-      })
-      if (current !== version) return false
+      }
+      const response = session?.expectedToken !== undefined
+        ? await confirmIdentityValidation_api(provider, payload, { expectedToken: session.expectedToken })
+        : await confirmIdentityValidation_api(provider, payload)
+      if (current !== version || (session?.isSessionValid && !session.isSessionValid())) return false
       if (response?.success === false || (response?.success !== true && response?.status !== 200)) throw response
       validation.value = undefined
       if (!sharedIdentity) identity.value = ''
       code.value = ''
       stopTimer()
       countdown.value = 0
-      await load()
-      return current === version
+      await load(session)
+      return current === version && (!session?.isSessionValid || session.isSessionValid())
     } catch (error) {
-      if (current === version) reportFailure('PersonalCenter.identityConfirmFailed', error)
+      if (current === version && (!session?.isSessionValid || session.isSessionValid())) {
+        reportFailure('PersonalCenter.identityConfirmFailed', error)
+      }
       return false
     } finally { if (current === version) busy.value = false }
   }
-  async function unbind(id: string) {
+  async function unbind(id: string, session?: IdentityBindingSession) {
     if (busy.value) return
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+    const expectedToken = session?.expectedToken !== undefined
+      ? session.expectedToken
+      : (hasRuntimeStorage ? (getToken() || '') : undefined)
+    const isSessionValid = () => {
+      if (session?.isSessionValid && !session.isSessionValid()) return false
+      if (expectedToken !== undefined && hasRuntimeStorage) {
+        const currentToken = getToken() || ''
+        if (currentToken !== expectedToken && !isSameAccountReloginSuccessor(expectedToken, currentToken)) {
+          return false
+        }
+      }
+      return true
+    }
+    if (!isSessionValid()) return
+    const current = version
     busy.value = true
     clearError()
     try {
-      const response = await unbindIdentity_api(provider, [id])
+      const response = expectedToken !== undefined
+        ? await unbindIdentity_api(provider, [id], { expectedToken })
+        : await unbindIdentity_api(provider, [id])
+      if (current !== version || !isSessionValid()) return
       if (response?.success === false || (response?.success !== true && response?.status !== 200)) throw response
-      await load()
-    } catch (error) { reportFailure('PersonalCenter.identityFailed', error) }
-    finally { busy.value = false }
+      await load({ expectedToken, isSessionValid })
+    } catch (error) { if (current === version && isSessionValid()) reportFailure('PersonalCenter.identityFailed', error) }
+    finally { if (current === version) busy.value = false }
   }
   watch(identity, () => {
     if (validation.value && validation.value.identity !== identity.value.trim()) {

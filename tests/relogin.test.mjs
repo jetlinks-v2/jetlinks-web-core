@@ -48,6 +48,13 @@ const fixture = (t, { privateDeployment = true } = {}) => {
   const session = useSession(pinia)
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: { title: 'Relogin' } } })
   let active, opened = deferred(), unmounts = 0, opens = 0, jumps = 0, clears = 0
+  const jumpArgs = []
+  const openArgs = []
+  const notificationErrors = []
+  const userStoreMock = {
+    userInfo: { id: 'user-a' },
+    isCurrentSession: () => true,
+  }
   const containers = new Set()
   const storage = new Map([[tokenKey, 'expired-token']])
   const previous = Object.fromEntries(['window', 'document', 'localStorage'].map(key => [key, globalThis[key]]))
@@ -71,8 +78,9 @@ const fixture = (t, { privateDeployment = true } = {}) => {
       const { t } = useI18n()
       assert.equal(t('title'), 'Relogin')
       onUnmounted(() => { unmounts++ })
-      expose({ open: () => {
+      expose({ open: (session) => {
         opens++
+        openArgs.push(session)
         active = deferred()
         opened.resolve()
         opened = deferred()
@@ -91,7 +99,7 @@ const fixture = (t, { privateDeployment = true } = {}) => {
     axios, 'lodash-es': { isFunction, isObject },
   })
   const service = new AxiosService()
-  const router = { jumpLogin: () => { jumps++ } }
+  const router = { jumpLogin: options => { jumps++; jumpArgs.push(options) } }
   const packageApi = load(sources.package, {
     vue: {}, axios, '@jetlinks-web/utils': utils, '@jetlinks-web/constants': constants,
     '@jetlinks-web/core': {
@@ -100,11 +108,12 @@ const fixture = (t, { privateDeployment = true } = {}) => {
     },
     '@jetlinks-web-core/router': router,
     '@jetlinks-web-core/router/login-session': { isProjectLoginEntry: () => false },
-    'ant-design-vue': { notification: { error() {} } },
+    'ant-design-vue': { notification: { error: payload => notificationErrors.push(payload) } },
     '@jetlinks-web-core/utils/consts': { isSubApp: false },
     '@jetlinks-web-core/utils/deployment': { isPrivateDeployment: () => privateDeployment },
     '@jetlinks-web-core/views/verify/index.vue': {}, '@jetlinks-web-core/store/pinia': pinia,
     '@jetlinks-web-core/locales': i18n,
+    '@jetlinks-web-core/router/login-transition': { isSameAccountReloginSuccessor: () => false },
     '@jetlinks-web-core/utils/request-context': { getRequestTenantDomain: () => '', isFromCloud: () => false, stripEdgeRequestHeaders() {} },
     '@jetlinks-web-core/utils/navigation': {}, '@jetlinks-web-core/utils/project-path': {},
     '@jetlinks-web-core/utils/project-storage': { isProjectStorageEnabled: () => false },
@@ -125,14 +134,15 @@ const fixture = (t, { privateDeployment = true } = {}) => {
   })
   const { openRelogin } = load(sources.relogin, {
     vue: { createApp: component => renderer.createApp(component) }, axios,
-    '@jetlinks-web/utils': utils, '@jetlinks-web-core/router': router,
+    '@jetlinks-web-core/utils/shared/storage': utils, '@jetlinks-web-core/router': router,
     '@jetlinks-web-core/package': packageApi, '@jetlinks-web-core/store/pinia': pinia,
+    '@jetlinks-web-core/store/user': { useUserStore: () => userStoreMock },
     '@jetlinks-web-core/locales': i18n, './index.vue': Dialog,
   })
   packageApi.initAxios({}, { handleReconnect: openRelogin })
   return {
     open: openRelogin, settle: result => active.resolve(result), reject: error => active.reject(error),
-    waitForOpen: () => opened.promise, containers, client: service.getInstance(),
+    waitForOpen: () => opened.promise, containers, client: service.getInstance(), jumpArgs, openArgs, notificationErrors, userStoreMock,
     setToken: token => { if (token) storage.set(tokenKey, token); else storage.delete(tokenKey) },
     get token() { return storage.get(tokenKey) }, get jumps() { return jumps },
     get clears() { return clears }, get unmounts() { return unmounts }, get opens() { return opens },
@@ -294,4 +304,130 @@ test('private logout 401 reaches the logout API without opening a relogin dialog
   await setImmediate()
   assert.equal(f.opens, 0)
   assert.equal((await result).error.response.status, 401)
+})
+
+test('late 401 from an anonymous pre-login request does not open relogin after private login succeeds', async t => {
+  const f = fixture(t)
+  f.setToken(null)
+  const wait = deferred()
+  f.client.defaults.adapter = async config => { await wait.promise; throw unauthorized(config) }
+  const pending = observe(f.client.get('/user/identity/providers?loginOnly=true'))
+  await setImmediate()
+  assert.equal(f.opens, 0)
+  assert.equal(f.jumps, 0)
+  f.setToken('fresh-private-token')
+  wait.resolve()
+  assert.ok(axios.isCancel((await pending).error))
+  assert.equal(f.opens, 0)
+  assert.equal(f.jumps, 0)
+  assert.equal(f.token, 'fresh-private-token')
+})
+
+test('skipTokenExpiration propagates 401 in private deployment without opening relogin', async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  const result = observe(f.client.post('/marketplace/capabilities/version/_search', {}, { skipTokenExpiration: true }))
+  await setImmediate()
+  assert.equal(f.opens, 0)
+  assert.equal(f.jumps, 0)
+  assert.equal((await result).error.response.status, 401)
+  assert.equal(f.token, 'expired-token')
+})
+
+test('canceling relogin after another tab established a new session keeps the new token and rejects only stale requests', { timeout: 2000 }, async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => { throw unauthorized(config) }
+  const opened = f.waitForOpen()
+  const pending = ['/user/detail', '/identities'].map(url => observe(f.client.get(url)))
+  await opened
+  await setImmediate()
+  f.setToken('other-tab-new-session')
+  f.settle(null)
+  const results = await Promise.all(pending)
+  assert.ok(results.every(result => axios.isCancel(result.error)))
+  assert.equal(f.token, 'other-tab-new-session')
+  assert.equal(f.jumps, 0)
+  assert.equal(f.clears, 0)
+  assert.equal(f.unmounts, 1)
+  assert.equal(f.containers.size, 0)
+})
+
+test('switching account during relogin rejects old queued requests without replaying them under the new account', { timeout: 2000 }, async t => {
+  const f = fixture(t)
+  const sent = []
+  f.client.defaults.adapter = async config => {
+    const token = config.headers.get(tokenKey)
+    sent.push({ url: config.url, token })
+    if (token === 'expired-token') throw unauthorized(config)
+    return success(config)
+  }
+  const opened = f.waitForOpen()
+  const pending = ['/old-account/a', '/old-account/b'].map(url => observe(f.client.get(url)))
+  await opened
+  await setImmediate()
+  f.setToken('new-account-token')
+  f.settle('switched')
+  const results = await Promise.all(pending)
+  assert.ok(results.every(result => axios.isCancel(result.error)))
+  assert.equal(sent.length, 2)
+  assert.equal(sent.some(item => item.token === 'new-account-token'), false)
+  assert.equal(f.token, 'new-account-token')
+  assert.equal(f.jumps, 0)
+  assert.equal(f.unmounts, 1)
+  assert.equal(f.containers.size, 0)
+  // Refresh state is released so subsequent requests succeed cleanly under the new account.
+  assert.equal((await f.client.get('/new-account/ok')).success, true)
+})
+
+test('relogin /authorize/login returning 401 does not deadlock in refresh queue and reports error once', { timeout: 2000 }, async t => {
+  const f = fixture(t)
+  f.client.defaults.adapter = async config => {
+    throw new axios.AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, {
+      status: 401, data: { result: { text: '密码错误' } }, headers: {}, config,
+    })
+  }
+  const opened = f.waitForOpen()
+  const blocked = observe(f.client.get('/user/detail'))
+  await opened
+  await setImmediate()
+  const loginAttempt = await observe(f.client.post('/authorize/login', { username: 'admin', password: 'wrong' }))
+  assert.equal(loginAttempt.error?.response?.status, 401)
+  assert.equal(f.notificationErrors.length, 1)
+  assert.equal(f.notificationErrors[0].description, '密码错误')
+  assert.equal(f.opens, 1)
+  f.settle(null)
+  assert.ok(axios.isCancel((await blocked).error))
+})
+
+test('anonymous private login /authorize/login returning 401 notifies error without opening relogin or jumping', async t => {
+  const f = fixture(t)
+  f.setToken(null)
+  f.client.defaults.adapter = async config => {
+    throw new axios.AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, null, {
+      status: 401, data: { result: { text: '用户名或密码错误' } }, headers: {}, config,
+    })
+  }
+  const attempt = await observe(f.client.post('/authorize/login', { username: 'admin', password: 'wrong' }))
+  assert.equal(attempt.error?.response?.status, 401)
+  assert.equal(f.notificationErrors.length, 1)
+  assert.equal(f.notificationErrors[0].description, '用户名或密码错误')
+  assert.equal(f.opens, 0)
+  assert.equal(f.jumps, 0)
+})
+
+test('openRelogin binds expectedUserId only when User Store confirms current session', async t => {
+  const f = fixture(t)
+  f.userStoreMock.userInfo = { id: 'user-a' }
+  f.userStoreMock.isCurrentSession = () => true
+  const p1 = f.open()
+  assert.deepEqual(f.openArgs.at(-1), { expiredToken: 'expired-token', expectedUserId: 'user-a' })
+  f.settle(true)
+  await p1
+
+  f.userStoreMock.userInfo = { id: 'stale-user-b' }
+  f.userStoreMock.isCurrentSession = () => false
+  const p2 = f.open()
+  assert.deepEqual(f.openArgs.at(-1), { expiredToken: 'expired-token', expectedUserId: undefined })
+  f.settle(true)
+  await p2
 })

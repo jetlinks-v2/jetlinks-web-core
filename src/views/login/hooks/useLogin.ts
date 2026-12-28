@@ -3,6 +3,14 @@ import { onBeforeUnmount, reactive, ref, watch, type Ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { encrypt } from '@jetlinks-web/utils'
 import type { CodeLoginProvider, PasswordLoginValues } from '../utils/identity'
+import { captureProjectStorageTokens } from '@jetlinks-web-core/utils/application-access'
+import {
+  captureLoginWriteTargetSnapshot,
+  hasLoginWriteTargetChanged,
+  resolveLoginWriteTargets,
+  type LoginWriteTargetSnapshot,
+  type LoginWriteTargets,
+} from '../utils/redirect'
 import { useLoginConfig } from './useLoginConfig'
 import { useCaptchaVerify } from '@jetlinks-web-core/hooks/useCaptchaVerify'
 import type { CaptchaValidationSuccess } from '@jetlinks-web-core/components/Captcha/captcha'
@@ -32,12 +40,24 @@ const ENCRYPTION_REFRESH_INTERVAL = 3 * 60 * 1000
 export function useLogin(config: Ref<any>) {
   const { providers } = useLoginConfig()
   const { captchaOpen, openCaptcha, onCaptchaSuccess } = useCaptchaVerify<CaptchaValidationSuccess>()
-  const { handleLoginSuccess } = useLoginSuccess()
 
   const loading = ref(false)
   const countdown = ref(0)
   let timer: ReturnType<typeof setInterval> | null = null
   let encryptionTimer: ReturnType<typeof setTimeout> | null = null
+  let unmounted = false
+  let activeLoginAttempt = 0
+  let currentLoginAttempt = 0
+  let sendCodeAttempt = 0
+  let activeWriteState: {
+    targets: LoginWriteTargets
+    snapshot: LoginWriteTargetSnapshot
+    initialTargetTokens?: Map<string, string | undefined>
+  } | undefined
+  const { handleLoginSuccess } = useLoginSuccess({
+    shouldContinue: () => !unmounted && currentLoginAttempt === activeLoginAttempt,
+    getExpectedWriteState: () => activeWriteState,
+  })
 
   const clearEncryptionTimer = () => {
     if (encryptionTimer) {
@@ -52,7 +72,9 @@ export function useLogin(config: Ref<any>) {
   >(encryptionConfig, {
     onSuccess() {
       clearEncryptionTimer()
-      encryptionTimer = setTimeout(() => reloadEncryption(), ENCRYPTION_REFRESH_INTERVAL)
+      if (!unmounted) {
+        encryptionTimer = setTimeout(() => reloadEncryption(), ENCRYPTION_REFRESH_INTERVAL)
+      }
     },
   })
 
@@ -64,6 +86,10 @@ export function useLogin(config: Ref<any>) {
   }
 
   onBeforeUnmount(() => {
+    unmounted = true
+    activeLoginAttempt += 1
+    sendCodeAttempt += 1
+    activeWriteState = undefined
     clearEncryptionTimer()
     clearCountdownTimer()
   })
@@ -101,30 +127,59 @@ export function useLogin(config: Ref<any>) {
     }, 1000)
   }
 
+  let fallbackIdentity: Partial<IdentityResponseResult> | undefined
+  const readStoredIdentity = (): Partial<IdentityResponseResult> => {
+    // 若最近一次重发验证码因 sessionStorage 配额耗尽而写入失败，必须优先使用最新内存 challenge，避免误交旧记录。
+    if (fallbackIdentity) return fallbackIdentity
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('identity') : null
+      if (raw) return JSON.parse(raw)
+    } catch {
+      // ignore
+    }
+    return {}
+  }
+
   // Action: Send Verification Code
   const handleSendCode = async (provider: string) => {
+    if (unmounted) return
     if (!formData.identity) {
       message.error(globalI18n.global.t('SaasManager.generated.c95fc02fafe7'))
       return
     }
 
+    const attempt = ++sendCodeAttempt
+    const isStaleSendCode = () => unmounted || attempt !== sendCodeAttempt
     loading.value = true
     try {
-      await identityRequest({
+      const res = await identityRequest({
         provider,
         identity: formData.identity
-      }).then(res => {
-        message.success(globalI18n.global.t('AccountInfo.validationSmsSent'))
-        startCountdown(res.result.intervalSeconds)
-
-        sessionStorage.setItem('identity', JSON.stringify(res.result))
       })
+      if (isStaleSendCode()) return
+      message.success(globalI18n.global.t('AccountInfo.validationSmsSent'))
+      startCountdown(res.result.intervalSeconds)
 
+      try {
+        sessionStorage.setItem('identity', JSON.stringify(res.result))
+        fallbackIdentity = undefined
+      } catch {
+        // 仅在 sessionStorage 配额耗尽写入失败时保留内存兜底并清除残留旧记录，不影响正常清除过期 challenge 的语义。
+        fallbackIdentity = res.result
+        try {
+          sessionStorage.removeItem('identity')
+        } catch {
+          // ignore
+        }
+      }
     } catch (e: any) {
+      if (isStaleSendCode()) return
       console.error(e)
       // If error indicates captcha needed, handle it here
     } finally {
-      loading.value = false
+      if (!isStaleSendCode()) {
+        loading.value = false
+      }
     }
   }
 
@@ -140,6 +195,13 @@ export function useLogin(config: Ref<any>) {
 
   // 在分支内固定本次提交的字段，避免两种登录请求混用参数。
   const handleLogin = async (loginType: 'password' | 'code') => {
+    if (loading.value || unmounted) {
+      return
+    }
+    const attempt = ++activeLoginAttempt
+    currentLoginAttempt = attempt
+    const isStaleAttempt = () => unmounted || attempt !== activeLoginAttempt
+
     let submit: () => ReturnType<typeof identityConfirm>
     let username: string | undefined
     if (loginType === 'password') {
@@ -161,7 +223,7 @@ export function useLogin(config: Ref<any>) {
         message.warn(globalI18n.global.t('SaasManager.generated.26df1bdbecc1'))
         return
       }
-      const identity: Partial<IdentityResponseResult> = JSON.parse(sessionStorage.getItem('identity') || '{}')
+      const identity = readStoredIdentity()
       if (!identity?.requestId || !identity.token) {
         message.warn(globalI18n.global.t('AccountInfo.validationTimeout'))
         return
@@ -176,12 +238,44 @@ export function useLogin(config: Ref<any>) {
       submit = () => identityConfirm(params)
     }
 
+    const writeTargets = resolveLoginWriteTargets(username)
+    const writeTargetSnapshot = captureLoginWriteTargetSnapshot(writeTargets)
+    const initialTargetTokens = typeof captureProjectStorageTokens === 'function'
+      ? captureProjectStorageTokens()
+      : undefined
+    activeWriteState = {
+      targets: writeTargets,
+      snapshot: writeTargetSnapshot,
+      initialTargetTokens,
+    }
+
+    let token: string | undefined
     loading.value = true
     try {
       const response = await submit()
-      message.success(globalI18n.global.t('Login.loginSuccess'))
-      await handleLoginSuccess(response.result.token, { username })
+      if (isStaleAttempt()) return
+      // 登录请求在途期间若入口身份漂移或另一标签页已建立实际写入目标的新会话，放弃本次迟到结果，避免覆盖新会话并误报登录成功。
+      if (hasLoginWriteTargetChanged(writeTargets, writeTargetSnapshot)) {
+        activeWriteState = undefined
+        loading.value = false
+        return
+      }
+      token = response?.result?.token
+      if (!response?.success || !token) {
+        const rawMessage = (response as unknown as { message?: unknown } | undefined)?.message
+        const responseMessage = typeof rawMessage === 'string' ? rawMessage.trim() : ''
+        message.error(responseMessage || globalI18n.global.t('Login.loginFailed'))
+        if (loginType === 'password') {
+          getVerifyCode()
+          if (encryption.value?.encrypt?.enabled) {
+            reloadEncryption()
+          }
+        }
+        loading.value = false
+        return
+      }
     } catch {
+      if (isStaleAttempt()) return
       if (loginType === 'password') {
         getVerifyCode()
         // 登录失败可能因为验证码或公钥过期，重取验证码的同时刷新加密配置。
@@ -189,8 +283,23 @@ export function useLogin(config: Ref<any>) {
           reloadEncryption()
         }
       }
-    } finally {
       loading.value = false
+      return
+    }
+
+    try {
+      const completed = await handleLoginSuccess(token, { username })
+      if (completed === false || isStaleAttempt()) return
+      message.success(globalI18n.global.t('Login.loginSuccess'))
+    } catch (error) {
+      if (isStaleAttempt()) return
+      console.error('[Login] 登录后初始化会话失败:', error)
+      message.error(globalI18n.global.t('Login.loginFailed'))
+    } finally {
+      if (!isStaleAttempt()) {
+        activeWriteState = undefined
+        loading.value = false
+      }
     }
   }
 

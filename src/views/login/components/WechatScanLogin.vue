@@ -56,7 +56,15 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { message, QRCode } from 'ant-design-vue'
 import i18n from '@jetlinks-web-core/locales'
 import { scanLoginAsync } from '@jetlinks-web-core/api/login'
+import { captureProjectStorageTokens } from '@jetlinks-web-core/utils/application-access'
 import { useLoginSuccess } from '../hooks/useLoginSuccess'
+import {
+  captureLoginWriteTargetSnapshot,
+  hasLoginWriteTargetChanged,
+  resolveLoginWriteTargets,
+  type LoginWriteTargetSnapshot,
+  type LoginWriteTargets,
+} from '../utils/redirect'
 import { useResponsiveQRCodeSize } from '../hooks/useResponsiveQRCodeSize'
 import { useScanLoginCompletion } from '../hooks/useScanLoginCompletion'
 import DingPng from '@jetlinks-web-core/assets/login/dingding.png'
@@ -68,7 +76,7 @@ const props = withDefaults(
   defineProps<{
     record?: { id?: string; provider?: string }
     requestScan?: typeof scanLoginAsync
-    onAuthenticated?: (token: string) => Promise<void>
+    onAuthenticated?: (token: string) => Promise<unknown>
     qrCodeKey?: string[]
     forBind?: boolean
   }>(),
@@ -80,7 +88,37 @@ const props = withDefaults(
 )
 // 扫码展示和去重共用，认证请求和登录后的跳转由对应入口负责。
 const requestScan = props.requestScan ?? scanLoginAsync
-const handleLoginSuccess = props.onAuthenticated ?? useLoginSuccess().handleLoginSuccess
+const loginSuccess = useLoginSuccess()
+let unmounted = false
+let scanAttempt = 0
+let activeWriteTargets: LoginWriteTargets | undefined
+let activeWriteSnapshot: LoginWriteTargetSnapshot | undefined
+let activeTargetTokens: Map<string, string | undefined> | undefined
+const hasConflictingSession = (
+  targets: LoginWriteTargets | undefined,
+  snapshot: LoginWriteTargetSnapshot | undefined,
+  incomingToken?: string,
+) => {
+  if (!targets || !snapshot) return false
+  return hasLoginWriteTargetChanged(targets, snapshot, incomingToken)
+}
+const handleLoginSuccess = props.onAuthenticated
+  ?? ((token: string) => {
+    const attempt = scanAttempt
+    const targets = activeWriteTargets
+    const snapshot = activeWriteSnapshot
+    const initialTargetTokens = activeTargetTokens
+    if (unmounted || hasConflictingSession(targets, snapshot, token)) {
+      return Promise.resolve(false)
+    }
+    return loginSuccess.handleLoginSuccess(token, {
+      shouldContinue: () => !unmounted && attempt === scanAttempt,
+      writeTargets: targets,
+      writeTargetSnapshot: snapshot,
+      allowMatchingIncomingToken: true,
+      initialTargetTokens,
+    })
+  })
 const emit = defineEmits<{
   (e: 'bind-success', result: AsyncLoginSuccessResult): void
 }>()
@@ -141,8 +179,11 @@ const stopAsyncLogin = () => {
 const { completeLogin, onCredentialStorage } = useScanLoginCompletion({
   beforeComplete: stopAsyncLogin,
   complete: handleLoginSuccess,
-  disabled: () => props.forBind,
-  onError: () => message.error(t('Login.loginFailed')),
+  disabled: () => props.forBind || unmounted,
+  iframeActive: () => Boolean(iframeUrl.value) && qrStatus.value !== 'expired',
+  onError: () => {
+    if (!unmounted) message.error(t('Login.loginFailed'))
+  },
 })
 
 const resolveIframeUrl = (result?: Record<string, unknown> | string) => {
@@ -166,6 +207,12 @@ const resolveIframeUrl = (result?: Record<string, unknown> | string) => {
 }
 
 const startAsyncLogin = () => {
+  const attempt = ++scanAttempt
+  activeWriteTargets = resolveLoginWriteTargets()
+  activeWriteSnapshot = captureLoginWriteTargetSnapshot(activeWriteTargets)
+  activeTargetTokens = typeof captureProjectStorageTokens === 'function'
+    ? captureProjectStorageTokens()
+    : undefined
   qrStatus.value = 'loading'
   stopAsyncLogin()
   iframeUrl.value = ''
@@ -178,7 +225,7 @@ const startAsyncLogin = () => {
 
   streamSub.value = requestScan(props.record.id, props.forBind).subscribe({
     next: (payload) => {
-      if (!isLoginEvent(payload)) {
+      if (unmounted || attempt !== scanAttempt || !isLoginEvent(payload)) {
         return
       }
 
@@ -192,6 +239,7 @@ const startAsyncLogin = () => {
             updateQRCodeSize()
           } else {
             iframeUrl.value = url
+            qrStatus.value = 'active'
             iframeKey.value += 1
           }
         }
@@ -216,6 +264,11 @@ const startAsyncLogin = () => {
         }
 
         if (result.token) {
+          // 扫码流等待期间若另一标签页已为当前入口登录新会话，放弃迟到的扫码结果。
+          if (hasConflictingSession(activeWriteTargets, activeWriteSnapshot, result.token)) {
+            stopAsyncLogin()
+            return
+          }
           void completeLogin(result.token)
           return
         }
@@ -230,11 +283,17 @@ const startAsyncLogin = () => {
       }
     },
     error: () => {
+      if (unmounted || attempt !== scanAttempt) return
+      streamSub.value = null
+      qrStatus.value = 'expired'
+      iframeUrl.value = ''
       message.error(t('Login.loginFailed'))
     },
     complete: () => {
+      if (attempt !== scanAttempt) return
       streamSub.value = null
       qrStatus.value = 'expired'
+      iframeUrl.value = ''
     },
   })
 }
@@ -246,6 +305,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  unmounted = true
+  scanAttempt += 1
   window.removeEventListener('storage', onCredentialStorage)
   stopAsyncLogin()
 })

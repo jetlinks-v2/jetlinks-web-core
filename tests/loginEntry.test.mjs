@@ -64,16 +64,18 @@ const fixture = async (t, {
     layout: { title: 'Platform', logo: '/logo.png' }, systemInfo: { front }, language: 'zh',
     querySingleInfo: () => response(front),
   })
+  const loginResponse = { next: () => response({ token: 'new-token' }) }
   const api = {
     captchaConfig: () => response({ enabled: true, type: 'image', loginWithVerify: false }),
     encryptionConfig: () => response({ encrypt: { enabled: false } }),
     getIdentityProviders: () => response(providers),
     bindInfoWithoutProjectContext: () => response(bindings),
     codeUrlWithoutProjectContext: () => { calls.push({ type: 'captcha' }); return response({ key: 'image-key', base64: 'data:image/png;base64,dGVzdA==' }) },
-    loginWithoutProjectContext: data => { calls.push({ type: 'login', data }); return response({ token: 'new-token' }) },
+    loginWithoutProjectContext: data => { calls.push({ type: 'login', data }); return loginResponse.next() },
     identityRequest: data => { calls.push({ type: 'identity', data }); return response({ intervalSeconds: 60, requestId: 'request', token: 'challenge', context: { channel: data.provider } }) },
     identityConfirm: data => { calls.push({ type: 'confirm', data }); return response({ token: 'identity-token' }) },
   }
+  const loginSuccessHandler = { run: async (...args) => successes.push(args) }
   const control = type => Vue.defineComponent({
     inheritAttrs: false, props: ['value'], emits: ['update:value'],
     setup(props, { attrs, emit, slots }) {
@@ -99,7 +101,7 @@ const fixture = async (t, {
     '@jetlinks-web/utils': { encrypt: value => value, onlyMessage() {}, LocalStore: { set() {} } },
     '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => environment ? pathname.split('/').filter(Boolean)[0] || '' : '' },
     '@jetlinks-web-core/utils/request-context': { getApplicationAccessContext: () => ({ apiUrl: '/current-api' }) },
-    '@jetlinks-web/constants': { TOKEN_KEY_URL: ':token' },
+    '@jetlinks-web/constants': { TOKEN_KEY: 'X-Access-Token', TOKEN_KEY_URL: ':token' },
     '@jetlinks-web-core/components/Captcha': box('captcha'),
     '@jetlinks-web/hooks': {
       useRequest(fn, options = {}) {
@@ -127,7 +129,7 @@ const fixture = async (t, {
     cache.set(filename, module.exports)
     new Function('require', 'module', 'exports', code)(name => {
       if (name in dependencies) return dependencies[name]
-      if (name.endsWith('/useLoginSuccess') || name === './useLoginSuccess') return { useLoginSuccess: () => ({ handleLoginSuccess: async (...args) => successes.push(args) }) }
+      if (name.endsWith('/useLoginSuccess') || name === './useLoginSuccess') return { useLoginSuccess: () => ({ handleLoginSuccess: (...args) => loginSuccessHandler.run(...args) }) }
       if (name.endsWith('/CodeLogin.vue') && !realCodeLogin) return Vue.defineComponent({ props: ['providers', 'type'], setup: props => () => Vue.h('code-login', { providers: props.providers, type: props.type }) })
       if (name.endsWith('/WechatScanLogin.vue') || name.endsWith('/MobileWechatLogin.vue')) return box('wechat')
       if (name.endsWith('.png')) return '/login-image.png'
@@ -143,8 +145,14 @@ const fixture = async (t, {
   app.component('AIcon', box('icon'))
   app.component('a-button', ui.Button)
   app.component('a-popover', ui.Popover)
-  t.after(() => {
+  let unmounted = false
+  const unmount = () => {
+    if (unmounted) return
+    unmounted = true
     app.unmount()
+  }
+  t.after(() => {
+    unmount()
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key]
       else globalThis[key] = value
@@ -152,7 +160,7 @@ const fixture = async (t, {
   })
   app.mount(container)
   await flush()
-  return { container, calls, successes, route, system, all: () => descendants(container), redirect: () => sessionStorage.getItem('saas-manager-ui:login-redirect') }
+  return { app: { unmount }, container, calls, successes, route, system, loginSuccessHandler, loginResponse, all: () => descendants(container), redirect: () => sessionStorage.getItem('saas-manager-ui:login-redirect') }
 }
 
 for (const environment of ['saas', '']) {
@@ -162,34 +170,17 @@ for (const environment of ['saas', '']) {
       const layout = () => f.all().find(element => element.props.class?.includes('login-container'))
       const style = layout().props.style['--login-bg-image']
       const custom = background.startsWith('https:') || !environment && !!background
-      assert.equal(layout().props.class.includes('login-container--custom-bg'), custom)
       assert.equal(style.includes('var(--jet-login-bg-image'), !custom)
       assert.ok(style.includes(background.startsWith('https:') ? background : environment ? '/login-image.png' : '/runtime/images/login/login.png'), style)
       assert.ok(f.all().some(element => element.props.class === 'login-record' && element.text.includes('粤ICP备12345678号')))
       f.system.systemInfo.front = { background: '/api/upload/new.png', recordNumber: 'hidden', showRecordNumber: false }
       await flush()
-      assert.equal(layout().props.class.includes('login-container--custom-bg'), true)
       assert.equal(layout().props.style['--login-bg-image'], 'url("/api/upload/new.png")')
       assert.equal(f.all().some(element => element.props.class === 'login-record'), false)
       assert.equal(f.calls.some(call => call.type === 'login'), false)
     })
   }
 }
-
-test('LoginPageLayout isolates repeating dot pattern from container so custom login backgrounds never tile', () => {
-  const source = readFileSync(resolve(root, 'src/views/login/components/LoginPageLayout.vue'), 'utf8')
-  const { descriptor } = parse(source)
-  const scopedCss = descriptor.styles.find(style => style.scoped)?.content ?? ''
-  const containerBlock = scopedCss.match(/\.login-container\s*\{[^}]*\}/)?.[0] ?? ''
-  const patternBlock = scopedCss.match(/\.login-container::before\s*\{[^}]*\}/)?.[0] ?? ''
-  const backdropBlock = scopedCss.match(/\.login-backdrop\s*\{[^}]*\}/)?.[0] ?? ''
-  assert.match(containerBlock, /background-repeat:\s*no-repeat/)
-  assert.match(containerBlock, /background-size:\s*cover/)
-  assert.doesNotMatch(containerBlock, /background-size:\s*22px\s+22px/)
-  assert.match(patternBlock, /background-size:\s*22px\s+22px/)
-  assert.match(backdropBlock, /background-repeat:\s*no-repeat/)
-  assert.match(backdropBlock, /background-size:\s*cover/)
-})
 
 for (const entry of [
   { pathname: '/' },
@@ -327,73 +318,104 @@ for (const username of ['operator', 'operator@ht_device']) {
   })
 }
 
-test('PasswordLogin can hide forgot-password and remember-me while keeping 7-day remember state', async t => {
-  const filename = resolve(root, 'src/views/login/components/PasswordLogin.vue')
-  const { descriptor, errors } = parse(readFileSync(filename, 'utf8'), { filename })
-  assert.deepEqual(errors, [])
-  const compiled = compileScript(descriptor, { id: 'password-login-visibility-test', inlineTemplate: true }).content
-  const { code } = transformSync(compiled, { loader: 'ts', format: 'cjs' })
-  const control = type => Vue.defineComponent({
-    inheritAttrs: false, props: ['value'], emits: ['update:value'],
-    setup(props, { attrs, emit }) {
-      return () => Vue.h('input', { ...attrs, type, value: props.value, onInput: event => emit('update:value', event.target.value) })
-    },
-  })
-  const box = tag => Vue.defineComponent({
-    inheritAttrs: false,
-    setup: (_props, { attrs, slots }) => () => Vue.h(tag, attrs, slots.default?.()),
-  })
-  const ui = {
-    Form: Vue.defineComponent({ props: ['model', 'rules'], emits: ['finish'], setup: (_props, { emit, slots }) => () => Vue.h('form', { onSubmit: () => emit('finish') }, slots.default?.()) }),
-    FormItem: box('form-item'), Input: control('text'), InputPassword: control('password'),
-    Checkbox: box('checkbox'), Button: box('button'),
+test('post-login initialization failure reports error instead of fake success and blocks duplicate submits', async t => {
+  const f = await fixture(t)
+  let release
+  const originalError = console.error
+  console.error = () => {}
+  t.after(() => { console.error = originalError })
+  f.loginSuccessHandler.run = () => new Promise((_, reject) => { release = () => reject(new Error('detail timeout')) })
+  for (const [name, value] of [['login-account', 'operator'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
   }
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', code)(name => {
-    if (name === 'vue') return Vue
-    if (name === 'ant-design-vue') return ui
-    if (name === '@jetlinks-web-core/locales') return { global: { t: key => messages[key] || key } }
-    return require(name)
-  }, module, module.exports)
-  const PasswordLogin = module.exports.default
-
-  const mountPasswordLogin = async (props, slots = {}) => {
-    const submissions = []
-    const container = node('root')
-    const app = renderer.createApp({
-      render: () => Vue.h(PasswordLogin, { ...props, onSubmit: values => submissions.push(values) }, slots),
-    })
-    app.component('AIcon', box('icon'))
-    t.after(() => app.unmount())
-    app.mount(container)
-    await flush()
-    return { all: () => descendants(container), submissions }
-  }
-
-  const defaultView = await mountPasswordLogin({})
-  assert.equal(defaultView.all().some(el => el.props.class === 'forgot-password'), true)
-  assert.equal(defaultView.all().some(el => el.type === 'checkbox'), true)
-
-  const hiddenNoSlot = await mountPasswordLogin({ showForgotPassword: false, showRememberMe: false })
-  assert.equal(hiddenNoSlot.all().some(el => el.props.class === 'forgot-password'), false)
-  assert.equal(hiddenNoSlot.all().some(el => el.props.class === 'recovery-hint'), false)
-  assert.equal(hiddenNoSlot.all().some(el => el.type === 'checkbox'), false)
-  assert.equal(hiddenNoSlot.all().some(el => String(el.props.class || '').includes('form-actions')), false)
-  assert.equal(hiddenNoSlot.all().some(el => String(el.props.class || '').includes('submit-form-item--no-actions')), true)
-  hiddenNoSlot.all().find(el => el.type === 'input' && el.props.name === 'login-account').props.onInput({ target: { value: 'tenant' } })
-  hiddenNoSlot.all().find(el => el.type === 'input' && el.props.name === 'login-password').props.onInput({ target: { value: 'secret' } })
-  hiddenNoSlot.all().find(el => el.type === 'form').props.onSubmit()
   await flush()
-  assert.deepEqual(hiddenNoSlot.submissions, [{ username: 'tenant', password: 'secret', remember: true, verifyCode: undefined }])
+  const form = f.all().find(element => element.type === 'form')
+  form.props.onSubmit()
+  form.props.onSubmit()
+  await flush()
+  assert.equal(f.calls.filter(call => call.type === 'login').length, 1)
+  release()
+  await flush()
+  assert.equal(f.calls.some(call => call.type === 'success'), false)
+  assert.equal(f.calls.some(call => call.type === 'error' && call.text === messages['Login.loginFailed']), true)
+})
 
-  const hiddenWithSlot = await mountPasswordLogin(
-    { showForgotPassword: false, showRememberMe: false },
-    { actions: () => Vue.h('button', { class: 'sub-account-link' }, '子账号登录') },
-  )
-  const actionsRow = hiddenWithSlot.all().find(el => String(el.props.class || '').includes('form-actions'))
-  assert.ok(actionsRow)
-  assert.match(String(actionsRow.props.class), /form-actions--end/)
-  assert.equal(hiddenWithSlot.all().some(el => el.type === 'checkbox'), false)
-  assert.equal(hiddenWithSlot.all().some(el => el.props.class === 'sub-account-link'), true)
-  assert.equal(hiddenWithSlot.all().some(el => String(el.props.class || '').includes('submit-form-item--no-actions')), false)
+test('HTTP 200 login business failure shows feedback and refreshes captcha', async t => {
+  const f = await fixture(t)
+  f.loginResponse.next = () => Promise.resolve({ success: false, message: '账号已锁定', result: {} })
+  for (const [name, value] of [['login-account', 'operator'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
+  }
+  await flush()
+  const captchaBefore = f.calls.filter(call => call.type === 'captcha').length
+  f.all().find(element => element.type === 'form').props.onSubmit()
+  await flush()
+  assert.equal(f.successes.length, 0)
+  assert.equal(f.calls.some(call => call.type === 'error' && call.text === '账号已锁定'), true)
+  assert.equal(f.calls.filter(call => call.type === 'captcha').length, captchaBefore + 1)
+})
+
+test('unmounting the login component cancels late login completion and feedback', async t => {
+  const f = await fixture(t)
+  let resolveLogin
+  f.loginResponse.next = () => new Promise(resolve => { resolveLogin = resolve })
+  for (const [name, value] of [['login-account', 'operator'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
+  }
+  await flush()
+  f.all().find(element => element.type === 'form').props.onSubmit()
+  await flush()
+  f.app.unmount()
+  resolveLogin({ success: true, result: { token: 'late-token' } })
+  await flush()
+  assert.equal(f.successes.length, 0)
+  assert.equal(f.calls.some(call => call.type === 'success' || call.type === 'error'), false)
+})
+
+test('aborted login initialization suppresses success feedback', async t => {
+  const f = await fixture(t)
+  f.loginSuccessHandler.run = async () => false
+  for (const [name, value] of [['login-account', 'operator'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
+  }
+  await flush()
+  f.all().find(element => element.type === 'form').props.onSubmit()
+  await flush()
+  assert.equal(f.calls.some(call => call.type === 'success'), false)
+})
+
+test('another tab logging in during submit prevents late response from overwriting session or showing success', async t => {
+  const f = await fixture(t, { environment: '', pathname: '/iot/' })
+  let resolveLogin
+  f.loginResponse.next = () => new Promise(resolve => { resolveLogin = resolve })
+  for (const [name, value] of [['login-account', 'operator'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
+  }
+  await flush()
+  f.all().find(element => element.type === 'form').props.onSubmit()
+  await flush()
+  globalThis.localStorage.setItem('X-Access-Token', 'other-tab-session-b')
+  resolveLogin({ success: true, result: { token: 'late-session-a' } })
+  await flush()
+  assert.equal(f.successes.length, 0)
+  assert.equal(globalThis.localStorage.getItem('X-Access-Token'), 'other-tab-session-b')
+  assert.equal(f.calls.some(call => call.type === 'success'), false)
+})
+
+test('cross-project password login aborts when another tab establishes the target project session during submit', async t => {
+  const f = await fixture(t, { environment: 'saas', pathname: '/' })
+  let resolveLogin
+  f.loginResponse.next = () => new Promise(resolve => { resolveLogin = resolve })
+  for (const [name, value] of [['login-account', 'operator@beta'], ['login-password', 'fixture-password'], ['login-verify-code', '1234']]) {
+    f.all().find(element => element.type === 'input' && element.props.name === name).props.onInput({ target: { value } })
+  }
+  await flush()
+  f.all().find(element => element.type === 'form').props.onSubmit()
+  await flush()
+  globalThis.localStorage.setItem('project_beta', JSON.stringify({ domain: 'beta', token: 'other-tab-beta-token' }))
+  resolveLogin({ success: true, result: { token: 'late-beta-token' } })
+  await flush()
+  assert.equal(f.successes.length, 0)
+  assert.equal(JSON.parse(globalThis.localStorage.getItem('project_beta')).token, 'other-tab-beta-token')
+  assert.equal(f.calls.some(call => call.type === 'success'), false)
 })

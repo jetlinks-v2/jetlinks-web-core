@@ -16,7 +16,8 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AuthorizationCard from './AuthorizationCard.vue'
-import { completeAuthorization, readEntry, startAuthorization } from './entry'
+import { publishSsoPopupResult } from '@jetlinks-web-core/utils/application-sso'
+import { completeAuthorization, readEntry, resolvePopupAuthorizationResult, startAuthorization } from './entry'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -59,6 +60,18 @@ watch(() => route.fullPath, () => {
     retry()
   } else {
     try {
+      if (current.ssoAttempt) {
+        // 弹窗 SSO 只透传本次授权凭证给发起方，不提前修改共享项目存储，防止旧弹窗覆盖新尝试会话。
+        const result = resolvePopupAuthorizationResult(current)
+        if (result) {
+          publishSsoPopupResult(current.ssoAttempt, result)
+          redirected = true
+          window.close()
+        } else {
+          failure.value = t('Sso.missingSession')
+        }
+        return
+      }
       const target = completeAuthorization(current)
       if (target) redirect(target)
       else failure.value = t('Sso.missingSession')

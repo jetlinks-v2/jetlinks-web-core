@@ -103,10 +103,12 @@
 
 <script setup lang="ts">
 import {updateMeInfo_api} from '@jetlinks-web-core/api/account/center';
+import {useUserStore} from '@jetlinks-web-core/store/user';
 import {onlyMessage} from "@jetlinks-web/utils";
 import {cloneDeep} from 'lodash-es';
 import {useI18n} from 'vue-i18n';
 import {isNoCommunity} from "@jetlinks-web-core/utils";
+import {createAccountSessionGuard} from '../../sessionGuard';
 
 const {t: $t} = useI18n();
 const emits = defineEmits(['save', 'close']);
@@ -125,16 +127,26 @@ interface Profile {
   positions?: unknown[]
 }
 const props = defineProps<{ data?: Profile }>()
+const user = useUserStore()
+let disposed = false
+onUnmounted(() => { disposed = true })
 const loading = ref(false)
 const form = ref(cloneDeep(props.data ?? {}))
 const formRef = ref<any>();
 
 
 const handleOk = () => {
+  const session = createAccountSessionGuard(user, () => disposed)
+  if (!session.isSessionValid()) return
   formRef.value?.validate().then(() => {
+    if (!session.isSessionValid()) return
     loading.value = true;
-    updateMeInfo_api(form.value)
+    const req = session.expectedToken !== undefined
+      ? updateMeInfo_api(form.value, { expectedToken: session.expectedToken })
+      : updateMeInfo_api(form.value)
+    req
         .then((resp) => {
+          if (!session.isSessionValid()) return
           if (resp.status === 200) {
             onlyMessage($t('EditInfo.index.557023-17'), 'success');
             emits('save', form.value);

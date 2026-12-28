@@ -3,6 +3,7 @@ import { useBusinessApplicationContext, type BusinessApplicationEntry } from './
 import { onScopeDispose, ref } from 'vue'
 import { onlyMessage } from '@jetlinks-web/utils'
 import i18n from '@jetlinks-web-core/locales'
+import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import {
   getMyBusinessApplications,
   type BusinessApplicationEntity,
@@ -16,7 +17,17 @@ import {
   PROJECT_APPLICATION_SCOPE,
   setApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
-import { prepareApplicationAccess } from '@jetlinks-web-core/utils/application-access'
+import {
+  captureProjectStorageTokens,
+  claimTargetSessionConflictNotification,
+  clearLoginTargetBaseline,
+  hasProjectStorageTokenChanged,
+  hasTargetSessionConflict,
+  isSameOriginApplicationTarget,
+  markTargetSessionConflict,
+  prepareApplicationAccess,
+  type ProjectTokenBaseline,
+} from '@jetlinks-web-core/utils/application-access'
 import {
   createApplicationRuntimeHref,
   createProjectRuntimeHref,
@@ -28,10 +39,17 @@ import {
   isCurrentProjectEntry,
   isProjectRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
-import { getProjectStorage, isProjectStorageEnabled, setProjectStorage } from '@jetlinks-web-core/utils/project-storage'
+import {
+  getProjectStorage,
+  isProjectStorageEnabled,
+  setProjectStorage,
+} from '@jetlinks-web-core/utils/project-storage'
+import { getToken } from '@jetlinks-web-core/utils/shared/storage'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
+import { useAuthStore } from './auth'
 import { useMenuStore } from './menu'
 import { useOrganizationScopeStore } from './organizationScope'
+import { useSystemStore } from '@jetlinks-web-core/store/system'
 import { useUserStore } from './user'
 import { FORBIDDEN_PATH, NO_MENU_REASON } from '@jetlinks-web-core/router/forbidden'
 
@@ -45,6 +63,11 @@ type EnterApplicationOptions = {
   silent?: boolean
   accessUrl?: string
   isCurrent?: () => boolean
+  initialTargetTokens?: ProjectTokenBaseline
+  /** 自动进入默认应用时开启目标会话冲突记忆，手动切换应用不阻断用户主动操作。 */
+  respectTargetConflicts?: boolean
+  /** 延后名单分支命中目标应用新会话冲突时提示一次，避免用户只看到登录成功却无应用进入反馈。 */
+  notifyTargetConflict?: boolean
 }
 
 const normalizeText = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -136,6 +159,11 @@ export const useBusinessApplicationStore = defineStore('business-application', (
   onScopeDispose(() => session.abort())
   let initializePromise: Promise<BusinessApplicationEntry | undefined> | undefined
   let refreshPromise: Promise<BusinessApplicationEntry | undefined> | undefined
+  let enterFirstAttempt: {
+    sourceToken: string | undefined
+    promise: Promise<'entered' | 'aborted' | 'failed'>
+  } | undefined
+  let sessionTargetTokens: { sourceToken: string | undefined; tokens: ProjectTokenBaseline } | undefined
 
   const loadApplications = async (
     projectCodeHint?: string,
@@ -146,7 +174,10 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     const source = new URL(window.location.href)
     const { signal } = session
     const entryId = getApplicationRuntimeEntry().applicationId
-    const isCurrent = () => !signal.aborted && source.pathname === window.location.pathname
+    const initialToken = getToken() || undefined
+    const isCurrent = () => !signal.aborted
+      && (getToken() || undefined) === initialToken
+      && source.pathname === window.location.pathname
       && getApplicationRuntimeEntry().applicationId === entryId
     let result: BusinessApplicationEntity[] | undefined
     try {
@@ -199,12 +230,19 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     scopeSupported.value = true
     menuApplicationId.value = selected?.runtimeType === 'application' ? selected.id
       : allowDirectApplicationFallback ? preferredApplicationId : undefined
-    setApplicationScope(selected?.id || menuApplicationId.value)
+    const scopePersisted = setApplicationScope(selected?.id || menuApplicationId.value)
     const userStore = useUserStore()
     if (userStore.isSuperAdmin || (userStore.userInfo.id && Array.isArray(userStore.userInfo.orgList))) {
       useOrganizationScopeStore().syncAvailableOrganizations(userStore.availableOrganizations.map(item => item.id))
     }
     initialized.value = true
+    // 私有化旧单段链接下 sessionStorage 无法持久化 Scope 时，除内存兜底外同步规范化非登录业务 URL，防止刷新丢失应用身份。
+    if (pathApplicationId && !scopePersisted && isPrivateDeployment()) {
+      const path = source.hash.slice(1)
+      if (!path.startsWith('/login')) {
+        window.location.assign(createApplicationRuntimeHref(pathApplicationId, path || '/'))
+      }
+    }
     return selected
   }
 
@@ -246,25 +284,68 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     projectEntry: BusinessApplicationEntry,
     options: EnterApplicationOptions = {},
   ) => {
-    const result = await useMenuStore().queryMenus(PROJECT_APPLICATION_SCOPE)
-    if (!result?.applied) return false
-
-    const projectCode = normalizeText(projectEntry.projectCode)
+    const initialSourceToken = getToken() || undefined
+    const targetProjectCode = normalizeText(projectEntry.projectCode)
       || getCurrentProjectContext(options.currentProjectCode).projectCode
-    const path = result.firstMenuPath || `${FORBIDDEN_PATH}?reason=${NO_MENU_REASON}`
-
-    // 直登应用时可能没有父项目会话。只在用户明确切回项目后交接当前凭证。
-    const source = getProjectStorage(getProjectIdFromLocation())
-    if (source?.token && source.domain === projectCode) {
-      setProjectStorage(projectCode, {
-        ...source,
-        scope: undefined,
-        name: source.projectName || projectEntry.name,
-      })
+    const checkTargetProject = isProjectStorageEnabled() && Boolean(targetProjectCode)
+    const initialTargetProjectToken = checkTargetProject
+      ? (getProjectStorage(targetProjectCode)?.token || undefined)
+      : undefined
+    const isTargetSessionCurrent = () => {
+      if (options.isCurrent && !options.isCurrent()) return false
+      if ((getToken() || undefined) !== initialSourceToken) return false
+      if (checkTargetProject) {
+        const latestTargetToken = getProjectStorage(targetProjectCode)?.token || undefined
+        if (latestTargetToken && latestTargetToken !== initialTargetProjectToken) return false
+      }
+      return true
     }
-    currentApplication.value = projectEntry
-    setApplicationScope()
-    window.location.assign(createProjectRuntimeHref(projectCode, path))
+
+    if (!isTargetSessionCurrent()) return false
+
+    let storagePrepared = false
+    const prepareProjectStorage = () => {
+      if (!isTargetSessionCurrent()) return false
+      // 直登应用时可能没有父项目会话。只在用户明确切回项目后交接当前凭证；
+      // 放在菜单与路由提交之前执行，避免 localStorage 写入异常导致路由和权限已替换却未切换。
+      const source = getProjectStorage(getProjectIdFromLocation())
+      if (source?.token && source.domain === targetProjectCode) {
+        setProjectStorage(targetProjectCode, {
+          ...source,
+          scope: undefined,
+          name: source.projectName || projectEntry.name,
+        })
+      }
+      storagePrepared = true
+      return true
+    }
+
+    let committed = false
+    const commitProjectSwitch = (firstMenuPath?: string) => {
+      committed = true
+      const projectCode = targetProjectCode
+      const path = firstMenuPath || `${FORBIDDEN_PATH}?reason=${NO_MENU_REASON}`
+      if (!storagePrepared) {
+        prepareProjectStorage()
+      }
+      currentApplication.value = projectEntry
+      menuApplicationId.value = undefined
+      setApplicationScope()
+      window.location.assign(createProjectRuntimeHref(projectCode, path))
+    }
+
+    const result = await useMenuStore().queryMenus({
+      applicationScope: PROJECT_APPLICATION_SCOPE,
+      shouldApply: isTargetSessionCurrent,
+      beforeCommit: prepareProjectStorage,
+      onCommitted: commitProjectSwitch,
+    })
+    if (!result?.applied) return false
+    if (!committed) {
+      if (!isTargetSessionCurrent()) return false
+      if (!storagePrepared) prepareProjectStorage()
+      commitProjectSwitch(result.firstMenuPath)
+    }
     return true
   }
 
@@ -273,13 +354,40 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     nextApplication: BusinessApplicationEntry,
     options: EnterApplicationOptions = {},
   ) => {
-    // 请求失败时保留当前应用；成功但无菜单时仍进入目标应用，由目标入口确认并显示无菜单提示。
-    await preflightBusinessApplicationMenus(nextApplication.id)
-    if (options.isCurrent && !options.isCurrent()) return false
-
+    const initialSourceToken = getToken() || undefined
     const customDomain = typeof nextApplication.configuration?.customDomain === 'string'
       ? nextApplication.configuration.customDomain
       : ''
+    const checkTargetApp = isProjectStorageEnabled()
+      && Boolean(nextApplication.id)
+      && isSameOriginApplicationTarget(customDomain)
+    const initialTargetToken = checkTargetApp && !options.initialTargetTokens
+      ? (getProjectStorage(nextApplication.id)?.token || undefined)
+      : undefined
+    const isTargetSessionCurrent = () => {
+      if (options.isCurrent && !options.isCurrent()) return false
+      if ((getToken() || undefined) !== initialSourceToken) return false
+      if (checkTargetApp) {
+        const latestTargetToken = getProjectStorage(nextApplication.id)?.token || undefined
+        if (hasProjectStorageTokenChanged(options.initialTargetTokens, nextApplication.id, latestTargetToken, initialTargetToken)) {
+          if (options.respectTargetConflicts) {
+            markTargetSessionConflict(initialSourceToken, nextApplication.id, latestTargetToken)
+          }
+          return false
+        }
+        if (options.respectTargetConflicts && hasTargetSessionConflict(initialSourceToken, nextApplication.id, latestTargetToken)) {
+          return false
+        }
+      }
+      return true
+    }
+
+    if (!isTargetSessionCurrent()) return false
+
+    // 请求失败时保留当前应用；成功但无菜单时仍进入目标应用，由目标入口确认并显示无菜单提示。
+    await preflightBusinessApplicationMenus(nextApplication.id)
+    if (!isTargetSessionCurrent()) return false
+
     const access = prepareApplicationAccess({
       applicationId: nextApplication.id,
       applicationName: nextApplication.name,
@@ -292,8 +400,24 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       throw new Error(`Application access context is unavailable: ${access.reason}`)
     }
 
+    const currentUrl = new URL(window.location.href)
+    const targetUrl = new URL(access.url, currentUrl.origin)
+    const isSameDocumentNavigation = targetUrl.origin === currentUrl.origin
+      && targetUrl.pathname === currentUrl.pathname
+      && targetUrl.search === currentUrl.search
+
     currentApplication.value = nextApplication
+    menuApplicationId.value = nextApplication.id
     setApplicationScope(nextApplication.id)
+    if (isSameDocumentNavigation) {
+      // 同文档仅 hash 变化（如私有化 /iot/#/?applicationScope=app-1）不会重载文档，
+      // 必须同步重建菜单与权限生命周期，避免后续路由守卫沿用旧菜单或因 menuApplicationId 失配误入 403。
+      useMenuStore().init?.()
+      useAuthStore().cleanPermission?.()
+      const systemStore = useSystemStore()
+      if (systemStore?.layout) systemStore.layout.title = nextApplication.name
+      systemStore?.changeTitle?.(nextApplication.name)
+    }
     window.location.assign(access.url)
     return true
   }
@@ -317,10 +441,41 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       return false
     }
 
+    const initialSourceToken = getToken() || undefined
+    const targetCustomDomain = typeof nextApplication.configuration?.customDomain === 'string'
+      ? nextApplication.configuration.customDomain
+      : ''
+    const targetCode = isProjectEntry(nextApplication)
+      ? (normalizeText(nextApplication.projectCode) || getCurrentProjectContext().projectCode)
+      : nextApplication.id
+    const checkTarget = isProjectStorageEnabled()
+      && Boolean(targetCode)
+      && (isProjectEntry(nextApplication) || isSameOriginApplicationTarget(targetCustomDomain))
+    const initialTargetToken = checkTarget
+      ? (getProjectStorage(targetCode)?.token || undefined)
+      : undefined
+    const isSwitchSessionCurrent = () => {
+      if ((getToken() || undefined) !== initialSourceToken) return false
+      if (checkTarget) {
+        const latestTargetToken = getProjectStorage(targetCode)?.token || undefined
+        if (latestTargetToken && latestTargetToken !== initialTargetToken) return false
+      }
+      return true
+    }
+    const hasSwitchSessionChanged = () => {
+      if ((getToken() || undefined) !== initialSourceToken) return true
+      if (checkTarget) {
+        const latestTargetToken = getProjectStorage(targetCode)?.token || undefined
+        if (latestTargetToken !== initialTargetToken) return true
+      }
+      return false
+    }
+
     switching.value = true
     try {
-      return await enterApplication(nextApplication)
+      return await enterApplication(nextApplication, { isCurrent: isSwitchSessionCurrent })
     } catch (error) {
+      if (hasSwitchSessionChanged()) return false
       onlyMessage($t('components.BusinessApplicationSwitcher.switchFailed', { name: nextApplication.name }), 'error')
       console.error('[Business Application] Failed to switch application:', error)
       return false
@@ -330,40 +485,123 @@ export const useBusinessApplicationStore = defineStore('business-application', (
   }
 
   const enterFirstApplication = async (options: EnterApplicationOptions = {}) => {
-    if (switching.value) return false
-
     const { signal } = session
-    const isCurrent = () => !signal.aborted && (!options.isCurrent || options.isCurrent())
-    // 仅应用角色可在首屏后收到名单。等待期间不显示切换遮罩，重复守卫只执行一次跳转。
-    if (!initialized.value) {
-      try {
-        await initialize(options.currentProjectCode)
-      } catch {
-        // 登录失效及明确拒绝由入口处理，不能继续尝试其他应用。
+    const initialSourceToken = getToken() || undefined
+    if (enterFirstAttempt && enterFirstAttempt.sourceToken === initialSourceToken) {
+      const existing = enterFirstAttempt
+      const outcome = await existing.promise
+      if (outcome === 'entered') return true
+      if (outcome === 'failed') return false
+      if (
+        signal.aborted
+        || (getToken() || undefined) !== initialSourceToken
+        || (options.isCurrent && !options.isCurrent())
+      ) {
         return false
       }
     }
-    if (!isCurrent() || switching.value) return false
-    const firstApplication = applications.value.find(item => !isProjectEntry(item))
-    if (!firstApplication) return false
+    if (switching.value || enterFirstAttempt) return false
 
-    switching.value = true
-    try {
-      return await enterApplication(firstApplication, {
-        ...options,
-        force: true,
-        isCurrent,
-      })
-    } catch (error) {
-      if (!options.silent) {
-        onlyMessage($t('components.BusinessApplicationSwitcher.switchFailed', {
-          name: applications.value.find(item => !isProjectEntry(item))?.name || '',
-        }), 'error')
+    const capturedTargetTokens = options.initialTargetTokens ?? captureProjectStorageTokens()
+    if (capturedTargetTokens) {
+      if (!sessionTargetTokens || sessionTargetTokens.sourceToken !== initialSourceToken || capturedTargetTokens === 'untrusted') {
+        sessionTargetTokens = { sourceToken: initialSourceToken, tokens: capturedTargetTokens }
       }
-      console.error('[Business Application] Failed to enter first application:', error)
-      return false
+    }
+    const activeSessionTargetTokens = sessionTargetTokens
+    const resolvedTargetTokens = activeSessionTargetTokens && activeSessionTargetTokens.sourceToken === initialSourceToken
+      ? activeSessionTargetTokens.tokens
+      : capturedTargetTokens
+    const isCurrent = () => !signal.aborted
+      && (getToken() || undefined) === initialSourceToken
+      && (!options.isCurrent || options.isCurrent())
+
+    const task = (async (): Promise<'entered' | 'aborted' | 'failed'> => {
+      // 仅应用角色可在首屏后收到名单。等待期间不显示切换遮罩，重复守卫共享同一次预检结果。
+      if (!initialized.value) {
+        try {
+          await initialize(options.currentProjectCode)
+        } catch {
+          // 登录失效及明确拒绝由入口处理，不能继续尝试其他应用。
+          return isCurrent() ? 'failed' : 'aborted'
+        }
+      }
+      if (!isCurrent() || switching.value) return 'aborted'
+      const firstApplication = applications.value.find(item => !isProjectEntry(item))
+      if (!firstApplication) return 'failed'
+
+      const customDomain = typeof firstApplication.configuration?.customDomain === 'string'
+        ? firstApplication.configuration.customDomain
+        : ''
+      const checkTargetApp = isProjectStorageEnabled()
+        && Boolean(firstApplication.id)
+        && isSameOriginApplicationTarget(customDomain)
+      const initialTargetToken = checkTargetApp && !resolvedTargetTokens
+        ? (getProjectStorage(firstApplication.id)?.token || undefined)
+        : undefined
+      const notifyConflictOnce = (latestTargetToken: string | undefined) => {
+        if (!options.notifyTargetConflict) return
+        if (!claimTargetSessionConflictNotification(initialSourceToken, firstApplication.id, latestTargetToken)) return
+        onlyMessage($t('components.BusinessApplicationSwitcher.sessionConflict'), 'warning')
+      }
+      const isFirstTargetCurrent = () => {
+        if (!isCurrent()) return false
+        if (checkTargetApp) {
+          const latestTargetToken = getProjectStorage(firstApplication.id)?.token || undefined
+          if (hasProjectStorageTokenChanged(resolvedTargetTokens, firstApplication.id, latestTargetToken, initialTargetToken)) {
+            if (markTargetSessionConflict(initialSourceToken, firstApplication.id, latestTargetToken)) {
+              clearLoginTargetBaseline(initialSourceToken)
+            }
+            notifyConflictOnce(latestTargetToken)
+            return false
+          }
+          if (hasTargetSessionConflict(initialSourceToken, firstApplication.id, latestTargetToken)) {
+            if (markTargetSessionConflict(initialSourceToken, firstApplication.id, latestTargetToken)) {
+              clearLoginTargetBaseline(initialSourceToken)
+            }
+            notifyConflictOnce(latestTargetToken)
+            return false
+          }
+        }
+        return true
+      }
+
+      if (!isFirstTargetCurrent()) return 'aborted'
+
+      switching.value = true
+      try {
+        const entered = await enterApplication(firstApplication, {
+          ...options,
+          force: true,
+          isCurrent: isFirstTargetCurrent,
+          initialTargetTokens: resolvedTargetTokens,
+          respectTargetConflicts: true,
+        })
+        if (entered) {
+          clearLoginTargetBaseline(initialSourceToken)
+          return 'entered'
+        }
+        return isFirstTargetCurrent() ? 'failed' : 'aborted'
+      } catch (error) {
+        if (!isFirstTargetCurrent()) return 'aborted'
+        if (!options.silent) {
+          onlyMessage($t('components.BusinessApplicationSwitcher.switchFailed', {
+            name: applications.value.find(item => !isProjectEntry(item))?.name || '',
+          }), 'error')
+        }
+        console.error('[Business Application] Failed to enter first application:', error)
+        return 'failed'
+      } finally {
+        if (!signal.aborted) switching.value = false
+      }
+    })()
+
+    const attempt = { sourceToken: initialSourceToken, promise: task }
+    enterFirstAttempt = attempt
+    try {
+      return (await task) === 'entered'
     } finally {
-      if (!signal.aborted) switching.value = false
+      if (enterFirstAttempt === attempt) enterFirstAttempt = undefined
     }
   }
 
@@ -379,6 +617,8 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     menuApplicationId.value = undefined
     initializePromise = undefined
     refreshPromise = undefined
+    enterFirstAttempt = undefined
+    sessionTargetTokens = undefined
   }
 
   return {

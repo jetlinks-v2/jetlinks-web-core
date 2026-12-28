@@ -12,7 +12,7 @@ import type { MBeanDescriptor, MBeanInvocation, ViewState, ActionAccess }
 
 组件和注册函数也从 components 根入口具名导出，组件按需异步加载；类型与纯数据工具从本目录公开入口导入。使用 core 的组件插件和 i18n 后可直接组合。
 
-`formatDeviceSessionDuration(value, now, locale?, compact?)` 接收epoch毫秒，默认保留至秒、最多三个单位；`compact=true`只显示最大一个单位，小于一分钟显示`<1分`（按locale格式化）。无效、非正数或未来时间返回undefined；时钟更新由宿主负责，工具不采样或请求接口。
+`formatDeviceSessionDuration(value, now, locale?, compact?)` 接收时间戳（毫秒），默认精确到秒，最多显示三个单位。紧凑模式（`compact=true`）只显示最大的一个单位。单位随语言环境变化，中文下不足一分钟显示 `<1分钟`，满一分钟显示 `1分钟`。无效、非正数或未来时间返回 `undefined`。时钟由宿主更新，工具不采样或请求接口。
 
 `RuntimeMBeanOverview` 的 `buffer-details` 插槽可用宿主的统一队列监控入口替换默认明细表；
 未传入时保留原明细与操作。`BufferQueueDetail` 复用当前阶段、精确累计量及错误展示，

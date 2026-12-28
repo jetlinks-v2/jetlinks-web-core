@@ -53,7 +53,10 @@ const passwordRoutes = new WeakMap<object, {
   probe: ReturnType<typeof querySelfProfile>
 }>()
 
-async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Promise<AxiosResponseRewrite<Result>>) {
+async function withPasswordRoute<Result>(
+  send: (consoleProfile: boolean) => Promise<AxiosResponseRewrite<Result>>,
+  expectedToken?: string,
+) {
   let user, auth, token
   try {
     user = useUserStore()
@@ -61,6 +64,9 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
     token = getToken()
   } catch {
     return send(false)
+  }
+  if (expectedToken !== undefined && (token || '') !== expectedToken) {
+    throw new Error('session_changed')
   }
   const { userInfo } = user
   const userId = userInfo?.id
@@ -80,6 +86,7 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
   const consoleProfile = await route.probe
   if (
     user.userInfo !== userInfo || user.userInfo.id !== userId || getToken() !== token
+    || (expectedToken !== undefined && (getToken() || '') !== expectedToken)
     || user.isSuperAdmin === true || auth.permissions !== permissions
   ) {
     throw new Error('')
@@ -89,15 +96,57 @@ async function withPasswordRoute<Result>(send: (consoleProfile: boolean) => Prom
 }
 
 // 修改登录用户信息
-export const updateMeInfo_api = (data: object): Promise<AxiosResponseRewrite<unknown>> => request.put('/user/detail', data, { orgScope: false })
+export const updateMeInfo_api = (
+  data: object,
+  options?: { expectedToken?: string },
+): Promise<AxiosResponseRewrite<unknown>> => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return request.put('/user/detail', data, {
+    orgScope: false,
+    ...(expectedToken !== undefined ? { expectedToken } : {}),
+  })
+}
 // 修改登录用户密码
-export const updateMepsd_api = (data: object) =>
-  withPasswordRoute<boolean>(consoleProfile => request.put(consoleProfile ? '/console/profile/password' : '/user/passwd', data, { orgScope: false }))
+export const updateMepsd_api = (data: object, options?: { expectedToken?: string }) => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return withPasswordRoute<boolean>(consoleProfile => request.put(
+    consoleProfile ? '/console/profile/password' : '/user/passwd',
+    data,
+    {
+      orgScope: false,
+      ...(expectedToken !== undefined ? { expectedToken, allowSameAccountReloginReplay: false } : {}),
+    },
+  ), expectedToken)
+}
 // 重置登录用户密码（忘记密码）
-export const resetPassword_api = (data: { password: string }) =>
-  withPasswordRoute<void>(consoleProfile => request.post(consoleProfile ? '/console/profile/password/_reset' : '/user/passwd/_reset', data, { orgScope: false }))
+export const resetPassword_api = (data: { password: string }, options?: { expectedToken?: string }) => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return withPasswordRoute<void>(consoleProfile => request.post(
+    consoleProfile ? '/console/profile/password/_reset' : '/user/passwd/_reset',
+    data,
+    {
+      orgScope: false,
+      ...(expectedToken !== undefined ? { expectedToken, allowSameAccountReloginReplay: false } : {}),
+    },
+  ), expectedToken)
+}
+const resolveSelfMutationExpectedToken = (options?: { expectedToken?: string }) => {
+  if (options?.expectedToken !== undefined) return options.expectedToken
+  const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+  return hasRuntimeStorage && typeof getToken === 'function' ? (getToken() || '') : undefined
+}
+
 // 第三方账号解绑
-export const unBind_api = (appId: string) => request.post(`/application/sso/${appId}/unbind/me`,[]);
+export const unBind_api = (appId: string, options?: { expectedToken?: string }) => {
+  const expectedToken = resolveSelfMutationExpectedToken(options)
+  return request.post(`/application/sso/${appId}/unbind/me`, [], expectedToken !== undefined ? { expectedToken } : undefined)
+}
 /**
  * 校验字段合法性
  * @param type 类型
@@ -140,7 +189,13 @@ export const getReceivedNoticeProviders = async () => {
 // 当前登录用户权限信息
 export { getMe_api } from '../auth'
 // 设置登录用户选择的页面
-export const setView_api = (data:object) => request.patch(`/user/settings/view/user`, data, { orgScope: false });
+export const setView_api = (data: object, options?: { expectedToken?: string }) => {
+  const expectedToken = resolveSelfMutationExpectedToken(options)
+  return request.patch(`/user/settings/view/user`, data, {
+    orgScope: false,
+    ...(expectedToken !== undefined ? { expectedToken } : {}),
+  })
+}
 // 当前登录用户选择的页面
 export const getView_api = () => request.get(`/user/settings/view/user`, undefined, { orgScope: false });
 
@@ -157,36 +212,77 @@ export const getCreatedPersonalTokens_api = (data:object) => request.post(`/pers
  */
 export const savePersonalToken_api = (
   data: object,
-  params?: { revokeAccessTokens: boolean }
-): Promise<{ success: boolean; result: { accessToken?: string | null } }> =>
-  request.post(`/personal/token/me/_save`, data, params ? { params } : undefined);
+  params?: { revokeAccessTokens: boolean },
+  options?: { expectedToken?: string },
+): Promise<{ success: boolean; result: { accessToken?: string | null } }> => {
+  const expectedToken = resolveSelfMutationExpectedToken(options)
+  const requestConfig = params || expectedToken !== undefined
+    ? {
+      ...(params ? { params } : {}),
+      ...(expectedToken !== undefined ? { expectedToken } : {}),
+    }
+    : undefined
+  return request.post(`/personal/token/me/_save`, data, requestConfig)
+}
 
 /**
  * 删除个人令牌
  * @param tokenId 个人令牌ID
  */
-export const deletePersonalToken_api = (tokenId: string) => request.remove(`/personal/token/me/${tokenId}`);
+export const deletePersonalToken_api = (tokenId: string, options?: { expectedToken?: string }) => {
+  const expectedToken = resolveSelfMutationExpectedToken(options)
+  return request.remove(`/personal/token/me/${tokenId}`, undefined, expectedToken !== undefined ? { expectedToken } : undefined)
+}
 
 /** 用户身份：获取支持的身份提供商（如 email、mobile） */
 export const getIdentityProviders_api = (): Promise<AxiosResponseRewrite<{ id: string; name: string }[]>> => request.get(`/user/identity/providers`);
 
 /** 用户身份：获取当前用户已绑定的身份列表（邮箱、手机号等） */
-export const getSelfIdentities_api = (): Promise<AxiosResponseRewrite<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>> =>
-  request.get(`/user/identity/_me`);
+export const getSelfIdentities_api = (
+  options?: { expectedToken?: string },
+): Promise<AxiosResponseRewrite<{ id: string; userId: string; provider: string; identity: string; boundTime?: number; isPrimary?: boolean }[]>> =>
+  request.get(`/user/identity/_me`, undefined, options?.expectedToken !== undefined ? { expectedToken: options.expectedToken } : undefined);
 
 /** 用户身份：请求验证（如发送验证邮件/短信以绑定新邮箱或手机号） */
-export const requestIdentityValidation_api = (data: { provider: string; identity: string; params?: Record<string, unknown> }): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> =>
-  request.post(`/user/identity/_validation`, data);
+export const requestIdentityValidation_api = (
+  data: { provider: string; identity: string; params?: Record<string, unknown> },
+  options?: { expectedToken?: string },
+): Promise<AxiosResponseRewrite<{ requestId: string; token: string; context?: Record<string, unknown>; intervalSeconds?: number }>> => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return request.post(`/user/identity/_validation`, data, expectedToken !== undefined
+    ? { expectedToken }
+    : undefined)
+}
 
 /** 用户身份：确认验证（如邮箱/手机验证码确认绑定） */
 export const confirmIdentityValidation_api = (
   provider: string,
-  data: { requestId: string; token: string; context?: Record<string, unknown>; params?: Record<string, string> }
-) => request.post(`/user/identity/${provider}/_confirm`, data);
+  data: { requestId: string; token: string; context?: Record<string, unknown>; params?: Record<string, string> },
+  options?: { expectedToken?: string },
+) => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return request.post(`/user/identity/${provider}/_confirm`, data, expectedToken !== undefined
+    ? { expectedToken }
+    : undefined)
+}
 
 /** 用户身份：解绑已绑定身份（如解绑邮箱/手机号），对应 UserIdentityController#unbind，body 为绑定ID列表 */
-export const unbindIdentity_api = (provider: string, ids: string[]) =>
-  request.post(`/user/identity/${provider}/_unbind`, ids);
+export const unbindIdentity_api = (
+  provider: string,
+  ids: string[],
+  options?: { expectedToken?: string },
+) => {
+  const expectedToken = options?.expectedToken !== undefined
+    ? options.expectedToken
+    : (typeof getToken === 'function' ? (getToken() || '') : undefined)
+  return request.post(`/user/identity/${provider}/_unbind`, ids, expectedToken !== undefined
+    ? { expectedToken }
+    : undefined)
+}
 
 
 export interface SecurityLoginRecord {

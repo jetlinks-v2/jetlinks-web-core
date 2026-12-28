@@ -17,19 +17,19 @@
     </a-alert>
 
     <a-spin :spinning="loading">
-      <div v-if="ownerGroups.length" class="menu-tree-panel">
-        <a-tabs v-model:activeKey="activeOwner" class="menu-owner-tabs">
-          <a-tab-pane v-for="group in ownerGroups" :key="group.owner">
+      <div v-if="tabGroups.length" class="menu-tree-panel">
+        <a-tabs v-model:activeKey="activeTabKey" class="menu-owner-tabs">
+          <a-tab-pane v-for="group in tabGroups" :key="group.key">
             <template #tab>
               <span class="menu-owner-tab">
-                <span>{{ getOwnerLabel(group.owner) }}</span>
+                <span>{{ getTabLabel(group) }}</span>
                 <span class="menu-owner-tab__count">{{ group.count }}</span>
               </span>
             </template>
           </a-tab-pane>
         </a-tabs>
         <a-table
-          :key="activeOwner"
+          :key="activeTabKey"
           :data-source="activeMenus"
           :columns="columns"
           :pagination="false"
@@ -63,15 +63,17 @@ import { BASE_API } from '@jetlinks-web/constants'
 import { useApplication } from '@jetlinks-web-core/store'
 import { saveAgentList } from '@jetlinks-web-core/api/comm'
 import { getAgentPagePointDeclarations } from '@jetlinks-web-core/utils/agent-page-points'
+import { listSubscribedAppMetas, resolveModuleAppDisplayName } from '@jetlinks-web-core/layout/runtime/subscribedModules'
 import { Menu } from '@jetlinks-web-core/assets/init-home'
 import {
   APP_MENU_OWNER, BASE_MENU_OWNER, applyMenuDefaults, buildInitMenuPayloads, countLeafMenus,
-  getMenuRowKey, groupMenusByOwner, normalizeMenuOwner, resolveActiveMenuOwner, resolveMenuDisplayName,
-  type MenuFilter, type MenuItem,
+  getMenuRowKey, groupMenusForInitTabs, normalizeMenuOwner, resolveActiveInitMenuTab, resolveMenuDisplayName,
+  type MenuFilter, type MenuInitTabGroup, type MenuItem,
 } from './utils'
 
 const props = defineProps<{ filterMenu?: MenuFilter; queryProtocol?: boolean }>()
-const { t: $t, locale } = useI18n()
+const { t: $t, te, locale } = useI18n()
+const translateExists = typeof te === 'function' ? te : undefined
 const app = useApplication()
 const defaultOwner = normalizeMenuOwner(OWNER_KEY, BASE_MENU_OWNER)
 
@@ -79,11 +81,12 @@ const menusData = reactive({ count: 0, current: [] as MenuItem[] })
 const loading = ref(true)
 const loadError = ref(false)
 const hasAgentPermission = ref(false)
-const activeOwner = ref('')
+const activeTabKey = ref('')
 
-const ownerGroups = computed(() => groupMenusByOwner(menusData.current, defaultOwner))
-const activeMenus = computed(() => ownerGroups.value.find(group => group.owner === activeOwner.value)?.menus || [])
-watch(ownerGroups, groups => { activeOwner.value = resolveActiveMenuOwner(groups, activeOwner.value) }, { immediate: true })
+const orderedAppIds = computed(() => listSubscribedAppMetas().map(item => item.meta.appId))
+const tabGroups = computed(() => groupMenusForInitTabs(menusData.current, defaultOwner, orderedAppIds.value))
+const activeMenus = computed(() => tabGroups.value.find(group => group.key === activeTabKey.value)?.menus || [])
+watch(tabGroups, groups => { activeTabKey.value = resolveActiveInitMenuTab(groups, activeTabKey.value) }, { immediate: true })
 
 const columns = computed(() => [
   { dataIndex: 'code', title: $t('InitMenu.column.code'), ellipsis: true, fixed: 'left' as const },
@@ -92,10 +95,14 @@ const columns = computed(() => [
   { dataIndex: 'sortIndex', title: $t('InitMenu.column.sortIndex'), width: 100 },
 ])
 
-const getOwnerLabel = (owner: string) => {
-  if (owner === defaultOwner || owner === BASE_MENU_OWNER) return $t('InitMenu.owner.iot')
-  if (owner === APP_MENU_OWNER) return $t('InitMenu.owner.app')
-  return owner
+const getTabLabel = (group: MenuInitTabGroup) => {
+  void locale.value
+  if (group.appId) {
+    return resolveModuleAppDisplayName(group.appId, $t, translateExists)
+  }
+  if (group.owner === defaultOwner || group.owner === BASE_MENU_OWNER) return $t('InitMenu.owner.iot')
+  if (group.owner === APP_MENU_OWNER) return $t('InitMenu.owner.app')
+  return group.owner
 }
 const getMenuDisplayName = (record: MenuItem) => resolveMenuDisplayName(record, String(locale.value || ''))
 const rowKey = (record: MenuItem) => getMenuRowKey(record, defaultOwner)
@@ -218,6 +225,6 @@ defineExpose({ updateMenu: initMenu })
 .menu-tree-panel { overflow: hidden; padding: var(--space-3) var(--space-4); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-1); }
 .menu-owner-tabs :deep(.ant-tabs-nav) { margin-bottom: var(--space-3); }
 .menu-owner-tab { display: inline-flex; align-items: center; gap: var(--space-2); }
-.menu-owner-tab__count { padding: 0 var(--space-2); border-radius: var(--r-2); background: var(--jet-theme-bg-layout); color: var(--text-color-secondary); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.menu-owner-tab__count { padding: 0 var(--space-2); border-radius: var(--r-2); background: var(--shell-surface-subtle); color: var(--text-color-secondary); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .menu-tree-empty { padding: var(--space-6) 0; }
 </style>

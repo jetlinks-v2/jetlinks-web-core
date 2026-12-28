@@ -58,10 +58,10 @@ export interface ProjectSiderGroup {
   badgeText?: string
   external?: boolean
   target?: string
-  /** 单行直达组若收拢了一个二级功能区，则记录其键以便与路由高亮及顶栏页签联动。 */
+  /** 工作台直达入口保留合成二级菜单的键，用于路由高亮。 */
   singleAreaKey?: string
   areas: ProjectSiderArea[]
-  /** 单行直达组对应的三级顶栏页签（如一级下仅有一个功能区且其含多个三级页）。 */
+  /** 工作台直达入口的三级页签，普通分组的页签由各功能区提供。 */
   tabs: ProjectTopbarTab[]
 }
 
@@ -198,8 +198,8 @@ const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
         return areas
       })
 
-      // 一级菜单无子项或仅含一个二级功能区时降维为单行入口，避免冗余单节点折叠。
-      if (areas.length <= 1) {
+      // 普通分组保留所有可见子菜单。工作台的 workbench-pages 仅用于组织顶栏页签。
+      if (areas.length === 0 || (menu.name === 'workbench-group' && areas.length === 1)) {
         const onlyArea = areas[0]
         return {
           kind: 'single',
@@ -296,7 +296,7 @@ const resolveActiveNode = (
 
 /**
  * 项目端 V6 壳层导航模型：
- * - 左侧全高侧栏承接工作台快捷入口 + 一/二级职能手风琴（单组互斥，单功能区自动降维）；
+ * - 左侧全高侧栏承接工作台快捷入口和一、二级菜单，分组互斥展开；
  * - 顶栏左侧承接当前功能区下的三级同级页签（单页功能区显示纯文本标题，详情页仅显示返回与归属面包屑）；
  * - 四级嵌套菜单自动交由内容区二级导航兜底。
  */
@@ -435,7 +435,7 @@ export const useProjectShellNavigation = ({
 
     const breadcrumbs: ProjectTopbarBreadcrumb[] = []
     if (isDetail) {
-      // 单行组仍有真实二级入口。由近及远去重，区域与列表共用入口时保留列表。
+      // 工作台直达时仍保留二级入口。由近及远去重，区域与列表共用入口时保留列表。
       const owner = area ?? (group?.kind === 'single' ? group.areas[0] : undefined) ?? group
       const current = detailTitle.trim() || fallbackTitle.trim()
       for (const tab of [matchedTab, owner]) {

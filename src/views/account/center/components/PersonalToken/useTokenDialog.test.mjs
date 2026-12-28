@@ -8,6 +8,7 @@ import dayjs from 'dayjs'
 const moduleRoot = new URL('../../../../../../', import.meta.url)
 const apiPath = fileURLToPath(new URL('src/api/account/center.ts', moduleRoot))
 const fixtures = {
+  '@jetlinks-web/constants': 'export const TOKEN_KEY = "X-Access-Token"',
   '@jetlinks-web-core/locales': 'export default { global: { t: key => key } }',
   '@jetlinks-web/core': 'export const ndJson = { get: () => { throw new Error("Unexpected SSO request in token tests") } }; export const request = { post: (...args) => globalThis.personalTokenFixture.post(...args) }',
   '@jetlinks-web/utils': `

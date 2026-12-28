@@ -54,7 +54,8 @@ export const useUserStore = defineStore('user', () => {
   const isCurrentSession = () => sessionToken === getToken()
   if (typeof window !== 'undefined') {
     const synchronizeSession = () => {
-      if (!isCurrentSession()) window.location.reload()
+      // 仅当前标签页已持有有效会话时才响应跨标签页凭证变更；未登录页（如退出页/注册页/SSO 等待页）不因其他标签页登录而重载，避免误清新 token。
+      if (sessionToken && !isCurrentSession()) window.location.reload()
     }
     window.addEventListener('storage', synchronizeSession)
     onScopeDispose(() => window.removeEventListener('storage', synchronizeSession))
@@ -110,6 +111,19 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = data
     isSuperAdmin.value = data.username === 'admin'
     if (isSuperAdmin.value || (data.id && Array.isArray(data.orgList))) syncOrganizations()
+  }
+
+  /** 仅在当前会话仍然一致时局部更新展示资料，绝不把旧账号资料重新绑定到其他标签页的新凭证。 */
+  const patchUserInfo = (patch: Partial<UserInfo>) => {
+    if (!isCurrentSession()) return false
+    const next = { ...userInfo.value, ...patch }
+    if (next.id !== userInfo.value.id || next.username !== userInfo.value.username || isSelfRegistered(next.register)) {
+      clearPlatformAdmin()
+    }
+    userInfo.value = next
+    isSuperAdmin.value = next.username === 'admin'
+    if (isSuperAdmin.value || (next.id && Array.isArray(next.orgList))) syncOrganizations()
+    return true
   }
 
   const resolvePlatformAdmin = (): Promise<boolean> => {
@@ -178,6 +192,10 @@ export const useUserStore = defineStore('user', () => {
     LocalStore.remove('user_info')
   }
 
+  const syncSessionToken = () => {
+    sessionToken = getToken()
+  }
+
   return {
     tabKey,
     other,
@@ -190,12 +208,14 @@ export const useUserStore = defineStore('user', () => {
     isAdmin,
     isPlatformAdmin,
     isCurrentSession,
+    syncSessionToken,
     resolvePlatformAdmin,
     isApplicationUser,
     isSubAccount,
     accountTypeName,
     getUserInfo,
     setUserInfo,
+    patchUserInfo,
     updateAlarm,
     init
   }

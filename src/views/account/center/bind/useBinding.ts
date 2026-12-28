@@ -5,7 +5,14 @@ import { isAxiosError } from 'axios'
 import { encrypt } from '@jetlinks-web/utils'
 import { authLogin, captchaConfig, codeUrl, encryptionConfig, userDetail } from '@jetlinks-web-core/api/login'
 import { applicationInfo, bindAccount, type BindingContext, type BindingInfo } from '@jetlinks-web-core/api/system/bind'
-import { finishBinding, readEntry, sessionToken } from '@jetlinks-web-core/views/sso/authorize/entry'
+import {
+  captureBindingSessionSnapshot,
+  finishBinding,
+  hasBindingSessionConflict,
+  readEntry,
+  sessionToken,
+  type BindingSessionSnapshot,
+} from '@jetlinks-web-core/views/sso/authorize/entry'
 
 interface Credentials {
   username: string
@@ -43,6 +50,7 @@ export function useBinding() {
   const ready = ref(false)
   const error = ref('')
   let context: BindingContext
+  let loadSnapshot: BindingSessionSnapshot | undefined
 
   async function refreshCaptcha() {
     if (refreshing.value) return
@@ -103,6 +111,7 @@ export function useBinding() {
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     entry.value = readEntry(route.query, route.params)
+    loadSnapshot = captureBindingSessionSnapshot(entry.value)
     const tenantDomain = entry.value.projectCode
     context = { tenantDomain, token: sessionToken(tenantDomain), signal: controller.signal }
     info.value = user.value = undefined
@@ -115,6 +124,12 @@ export function useBinding() {
     if (submitting.value || !info.value || (usePassword.value ? !ready.value : !user.value)) return
     const request = context
     const current = entry.value
+    const snapshot = usePassword.value
+      ? captureBindingSessionSnapshot(current)
+      : (loadSnapshot ?? captureBindingSessionSnapshot(current))
+    if (!usePassword.value && hasBindingSessionConflict(snapshot, { incomingToken: request.token, requireOriginalPresent: true })) {
+      return
+    }
     submitting.value = true
     error.value = ''
     try {
@@ -125,7 +140,11 @@ export function useBinding() {
         const response = await bindAccount(current.bindCode, request)
         if (response.result === false) throw new Error()
       }
-      if (!request.signal.aborted) window.location.replace(finishBinding(current, token, usePassword.value))
+      if (!request.signal.aborted) {
+        const nextHref = finishBinding(current, token, usePassword.value, snapshot)
+        if (nextHref) window.location.replace(nextHref)
+        else if (nextHref === '') window.close()
+      }
     } catch (reason) {
       if (request.signal.aborted) return
       const message = isAxiosError(reason) ? reason.response?.data?.message : reason instanceof Error && reason.message

@@ -4,9 +4,16 @@ import { useI18n } from 'vue-i18n'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useUserStore } from '@jetlinks-web-core/store'
 import { updateMeInfo_api } from '@jetlinks-web-core/api/account/center'
+import { getToken } from '../../../../../utils/shared/storage'
+import { isSameAccountReloginSuccessor } from '../../../../../router/login-transition'
 
 type ContactField = 'telephone' | 'email'
 type ContactValues = Record<ContactField, string>
+export interface ContactSaveSession {
+  expectedToken?: string
+  userId?: string
+  isSessionValid?: () => boolean
+}
 
 const contactFields = [
   { key: 'telephone', label: 'AccountInfo.basicPhone', placeholder: 'AccountInfo.pleaseEnterPhone', type: 'tel' },
@@ -42,8 +49,26 @@ export const useContactInfo = (options: { prefill?: boolean } = {}) => {
   }))
 
   /** 独立校验和保存当前字段，串行提交避免完整资料快照相互覆盖。 */
-  const saveContact = async (field: ContactField): Promise<boolean> => {
-    if (savingContact.value || !contactChanged.value[field]) return false
+  const saveContact = async (field: ContactField, session?: ContactSaveSession): Promise<boolean> => {
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+    const expectedToken = session?.expectedToken !== undefined
+      ? session.expectedToken
+      : (hasRuntimeStorage ? (getToken() || '') : undefined)
+    const startUserId = session?.userId ?? user.userInfo?.id
+    const isSessionValid = () => {
+      if (session?.isSessionValid && !session.isSessionValid()) return false
+      if (typeof user.isCurrentSession === 'function' && !user.isCurrentSession()) return false
+      if (expectedToken !== undefined && hasRuntimeStorage) {
+        const currentToken = getToken() || ''
+        if (currentToken !== expectedToken && !isSameAccountReloginSuccessor(expectedToken, currentToken)) {
+          return false
+        }
+      }
+      if (startUserId !== undefined && user.userInfo?.id !== startUserId) return false
+      return true
+    }
+    if (savingContact.value || !contactChanged.value[field] || !isSessionValid()) return false
+    const baseUserInfo = { ...user.userInfo }
     savingContact.value = field
     try {
       contactForm[field] = contactForm[field].trim()
@@ -53,10 +78,16 @@ export const useContactInfo = (options: { prefill?: boolean } = {}) => {
         // 校验错误由对应表单项展示，不发起保存请求。
         return false
       }
+      if (!isSessionValid()) return false
       const previous = profile.value[field]
-      const response = await updateMeInfo_api({ ...user.userInfo, [field]: contactForm[field] })
+      const response = await updateMeInfo_api(
+        { ...baseUserInfo, [field]: contactForm[field] },
+        expectedToken !== undefined ? { expectedToken } : undefined,
+      )
+      if (!isSessionValid()) return false
       if (response.success !== false && (response.status === 200 || response.success === true)) {
         await user.getUserInfo()
+        if (!isSessionValid()) return false
         const messageKey = !contactForm[field] ? 'AccountInfo.saveSuccess' : field === 'telephone'
           ? previous ? 'PersonalCenter.prototype.phoneChanged' : 'PersonalCenter.prototype.phoneBound'
           : previous ? 'PersonalCenter.prototype.emailChanged' : 'PersonalCenter.prototype.emailBound'

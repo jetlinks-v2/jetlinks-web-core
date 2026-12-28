@@ -95,6 +95,8 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
     menuResult: any[],
     shouldApply: () => boolean = () => true,
     hasResponseMenu = menuResult.length > 0,
+    onCommitted?: () => void,
+    beforeCommit?: () => boolean | void,
   ) => {
     const asyncRoutes = await options.getAsyncRoutes()
     const sourceMenus = await (options.prepareMenus?.(menuResult, { asyncRoutes }) || menuResult)
@@ -119,6 +121,8 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
 
     await options.afterHandleMenus?.(context)
     if (!shouldApply()) return
+    // 在移除旧路由与替换菜单/权限前同步完成可能失败的外部提交准备（如 localStorage 写入），失败则旧运行态零变更。
+    if (beforeCommit && beforeCommit() === false) return
 
     const nextManagedRouteNames = new Set<string>()
     const collectManagedRouteNames = (routes: RouteRecordRaw[]) => {
@@ -145,6 +149,7 @@ export const createMenuStoreRuntime = (options: MenuRuntimeOptions) => {
 
     authStore.setPermissionsAll(context.authButtons)
     initialized.value = true
+    onCommitted?.()
 
     return context
   }

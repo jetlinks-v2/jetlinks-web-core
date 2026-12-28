@@ -17,6 +17,7 @@ import { getMenuSourceTexts } from '@jetlinks-web-core/utils/menuLocale'
 import { builtInLanguage, DEFAULT_LANGUAGE } from '@jetlinks-web-core/locales/translation/languages'
 import { getProjectIdFromLocation, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import {
+  normalizeModuleAppId,
   resolveMenuApplicationScope,
   type MenuApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
@@ -53,7 +54,15 @@ type ProjectMenuItem = {
 
 type QueryMenusOptions = {
   applicationScope?: MenuApplicationScope
+  /** 固定行业模块 appId；设置后菜单按 owner='app' && appId 过滤且不附带 X-Asset-Scope: business_application 请求头。 */
+  moduleAppId?: string
   conditions?: MenuFilterConditions
+  /** 提交路由、菜单和按钮权限前的最后一次有效性复核，返回 false 时保留当前运行态。 */
+  shouldApply?: () => boolean
+  /** 在清空旧路由和提交菜单权限前同步执行的外部准备（如凭证存储交接）；抛错或返回 false 时旧运行态完全保留。 */
+  beforeCommit?: () => boolean | void
+  /** 与路由、菜单和按钮权限在同一同步时序原子执行的提交回调。 */
+  onCommitted?: (firstMenuPath?: string) => void
 }
 
 type QueryMenusInput = MenuApplicationScope | QueryMenusOptions
@@ -63,15 +72,21 @@ const $t = i18n.global.t
 // componentCode 定位复用页面（如发布菜单），不能当作废弃的权限别名删除。
 const LEGACY_PROJECT_MENU_OPTION_KEYS = ['authCode', 'authCodes']
 
-const getDefaultOwnParams = (applicationScope: MenuApplicationScope): any[] => {
-  const termsItems: Record<string, any> = {
+export const buildOwnMenuQueryTerms = (
+  applicationScope: MenuApplicationScope,
+  moduleAppId?: string,
+): Array<{ column: string; value: string }> => {
+  const normalizedModuleAppId = normalizeModuleAppId(moduleAppId)
+  if (normalizedModuleAppId) {
+    return [
+      { column: 'owner', value: 'app' },
+      { column: 'appId', value: normalizedModuleAppId },
+    ]
+  }
+  const termsItems = {
     column: 'owner',
-    value: OWNER_KEY
+    value: applicationScope ? 'app' : OWNER_KEY,
   }
-  if (applicationScope) { // 显式目标决定菜单 owner，切回项目的预检不能沿用当前应用。
-    termsItems.value = 'app'
-  }
-
   return [termsItems]
 }
 
@@ -90,9 +105,32 @@ const resolveQueryMenusOptions = (
     : { applicationScope: value, conditions }
 )
 
-const resolveRequestedApplicationScope = (applicationScope: MenuApplicationScope) => (
-  applicationScope === undefined ? getApplicationRuntimeEntry().applicationId || false : applicationScope
-)
+const resolveRequestedMenuTarget = (queryOptions: QueryMenusOptions) => {
+  const explicitModuleAppId = normalizeModuleAppId(queryOptions.moduleAppId)
+  if (explicitModuleAppId) {
+    return {
+      moduleAppId: explicitModuleAppId,
+      applicationScope: false as MenuApplicationScope,
+    }
+  }
+  if (queryOptions.applicationScope !== undefined) {
+    return {
+      moduleAppId: undefined,
+      applicationScope: queryOptions.applicationScope,
+    }
+  }
+  const entry = getApplicationRuntimeEntry()
+  if (entry.type === 'application' && entry.kind === 'module') {
+    return {
+      moduleAppId: entry.applicationId,
+      applicationScope: false as MenuApplicationScope,
+    }
+  }
+  return {
+    moduleAppId: undefined,
+    applicationScope: (entry.applicationId || false) as MenuApplicationScope,
+  }
+}
 
 /**
  * 处理侧边栏路由，生成面包屑数据
@@ -273,18 +311,34 @@ export const useMenuStore = defineStore('menu', () => {
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
 
   let menuRequestId = 0
+  let menuRequestController: AbortController | undefined
   // 首屏挂载前 loading 已为 true。以实际发出的菜单请求区分尚未加载、项目和指定应用。
   const requestedScope = ref<MenuApplicationScope>()
 
   const requestMenus = (
     hasTerms: boolean = true,
-    applicationScope: MenuApplicationScope = getApplicationRuntimeEntry().applicationId || false,
+    applicationScope?: MenuApplicationScope,
+    signal?: AbortSignal,
+    moduleAppId?: string,
   ) => {
-    return getOwnMenuThree({
+    const target = moduleAppId !== undefined || applicationScope !== undefined
+      ? {
+          moduleAppId: normalizeModuleAppId(moduleAppId) || undefined,
+          applicationScope: moduleAppId ? false as MenuApplicationScope : applicationScope,
+        }
+      : resolveRequestedMenuTarget({})
+    const resolvedScope = target.moduleAppId
+      ? undefined
+      : resolveMenuApplicationScope(target.applicationScope)
+    const params = {
       paging: false,
-      terms: hasTerms ? getDefaultOwnParams(resolveMenuApplicationScope(applicationScope)) : [],
+      terms: hasTerms ? buildOwnMenuQueryTerms(resolvedScope, target.moduleAppId) : [],
       sorts: [{ name: 'sortIndex', order: 'asc' }],
-    }, applicationScope)
+    }
+    const headerScope: MenuApplicationScope = target.moduleAppId ? false : (target.applicationScope ?? false)
+    return signal
+      ? getOwnMenuThree(params, headerScope, { signal })
+      : getOwnMenuThree(params, headerScope)
   }
 
   const queryMenus = async (
@@ -292,27 +346,55 @@ export const useMenuStore = defineStore('menu', () => {
     conditions?: MenuFilterConditions,
     hasTerms?: boolean
   ) => {
+    menuRequestController?.abort()
+    const controller = typeof AbortController === 'function' ? new AbortController() : undefined
+    menuRequestController = controller
     const requestId = ++menuRequestId
     const queryOptions = resolveQueryMenusOptions(value, conditions)
-    const requestedApplicationScope = resolveRequestedApplicationScope(queryOptions.applicationScope)
-    const resolvedApplicationScope = resolveMenuApplicationScope(requestedApplicationScope)
+    const shouldCommit = () => requestId === menuRequestId && (!queryOptions.shouldApply || queryOptions.shouldApply())
+    const requestedTarget = resolveRequestedMenuTarget(queryOptions)
+    const resolvedModuleAppId = requestedTarget.moduleAppId
+    const resolvedApplicationScope = resolvedModuleAppId
+      ? undefined
+      : resolveMenuApplicationScope(requestedTarget.applicationScope)
+    const filterApplicationScope = resolvedModuleAppId || resolvedApplicationScope
+    const previousRequestedScope = requestedScope.value
+    let committed = false
+    const restoreAbortedState = (restoreScope = false) => {
+      if (requestId !== menuRequestId) return
+      if (restoreScope || (queryOptions.shouldApply && !queryOptions.shouldApply())) {
+        requestedScope.value = previousRequestedScope
+      }
+      runtime.loading.value = false
+    }
 
-    requestedScope.value = resolvedApplicationScope || false
+    requestedScope.value = filterApplicationScope || false
     runtime.loading.value = true
     try {
-      const resp = await requestMenus(hasTerms ?? true, resolvedApplicationScope || false)
+      const resp = await requestMenus(
+        hasTerms ?? true,
+        resolvedModuleAppId ? false : (resolvedApplicationScope || false),
+        controller?.signal,
+        resolvedModuleAppId,
+      )
 
-      // An older response must never replace the routes and permissions of the latest application.
-      if (requestId !== menuRequestId) return { applied: false }
+      // An older response or aborted switch must never replace the routes and permissions of the active application.
+      if (!shouldCommit()) {
+        restoreAbortedState(true)
+        return { applied: false }
+      }
 
       const menuResult = readOwnMenuTree(resp)
       const hasResponseMenu = menuResult.length > 0
       // Module filters run before route generation so filtered menus never enter routes or permissions.
       const filteredMenuResult = await applyModuleMenuFilters(menuResult, {
-        applicationScope: resolvedApplicationScope,
+        applicationScope: filterApplicationScope,
         conditions: queryOptions.conditions,
       })
-      if (requestId !== menuRequestId) return { applied: false }
+      if (!shouldCommit()) {
+        restoreAbortedState(true)
+        return { applied: false }
+      }
 
       const targetedMenus = reconcileAuthorizedMenuLayout(filteredMenuResult, getModulesMenu())
       targetedMenus.issues.forEach((issue) => {
@@ -325,20 +407,34 @@ export const useMenuStore = defineStore('menu', () => {
 
       const context = await runtime.createRoutes(
         targetedMenus.menus,
-        () => requestId === menuRequestId,
+        shouldCommit,
         hasResponseMenu,
+        () => {
+          committed = true
+          runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
+          runtime.loading.value = false
+          queryOptions.onCommitted?.(firstMenuPath.value)
+        },
+        queryOptions.beforeCommit,
       )
-      if (!context) return { applied: false }
+      if (!context) {
+        restoreAbortedState(true)
+        return { applied: false }
+      }
 
-      runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
-      runtime.loading.value = false
       return {
         applied: true,
         firstMenuPath: firstMenuPath.value,
       }
     } catch (error) {
-      if (requestId === menuRequestId) runtime.loading.value = false
+      // 已被 init() 或更新的入口菜单请求取代时，静默吞掉旧请求的迟到异常，避免把新应用重定向到 403。
+      if (requestId !== menuRequestId) {
+        return { applied: false }
+      }
+      restoreAbortedState(!committed)
       throw error
+    } finally {
+      if (menuRequestController === controller) menuRequestController = undefined
     }
   }
 
@@ -350,8 +446,40 @@ export const useMenuStore = defineStore('menu', () => {
     return runtime.menuResultCache.value.find((item) => item.owner === owner)
   }
 
+  /**
+   * 按需探测当前账号在项目平台（owner='iot'）下是否具备指定菜单权限。
+   * 仅用于在独立模块应用 403 页面等场景门控回跳入口，不改动当前标签页菜单状态。
+   */
+  const hasProjectMenuAccess = async (
+    code: string,
+    requestConfig?: { signal?: AbortSignal },
+  ): Promise<boolean> => {
+    if (!code) return false
+    if (getApplicationRuntimeEntry().type !== 'application') {
+      return runtime.hasMenu(code)
+    }
+    const response = await getOwnMenuThree(
+      {
+        paging: false,
+        terms: [{ column: 'owner', value: 'iot' }],
+        sorts: [{ name: 'sortIndex', order: 'asc' }],
+      },
+      false,
+      requestConfig,
+    )
+    const menus = readOwnMenuTree(response)
+    const walk = (nodes: any[]): boolean => nodes.some((node) => {
+      if (!node || typeof node !== 'object') return false
+      if (node.code === code) return true
+      return Array.isArray(node.children) && walk(node.children)
+    })
+    return walk(menus)
+  }
+
   const init = () => {
-    // Logout invalidates in-flight responses so the previous account cannot repopulate this store.
+    // Logout or same-document app switch aborts and invalidates in-flight menu requests.
+    menuRequestController?.abort()
+    menuRequestController = undefined
     menuRequestId += 1
     requestedScope.value = undefined
     runtime.init()
@@ -393,6 +521,7 @@ export const useMenuStore = defineStore('menu', () => {
     hasResponeMenu: runtime.hasResponeMenu,
     hasRouteMenu: runtime.hasRouteMenu,
     hasMenu: runtime.hasMenu,
+    hasProjectMenuAccess,
     hasOwnerMenu,
     getOwnerMenu,
     jumpPage,

@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve, dirname } from 'node:path'
 import { transformSync } from 'esbuild'
+import ts from 'typescript'
 import { parse, compileScript, compileStyle, compileTemplate } from 'vue/compiler-sfc'
 import * as vue from 'vue'
 
@@ -113,14 +114,15 @@ test('timestamps, elapsed connection time and recent communication use epoch mil
   assert.equal(presentation.deviceSessionElapsed(now - 1000, now), 1); assert.equal(presentation.deviceSessionElapsed(now + 1, now), undefined)
   assert.equal(presentation.formatDeviceSessionDuration(now - 3665000, now, 'en'), '1h1m5s')
   assert.equal(presentation.formatDeviceSessionDuration(now - (86400 + 7200 + 1200) * 1000, now, 'en'), '1d2h20m')
-  assert.equal(presentation.formatDeviceSessionDuration(now - (86400 + 7200 + 1200) * 1000, now, 'zh'), '1天2小时20分')
+  assert.equal(presentation.formatDeviceSessionDuration(now - (86400 + 7200 + 1200) * 1000, now, 'zh'), '1天2小时20分钟')
   assert.match(presentation.formatDeviceSessionLastSeen(now - 3000, now, 'en'), /3 sec.*ago/)
   assert.ok(presentation.formatDeviceSessionTimestamp(now, 'zh')); assert.equal(presentation.formatDeviceSessionDuration(undefined, now), undefined)
 })
 
 test('compact status durations keep one useful unit and never invent unknown or future ages', () => {
   const now = 1800000000000
-  assert.equal(presentation.formatDeviceSessionDuration(now - 59000, now, 'zh', true), '<1分')
+  assert.equal(presentation.formatDeviceSessionDuration(now - 59000, now, 'zh', true), '<1分钟')
+  assert.equal(presentation.formatDeviceSessionDuration(now - 60000, now, 'zh', true), '1分钟')
   assert.equal(presentation.formatDeviceSessionDuration(now - 3665000, now, 'en', true), '1h')
   assert.equal(presentation.formatDeviceSessionDuration(now - 3665000, now, 'ja', true), '1h')
   assert.equal(presentation.formatDeviceSessionDuration(now - 93600000, now, 'zh', true), '1天')
@@ -325,7 +327,7 @@ test('local time advances without query events and pauses on inactive views; abs
   } finally { h.stop(); assert.equal(h.clock.active, false) }
 })
 
-test('production SFC, styles, fixture and public exports compile with wrap-safe layouts', () => {
+test('production SFC, styles and fixture compile with wrap-safe layouts', () => {
   for (const filename of [resolve(root, 'DeviceSessionViewer.vue'), resolve(import.meta.dirname, 'RuntimeDeviceSessionPreview.vue')]) {
     const source = readFileSync(filename, 'utf8'), { descriptor, errors } = parse(source, { filename })
     assert.deepEqual(errors, []); assert.ok(compileScript(descriptor, { id: filename }).content)
@@ -337,7 +339,15 @@ test('production SFC, styles, fixture and public exports compile with wrap-safe 
   assert.match(source, /overflow-wrap:anywhere/); assert.match(source, /min-width:0/); assert.ok(!source.includes('localStorage')); assert.ok(!source.includes('fetch('))
   assert.ok(!source.includes('--ink-3')); assert.match(source, /\.device-session-facts dt[^}]*--ink-2/); assert.match(source, /\.device-session-facts dd[^}]*--ink-1/)
   assert.match(source, /\.device-session-connections \{[^}]*background:var\(--bg-sunken,var\(--ant-color-fill-alter,#f5f7fa\)\)/)
-  assert.match(readFileSync(resolve(root, 'index.ts'), 'utf8'), /export const DeviceSessionViewer/)
-  assert.match(readFileSync(resolve(root, '../index.ts'), 'utf8'), /export \{ DeviceSessionViewer \}/)
-  assert.match(readFileSync(resolve(root, '../index.ts'), 'utf8'), /export type \{[^}]*DeviceSessionDeviceOption/)
+})
+
+test('components entry exposes the session viewer and device option type', () => {
+  const file = resolve(import.meta.dirname, 'runtimeDeviceSessions.type-test.ts')
+  const program = ts.createProgram([file], {
+    noEmit: true, strict: true, types: [],
+    target: ts.ScriptTarget.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  })
+  // 只检查调用方，公共入口的转导路径交给 TypeScript 解析。
+  const diagnostics = ts.getPreEmitDiagnostics(program, program.getSourceFile(file))
+  assert.deepEqual(diagnostics.map(item => ts.flattenDiagnosticMessageText(item.messageText, '\n')), [])
 })

@@ -2,6 +2,7 @@ import { getFileReadUrl } from '@jetlinks-web-core/services/file-address'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { getToken } from '@jetlinks-web-core/utils/shared/storage'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { jumpLogin } from '@jetlinks-web-core/router'
@@ -68,13 +69,18 @@ export function useLayoutSidebarUser() {
 
   const handleLogout = async () => {
     if (logoutLoading.value) return
+    // 其他标签页已切换凭证且当前页尚未重载时，旧页面退出不得作用于新会话。
+    if (typeof userStore.isCurrentSession === 'function' && !userStore.isCurrentSession()) {
+      return
+    }
     logoutLoading.value = true
+    const logoutToken = getToken() || null
     try {
       const resp = await logout()
       if (resp.success) {
         open.value = false
         clearVerifyCache()
-        jumpLogin({ reason: 'logout' })
+        jumpLogin({ reason: 'logout', expiredToken: logoutToken })
       }
     } finally {
       logoutLoading.value = false

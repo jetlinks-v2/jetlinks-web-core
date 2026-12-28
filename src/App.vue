@@ -249,7 +249,12 @@ watch(() => JSON.stringify(route.query || {}), () => {
   }
 
   Object.entries(query).forEach(([key, value]) => {
-    if (value === undefined || key === 'loginRedirect') return
+    if (
+      value === undefined
+      || key === 'loginRedirect'
+      || key === 'appId'
+      || key === 'applicationScope'
+    ) return
 
     const storageValue = Array.isArray(value)
       ? value.filter((item) => item !== null).join(',')
@@ -270,7 +275,7 @@ watch(() => JSON.stringify(route.query || {}), () => {
     setProjectStorage(query.pCode as string, {
       domain: query.pCode as string,
       token: query.token as string,
-      name: query.pNmae as string,
+      name: query.pName as string,
       runtime: query.pRuntime as string,
       id: query.pId as string,
       organizationId: typeof query.pOrg === 'string' ? query.pOrg : undefined,

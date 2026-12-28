@@ -1,5 +1,5 @@
 import type { Router } from 'vue-router'
-import { getToken } from '@jetlinks-web/utils'
+import { getToken } from '@jetlinks-web-core/utils/shared/storage'
 import { getAllNotice } from '@jetlinks-web-core/api/account/center'
 import { getNoticeDataSource } from '@jetlinks-web-core/layout/components/noticeListHandler'
 import {
@@ -17,9 +17,14 @@ import {
   useUserStore,
 } from '@jetlinks-web-core/store'
 import { isBusinessApplicationRuntime } from '@jetlinks-web-core/utils/business-application-runtime'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import {
+  clearLoginTargetBaseline,
+  resolveSessionTargetBaseline,
+} from '@jetlinks-web-core/utils/application-access'
+import { getApplicationRuntimeEntry, isModuleApplicationRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isSubApp, OpenMicroApp } from '@jetlinks-web-core/utils/consts'
+import { clearSameAccountReloginTokens } from './login-transition'
 import { enterDefaultApplication, initializeBusinessApplicationEntry } from './default-entry'
 
 type StateField = SubscriptionState | { value?: SubscriptionState }
@@ -43,7 +48,11 @@ interface BulletinSubscription {
 const insideMail = 'inside-mail'
 const stateOf = (state?: StateField) => typeof state === 'string' ? state : state?.value
 
-let menuRoutePromise: Promise<boolean> | undefined
+let menuRouteTask: {
+  scopeKey: string
+  token: string | undefined
+  promise: Promise<boolean>
+} | undefined
 let bulletinSubscriptionCheck: { token: string; userId: string; controller: AbortController } | undefined
 
 /** 合并同一会话的路由检查，会话变化或请求失败后允许重新确认。 */
@@ -111,27 +120,41 @@ export const ensureSystemBulletinSubscription = (token: string) => {
 }
 
 export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatformIdentity = false) => {
+  const initialToken = getToken() || undefined
+  const initialTargetTokens = typeof resolveSessionTargetBaseline === 'function'
+    ? resolveSessionTargetBaseline(initialToken)
+    : undefined
+  const isSessionCurrent = () => (getToken() || undefined) === initialToken
   const userStore = useUserStore()
   const systemStore = useSystemStore()
   const applicationStore = useApplication()
 
-  if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
+  if (isBusinessApplicationRuntime() && !isModuleApplicationRuntime()) initializeBusinessApplicationEntry()
 
   if (!Object.keys(userStore.userInfo).length || (resolvePlatformIdentity && !userStore.isCurrentSession())) {
     await userStore.getUserInfo()
+    if (!isSessionCurrent()) return false
   }
-  if (resolvePlatformIdentity) await userStore.resolvePlatformAdmin()
+  if (resolvePlatformIdentity) {
+    await userStore.resolvePlatformAdmin()
+    if (!isSessionCurrent()) return false
+  }
 
-  if (resolveDefaultEntry && await enterDefaultApplication()) return true
+  if (resolveDefaultEntry && await enterDefaultApplication({ isCurrent: isSessionCurrent, initialTargetTokens })) return true
+  if (!isSessionCurrent()) return false
 
   const userKey = userStore.userInfo.id || userStore.userInfo.username
 
   if (!systemStore.isSessionInitializedFor(userKey)) {
     try {
       await systemStore.queryVersion()
+      if (!isSessionCurrent()) return false
       await systemStore.getShowThreshold()
+      if (!isSessionCurrent()) return false
       await systemStore.queryInfo()
+      if (!isSessionCurrent()) return false
       await systemStore.setMircoData()
+      if (!isSessionCurrent()) return false
       systemStore.markSessionInitialized(userKey)
     } catch (error) {
       // 辅助系统配置失败不应阻断应用菜单加载；401 仍由外层会话失效逻辑处理。
@@ -140,6 +163,7 @@ export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatfo
   }
 
   if (!isSubApp && !applicationStore.appList.length && OpenMicroApp) {
+    if (!isSessionCurrent()) return false
     // 非关键 UI 模块发现失败由 store 记录，仍继续初始化业务应用上下文。
     await applicationStore.queryApplication().catch(() => undefined)
   }
@@ -172,37 +196,70 @@ export const ensureMenuRoutes = async (
     return false
   }
 
-  if (menuRoutePromise) {
-    return menuRoutePromise
+  const entry = getApplicationRuntimeEntry()
+  const scopeKey = entry.type === 'application' ? `${entry.kind}:${entry.applicationId}` : 'project'
+  const activeToken = getToken() || undefined
+
+  if (menuRouteTask && menuRouteTask.scopeKey === scopeKey && menuRouteTask.token === activeToken) {
+    return menuRouteTask.promise
   }
 
-  menuRoutePromise = (async () => {
-    const businessApplicationStore = useBusinessApplicationStore()
-    const entry = getApplicationRuntimeEntry()
-    if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
-      throw new ApplicationEntryUnavailableError()
-    }
+  let task!: NonNullable<typeof menuRouteTask>
+  const isTaskCurrent = () => {
+    if (menuRouteTask !== task) return false
+    const latestEntry = getApplicationRuntimeEntry()
+    const latestScopeKey = latestEntry.type === 'application' ? `${latestEntry.kind}:${latestEntry.applicationId}` : 'project'
+    return latestScopeKey === task.scopeKey && (getToken() || undefined) === task.token
+  }
+  task = {
+    scopeKey,
+    token: activeToken,
+    promise: (async () => {
+      const businessApplicationStore = useBusinessApplicationStore()
+      if (
+        entry.type === 'application'
+        && entry.kind !== 'module'
+        && businessApplicationStore.menuApplicationId !== entry.applicationId
+      ) {
+        throw new ApplicationEntryUnavailableError()
+      }
 
-    // 权限由当前入口的服务端菜单决定，应用入口始终携带自己的 Scope。
-    await menuStore.queryMenus(entry.applicationId || false)
+      // 权限由当前入口的服务端菜单决定；模块应用通过 appId 过滤菜单，不附带旧 business_application 头。
+      await menuStore.queryMenus(
+        entry.type === 'application'
+          ? (entry.kind === 'module' ? { moduleAppId: entry.applicationId } : entry.applicationId)
+          : false,
+      )
+      // 同文档切换到新应用或会话变化时，旧菜单任务不能继续注册回退路由或干扰新任务。
+      if (!isTaskCurrent()) {
+        return false
+      }
 
-    if (menuStore.initialized) {
-      addFallbackRoute(router)
-    }
+      if (menuStore.initialized) {
+        addFallbackRoute(router)
+      }
 
-    // 即使没有业务菜单也已注册根入口，需重新匹配到本次选择的首页。
-    return menuStore.initialized
-  })()
+      // 即使没有业务菜单也已注册根入口，需重新匹配到本次选择的首页。
+      return menuStore.initialized
+    })(),
+  }
+  menuRouteTask = task
 
   try {
-    return await menuRoutePromise
+    return await task.promise
+  } catch (error) {
+    // 同文档切换应用或会话变更后，已被取代的旧入口菜单失败不得再向上传播并把新应用导向 403。
+    if (!isTaskCurrent()) {
+      return false
+    }
+    throw error
   } finally {
-    menuRoutePromise = undefined
+    if (menuRouteTask === task) menuRouteTask = undefined
   }
 }
 
 export const resetRouteStartupState = () => {
-  menuRoutePromise = undefined
+  menuRouteTask = undefined
   bulletinSubscriptionCheck?.controller.abort()
   bulletinSubscriptionCheck = undefined
 }
@@ -210,6 +267,8 @@ export const resetRouteStartupState = () => {
 export const resetSessionStores = () => {
   // 退出或换账号后必须清空会话级缓存，否则 bootstrapSession 会误判用户态已加载。
   resetRouteStartupState()
+  clearSameAccountReloginTokens()
+  clearLoginTargetBaseline()
   useSystemStore().resetSessionInitialization()
   useUserStore().init()
   useMenuStore().init()

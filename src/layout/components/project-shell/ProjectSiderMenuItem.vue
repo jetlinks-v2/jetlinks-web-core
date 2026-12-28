@@ -7,7 +7,7 @@
       'is-collapsed-active': isCurrentGroup && !isOpen && group.kind === 'group',
     }"
   >
-    <!-- 单行直达项（无子项或仅含单一功能区） -->
+    <!-- 单行直达项（无可见子项的页面或单功能区工作台） -->
     <a-tooltip
       v-if="group.kind === 'single'"
       :title="state.collapsed ? group.label : ''"
@@ -35,7 +35,7 @@
       </button>
     </a-tooltip>
 
-    <!-- 收起态多子项分组：采用 Popover 右侧飞出浮层，自动避让视口底边并兼容触控/键盘 -->
+    <!-- 侧栏收起时，分组通过右侧浮层展示子项，自动避让视口底边并兼容触控和键盘 -->
     <a-popover
       v-else-if="state.collapsed"
       v-model:open="flyoutOpen"

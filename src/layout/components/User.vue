@@ -27,6 +27,7 @@
 import { computed } from "vue";
 import { jumpLogin } from '@jetlinks-web-core/router'
 import { useUserStore } from '@jetlinks-web-core/store/user'
+import { getToken } from '@jetlinks-web-core/utils/shared/storage'
 import { logout } from '@jetlinks-web-core/api/login'
 import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
@@ -47,14 +48,20 @@ const click = (e: { key: string | number }) => {
     case 'userCenter':
       router.push('/account/center')
       return;
-    case 'logout':
+    case 'logout': {
+      // 其他标签页已切换凭证且当前页尚未重载时，旧页面退出不得作用于新会话。
+      if (typeof userStore.isCurrentSession === 'function' && !userStore.isCurrentSession()) {
+        return
+      }
+      const logoutToken = getToken() || null
       logout().then((resp) => {
         if (resp.success) {
           clearVerifyCache()
-          jumpLogin({ reason: 'logout' })
+          jumpLogin({ reason: 'logout', expiredToken: logoutToken })
         }
       })
       return;
+    }
     default:
       return
   }

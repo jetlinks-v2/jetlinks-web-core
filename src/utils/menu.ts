@@ -37,8 +37,16 @@ export const hasMenuPageComponent = (route: RouteRecordRaw) => (
   !!route.component && route.component !== basicMenuLayout && route.component !== blankMenuLayout
 )
 
+/**
+ * 第三方嵌入式菜单（`owner !== 'app'` 且携带 `appId`）通过 `Iframe.vue` 按 `/${appId}${url}` 托管；
+ * 行业模块应用菜单（`owner === 'app'` 且携带固定 `appId`）属于本地路由，保留原始 `url`、`code` 与本地组件解析。
+ */
+export const isExternalIframeMenu = (item: Pick<MenuItem, 'appId' | 'owner'>) => (
+  Boolean(item.appId) && item.owner !== 'app'
+)
+
 export const handleRoute = (item: MenuItem, parent?: ParentType): Partial<RouteRecordRaw> => {
-  const isApp = !!item.appId
+  const isApp = isExternalIframeMenu(item)
   const meta = handleMeta(item, isApp)
   const appUrl = `/${item.appId}${item.url}`
 
@@ -89,7 +97,7 @@ const mergeMenusByCode = (data: MenuItem[] = []): MenuItem[] => {
       ...(menu.children || []),
     ])
     // 隐藏副本不能遮住同一路由的可见授权入口；按钮沿用所选定义，不跨副本合并。
-    if (handleMeta(existing, !!existing.appId).hideInMenu && !handleMeta(menu, !!menu.appId).hideInMenu) {
+    if (handleMeta(existing, isExternalIframeMenu(existing)).hideInMenu && !handleMeta(menu, isExternalIframeMenu(menu)).hideInMenu) {
       Object.assign(existing, menu)
     }
     existing.children = mergedChildren.length ? mergedChildren : undefined
@@ -133,12 +141,12 @@ export const handleMenus = (
 
   // 唯一菜单 code 与复用页面的 componentCode 是两个维度，组件解析和一级布局使用同一规则。
   const getRegisteredComponent = (record: MenuItem) => {
-    const meta = handleMeta(record, !!record.appId)
+    const meta = handleMeta(record, isExternalIframeMenu(record))
     return components[(meta.componentCode as string) || record.code]
   }
 
   const findComponent = (record: MenuItem, level: number) => {
-    const isApp = !!record.appId
+    const isApp = isExternalIframeMenu(record)
     const meta = handleMeta(record, isApp)
     const myComponents = getRegisteredComponent(record)
 
@@ -151,7 +159,7 @@ export const handleMenus = (
         return () => import('../views/mirco/SubAppRedirect/base.vue')
       }
 
-      if (record.appId) {
+      if (isApp) {
         return () => import('../layout/Iframe.vue')
       }
     }
@@ -256,7 +264,7 @@ export const handleMenus = (
         _route.redirect = showChildren[0].path.replace('/:page*', '')
       }
 
-      const itemMeta = handleMeta(item, !!item.appId)
+      const itemMeta = handleMeta(item, isExternalIframeMenu(item))
 
       if (itemMeta?.appName && itemMeta?.appUrl) {
         _route.path = `${item.url}/:page*`
@@ -269,7 +277,7 @@ export const handleMenus = (
 
   function siderLoop(data: MenuItem[]) {
     // 隐藏节点不进入侧栏树；路由和按钮权限仍由完整菜单树生成。
-    const _menu = filterMenuData(data).filter((item) => !handleMeta(item, !!item.appId).hideInMenu)
+    const _menu = filterMenuData(data).filter((item) => !handleMeta(item, isExternalIframeMenu(item)).hideInMenu)
 
     if (_menu && _menu.length) {
       return _menu.map((item) => {

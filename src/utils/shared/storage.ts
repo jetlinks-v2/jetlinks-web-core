@@ -8,12 +8,14 @@ export { getProjectStorage, getProjectStorageKey, isProjectStorageEnabled, PROJE
 
 export const LocalStore = {
   set(key: string, data: any) {
+    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return
     localStorage.setItem(
       key,
       typeof data === 'string' ? data : JSON.stringify(data),
     )
   },
   get(key: string) {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null
     const dataStr = localStorage.getItem(key)
     try {
       if (dataStr) {
@@ -27,9 +29,11 @@ export const LocalStore = {
     }
   },
   remove(key: string) {
+    if (typeof localStorage === 'undefined' || typeof localStorage.removeItem !== 'function') return
     localStorage.removeItem(key)
   },
   removeAll() {
+    if (typeof localStorage === 'undefined' || typeof localStorage.clear !== 'function') return
     localStorage.clear()
   },
 }

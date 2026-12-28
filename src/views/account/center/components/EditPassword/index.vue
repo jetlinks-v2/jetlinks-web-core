@@ -64,10 +64,13 @@
 </template>
 
 <script setup lang="ts">
+import { onUnmounted } from 'vue'
 import {
     updateMepsd_api,
     resetPassword_api,
 } from '@jetlinks-web-core/api/account/center';
+import { useUserStore } from '@jetlinks-web-core/store/user'
+import { getToken } from '../../../../../utils/shared/storage'
 import { usePasswordValidation } from './usePasswordValidation'
 import { onlyMessage } from "@jetlinks-web/utils";
 import { clearVerifyCache } from '@jetlinks-web-core/package';
@@ -76,6 +79,11 @@ import { Modal } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 
 const { t: $t } = useI18n();
+const userStore = useUserStore();
+let unmounted = false;
+onUnmounted(() => {
+    unmounted = true;
+});
 type formType = {
     oldPassword: string;
     newPassword: string;
@@ -112,68 +120,100 @@ const handleValidationFailure = (error: unknown) => {
     }
 }
 
-const showPasswordSuccess = (messageKey: string) => {
+const showPasswordSuccess = (messageKey: string, expiredToken?: string | null) => {
     onlyMessage($t(messageKey), 'success');
     emits('close');
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
     Modal.warning({
         content: $t('EditPassword.index.010161-20'),
         okText: $t('EditPassword.index.010161-21'),
         onOk() {
+            // 改密成功提示框打开期间若另一标签页已建立新会话，确认旧提示框不得清理新会话。
+            if (expiredToken !== undefined && hasRuntimeStorage) {
+                const currentToken = getToken() || null;
+                if (currentToken && currentToken !== expiredToken) return;
+            }
             clearVerifyCache();
-            jumpLogin({ reason: 'logout' });
+            jumpLogin({
+                reason: 'logout',
+                ...(expiredToken !== undefined ? { expiredToken } : {}),
+            });
         },
     });
 };
 
 const handleOk = () => {
-    if (loading.value) return
+    if (loading.value || unmounted) return
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
+    const submittedToken = hasRuntimeStorage ? (getToken() || null) : undefined;
+    const submittedUserId = userStore?.userInfo?.id;
+    const isSubmitSessionValid = () => {
+        if (typeof userStore?.isCurrentSession === 'function' && !userStore.isCurrentSession()) return false;
+        if (submittedToken !== undefined && hasRuntimeStorage) {
+            const currentToken = getToken() || null;
+            if (!submittedToken || currentToken !== submittedToken) return false;
+        }
+        if (submittedUserId !== undefined && userStore?.userInfo?.id !== submittedUserId) return false;
+        return true;
+    };
+    if (!isSubmitSessionValid()) return;
+
     const validateFields = isResetMode.value
         ? ['newPassword', 'confirmPassword']
         : ['oldPassword', 'newPassword', 'confirmPassword'];
 
     formRef.value?.validate(validateFields).then(() => {
-        if (loading.value) return
+        if (loading.value || unmounted || !isSubmitSessionValid()) return
         loading.value = true;
+        const requestOptions = submittedToken ? { expectedToken: submittedToken } : undefined;
         if (isResetMode.value) {
             // 重置密码模式：调用重置密码接口
-            resetPassword_api({ password: form.value.newPassword })
+            resetPassword_api({ password: form.value.newPassword }, requestOptions)
                 .then((resp) => {
+                    if (unmounted || !isSubmitSessionValid()) return;
                     if (resp.success === false || (resp.success !== true && resp.status !== 200)) {
                         onlyMessage($t('EditPassword.index.010161-17'), 'error')
                     } else {
-                        showPasswordSuccess('EditPassword.index.010161-19');
+                        showPasswordSuccess('EditPassword.index.010161-19', submittedToken);
                     }
                 })
                 .catch((error) => {
+                    if (unmounted || !isSubmitSessionValid()) return;
                     // 取消验证时不显示错误提示
                     if (error?.message === 'verify_canceled' || error?.message?.includes('verify_canceled')) {
                         return;
                     }
                     onlyMessage(error?.message || $t('EditPassword.index.010161-17'), 'error');
                 })
-                .finally(() => (loading.value = false));
+                .finally(() => {
+                    if (!unmounted) loading.value = false;
+                });
         } else {
             // 修改密码模式：调用修改密码接口
             const params = {
                 oldPassword: form.value.oldPassword,
                 newPassword: form.value.newPassword,
             };
-            updateMepsd_api(params)
+            updateMepsd_api(params, requestOptions)
                 .then((resp) => {
+                    if (unmounted || !isSubmitSessionValid()) return;
                     if (resp.success === false || (resp.success !== true && resp.status !== 200) || resp.result !== true) {
                         onlyMessage($t('EditPassword.index.010161-17'), 'error')
                     } else {
-                        showPasswordSuccess('EditPassword.prototype.changed');
+                        showPasswordSuccess('EditPassword.prototype.changed', submittedToken);
                     }
                 })
                 .catch((error) => {
+                    if (unmounted || !isSubmitSessionValid()) return;
                     // 取消验证时不显示错误提示
                     if (error?.message === 'verify_canceled' || error?.message?.includes('verify_canceled')) {
                         return;
                     }
                     onlyMessage(error?.message || $t('EditPassword.index.010161-17'), 'error');
                 })
-                .finally(() => (loading.value = false));
+                .finally(() => {
+                    if (!unmounted) loading.value = false;
+                });
         }
     }).catch(handleValidationFailure);
 };

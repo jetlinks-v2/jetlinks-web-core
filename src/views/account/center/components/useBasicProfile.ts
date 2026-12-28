@@ -5,6 +5,8 @@ import useClipboard from 'vue-clipboard3'
 import { onlyMessage } from '@jetlinks-web/utils'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { updateMeInfo_api } from '@jetlinks-web-core/api/account/center'
+import { getToken } from '../../../../utils/shared/storage'
+import { isSameAccountReloginSuccessor } from '../../../../router/login-transition'
 import type { AccountCardItem, AccountCardProfile } from '../types'
 
 /** 资料修改继续提交完整用户资料，串行保存避免头像与姓名相互覆盖。 */
@@ -33,22 +35,47 @@ export function useBasicProfile(profile: () => AccountCardProfile) {
     return items
   })
   async function save(patch: { name?: string; avatar?: string }, messageKey: string): Promise<boolean> {
-    if (saving.value || !profile().canEdit) return false
+    const hasRuntimeStorage = typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+    const expectedToken = hasRuntimeStorage ? (getToken() || '') : undefined
+    const startUserId = user.userInfo?.id
+    const isSessionValid = () => {
+      if (typeof user.isCurrentSession === 'function' && !user.isCurrentSession()) return false
+      if (expectedToken !== undefined && hasRuntimeStorage) {
+        const currentToken = getToken() || ''
+        if (currentToken !== expectedToken && !isSameAccountReloginSuccessor(expectedToken, currentToken)) {
+          return false
+        }
+      }
+      if (startUserId !== undefined && user.userInfo?.id !== startUserId) return false
+      return true
+    }
+    if (saving.value || !profile().canEdit || !isSessionValid()) return false
     saving.value = true
     saveError.value = false
     try {
-      const response = await updateMeInfo_api({ ...user.userInfo, ...patch })
+      const response = await updateMeInfo_api(
+        { ...user.userInfo, ...patch },
+        expectedToken !== undefined ? { expectedToken } : undefined,
+      )
       if (response.success === false || (response.success !== true && response.status !== 200)) throw new Error('Profile update failed')
-      user.setUserInfo({ ...user.userInfo, ...patch })
+      // 保存请求在途期间若另一标签页已切换会话，迟到响应不得覆盖或重新绑定当前会话身份。
+      if (!isSessionValid()) return false
+      if (typeof user.patchUserInfo === 'function') {
+        if (!user.patchUserInfo(patch)) return false
+      } else {
+        user.setUserInfo({ ...user.userInfo, ...patch })
+      }
       try {
         await user.getUserInfo()
+        if (!isSessionValid()) return false
         onlyMessage(t(messageKey), 'success')
       } catch {
+        if (!isSessionValid()) return false
         onlyMessage(t('PersonalCenter.savedRefreshFailed'), 'warning')
       }
       return true
     } catch {
-      saveError.value = true
+      if (isSessionValid()) saveError.value = true
       return false
     } finally {
       saving.value = false

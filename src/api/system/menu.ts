@@ -37,14 +37,18 @@ export const getMenuGrantDetail = (
  * @param data
  * @returns
  */
-export const getOwnMenuThree = (data: any, applicationScope?: MenuApplicationScope) => {
+export const getOwnMenuThree = (
+  data: any,
+  applicationScope?: MenuApplicationScope,
+  requestConfig?: { signal?: AbortSignal },
+) => {
   const config = applicationScope === false || isProjectApplicationScope(applicationScope)
     ? { applicationScope: false }
     : applicationScope
       ? { headers: { [APPLICATION_SCOPE_HEADER]: getApplicationScopeHeader(applicationScope) } }
       : undefined
 
-  return request.post('/menu/user-own/tree', data, { ...config, orgScope: false })
+  return request.post('/menu/user-own/tree', data, { ...config, ...requestConfig, orgScope: false })
 }
 
 /** 仅成功响应中的菜单数组属于有效结果；空数组不等于请求失败。 */

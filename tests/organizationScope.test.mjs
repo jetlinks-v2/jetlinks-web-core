@@ -39,9 +39,10 @@ function fixture(context, isCloudTenantRuntime = () => false) {
   const previous = globalThis.window
   globalThis.window = { sessionStorage: memoryStorage(), location: { pathname: '/project/' } }
   context.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous })
-  const entry = { applicationId: 'app' }
+  const entry = { type: 'application', applicationId: 'app', kind: 'business' }
   const { useOrganizationScopeStore } = load(source('store/organizationScope.ts'), {
     vue, pinia, '../utils/organization-scope': persistence,
+    '../utils/application-scope': applicationScope,
     '../utils/project-runtime': { getApplicationRuntimeEntry: () => entry, isCloudTenantRuntime },
   })
   const createStore = () => useOrganizationScopeStore(pinia.createPinia())
@@ -374,4 +375,19 @@ test('command support, theme save, user view and document help calls opt out of 
   }
   const themeSave = calls.find(item => item.url === '/user/settings/theme/style')
   assert.equal(themeSave.scope, undefined)
+})
+
+test('module application runtime uses project org scope and omits business_application header', context => {
+  const { createStore, entry } = fixture(context)
+  entry.type = 'application'
+  entry.applicationId = 'fire-control'
+  entry.kind = 'module'
+  const scope = createStore()
+  scope.setOrganization('team-a')
+  assert.equal(getOrganizationScope(undefined), 'team-a')
+  assert.equal(getOrganizationScope('fire-control'), undefined)
+
+  const headers = {}
+  applyApplicationScopeHeaders(headers, undefined, undefined)
+  assert.equal(headers[header], 'org:team-a')
 })

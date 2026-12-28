@@ -64,6 +64,7 @@
       <template #rightContentRender>
         <div class="right-content" :style="{ '--layout-header-navigation-width': `${headerBrandWidth}px` }">
           <RegistryComponent pageCode="layout" code="headerRight">
+            <AppProjectSwitcher key="project-switcher" />
             <template v-if="!hideHeaderRight">
               <Resource v-if="systemInfo?.front?.resources" key="resource" />
               <Org key="org" />
@@ -100,6 +101,7 @@ import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMenuStore, useOrganizationScopeStore } from '@jetlinks-web-core/store'
 import {
   AiChat,
+  AppProjectSwitcher,
   Language,
   LayoutSidebarUser,
   Notice,

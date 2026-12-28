@@ -126,3 +126,84 @@ test('declarations without match never take over the application shell', t => {
   assert.equal(shell.resolveApplicationShell(context('anything')), undefined)
   assert.equal(shell.listApplicationShells().length, 1)
 })
+
+test('exact appId match takes priority over legacy match predicates', t => {
+  const { shell } = setup(t, {
+    'fire-ui': {
+      name: 'fire-ui',
+      default: {
+        priority: 10,
+        getApplicationShell: () => ({
+          appId: 'fire-control',
+          component: async () => ({ name: 'FireLayout' }),
+          match: ({ hasMenu }) => hasMenu('controlRoom'),
+        }),
+      },
+    },
+    'other-ui': {
+      name: 'other-ui',
+      default: {
+        priority: 50,
+        getApplicationShell: () => ({
+          component: async () => ({ name: 'OtherLayout' }),
+          match: () => true,
+        }),
+      },
+    },
+  })
+
+  assert.equal(
+    shell.resolveApplicationShell({ applicationId: 'fire-control', hasMenu: () => false })?.moduleName,
+    'fire-ui',
+  )
+  assert.equal(
+    shell.resolveApplicationShell({ applicationId: 'legacy-random-id', hasMenu: () => false })?.moduleName,
+    'other-ui',
+  )
+})
+
+test('higher priority wins on duplicate appId declaration and warns', t => {
+  const { shell, warnings } = setup(t, {
+    'low-fire': {
+      name: 'low-fire',
+      default: { priority: 1, getApplicationShell: () => ({ appId: 'fire-control', component: async () => ({}) }) },
+    },
+    'high-fire': {
+      name: 'high-fire',
+      default: { priority: 20, getApplicationShell: () => ({ appId: 'fire-control', component: async () => ({}) }) },
+    },
+  })
+
+  assert.equal(
+    shell.resolveApplicationShell({ applicationId: 'fire-control', hasMenu: () => false })?.moduleName,
+    'high-fire',
+  )
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /low-fire/)
+  assert.match(warnings[0], /high-fire/)
+})
+
+test('module app without a matching custom shell falls back to default ApplicationLayoutPage', t => {
+  const { shell } = setup(t, {
+    'fire-ui': {
+      name: 'fire-ui',
+      default: {
+        priority: 10,
+        getApplicationShell: () => ({
+          appId: 'fire-control',
+          component: async () => ({ name: 'FireLayout' }),
+          match: ({ hasMenu }) => hasMenu('controlRoom'),
+        }),
+      },
+    },
+  })
+
+  assert.equal(
+    shell.resolveApplicationShell({ applicationId: 'eldercare', hasMenu: code => code === 'eldercare/Dashboard' }),
+    undefined,
+  )
+  assert.equal(
+    shell.resolveApplicationShell({ applicationId: 'property-base', hasMenu: code => code === 'charging/basic' }),
+    undefined,
+  )
+})

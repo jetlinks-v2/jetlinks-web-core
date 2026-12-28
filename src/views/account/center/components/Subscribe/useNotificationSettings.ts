@@ -434,12 +434,47 @@ export function useNotificationSettings() {
     return succeeded
   }
 
-  async function loadSettings(applicationScope: string | false, isCurrent: () => boolean, options: NotificationSubscriptionRequestOptions) {
+  type NotificationMenuTarget = {
+    applicationScope: string | false
+    moduleAppId?: string
+    key: string
+  }
+
+  function resolveNotificationMenuTarget(): NotificationMenuTarget {
+    const entry = getApplicationRuntimeEntry()
+    if (entry.kind === 'module' && entry.applicationId) {
+      return {
+        applicationScope: false,
+        moduleAppId: entry.applicationId,
+        key: `module:${entry.applicationId}`,
+      }
+    }
+    if (entry.applicationId) {
+      return {
+        applicationScope: entry.applicationId,
+        moduleAppId: undefined,
+        key: `business:${entry.applicationId}`,
+      }
+    }
+    return {
+      applicationScope: false,
+      moduleAppId: undefined,
+      key: 'project',
+    }
+  }
+
+  async function loadSettings(
+    runtimeTarget: NotificationMenuTarget,
+    isCurrent: () => boolean,
+    options: NotificationSubscriptionRequestOptions,
+  ) {
     const [configuration, definitions, configs] = await Promise.allSettled([
       Promise.all([
         getAllNotice(options),
         getNoticeList_api({ paging: false }, options),
-        menu.requestMenus(true, applicationScope),
+        runtimeTarget.moduleAppId
+          ? menu.requestMenus(true, false, options.signal, runtimeTarget.moduleAppId)
+          : menu.requestMenus(true, runtimeTarget.applicationScope),
       ]),
       getNotificationChannelDefinitions_api(),
       getNotificationNotifierConfigs_api(),
@@ -494,7 +529,7 @@ export function useNotificationSettings() {
     if (loading.value) return
     const userId = user.userInfo?.id
     const projectCode = getProjectCodeFromLocation()
-    const applicationScope = getApplicationRuntimeEntry().applicationId || false
+    const runtimeTarget = resolveNotificationMenuTarget()
     const access = getApplicationAccessContext()
     const controller = new AbortController()
     loadController = controller
@@ -504,14 +539,14 @@ export function useNotificationSettings() {
     const isCurrent = () => {
       if (disposed || controller.signal.aborted || user.userInfo?.id !== userId
         || getProjectCodeFromLocation() !== projectCode
-        || (getApplicationRuntimeEntry().applicationId || false) !== applicationScope) return false
+        || resolveNotificationMenuTarget().key !== runtimeTarget.key) return false
       const current = getApplicationAccessContext()
       return current.token === access.token && current.apiUrl === access.apiUrl && current.domain === access.domain
     }
 
     loading.value = true
     try {
-      const ready = await loadSettings(applicationScope, isCurrent, options)
+      const ready = await loadSettings(runtimeTarget, isCurrent, options)
       if (!isCurrent()) return
       const [synchronized] = await Promise.all([
         ready && userId && access.token ? disableSubscriptionsWithoutMenu(isCurrent, options) : true,
