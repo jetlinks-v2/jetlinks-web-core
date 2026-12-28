@@ -2,7 +2,7 @@
   <a-modal
     open
     :title="hasRegisteredDetail
-      ? notificationTitle
+      ? (notificationTitle || $t('components.ViewDialog.411617-0'))
       : $t(summary?.titleKey ?? 'components.ViewDialog.411617-0')"
     width="var(--message-dialog-width)"
     @cancel="emits('update:visible', false)"
@@ -14,6 +14,7 @@
       code="default"
       :active-key="`${data.topicProvider}:append`"
       :data="data"
+      :keep-inactive="false"
     />
     <template v-else-if="isRawDetail">
       <div>
@@ -200,7 +201,7 @@ const getLevelLabel = (id: number) => {
   return obj?.title
 }
 onMounted(() => {
-  if (!hasRegisteredDetail.value && !isRawDetail.value && !isWorkflow.value && props.data?.topicProvider !== 'scene') {
+  if (summary.value && summary.value.kind !== 'sceneExecution') {
     getLevel()
   }
   if (isWorkflow.value) {

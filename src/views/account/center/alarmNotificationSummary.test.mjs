@@ -227,6 +227,15 @@ test('场景执行渲染真实站内信字段，不推断结果、不走告警�
   assert.match(collision, /对象形式/)
   assert.doesNotMatch(collision, /unrelated|已触发/)
   assert.equal(levelCalls, 0)
+  const saas = await open({
+    topicProvider: 'saas-service', code: 'saas.service.expiring', message: '服务即将到期',
+    detailJson: JSON.stringify({ projectName: '项目', serviceName: '服务' }), notifyTime: sceneRecord.notifyTime,
+  })
+  assert.ok(saas)
+  assert.equal(levelCalls, 0)
+  const legacy = await open({ topicProvider: 'legacy', message: '普通通知', detailJson: '{broken' })
+  assert.ok(legacy)
+  assert.equal(levelCalls, 0)
   const alarm = await open({ topicProvider: 'alarm-other', detail: { targetName: '巡检', sceneId: 's' } })
   assert.match(alarm, /场景告警详情/)
   assert.match(alarm, /已触发/)
@@ -242,6 +251,68 @@ test('注册详情优先于内置场景和告警摘要', async () => {
     assert.match(html, /registered-detail/)
     assert.doesNotMatch(html, /notice-summary|raw-json/)
   }
+})
+
+test('RegisterComponents 在 keepInactive=false 时仅挂载当前激活的详情组件', async () => {
+  const registryFile = fileURLToPath(new URL('../../../components/RegisterComponents/index.ts', import.meta.url))
+  const mergeFile = fileURLToPath(new URL('../../../hooks/useRegistryComponentsMerge.ts', import.meta.url))
+  const loadTs = async (file, deps) => {
+    const { code } = await transform(readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' })
+    const mod = { exports: {} }
+    new Function('require', 'module', 'exports', code)(id => deps[id] ?? require(id), mod, mod.exports)
+    return mod.exports
+  }
+  const setupCalls = []
+  const makeDetail = name => ({
+    props: ['data'],
+    setup(props) {
+      setupCalls.push(`${name}:${props.data?.topicProvider}`)
+      return () => h('section', `${name}-detail`)
+    },
+  })
+  const items = [
+    { targetPage: 'notification-detail', code: 'SystemBulletin', component: makeDetail('bulletin') },
+    { targetPage: 'notification-detail', code: 'saas-service', component: makeDetail('saas') },
+  ]
+  const fakeRegistry = { getRegistry: key => key === 'notification-detail:default' ? items : [] }
+  const mergeMod = await loadTs(mergeFile, {
+    vue: require('vue'),
+    'lodash-es': require('lodash-es'),
+    'vue-router': { useRoute: () => ({ name: '' }) },
+    '@jetlinks-web-core/utils/components-registry': { componentsRegistry: fakeRegistry },
+  })
+  const { default: RegisterComponents } = await loadTs(registryFile, {
+    vue: require('vue'),
+    'vue-router': { useRoute: () => ({ name: '' }) },
+    '@jetlinks-web-core/utils/components-registry': { componentsRegistry: fakeRegistry },
+    '../../hooks/useRegistryComponentsMerge': mergeMod,
+  })
+
+  const renderSlot = async (keepInactive, topicProvider) => {
+    setupCalls.length = 0
+    const app = createSSRApp(RegisterComponents, {
+      pageCode: 'notification-detail',
+      code: 'default',
+      activeKey: `${topicProvider}:append`,
+      keepInactive,
+      data: { topicProvider },
+    })
+    const html = await renderToString(app)
+    return { html, calls: [...setupCalls] }
+  }
+
+  const saasOnly = await renderSlot(false, 'saas-service')
+  assert.deepEqual(saasOnly.calls, ['saas:saas-service'])
+  assert.match(saasOnly.html, /saas-detail/)
+  assert.doesNotMatch(saasOnly.html, /bulletin-detail/)
+
+  const bulletinOnly = await renderSlot(false, 'SystemBulletin')
+  assert.deepEqual(bulletinOnly.calls, ['bulletin:SystemBulletin'])
+  assert.match(bulletinOnly.html, /bulletin-detail/)
+  assert.doesNotMatch(bulletinOnly.html, /saas-detail/)
+
+  const kept = await renderSlot(true, 'saas-service')
+  assert.deepEqual(kept.calls, ['bulletin:saas-service', 'saas:saas-service'])
 })
 
 test('对象缺名称时用业务 ID 而非收件箱标识；优先名称且零值有效', () => {
