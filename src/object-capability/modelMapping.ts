@@ -5,7 +5,7 @@ import type { DataCapabilityRequest } from '../data-capability/types'
 import { objectCapabilitiesApi } from './api'
 import { resolveReferenceNames } from './references'
 import { objectUsageKey } from './usages'
-import { mappingMemberKind, objectMemberKey, objectMembers, type ModelMemberRef } from './metadata'
+import { fieldRequirement, mappingMemberKind, objectMemberKey, objectMembers, type ModelMemberRef } from './metadata'
 import type { ObjectEventMetadata, ObjectMember, ObjectModel, ObjectPropertyMetadata, ObjectProviderModel, ObjectReference } from './types'
 
 export const mappingKinds = ['property', 'event', 'action'] as const
@@ -194,11 +194,7 @@ export function eventProperties(member: MappingMember) {
     ? member.metadata.valueType.properties ?? [] : []
 }
 
-export function fieldRequirement(field: ObjectPropertyMetadata) {
-  const property = field.expands?.required
-  const type = field.valueType.expands?.required
-  return { property, type, required: property === true || type === true }
-}
+export { fieldRequirement }
 
 export function needsEventFields(target: MappingMember, source: MappingMember) {
   if (target.ref.kind !== 'event') return false

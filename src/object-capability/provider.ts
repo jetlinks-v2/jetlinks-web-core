@@ -4,7 +4,7 @@ import type { VariableObjectSpec } from '../types/relation'
 import { getByPath } from '../data-capability/utils'
 import { objectCapabilitiesApi } from './api'
 import { objectDataAccess } from './dataAccess'
-import { objectCapabilityId, objectMembers, objectValueSchema, parseObjectCapabilityId, sameObjectMember } from './metadata'
+import { objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
 import type { ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
 import type { AggregationQueryParam } from '../types/aggregation'
 
@@ -36,6 +36,7 @@ export async function resolveObjectTargets(config: unknown, context: CapabilityC
 }
 
 function source(member: ObjectMember): DataSourceDefinition {
+  const inputs = member.ref.kind === 'query' ? (member.metadata as ObjectFunctionMetadata).inputs : undefined
   const valueSchema = member.schema ? { ...member.schema, title: member.name } : undefined
   return {
     id: objectCapabilityId(member.ref), kind: 'data-source', version: 1, name: member.name,
@@ -60,7 +61,7 @@ function source(member: ObjectMember): DataSourceDefinition {
         ...(valueSchema ? { value: valueSchema } : {})
       }
     },
-    querySchema: member.ref.kind === 'query' && (member.metadata as ObjectFunctionMetadata).inputs?.length ? inputSchema(member) : undefined,
+    querySchema: inputs?.length ? objectFieldsSchema(inputs, 'input') : undefined,
     create: config => ({
       query<T>(request: DataSourceRequest, context: RuntimeContext) {
         return defer(async () => {
@@ -109,19 +110,12 @@ function source(member: ObjectMember): DataSourceDefinition {
   }
 }
 
-function inputSchema(member: ObjectMember) {
-  return { type: 'object' as const, properties: Object.fromEntries(((member.metadata as ObjectFunctionMetadata).inputs || [])
-    .flatMap(input => {
-      const schema = objectValueSchema(input.valueType)
-      return schema ? [[input.id, { ...schema, title: input.name || input.id }]] : []
-    })) }
-}
-
 function operation(member: ObjectMember): OperationDefinition {
   const id = objectCapabilityId(member.ref)
   return {
     id, kind: 'operation', version: 1, name: member.name, description: member.description,
-    owner, action: 'invoke', inputSchema: inputSchema(member), outputSchema: { type: 'array', items: member.schema }, policy: actionPolicy,
+    owner, action: 'invoke', inputSchema: objectFieldsSchema((member.metadata as ObjectFunctionMetadata).inputs, 'input'),
+    outputSchema: { type: 'array', items: member.schema }, policy: actionPolicy,
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
