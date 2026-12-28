@@ -8,6 +8,8 @@
 
 `ObjectPresentation.directory` 可声明 `{ mode: 'tree', load }`，由所属模块按需返回完整、已授权的 `ObjectDirectoryNode[]`（id/name/children 及业务属性），消费者负责搜索保留路径、虚拟滚动、展开与选择，不按对象类型猜测树结构。未声明的类型继续使用宿主列表查询。`fields[].surface` 默认为 `summary`，`detail`/`both` 才属于补充详情；详情字段不占卡片布局。模块也可通过 `detail.component` / `detail.available` 提供只读业务详情，接收 `ObjectDetailPresentationProps`。`lineage` 为显式追踪声明，默认关闭，不能单独作为打开详情的依据。多模块对同一类型的字段按 key 合并，目录/详情/导航声明保留到对应消费入口。
 
+`ObjectPresentation.preview` 是画布和地图使用的紧凑只读对象预览。模块只注册 `preview.component`，接收 `ObjectPreviewProps` 的对象引用、项目 ID 和宿主提供的 `AbortSignal`，在切换对象或卸载时停止自己的请求与持续资源。公共 `ObjectPreview` 负责按对象类型及业务类型解析注册、错误降级和详情导航；`ObjectPreviewPopover` 负责锚点边界、关闭和画布事件隔离。预览组件不得放置、拖拽、解绑、删除或写入对象。
+
 本目录是 JetLinks 前端 core 层的能力入口。本文只做分类导航；具体 Props、参数、返回值、状态和副作用以分类索引、源码导出和生产用法为准。
 
 对象展示扩展见 `types/object-presentation.ts`：业务模块通过 `objectPresentations` 提供关注字段、业务导航及可选记录组件。记录组件接收 `ObjectRecordPresentationProps`（已授权记录、来源对象、类型、列表/详情/原位展开模式，可选 expanded 状态），宿主维护查询、展开与导航；`record.itemHeight` 声明固定摘要行高，原位详情使用 VirtualScroll 的 expandedItem 插槽实测高度。组件不依赖本体模块，缺省展示由消费者提供。

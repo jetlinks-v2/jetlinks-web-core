@@ -36,6 +36,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[], busine
       directorySubtitle: unique(entry => entry.directorySubtitle ? [entry.directorySubtitle] : [], 'directorySubtitle'),
       directory: unique(entry => entry.directory ? [entry.directory] : [], 'directory'),
       detail: unique(entry => entry.detail ? [entry.detail] : [], 'detail'),
+      preview: unique(entry => entry.preview ? [entry.preview] : [], 'preview'),
       record: unique(entry => entry.record ? [entry.record] : [], 'record'),
       goals: unique(entry => entry.goals ? [entry.goals] : [], 'goals'),
       open: unique(entry => entry.open ? [entry.open] : [], 'open'),

@@ -49,8 +49,8 @@ defineExpose({ beforeLeave, refresh })
   <Alert v-if="error" type="warning" :message="error" show-icon>
     <template #action><Button size="small" @click="load">{{ t('retry') }}</Button></template>
   </Alert>
-  <Spin v-else-if="loading || bindings.length" :spinning="loading">
-    <EntityFormExtensions v-if="bindings.length" :key="id" ref="form"
+  <Spin v-else-if="bindings.length" :spinning="loading">
+    <EntityFormExtensions :key="id" ref="form"
       :point="`entity:${type}:information`" :context="{ subject: { type, id } }"
       :mode="canEdit ? 'update' : 'view'" :readonly="!canEdit" :show-actions="canEdit && !autoSave"
       :hide-single-section-title="hideSingleSectionTitle" :field-layout="fieldLayout"

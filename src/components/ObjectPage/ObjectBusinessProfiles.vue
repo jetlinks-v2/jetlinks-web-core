@@ -29,7 +29,7 @@ async function refresh() {
 defineExpose({ refresh, beforeLeave })
 </script>
 <template>
-  <a-spin v-if="loading || error || profiles.length || $slots.applications" :spinning="loading">
+  <a-spin v-if="error || profiles.length || $slots.applications" :spinning="loading">
     <a-alert v-if="error" type="warning" show-icon :message="refreshFailed ? t('refreshFailed') : error" :description="refreshFailed ? error : undefined">
       <template #action><a-button type="link" @click="refresh">{{ t('retry') }}</a-button></template>
     </a-alert>
