@@ -30,44 +30,98 @@ type RuntimePathEntry =
   | { type: 'root' }
   | { type: 'project'; code: string; storageKey: string }
   | { type: 'app'; id: string; storageKey: string }
+  | { type: 'module-app'; projectCode: string; appId: string; storageKey: string }
 
-/** 入口类型由路径确定。缺少应用 ID 时也不能把 app 当作项目编码。 */
+const stripBasePrefix = (pathname: string, basePath?: string) => {
+  const normalizedBase = normalizeBasePath(basePath)
+  if (normalizedBase === '/') return pathname
+  const baseNoTrailing = normalizedBase.slice(0, -1)
+  if (pathname === baseNoTrailing || pathname === normalizedBase) return '/'
+  if (pathname.startsWith(normalizedBase)) {
+    return `/${pathname.slice(normalizedBase.length)}`
+  }
+  return pathname
+}
+
+/**
+ * 入口类型由路径确定：
+ * - `/{projectCode}/` → 项目运行态（storageKey = projectCode）
+ * - `/app/{projectCode}/{appId}/` → 独立模块应用运行态（与项目共享 storageKey = projectCode）
+ * - `/app/{applicationId}/` → 历史两段式业务应用入口（独立 storageKey = applicationId）
+ * 缺少应用 ID 时也不能把 `app` 当作项目编码。
+ */
 export const parseRuntimePathEntry = (
   pathname = typeof window === 'undefined' ? '' : window.location.pathname,
+  basePath?: string,
 ): RuntimePathEntry => {
-  const [first, second] = pathname.replace(/^\/+/, '').split('/')
+  const stripped = stripBasePrefix(pathname, basePath)
+  const segments = stripped.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
+  if (segments.length > 1 && segments[segments.length - 1].toLowerCase() === 'index.html') {
+    segments.pop()
+  }
+  const [first, second, third] = segments
   const code = normalizeSegment(first)
   if (code === 'app') {
-    const id = normalizeSegment(second)
-    return id ? { type: 'app', id, storageKey: id } : { type: 'root' }
+    const secondSegment = normalizeSegment(second)
+    const thirdSegment = normalizeSegment(third)
+    if (secondSegment && thirdSegment) {
+      return {
+        type: 'module-app',
+        projectCode: secondSegment,
+        appId: thirdSegment,
+        storageKey: secondSegment,
+      }
+    }
+    return secondSegment ? { type: 'app', id: secondSegment, storageKey: secondSegment } : { type: 'root' }
   }
   return code && !reservedPaths.has(code)
     ? { type: 'project', code, storageKey: code }
     : { type: 'root' }
 }
 
-export const getProjectCodeFromPathname = (pathname?: string) => {
-  const entry = parseRuntimePathEntry(pathname)
-  return entry.type === 'project' ? entry.code : ''
+export const getProjectCodeFromPathname = (pathname?: string, basePath?: string) => {
+  const entry = parseRuntimePathEntry(pathname, basePath)
+  if (entry.type === 'project') return entry.code
+  if (entry.type === 'module-app') return entry.projectCode
+  return ''
 }
 
-export const getApplicationIdFromPathname = (pathname?: string) => {
-  const entry = parseRuntimePathEntry(pathname)
+export const getApplicationIdFromPathname = (pathname?: string, basePath?: string) => {
+  const entry = parseRuntimePathEntry(pathname, basePath)
   return entry.type === 'app' ? entry.id : ''
 }
 
+export const getModuleAppIdFromPathname = (pathname?: string, basePath?: string) => {
+  const entry = parseRuntimePathEntry(pathname, basePath)
+  return entry.type === 'module-app' ? entry.appId : ''
+}
+
 /** 兼容业务模块的存储键，不能直接作为租户域名使用。 */
-export const getProjectIdFromPathname = (pathname?: string) => {
-  const entry = parseRuntimePathEntry(pathname)
+export const getProjectIdFromPathname = (pathname?: string, basePath?: string) => {
+  const entry = parseRuntimePathEntry(pathname, basePath)
   return entry.type === 'root' ? '' : entry.storageKey
 }
 
 export const getProjectCodeFromLocation = () => getProjectCodeFromPathname()
 export const getApplicationIdFromLocation = () => getApplicationIdFromPathname()
+export const getModuleAppIdFromLocation = () => getModuleAppIdFromPathname()
 export const getProjectIdFromLocation = () => getProjectIdFromPathname()
 
 export const createApplicationPathRuntimeHref = (applicationId: string, path = '/') =>
   `/app/${encodeURIComponent(applicationId.trim())}/#${normalizeProjectHashPath(path)}`
+
+export const createModuleAppPathRuntimeHref = (
+  projectCode: string,
+  appId: string,
+  path = '/',
+  basePath = '/',
+) => {
+  const normalizedAppId = normalizeSegment(appId)
+  if (!normalizedAppId) return ''
+  const normalizedProjectCode = normalizeSegment(projectCode) || 'default'
+  const base = normalizeBasePath(basePath)
+  return `${base}app/${encodeURIComponent(normalizedProjectCode)}/${encodeURIComponent(normalizedAppId)}/#${normalizeProjectHashPath(path)}`
+}
 
 export const createProjectPathRuntimeHref = (projectCode: string, path = '/') => {
   const normalizedProjectCode = normalizeSegment(projectCode)

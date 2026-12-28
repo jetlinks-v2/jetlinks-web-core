@@ -28,6 +28,7 @@ export type MenuItem = {
     show?: boolean
   }
   owner?: string
+  appId?: string | null
 }
 
 export type MenuTreeNode = {
@@ -40,9 +41,18 @@ export type MenuFilter = (menus: MenuItem[]) => MenuItem[] | Promise<MenuItem[]>
 
 export const BASE_MENU_OWNER = 'iot'
 export const APP_MENU_OWNER = 'app'
+export const APP_MENU_GROUP_PREFIX = 'app:'
 
 export interface MenuOwnerGroup {
   owner: string
+  menus: MenuItem[]
+  count: number
+}
+
+export interface MenuInitTabGroup {
+  key: string
+  owner: string
+  appId?: string
   menus: MenuItem[]
   count: number
 }
@@ -51,6 +61,16 @@ export const normalizeMenuOwner = (owner?: string | null, defaultOwner = BASE_ME
   const normalized = typeof owner === 'string' ? owner.trim() : ''
   return normalized || defaultOwner
 }
+
+export const normalizeMenuAppId = (appId?: string | null): string => (
+  typeof appId === 'string' ? appId.trim() : ''
+)
+
+export const toAppMenuGroupKey = (appId: string): string => `${APP_MENU_GROUP_PREFIX}${appId}`
+
+export const parseAppMenuGroupKey = (key: string): string | undefined => (
+  key.startsWith(APP_MENU_GROUP_PREFIX) ? key.slice(APP_MENU_GROUP_PREFIX.length) || undefined : undefined
+)
 
 /** 统计菜单树中的叶子菜单数量，与初始化菜单摘要口径保持一致。 */
 export const countLeafMenus = (menus: MenuItem[]): number => (
@@ -99,6 +119,82 @@ export const resolveActiveMenuOwner = (
     : groups[0].owner
 }
 
+const resolveRootMenuAppId = (menu: MenuItem): string => {
+  const direct = normalizeMenuAppId(menu.appId)
+  if (direct) return direct
+  const childAppIds = new Set<string>()
+  const walk = (nodes?: MenuItem[]) => {
+    for (const node of nodes || []) {
+      const id = normalizeMenuAppId(node.appId)
+      if (id) childAppIds.add(id)
+      if (node.children?.length) walk(node.children)
+    }
+  }
+  walk(menu.children)
+  return childAppIds.size === 1 ? [...childAppIds][0] : ''
+}
+
+/**
+ * 与角色「权限分配」一致的多 Tab 分组：
+ * 1. 基础菜单（defaultOwner / iot）置顶；
+ * 2. owner === 'app' 且携带 appId 的菜单按 appId 各自独立一个 Tab（按前端声明的 orderedAppIds 排序，其余按字典序）；
+ * 3. 未携带 appId 的历史 owner === 'app' 菜单归入兜底「应用菜单（app）」Tab；
+ * 4. 其余自定义 owner 按出现顺序追加。
+ */
+export const groupMenusForInitTabs = (
+  menus: MenuItem[],
+  defaultOwner = BASE_MENU_OWNER,
+  orderedAppIds: string[] = [],
+): MenuInitTabGroup[] => {
+  const fallbackOwner = normalizeMenuOwner(defaultOwner, BASE_MENU_OWNER)
+  const buckets = new Map<string, { owner: string; appId?: string; menus: MenuItem[] }>()
+
+  for (const menu of menus) {
+    const owner = normalizeMenuOwner(menu.owner, fallbackOwner)
+    const appId = owner === APP_MENU_OWNER ? resolveRootMenuAppId(menu) : ''
+    const key = owner === APP_MENU_OWNER && appId ? toAppMenuGroupKey(appId) : owner
+    const bucket = buckets.get(key) || { owner, ...(appId ? { appId } : {}), menus: [] }
+    bucket.menus.push(menu)
+    buckets.set(key, bucket)
+  }
+
+  const baseKeys = Array.from(new Set([fallbackOwner, BASE_MENU_OWNER])).filter(key => buckets.has(key))
+  const orderedIndex = new Map(orderedAppIds.map((id, index) => [id, index]))
+  const appIdKeys = [...buckets.entries()]
+    .filter(([, bucket]) => bucket.owner === APP_MENU_OWNER && Boolean(bucket.appId))
+    .sort(([, left], [, right]) => {
+      const leftOrder = orderedIndex.get(left.appId!) ?? Number.MAX_SAFE_INTEGER
+      const rightOrder = orderedIndex.get(right.appId!) ?? Number.MAX_SAFE_INTEGER
+      if (leftOrder !== rightOrder) return leftOrder - rightOrder
+      return left.appId!.localeCompare(right.appId!)
+    })
+    .map(([key]) => key)
+  const ungroupedAppKeys = buckets.has(APP_MENU_OWNER) ? [APP_MENU_OWNER] : []
+  const knownKeys = new Set([...baseKeys, ...appIdKeys, ...ungroupedAppKeys])
+  const extraKeys = [...buckets.keys()].filter(key => !knownKeys.has(key))
+
+  return [...baseKeys, ...appIdKeys, ...ungroupedAppKeys, ...extraKeys].map(key => {
+    const bucket = buckets.get(key)!
+    return {
+      key,
+      owner: bucket.owner,
+      ...(bucket.appId ? { appId: bucket.appId } : {}),
+      menus: bucket.menus,
+      count: countLeafMenus(bucket.menus),
+    }
+  })
+}
+
+export const resolveActiveInitMenuTab = (
+  groups: MenuInitTabGroup[],
+  currentKey?: string,
+): string => {
+  if (!groups.length) return ''
+  return groups.some(group => group.key === currentKey)
+    ? currentKey!
+    : groups[0].key
+}
+
 const getLocaleCandidates = (locale: string): readonly string[] => {
   const normalized = String(locale || '').toLowerCase()
   if (normalized.startsWith('en')) return ['en', 'en_US', 'en-US']
@@ -127,16 +223,27 @@ export const resolveMenuDisplayName = (menu: MenuItem, locale: string): string =
   return menu.i18nName || menu.name || menu.code || ''
 }
 
-export const getMenuRowKey = (record: MenuItem, defaultOwner = BASE_MENU_OWNER): string => (
-  record.id || `${normalizeMenuOwner(record.owner, defaultOwner)}:${record.code || record.name || ''}`
-)
+export const getMenuRowKey = (record: MenuItem, defaultOwner = BASE_MENU_OWNER): string => {
+  if (record.id) return record.id
+  const owner = normalizeMenuOwner(record.owner, defaultOwner)
+  const appId = owner === APP_MENU_OWNER ? normalizeMenuAppId(record.appId) : ''
+  return `${owner}:${appId}:${record.code || record.name || ''}`
+}
 
-export const applyMenuDefaults = (data: MenuItem[], defaultOwner = BASE_MENU_OWNER) => {
+export const applyMenuDefaults = (
+  data: MenuItem[],
+  defaultOwner = BASE_MENU_OWNER,
+  inheritedAppId = '',
+) => {
   const fallbackOwner = normalizeMenuOwner(defaultOwner, BASE_MENU_OWNER)
   data.forEach((item) => {
     item.options = Object.assign({ show: true }, item?.options || {})
     item.owner = normalizeMenuOwner(item.owner, fallbackOwner)
-    if (item.children) applyMenuDefaults(item.children, item.owner)
+    const appId = item.owner === APP_MENU_OWNER
+      ? (normalizeMenuAppId(item.appId) || inheritedAppId)
+      : ''
+    if (appId) item.appId = appId
+    if (item.children) applyMenuDefaults(item.children, item.owner, appId)
   })
 }
 

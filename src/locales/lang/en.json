@@ -3292,6 +3292,10 @@
   "PlatformSettings.initHintWithoutData": "Review basic settings and menus, then submit together.",
   "InitMenu.owner.iot": "Base menus",
   "InitMenu.owner.app": "Application menus",
+  "SubscribedApps.fire-control": "Fire Safety",
+  "SubscribedApps.smart-park": "Smart Park",
+  "SubscribedApps.eldercare": "Smart Eldercare",
+  "SubscribedApps.property-base": "Property Management",
   "InitMenu.column.code": "Code",
   "InitMenu.column.name": "Name",
   "InitMenu.column.url": "Path",
@@ -3406,5 +3410,16 @@
   "components.DetailWorkspace.tabLoadFailed": "Failed to load this tab. Please retry.",
   "components.DetailWorkspace.retry": "Retry",
   "components.DetailWorkspace.backToList": "Back to list",
-  "components.DetailActionMenu.manage": "Manage"
+  "components.DetailActionMenu.manage": "Manage",
+  "components.AppProjectSwitcher.returnToWorkbench": "Back to Workbench",
+  "components.AppProjectSwitcher.otherModules": "Other subscribed modules",
+  "components.AppProjectSwitcher.current": "Current",
+  "components.AppProjectSwitcher.switchModule": "Switch project or module",
+  "components.AppProjectSwitcher.loadingModules": "Loading modules…",
+  "components.AppProjectSwitcher.loadFailed": "Failed to load modules",
+  "components.AppProjectSwitcher.retry": "Retry",
+  "components.AppProjectSwitcher.defaultProject": "Current Project",
+  "Error403.moduleUnavailable": "This module is not enabled for this project, or your account has no access.",
+  "Error403.backToWorkbench": "Back to Project Workbench",
+  "Error403.goToRoleManagement": "Role Management"
 }

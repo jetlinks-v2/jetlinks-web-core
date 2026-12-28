@@ -34,10 +34,13 @@ export type DefaultApplicationEntryStatus = 'skipped' | 'entered' | 'aborted' | 
 
 /** 登录和路由共用一次后台查询，页面立即按当前入口加载。名单返回后只更新仍生效的应用。 */
 export const initializeBusinessApplicationEntry = () => {
+  const entry = getApplicationRuntimeEntry()
+  if (entry.type === 'application' && entry.kind === 'module') return
+
   const applications = useBusinessApplicationStore()
   if (applications.initialized || applications.loading) return
 
-  const { applicationId } = getApplicationRuntimeEntry()
+  const { applicationId } = entry
   const initialToken = getToken() || undefined
   const system = useSystemStore()
   const menu = useMenuStore()

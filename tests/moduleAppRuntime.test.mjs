@@ -1,0 +1,527 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import { createPinia, setActivePinia } from 'pinia'
+import 'vue-router'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const source = name => path.join(root, 'src', name).replaceAll('\\', '/')
+
+const memoryStorage = () => {
+  const values = new Map()
+  return {
+    get length() { return values.size },
+    key: index => [...values.keys()][index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+    clear: () => values.clear(),
+  }
+}
+
+const browserLocation = url => new Proxy(Object.assign(new URL(url), {
+  assign: value => { globalThis.__moduleAppTest.assignedUrl = value },
+  reload: () => { globalThis.__moduleAppTest.reloaded = true },
+}), {
+  get: (target, key) => {
+    const value = Reflect.get(target, key, target)
+    return typeof value === 'function' ? value.bind(target) : value
+  },
+  set: (target, key, value) => Reflect.set(target, key, key === 'href' ? new URL(value, target).href : value, target),
+})
+
+const createHarness = async ({ environment = 'saas', runtimeScope = 'project', baseUrl = '/' } = {}) => {
+  const outputDir = await mkdtemp(path.join(root, 'node_modules', '.cache', 'module-app-runtime-'))
+  const fixtures = {
+    '@jetlinks-web/core': `
+      const state = () => globalThis.__moduleAppTest
+      const execute = async (method, url, data, config = {}) => {
+        const request = { ...config, method, url, headers: { ...config.headers } }
+        state().axios.requestOptions(request)
+        state().requests.push({ ...request, headers: { ...request.headers }, data })
+        if (url === '/business-application/me') {
+          state().businessApplicationCalls += 1
+          return { success: true, result: [] }
+        }
+        if (url === '/authorize/me') return { success: true, result: { dimensions: [] } }
+        if (url === '/menu/user-own/tree') {
+          return state().menuResponse || { success: true, result: state().menus }
+        }
+        return { success: true, result: {} }
+      }
+      export const request = {
+        get: (url, data, config) => execute('get', url, data, config),
+        post: (url, data, config) => execute('post', url, data, config),
+      }
+      export class Request {}
+      export const crateAxios = settings => { state().axios = settings }
+      export const getInstance = () => ({ defaults: {} })
+      export const ndJson = { create: settings => { state().ndjson = settings } }
+      export const wsClient = { setOptions() {}, initWebSocket() {}, connect() {} }
+    `,
+    '@jetlinks-web/constants': `export const BASE_API = '/api'; export const TOKEN_KEY = 'X-Access-Token'; export const TOKEN_KEY_URL = 'token';`,
+    '@jetlinks-web/utils': `
+      export const getToken = () => localStorage.getItem('X-Access-Token')
+      export const setToken = token => localStorage.setItem('X-Access-Token', token)
+      export const removeToken = () => localStorage.removeItem('X-Access-Token')
+      export const onlyMessage = (...args) => globalThis.__moduleAppTest.messages.push(args)
+      export const LocalStore = {
+        get: key => localStorage.getItem(key),
+        set: (key, value) => localStorage.setItem(key, value),
+        remove: key => localStorage.removeItem(key),
+      }
+    `,
+    '@jetlinks-web/hooks': `export const setParamsValue = () => {}`,
+    '@micro-zoe/micro-app': `export default { router: { setBaseAppRouter() {} }, setGlobalData() {} }`,
+    'ant-design-vue': `export const Modal = { warning() {} }; export const notification = { error() {} }; export const message = { success() {}, error() {}, warning() {}, info() {} }; export default {}`,
+    '@jetlinks-web-core/locales': `export default { global: { t: key => key, locale: { value: 'zh' } } }`,
+    '@jetlinks-web-core/utils': `
+      export * from '${source('utils/project-runtime.ts')}'
+      export * from '${source('utils/request-context.ts')}'
+      export * from '${source('utils/project-storage.ts')}'
+      export * from '${source('utils/application-scope.ts')}'
+      export * from '${source('utils/menu.ts')}'
+      export const modules = () => globalThis.__moduleAppTest.modulesMap || {}
+      export const routerFallback = () => {}
+      export const isAiClientToolSilentRequest = () => false
+      export const getPackageConfig = () => ({})
+    `,
+    '@jetlinks-web-core/utils/menuLocale': `
+      export const getMenuLocaleText = (item, field) => item[field]
+      export const retainMenuSourceLabels = (meta) => meta ?? {}
+      export const getMenuSourceTexts = () => new Set()
+    `,
+    '@jetlinks-web-core/utils/modules': `
+      export const modules = () => globalThis.__moduleAppTest.modulesMap || {}
+      export const getModulesMenu = () => []
+    `,
+    '@jetlinks-web-core/utils/module-registry': `export const moduleRegistry = { getPackageConfig: () => ({}) }`,
+    '@jetlinks-web-core/store/application': `export const useApplication = () => ({ appList: ['loaded'], findAppById() {}, init() {} })`,
+    '@jetlinks-web-core/store/user': `export const useUserStore = () => globalThis.__moduleAppTest.user`,
+    '@jetlinks-web-core/store/system': `export const useSystemStore = () => globalThis.__moduleAppTest.system`,
+    '@jetlinks-web-core/store': `
+      import { createPinia } from 'pinia'
+      export default createPinia()
+      export { useApplication } from '@jetlinks-web-core/store/application'
+      export { useUserStore } from '@jetlinks-web-core/store/user'
+      export { useSystemStore } from '@jetlinks-web-core/store/system'
+      export { useAuthStore } from '${source('store/auth.ts')}'
+      export { useBusinessApplicationStore } from '${source('store/businessApplication.ts')}'
+      export { useMenuStore } from '${source('store/menu.ts')}'
+      export { useOrganizationScopeStore } from '${source('store/organizationScope.ts')}'
+    `,
+    '@jetlinks-web-core/router/globModules': `
+      export const collectCoreRouteOverrides = () => []
+      export const getGlobModules = () => ({
+        controlRoom: async () => ({ default: { name: 'ControlRoom' } }),
+        'eldercare/Dashboard': async () => ({ default: { name: 'EldercareDashboard' } }),
+      })
+    `,
+    '@jetlinks-web-core/router/extraMenu': `export const getExtraRouters = () => ({})`,
+    'basic-routes': `
+      export { USER_CENTER_ROUTE, INIT_HOME, OAuth2, LOGIN_ROUTE } from '${source('router/basic.ts')}'
+      export const Forbidden = { path: '/403', name: 'Forbidden', component: {}, meta: { skipMenuFetch: true } }
+    `,
+    'vue-router': `export * from 'vue-router-real'; import { createMemoryHistory } from 'vue-router-real'; export const createWebHashHistory = createMemoryHistory;`,
+  }
+
+  globalThis.localStorage = memoryStorage()
+  localStorage.setItem('X-Access-Token', 'token-1')
+  globalThis.window = {
+    location: browserLocation('http://localhost:9200/xinghe-park/#/?appId=fire-control'),
+    sessionStorage: memoryStorage(),
+    history: { replaceState: (_s, _t, url) => { globalThis.__moduleAppTest.replacedUrl = url } },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  globalThis.sessionStorage = window.sessionStorage
+  globalThis.location = window.location
+  globalThis.document = { title: '' }
+  globalThis.__moduleAppTest = {
+    menus: [],
+    requests: [],
+    messages: [],
+    businessApplicationCalls: 0,
+    modulesMap: {},
+    user: { userInfo: { id: 'u1' }, isAdmin: true, isSubAccount: false, isCurrentSession: () => true, async resolvePlatformAdmin() { return false }, init() {}, async getUserInfo() {} },
+    system: { layout: { title: '星河智联产业园' }, isSessionInitializedFor: () => true, changeTitle(title) { document.title = title }, resetSessionInitialization() {} },
+  }
+
+  const built = await build({
+    stdin: {
+      contents: `
+        export { default as router } from '${source('router/index.ts')}'
+        export * as scope from '${source('utils/application-scope.ts')}'
+        export * as runtime from '${source('utils/project-runtime.ts')}'
+        export * as context from '${source('utils/request-context.ts')}'
+        export * as menuUtils from '${source('utils/menu.ts')}'
+        export * as startup from '${source('router/startup.ts')}'
+        export * as loginNavigation from '${source('router/login-navigation.ts')}'
+        export * as access from '${source('utils/application-access.ts')}'
+        export * as storage from '${source('utils/shared/storage.ts')}'
+        export * as subscribed from '${source('layout/runtime/subscribedModules.ts')}'
+        export { useMenuStore, buildOwnMenuQueryTerms } from '${source('store/menu.ts')}'
+        export { useOrganizationScopeStore } from '${source('store/organizationScope.ts')}'
+        export { useBasicLayoutVariant } from '${source('layout/hooks/useBasicLayoutVariant.ts')}'
+        export { initAxios } from '${source('package.ts')}'
+      `,
+      resolveDir: root,
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    define: {
+      ref: '__autoRef',
+      computed: '__autoComputed',
+      shallowRef: '__autoShallowRef',
+      'import.meta.env': JSON.stringify({
+        VITE_APP_ENVIRONMENT: environment,
+        VITE_APP_RUNTIME_SCOPE: runtimeScope,
+        VITE_APP_NAME: 'iot',
+        VITE_TOKEN_KEY: 'X-Access-Token',
+        BASE_URL: baseUrl,
+      }),
+    },
+    banner: { js: "import { ref as __autoRef, computed as __autoComputed, shallowRef as __autoShallowRef } from 'vue';" },
+    plugins: [{
+      name: 'module-app-boundaries',
+      setup(builder) {
+        builder.onResolve({ filter: /.*/ }, args => {
+          const importer = args.importer.replaceAll('\\', '/')
+          if (args.path === 'vue-router-real') return { path: 'vue-router', external: true }
+          if (args.path.endsWith('.vue')) return { path: args.path, namespace: 'fixture' }
+          let key = args.path
+          if (key.startsWith('@/')) key = `@jetlinks-web-core/${key.slice(2)}`
+          if (args.path === './menuLocale') key = '@jetlinks-web-core/utils/menuLocale'
+          if (args.path === '../utils/modules') key = '@jetlinks-web-core/utils/modules'
+          if (args.path === './application' && importer.includes('/store/')) key = '@jetlinks-web-core/store/application'
+          if (args.path === './globModules' && importer.endsWith('/router/index.ts')) key = '@jetlinks-web-core/router/globModules'
+          if (args.path === './basic' && importer.endsWith('/router/coreRoutes.ts')) key = 'basic-routes'
+          if (fixtures[key]) return { path: key, namespace: 'fixture' }
+          if (key === '@jetlinks-web-core/router') return { path: source('router/index.ts') }
+          if (key.startsWith('@jetlinks-web-core/')) return { path: source(`${key.slice('@jetlinks-web-core/'.length)}.ts`) }
+        })
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: fixtures[args.path] || 'export default {}', resolveDir: root }))
+      },
+    }],
+  })
+
+  const filePath = path.join(outputDir, 'bundle.mjs')
+  await writeFile(filePath, built.outputFiles[0].text)
+  const api = await import(pathToFileURL(filePath).href)
+  api.initAxios()
+  return {
+    api,
+    reset(url, overrides = {}) {
+      window.location = browserLocation(url)
+      window.sessionStorage.clear()
+      globalThis.sessionStorage = window.sessionStorage
+      globalThis.location = window.location
+      localStorage.clear()
+      localStorage.setItem('X-Access-Token', 'token-1')
+      globalThis.__moduleAppTest = {
+        menus: [],
+        requests: [],
+        messages: [],
+        businessApplicationCalls: 0,
+        modulesMap: {},
+        user: { userInfo: { id: 'u1' }, isAdmin: true, isSubAccount: false, isCurrentSession: () => true, async resolvePlatformAdmin() { return false }, init() {}, async getUserInfo() {} },
+        system: { layout: { title: '星河智联产业园' }, isSessionInitializedFor: () => true, changeTitle(title) { document.title = title }, resetSessionInitialization() {} },
+        ...overrides,
+      }
+      api.initAxios()
+      api.startup.resetRouteStartupState()
+      api.subscribed.resetSubscribedAppMetaCache()
+      setActivePinia(createPinia())
+    },
+    async cleanup() {
+      if (existsSync(outputDir)) await rm(outputDir, { recursive: true, force: true })
+    },
+  }
+}
+
+test('SaaS module app /app/{projectCode}/{appId} shares project token, resists query overwrite, echoes on F5 refresh, and omits business_application header', async t => {
+  const harness = await createHarness({ environment: 'saas', runtimeScope: 'project' })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+
+  reset('http://localhost:9200/app/xinghe-park/fire-control/#/', {
+    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'app', appId: 'fire-control' }],
+  })
+  localStorage.setItem('project_xinghe-park', JSON.stringify({ token: 'project-token', domain: 'xinghe-park', projectName: '星河智联产业园' }))
+
+  const entry = api.runtime.getApplicationRuntimeEntry()
+  assert.deepEqual(entry, { type: 'application', applicationId: 'fire-control', kind: 'module' })
+  assert.equal(api.runtime.isModuleApplicationRuntime(), true)
+  assert.equal(api.runtime.getProjectCodeFromLocation(), 'xinghe-park')
+  assert.equal(api.runtime.getProjectIdFromLocation(), 'xinghe-park')
+  assert.equal(api.runtime.getApplicationIdFromLocation(), '')
+  assert.equal(api.useBasicLayoutVariant().value, 'application')
+  assert.equal(api.runtime.createModuleAppRuntimeHref('fire-control'), '/app/xinghe-park/fire-control/#/')
+  assert.equal(api.runtime.createCurrentRuntimeHref('/controlRoom'), '/app/xinghe-park/fire-control/#/controlRoom')
+
+  // Token sharing: /app/{projectCode}/{appId}/ reads & writes the exact same localStorage['project_{projectCode}'] token as /{projectCode}/#/workbench
+  assert.equal(api.storage.getToken(), 'project-token')
+  api.storage.setToken('refreshed-shared-token')
+  assert.equal(JSON.parse(localStorage.getItem('project_xinghe-park')).token, 'refreshed-shared-token')
+  assert.equal(api.storage.getToken(), 'refreshed-shared-token')
+
+  // Tab isolation: project workbench tab stays project while module tab stays module app (no sessionStorage needed)
+  assert.deepEqual(
+    api.scope.resolveApplicationRuntimeEntry(true, undefined, false, new URL('http://localhost:9200/xinghe-park/#/workbench'), memoryStorage()),
+    { type: 'project' },
+  )
+  assert.deepEqual(
+    api.scope.resolveApplicationRuntimeEntry(true, undefined, false, new URL('http://localhost:9200/app/xinghe-park/fire-control/#/controlRoom'), memoryStorage()),
+    { type: 'application', applicationId: 'fire-control', kind: 'module' },
+  )
+
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.path, '/controlRoom')
+  assert.equal(api.router.currentRoute.value.name, 'controlRoom')
+  assert.equal(api.router.currentRoute.value.meta.isApp, false)
+  // URL hash query stays clean (no ?appId= polluting search queries)
+  assert.equal(api.router.currentRoute.value.query.appId, undefined)
+
+  // Query overwrite immunity: ConditionFilter / ProSearch replacing route.query NEVER drops module app identity
+  await api.router.replace({ path: '/controlRoom', query: { keyword: 'smoke', page: '2' } })
+  assert.deepEqual(api.router.currentRoute.value.query, { keyword: 'smoke', page: '2' })
+  assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
+  await api.router.replace({ path: '/controlRoom', query: {} })
+  assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
+
+  const matchedLeaf = api.router.resolve('/controlRoom').matched.at(-1)
+  const resolvedComponent = typeof matchedLeaf.components.default === 'function'
+    ? (await matchedLeaf.components.default()).default
+    : matchedLeaf.components.default
+  assert.equal(resolvedComponent.name, 'ControlRoom')
+
+  // Legacy third-party iframe menus (owner !== 'app' with appId) preserve /${appId}${url} and isApp=true
+  const externalRoute = api.menuUtils.handleRoute({
+    code: 'ext-page',
+    name: '外部页面',
+    url: '/report',
+    owner: 'iot',
+    appId: 'third-party-1',
+  })
+  assert.equal(externalRoute.path, '/third-party-1/report')
+  assert.equal(externalRoute.meta.isApp, true)
+
+  // Must never call legacy /business-application/me
+  assert.equal(globalThis.__moduleAppTest.businessApplicationCalls, 0)
+
+  // Menu query strictly filters owner='app' + appId='fire-control' and sends no X-Asset-Scope: business_application header
+  const menuReq = globalThis.__moduleAppTest.requests.find(item => item.url === '/menu/user-own/tree')
+  assert.ok(menuReq)
+  assert.deepEqual(menuReq.data.terms, [
+    { column: 'owner', value: 'app' },
+    { column: 'appId', value: 'fire-control' },
+  ])
+  assert.equal(menuReq.headers['X-Asset-Scope'], undefined)
+  assert.equal(menuReq.headers['X-Tenant-Domain'], 'xinghe-park')
+  assert.equal(menuReq.headers['X-Access-Token'], 'refreshed-shared-token')
+
+  // Business API requests carry tenant domain and optional org scope, never business_application scope
+  const bizHeaders = api.context.getRequestHeaders()
+  assert.equal(bizHeaders['X-Asset-Scope'], undefined)
+  assert.equal(bizHeaders['X-Tenant-Domain'], 'xinghe-park')
+
+  const orgStore = api.useOrganizationScopeStore()
+  orgStore.setOrganization('org-east')
+  const axiosReq = globalThis.__moduleAppTest.axios.requestOptions({ url: '/fire/alarm/_query' })
+  assert.equal(axiosReq.headers['X-Asset-Scope'], 'org:org-east')
+  assert.equal(axiosReq.headers['X-Tenant-Domain'], 'xinghe-park')
+
+  // F5 refresh echo on deep route /app/xinghe-park/fire-control/#/controlRoom?q=1 with fresh sessionStorage & Pinia
+  reset('http://localhost:9200/app/xinghe-park/fire-control/#/controlRoom?q=1', {
+    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'app', appId: 'fire-control' }],
+  })
+  localStorage.setItem('project_xinghe-park', JSON.stringify({ token: 'refreshed-shared-token', domain: 'xinghe-park', projectName: '星河智联产业园' }))
+  await api.router.push('/controlRoom?q=1')
+  assert.equal(api.router.currentRoute.value.path, '/controlRoom')
+  assert.equal(api.router.currentRoute.value.query.q, '1')
+  assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
+})
+
+test('private deployment uses /app/default/{appId}/#/ (with optional basePath) and rejects unauthorized appId with 403', async t => {
+  const harness = await createHarness({ environment: '', runtimeScope: 'auto', baseUrl: '/iot/' })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+
+  reset('http://localhost:9200/iot/app/default/unknown-module/#/', { menus: [] })
+  assert.equal(api.runtime.isProjectRuntime(), true)
+  assert.equal(api.runtime.getLegacyApplicationPathCode(), '')
+  assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), {
+    type: 'application',
+    applicationId: 'unknown-module',
+    kind: 'module',
+  })
+  assert.equal(api.runtime.createModuleAppRuntimeHref('eldercare'), '/iot/app/default/eldercare/#/')
+
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.path, '/403')
+  assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
+  assert.equal(api.useMenuStore().hasNoAccessibleMenu, true)
+  assert.equal(globalThis.__moduleAppTest.businessApplicationCalls, 0)
+
+  const menuReq = globalThis.__moduleAppTest.requests.find(item => item.url === '/menu/user-own/tree')
+  assert.deepEqual(menuReq.data.terms, [
+    { column: 'owner', value: 'app' },
+    { column: 'appId', value: 'unknown-module' },
+  ])
+  assert.equal(menuReq.headers['X-Asset-Scope'], undefined)
+})
+
+test('subscribedModules collects static metadata, filters authorized appIds by accessible leaf menus, extracts fallback names, and formats document title', async t => {
+  const harness = await createHarness({ environment: 'saas', runtimeScope: 'project' })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+
+  reset('http://localhost:9200/xinghe-park/#/workbench', {
+    modulesMap: {
+      'm-park': {
+        name: 'jetlinks-smart-park-ui',
+        default: {
+          priority: -100,
+          getSubscribedAppMeta: () => ({
+            appId: 'smart-park',
+            nameKey: 'smartPark.app.name',
+            descKey: 'smartPark.app.desc',
+            fallbackName: '智慧园区',
+            accent: 'info',
+            sortIndex: 20,
+          }),
+        },
+      },
+      'm-fire': {
+        name: 'fire-control-saas-ui',
+        default: {
+          priority: 10,
+          getSubscribedAppMeta: () => ({
+            appId: 'fire-control',
+            nameKey: 'fireControl.app.name',
+            fallbackName: '智慧消防',
+            accent: 'danger',
+            sortIndex: 10,
+          }),
+        },
+      },
+      'm-fire-low': {
+        name: 'fire-low-duplicate',
+        default: {
+          priority: -50,
+          getSubscribedAppMeta: () => ({
+            appId: 'fire-control',
+            nameKey: 'duplicate.should.lose',
+            sortIndex: 1,
+          }),
+        },
+      },
+    },
+  })
+
+  const metas = api.subscribed.listSubscribedAppMetas()
+  assert.deepEqual(metas.map(item => item.meta.appId), ['fire-control', 'smart-park'])
+  assert.equal(metas[0].moduleName, 'fire-control-saas-ui')
+  assert.equal(api.subscribed.getSubscribedAppMeta('smart-park')?.meta.accent, 'info')
+
+  const menuTree = [
+    { code: 'fire-root', name: '消防总览', owner: 'app', appId: 'fire-control', children: [{ code: 'controlRoom', url: '/controlRoom', owner: 'app', appId: 'fire-control' }] },
+    { code: 'empty-group', name: '空分组', owner: 'app', appId: 'smart-park', children: [{ code: 'hidden-leaf', url: '/hidden', owner: 'app', appId: 'smart-park', options: { show: false } }] },
+    { code: 'eldercare-iot', name: '算法映射', url: '/resources/eldercare', owner: 'iot' },
+    { code: 'eldercare-leaf', name: '养老看板', url: '/eldercare/dashboard', owner: 'app', appId: 'eldercare' },
+    { code: 'missing-appid', name: '孤立应用', url: '/orphan', owner: 'app' },
+  ]
+  const authorized = api.subscribed.collectAuthorizedModuleAppIds(menuTree)
+  assert.deepEqual([...authorized].sort(), ['eldercare', 'fire-control'])
+  const fallbackNames = api.subscribed.collectModuleFallbackNames(menuTree)
+  assert.equal(fallbackNames.get('eldercare'), '养老看板')
+  assert.equal(fallbackNames.get('fire-control'), '消防总览')
+  assert.equal(api.subscribed.formatModuleDocumentTitle('智慧消防', '星河智联产业园'), '智慧消防 - 星河智联产业园')
+  assert.equal(api.subscribed.formatModuleDocumentTitle('智慧消防', ''), '智慧消防')
+})
+
+test('real hasProjectMenuAccess, cold-start SSO entry on /app/{projectCode}/{appId}, and active logout to project login work cleanly', async t => {
+  const harness = await createHarness({ environment: 'saas', runtimeScope: 'project' })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+
+  // 1) Module app mode: real hasProjectMenuAccess probes owner='iot' without X-Asset-Scope
+  reset('http://localhost:9200/app/xinghe-park/fire-control/#/403', {
+    menus: [
+      {
+        id: 'sys',
+        code: 'system',
+        owner: 'iot',
+        children: [{ id: 'role', code: 'system/Role', owner: 'iot', url: '/system/Role' }],
+      },
+    ],
+  })
+  localStorage.setItem('project_xinghe-park', JSON.stringify({ token: 'project-token', domain: 'xinghe-park', projectName: '星河智联产业园' }))
+  assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
+
+  const menuStore = api.useMenuStore()
+  const allowed = await menuStore.hasProjectMenuAccess('system/Role')
+  assert.equal(allowed, true)
+  const denied = await menuStore.hasProjectMenuAccess('system/NonExistent')
+  assert.equal(denied, false)
+
+  const iotProbe = globalThis.__moduleAppTest.requests.find(
+    req => req.url === '/menu/user-own/tree' && req.data?.terms?.some(term => term.column === 'owner' && term.value === 'iot'),
+  )
+  assert.ok(iotProbe)
+  assert.equal(iotProbe.headers['X-Asset-Scope'], undefined)
+
+  // 2) menu.requestMenus with moduleAppId sends owner='app' + appId and omits X-Asset-Scope
+  globalThis.__moduleAppTest.requests = []
+  await menuStore.requestMenus(true, false, undefined, 'fire-control')
+  const notifMenuReq = globalThis.__moduleAppTest.requests.find(req => req.url === '/menu/user-own/tree')
+  assert.ok(notifMenuReq)
+  assert.deepEqual(notifMenuReq.data.terms, [
+    { column: 'owner', value: 'app' },
+    { column: 'appId', value: 'fire-control' },
+  ])
+  assert.equal(notifMenuReq.headers['X-Asset-Scope'], undefined)
+
+  // 3) Cold-start SSO entry on /app/{projectCode}/{appId}/#/?token=...&pCode=... writes shared project token and strips token from URL
+  let ssoReplaced = ''
+  localStorage.clear()
+  const consumedSso = api.access.consumeProjectApplicationEntry(
+    { href: 'http://localhost:9200/app/xinghe-park/fire-control/#/?token=sso-tok&pCode=xinghe-park&pName=%E6%98%9F%E6%B2%B3' },
+    { state: null, replaceState(_s, _t, url) { ssoReplaced = String(url) } },
+  )
+  assert.equal(consumedSso?.token, 'sso-tok')
+  assert.equal(JSON.parse(localStorage.getItem('project_xinghe-park')).token, 'sso-tok')
+  assert.equal(ssoReplaced.includes('token='), false)
+  assert.equal(ssoReplaced.startsWith('/app/xinghe-park/fire-control/#/'), true)
+
+  // 4) Active logout from /app/xinghe-park/fire-control/ redirects to /xinghe-park/#/login?reason=logout (exiting module app shell)
+  const logoutHref = api.loginNavigation.createLoginNavigationHref({
+    currentPath: '/controlRoom',
+    isProjectRuntime: true,
+    location: { origin: 'http://localhost:9200', pathname: '/app/xinghe-park/fire-control/', hash: '#/controlRoom' },
+    loginPath: '/login',
+    reason: 'logout',
+    runtimeConfig: { scope: 'auto', projectCode: 'xinghe-park', basePath: '/', fixedProject: false, projectStorageEnabled: true },
+    origin: null,
+  })
+  assert.equal(logoutHref, 'http://localhost:9200/xinghe-park/#/login?reason=logout')
+
+  // 5) Session-expired (401) keeps /app/xinghe-park/fire-control/#/login?redirect=... so re-login returns to the module page
+  const expiredHref = api.loginNavigation.createLoginNavigationHref({
+    currentPath: '/controlRoom',
+    isProjectRuntime: true,
+    location: { origin: 'http://localhost:9200', pathname: '/app/xinghe-park/fire-control/', hash: '#/controlRoom' },
+    loginPath: '/login',
+    reason: 'session-expired',
+    runtimeConfig: { scope: 'auto', projectCode: 'xinghe-park', basePath: '/', fixedProject: false, projectStorageEnabled: true },
+    origin: null,
+  })
+  assert.equal(expiredHref, 'http://localhost:9200/app/xinghe-park/fire-control/#/login?redirect=%2FcontrolRoom')
+})

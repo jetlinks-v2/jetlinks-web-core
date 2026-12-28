@@ -194,7 +194,7 @@ test('successful bootstrap completes business initialization and application dis
   const startup = e.startup();
   await startup.bootstrapSession();
   assert.deepEqual(e.application.appList.map(app => app.id), ['provider']);
-  assert.deepEqual(e.runtime().getApplicationRuntimeEntry(), { type: 'application', applicationId: 'application-42' });
+  assert.deepEqual(e.runtime().getApplicationRuntimeEntry(), { type: 'application', applicationId: 'application-42', kind: 'business' });
   assert.equal(e.businessApplication.initialized, true);
   assert.equal(e.system.layout.title, 'Application 42');
   assert.deepEqual(e.calls.titleChanges, ['Application 42']);
@@ -224,7 +224,7 @@ test('confirmed application denial still prevents loading its menus', async t =>
   e.state.initializeBusiness = async () => { throw entryFailure; };
   const startup = e.startup();
   await startup.bootstrapSession();
-  assert.deepEqual(e.runtime().getApplicationRuntimeEntry(), { type: 'application', applicationId: 'application-42' });
+  assert.deepEqual(e.runtime().getApplicationRuntimeEntry(), { type: 'application', applicationId: 'application-42', kind: 'business' });
   assert.equal(e.businessApplication.initialized, false);
   assert.equal(e.businessApplication.currentApplication, undefined);
   assert.equal(e.calls.businessInitializations, 1);

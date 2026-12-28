@@ -3292,6 +3292,10 @@
   "PlatformSettings.initHintWithoutData": "依次完成基础配置和菜单，最后统一提交。",
   "InitMenu.owner.iot": "基础菜单",
   "InitMenu.owner.app": "应用菜单",
+  "SubscribedApps.fire-control": "智慧消防",
+  "SubscribedApps.smart-park": "智慧园区",
+  "SubscribedApps.eldercare": "智慧养老",
+  "SubscribedApps.property-base": "智慧物业",
   "InitMenu.column.code": "编码",
   "InitMenu.column.name": "名称",
   "InitMenu.column.url": "路径",
@@ -3408,5 +3412,16 @@
   "components.DetailWorkspace.tabLoadFailed": "该页签加载失败，请重试",
   "components.DetailWorkspace.retry": "重新加载",
   "components.DetailWorkspace.backToList": "返回列表",
-  "components.DetailActionMenu.manage": "管理"
+  "components.DetailActionMenu.manage": "管理",
+  "components.AppProjectSwitcher.returnToWorkbench": "返回项目工作台",
+  "components.AppProjectSwitcher.otherModules": "已订阅的其他模块",
+  "components.AppProjectSwitcher.current": "当前",
+  "components.AppProjectSwitcher.switchModule": "切换项目或模块",
+  "components.AppProjectSwitcher.loadingModules": "正在加载模块…",
+  "components.AppProjectSwitcher.loadFailed": "模块列表加载失败",
+  "components.AppProjectSwitcher.retry": "重试",
+  "components.AppProjectSwitcher.defaultProject": "当前项目",
+  "Error403.moduleUnavailable": "当前项目未开通该模块，或您的账号暂无访问权限。",
+  "Error403.backToWorkbench": "返回项目工作台",
+  "Error403.goToRoleManagement": "前往角色管理"
 }

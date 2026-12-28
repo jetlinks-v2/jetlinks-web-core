@@ -5,7 +5,12 @@ import { edgeDefaultUrl, isSubApp } from './consts'
 import { getProjectCodeFromPathname, getProjectIdFromLocation } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled, type ProjectStorageInfo } from './project-storage'
 import { getApplicationRuntimeEntry } from './project-runtime'
-import { APPLICATION_SCOPE_HEADER, applyApplicationScopeHeaders, type MenuApplicationScope } from './application-scope'
+import {
+  APPLICATION_SCOPE_HEADER,
+  applyApplicationScopeHeaders,
+  getBusinessApplicationScopeId,
+  type MenuApplicationScope,
+} from './application-scope'
 
 const TENANT_DOMAIN_KEY = 'X-Tenant-Domain'
 const VERIFY_CACHE_KEY = 'jetlinks_verify_cache'
@@ -18,7 +23,7 @@ export const getRequestTenantDomain = (tenantDomain?: false): string | undefined
   const storedDomain = code ? getProjectStorage(code)?.domain : undefined
   const domain = typeof storedDomain === 'string' ? storedDomain.trim() : ''
   const entry = getApplicationRuntimeEntry()
-  if (entry.type === 'application') {
+  if (entry.type === 'application' && entry.kind !== 'module') {
     return domain && domain !== entry.applicationId ? domain : undefined
   }
 
@@ -138,7 +143,7 @@ export const getRequestHeaders = (options: RequestTarget & {
   applyApplicationScopeHeaders(
     headers,
     options.applicationScope,
-    getApplicationRuntimeEntry().applicationId,
+    getBusinessApplicationScopeId(getApplicationRuntimeEntry()),
     options.projectContext,
     options.orgScope,
   )

@@ -301,6 +301,13 @@ test('init-home Menu groups preview tabs by owner, handles load failure/retry, a
     '@jetlinks-web-core/store': { useApplication: () => ({ appList: [] }) },
     '@jetlinks-web-core/api/comm': { saveAgentList: async list => { agentCalls.push(list); return { success: true } } },
     '@jetlinks-web-core/utils/agent-page-points': { getAgentPagePointDeclarations: () => [{ clientId: 'pt-1' }] },
+    '@jetlinks-web-core/layout/runtime/subscribedModules': {
+      listSubscribedAppMetas: () => [
+        { meta: { appId: 'fire-control' } },
+        { meta: { appId: 'smart-park' } },
+      ],
+      resolveModuleAppDisplayName: (appId, t) => t(`SubscribedApps.${appId}`),
+    },
     '@jetlinks-web-core/assets/init-home': { Menu: '/menu.png' },
     './utils': menuUtils,
   })
@@ -429,6 +436,10 @@ test('init-home Menu hides empty owner groups when only base menus match and sho
     '@jetlinks-web-core/store': { useApplication: () => ({ appList: [] }) },
     '@jetlinks-web-core/api/comm': { saveAgentList: async () => ({ success: true }) },
     '@jetlinks-web-core/utils/agent-page-points': { getAgentPagePointDeclarations: () => [] },
+    '@jetlinks-web-core/layout/runtime/subscribedModules': {
+      listSubscribedAppMetas: () => [],
+      resolveModuleAppDisplayName: appId => appId,
+    },
     '@jetlinks-web-core/assets/init-home': { Menu: '/menu.png' },
     './utils': menuUtils,
   })
@@ -459,4 +470,148 @@ test('init-home Menu hides empty owner groups when only base menus match and sho
   const noMenus = await mountWithPermissions([])
   assert.equal(findNodes(noMenus, node => node.type === 'stub-tab-pane').length, 0)
   assert.equal(findNodes(noMenus, node => node.type === 'stub-empty').length, 1)
+})
+
+test('groupMenusForInitTabs and mergeTrees isolate app modules by appId, render localized multi-tabs, and submit unified owner=app payload', async t => {
+  const dataIndex = loadTs('views/init-home/data/index.ts', {
+    './baseMenu': { default: [] },
+    '@jetlinks-web-core/utils/modules': { getModulesMenu: () => [] },
+    '../Menu/utils': menuUtils,
+  })
+
+  // mergeTrees must NOT collide menus that share the same code across different appIds
+  const merged = dataIndex.mergeTrees(
+    [{ id: 'fire-wb', code: 'workbench', name: '消防工作台', owner: 'app', appId: 'fire-control', children: [{ id: 'fire-wb-1', code: 'overview', name: '消防概览', owner: 'app' }] }],
+    [{ id: 'park-wb', code: 'workbench', name: '园区工作台', owner: 'app', appId: 'smart-park', children: [{ id: 'park-wb-1', code: 'overview', name: '园区概览', owner: 'app' }] }],
+    'iot',
+  )
+  assert.equal(merged.length, 2)
+  assert.deepEqual(merged.map(item => [item.appId, item.children?.[0]?.appId]), [
+    ['fire-control', 'fire-control'],
+    ['smart-park', 'smart-park'],
+  ])
+
+  const tabGroups = menuUtils.groupMenusForInitTabs(
+    [
+      { id: 'p-1', code: 'prop', owner: 'app', appId: 'property-base' },
+      { id: 'u-1', code: 'legacy-app', owner: 'app' },
+      { id: 'f-1', code: 'fire', owner: 'app', appId: 'fire-control', children: [{ id: 'f-1a', code: 'a', owner: 'app', appId: 'fire-control' }, { id: 'f-1b', code: 'b', owner: 'app', appId: 'fire-control' }] },
+      { id: 'i-1', code: 'device', owner: 'iot' },
+      { id: 's-1', code: 'park', owner: 'app', appId: 'smart-park' },
+    ],
+    'iot',
+    ['fire-control', 'smart-park', 'eldercare', 'property-base'],
+  )
+  assert.deepEqual(
+    tabGroups.map(g => [g.key, g.appId || null, g.count]),
+    [
+      ['iot', null, 1],
+      ['app:fire-control', 'fire-control', 2],
+      ['app:smart-park', 'smart-park', 1],
+      ['app:property-base', 'property-base', 1],
+      ['app', null, 1],
+    ],
+  )
+
+  // Verify core trilingual SubscribedApps.* keys exist for all 4 modules
+  for (const lang of ['zh', 'en', 'ja']) {
+    const messages = JSON.parse(readFileSync(resolve(root, `locales/lang/${lang}.json`), 'utf8'))
+    for (const appId of ['fire-control', 'smart-park', 'eldercare', 'property-base']) {
+      assert.ok(messages[`SubscribedApps.${appId}`], `Missing SubscribedApps.${appId} in ${lang}.json`)
+    }
+  }
+
+  // Mount Menu/index.vue with multiple appId modules + legacy app + iot
+  const zhMessages = JSON.parse(readFileSync(resolve(root, 'locales/lang/zh.json'), 'utf8'))
+  const enMessages = JSON.parse(readFileSync(resolve(root, 'locales/lang/en.json'), 'utf8'))
+  const localeRef = vue.ref('zh')
+  const updateCalls = []
+  const MenuView = loadSfc('views/init-home/Menu/index.vue', {
+    'vue-i18n': {
+      useI18n: () => ({
+        locale: localeRef,
+        t: key => (localeRef.value === 'en' ? enMessages[key] : zhMessages[key]) || key,
+        te: key => Boolean((localeRef.value === 'en' ? enMessages : zhMessages)[key]),
+      }),
+    },
+    '../data/baseMenu': { ACCESS_AI_AGENT_CODE_DATA: { id: 'ai', permissions: [] }, USER_CENTER_MENU_DATA: { id: 'uc', code: 'account-center', owner: 'iot', buttons: [] } },
+    '../data': {
+      __esModule: true,
+      default: async () => [
+        { id: 'iot-1', code: 'device', name: '设备管理', owner: 'iot', showPage: ['device'] },
+        { id: 'park-1', code: 'park/home', name: '园区首页', owner: 'app', appId: 'smart-park', showPage: ['park'] },
+        { id: 'fire-1', code: 'fire/home', name: '消防首页', owner: 'app', appId: 'fire-control', showPage: ['fire'], children: [{ id: 'fire-1a', code: 'fire/a', name: '消控室', owner: 'app', showPage: ['fire'] }] },
+      ],
+      mergeTrees: dataIndex.mergeTrees,
+      handleMenuOptions: value => value,
+    },
+    '@jetlinks-web-core/api/initHome': {
+      updateMenus: async (menus, owner) => { updateCalls.push({ owner, menus: JSON.parse(JSON.stringify(menus)) }); return { success: true } },
+      systemVersion: async () => ({ success: true, result: { edition: 'enterprise' } }),
+      queryModule: async () => ({ success: true, result: [] }),
+      getSystemPermission: async () => ({ success: true, result: ['device', 'park', 'fire'].map(id => JSON.stringify({ id })) }),
+    },
+    '@jetlinks-web-core/utils/consts': { OpenMicroApp: false, OWNER_KEY: 'iot' },
+    '@jetlinks-web/constants': { BASE_API: '/api' },
+    '@jetlinks-web-core/store': { useApplication: () => ({ appList: [] }) },
+    '@jetlinks-web-core/api/comm': { saveAgentList: async () => ({ success: true }) },
+    '@jetlinks-web-core/utils/agent-page-points': { getAgentPagePointDeclarations: () => [] },
+    '@jetlinks-web-core/layout/runtime/subscribedModules': {
+      listSubscribedAppMetas: () => [{ meta: { appId: 'fire-control' } }, { meta: { appId: 'smart-park' } }],
+      resolveModuleAppDisplayName: (appId, tFn, teFn) => (teFn?.(`SubscribedApps.${appId}`) ? tFn(`SubscribedApps.${appId}`) : appId),
+    },
+    '@jetlinks-web-core/assets/init-home': { Menu: '/menu.png' },
+    './utils': menuUtils,
+  })
+
+  const { renderer, createRoot } = createTreeRenderer()
+  const container = createRoot()
+  let exposed
+  const Host = vue.defineComponent({
+    setup() {
+      const refComp = vue.ref()
+      vue.watch(refComp, value => { exposed = value })
+      return () => vue.h(MenuView, { ref: refComp })
+    },
+  })
+  const app = renderer.createApp(Host)
+  app.component('a-alert', vue.defineComponent({ setup() { return () => vue.h('stub-alert') } }))
+  app.component('a-button', vue.defineComponent({ setup(_, { slots }) { return () => vue.h('stub-button', {}, slots.default?.()) } }))
+  app.component('a-spin', vue.defineComponent({ setup(_, { slots }) { return () => vue.h('stub-spin', {}, slots.default?.()) } }))
+  app.component('a-tabs', vue.defineComponent({
+    props: { activeKey: String },
+    emits: ['update:activeKey'],
+    setup(props, { emit, slots }) {
+      return () => vue.h('stub-tabs', { activeKey: props.activeKey, onChange: key => emit('update:activeKey', key) }, slots.default?.())
+    },
+  }))
+  app.component('a-tab-pane', vue.defineComponent({ setup(_, { slots }) { return () => vue.h('stub-tab-pane', {}, slots.tab?.()) } }))
+  app.component('a-table', vue.defineComponent({ props: { dataSource: Array }, setup(props) { return () => vue.h('stub-table', { dataSource: props.dataSource }) } }))
+  app.component('CloudEmpty', vue.defineComponent({ setup() { return () => vue.h('stub-empty') } }))
+  app.mount(container)
+  t.after(() => app.unmount())
+  await tick()
+
+  let panes = findNodes(container, node => node.type === 'stub-tab-pane')
+  assert.deepEqual(panes.map(collectText), ['基础菜单1', '智慧消防1', '智慧园区1'])
+
+  // Switching locale updates tab names dynamically
+  localeRef.value = 'en'
+  await tick()
+  panes = findNodes(container, node => node.type === 'stub-tab-pane')
+  assert.deepEqual(panes.map(collectText), ['Base menus1', 'Fire Safety1', 'Smart Park1'])
+
+  // Switching tab shows only that module's menus
+  const [tabs] = findNodes(container, node => node.type === 'stub-tabs')
+  tabs.props.onChange('app:fire-control')
+  await tick()
+  const [table] = findNodes(container, node => node.type === 'stub-table')
+  assert.deepEqual(table.props.dataSource.map(item => item.id), ['fire-1'])
+
+  // Submitting sends ONE owner='app' payload containing both modules with inherited appIds intact
+  assert.equal(await exposed.updateMenu(), true)
+  const appCall = updateCalls.find(call => call.owner === 'app')
+  assert.ok(appCall)
+  assert.deepEqual(appCall.menus.map(m => [m.id, m.appId]), [['park-1', 'smart-park'], ['fire-1', 'fire-control']])
+  assert.equal(appCall.menus[1].children[0].appId, 'fire-control')
 })

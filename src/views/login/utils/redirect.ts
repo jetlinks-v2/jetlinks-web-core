@@ -275,10 +275,11 @@ export const resolveLoginWriteTargets = (username?: string): LoginWriteTargets =
     || (typeof getProjectCodeFromPathname === 'function' ? getProjectCodeFromPathname() : '')
   const storageEnabled = isProjectStorageEnabled()
   const candidateProjectCode = storageEnabled ? resolveCandidateProjectCode(username) : ''
-  const switchProject = Boolean(entry.type !== 'application' && candidateProjectCode && candidateProjectCode !== currentProjectCode)
+  const isLegacyBusinessApp = entry.type === 'application' && entry.kind !== 'module'
+  const switchProject = Boolean(!isLegacyBusinessApp && entry.type !== 'application' && candidateProjectCode && candidateProjectCode !== currentProjectCode)
   const storageIds: string[] = []
   if (storageEnabled) {
-    if (entry.type === 'application' && entry.applicationId) {
+    if (isLegacyBusinessApp && entry.applicationId) {
       storageIds.push(entry.applicationId)
     } else if (switchProject) {
       storageIds.push(candidateProjectCode)
@@ -302,6 +303,7 @@ export const haveLoginWriteTargetsChanged = (
   current: LoginWriteTargets,
 ): boolean => (
   initial.entry.type !== current.entry.type
+  || initial.entry.kind !== current.entry.kind
   || initial.entry.applicationId !== current.entry.applicationId
   || initial.currentProjectCode !== current.currentProjectCode
   || initial.candidateProjectCode !== current.candidateProjectCode

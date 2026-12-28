@@ -324,7 +324,7 @@ let activeNavigationId = 0
 
 const getRuntimeScopeKey = () => {
   const entry = getApplicationRuntimeEntry()
-  return entry.type === 'application' ? `app:${entry.applicationId}` : 'project'
+  return entry.type === 'application' ? `${entry.kind}:${entry.applicationId}` : 'project'
 }
 
 /**
@@ -476,10 +476,13 @@ router.beforeEach((to, from, next) => {
     return
   }
   const entry = getApplicationRuntimeEntry()
+  const isModuleApp = entry.type === 'application' && entry.kind === 'module'
   const locationScope = getRouteQueryParam(window.location, APPLICATION_SCOPE_QUERY_KEY)
-  const navigationScope = entry.applicationId
-    ?? (locationScope === '' || isProjectApplicationScope(locationScope) ? locationScope ?? undefined : undefined)
-  const applicationQuery = activeLogout || getApplicationIdFromLocation()
+  const navigationScope = !isModuleApp
+    ? (entry.applicationId
+      ?? (locationScope === '' || isProjectApplicationScope(locationScope) ? locationScope ?? undefined : undefined))
+    : undefined
+  const applicationQuery = activeLogout || isModuleApp || getApplicationIdFromLocation()
     ? to.query
     : preserveApplicationScopeQuery(to.query, navigationScope)
   if (applicationQuery !== to.query) {
@@ -490,7 +493,7 @@ router.beforeEach((to, from, next) => {
   // Changing entry identity reloads the existing session/menu lifecycle, as the application switcher does.
   const targetScope = to.query[APPLICATION_SCOPE_QUERY_KEY] === null ? '' : to.query[APPLICATION_SCOPE_QUERY_KEY]
   if (typeof targetScope === 'string' && targetScope !== locationScope && from.matched.length
-    && targetScope !== entry.applicationId) {
+    && targetScope !== (!isModuleApp ? entry.applicationId : undefined)) {
     const url = new URL(window.location.href)
     url.hash = `#${to.fullPath}`
     url.searchParams.delete(APPLICATION_SCOPE_QUERY_KEY)
@@ -695,7 +698,8 @@ export const jumpLogin = (options: JumpLoginOptions = {}) => {
     const projectCode = projectRuntime ? getProjectCodeFromLocation() : ''
     const runtimeConfig = getProjectRuntimeConfig()
     // 应用路径使用应用 ID；返回云平台登录时应读取会话中的真实项目域名。
-    const loginProjectCode = getApplicationRuntimeEntry().type === 'application'
+    const runtimeEntry = getApplicationRuntimeEntry()
+    const loginProjectCode = runtimeEntry.type === 'application' && runtimeEntry.kind !== 'module'
       ? getProjectStorage(projectCode)?.domain || ''
       : projectCode
 

@@ -3238,6 +3238,10 @@
   "PlatformSettings.initHintWithoutData": "基本設定とメニューを確認し、まとめて送信してください。",
   "InitMenu.owner.iot": "基本メニュー",
   "InitMenu.owner.app": "アプリメニュー",
+  "SubscribedApps.fire-control": "スマート消防",
+  "SubscribedApps.smart-park": "スマートパーク",
+  "SubscribedApps.eldercare": "スマート介護",
+  "SubscribedApps.property-base": "スマート不動産管理",
   "InitMenu.column.code": "コード",
   "InitMenu.column.name": "名称",
   "InitMenu.column.url": "パス",
@@ -3414,5 +3418,16 @@
   "components.DetailWorkspace.tabLoadFailed": "このタブの読み込みに失敗しました。再試行してください。",
   "components.DetailWorkspace.retry": "再試行",
   "components.DetailWorkspace.backToList": "一覧に戻る",
-  "components.DetailActionMenu.manage": "管理"
+  "components.DetailActionMenu.manage": "管理",
+  "components.AppProjectSwitcher.returnToWorkbench": "ワークベンチへ戻る",
+  "components.AppProjectSwitcher.otherModules": "他の契約済みモジュール",
+  "components.AppProjectSwitcher.current": "現在",
+  "components.AppProjectSwitcher.switchModule": "プロジェクト・モジュール切替",
+  "components.AppProjectSwitcher.loadingModules": "モジュールを読み込み中…",
+  "components.AppProjectSwitcher.loadFailed": "モジュールの読み込みに失敗しました",
+  "components.AppProjectSwitcher.retry": "再試行",
+  "components.AppProjectSwitcher.defaultProject": "現在のプロジェクト",
+  "Error403.moduleUnavailable": "このモジュールは未契約か、現在のアカウントにアクセス権限がありません。",
+  "Error403.backToWorkbench": "ワークベンチへ戻る",
+  "Error403.goToRoleManagement": "ロール管理へ"
 }

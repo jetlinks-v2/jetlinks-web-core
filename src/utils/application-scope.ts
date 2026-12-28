@@ -3,6 +3,7 @@ import { getOrganizationScope, normalizeOrganizationId } from './organization-sc
 import {
   createApplicationPathRuntimeHref,
   getApplicationIdFromPathname,
+  getModuleAppIdFromPathname,
   normalizeBasePath,
   normalizeProjectHashPath,
 } from './project-path'
@@ -23,10 +24,11 @@ type ApplicationIdentity = {
 type ApplicationScopeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type RouteQueryLocation = Pick<Location, 'search'> & Partial<Pick<Location, 'hash' | 'pathname'>>
 export type MenuApplicationScope = string | false | undefined
+export type ApplicationRuntimeKind = 'module' | 'business'
 
 export type ApplicationRuntimeEntry =
-  | { type: 'application'; applicationId: string }
-  | { type: 'tenant' | 'project'; applicationId?: undefined }
+  | { type: 'application'; applicationId: string; kind: ApplicationRuntimeKind }
+  | { type: 'tenant' | 'project'; applicationId?: undefined; kind?: undefined }
 
 /** A requested application must never silently fall back to project menus. */
 export class ApplicationEntryUnavailableError extends Error {
@@ -39,6 +41,14 @@ export class ApplicationEntryUnavailableError extends Error {
 export const normalizeApplicationScope = (value: unknown) => typeof value === 'string'
   ? value.trim().replace(/^(business_application:)+/, '')
   : ''
+
+export const normalizeModuleAppId = (value: unknown) => typeof value === 'string'
+  ? value.trim()
+  : ''
+
+export const getBusinessApplicationScopeId = (entry: ApplicationRuntimeEntry) => (
+  entry.type === 'application' && entry.kind !== 'module' ? entry.applicationId : undefined
+)
 
 export const isProjectApplicationScope = (value: unknown) => (
   normalizeApplicationScope(value) === PROJECT_APPLICATION_SCOPE
@@ -251,7 +261,7 @@ export const getApplicationScopeFromLocation = (
   return readStoredApplicationScope(location, storage)
 }
 
-/** Resolve one entry identity for all consumers; explicit project intent overrides SaaS storage. */
+/** Resolve one entry identity for all consumers; pathname `/app/{projectCode}/{appId}` takes precedence over query/storage. */
 export const resolveApplicationRuntimeEntry = (
   projectRuntime: boolean,
   storedScope?: string,
@@ -259,17 +269,29 @@ export const resolveApplicationRuntimeEntry = (
   location: RouteQueryLocation = window.location,
   storage: ApplicationScopeStorage = window.sessionStorage,
 ): ApplicationRuntimeEntry => {
-  const applicationId = getApplicationIdFromPathname(location.pathname || '')
-  if (!subApp && applicationId) return { type: 'application', applicationId }
+  const basePath = import.meta.env?.BASE_URL
+  const moduleAppId = typeof getModuleAppIdFromPathname === 'function'
+    ? getModuleAppIdFromPathname(location.pathname || '', basePath)
+    : ''
+  if (!subApp && moduleAppId) return { type: 'application', applicationId: moduleAppId, kind: 'module' }
+
+  const applicationId = getApplicationIdFromPathname(location.pathname || '', basePath)
+  if (!subApp && applicationId) return { type: 'application', applicationId, kind: 'business' }
   if (subApp || !projectRuntime) return { type: projectRuntime ? 'project' : 'tenant' }
 
   const queryScope = getRouteQueryParam(location, APPLICATION_SCOPE_QUERY_KEY)
-  const scope = queryScope !== null
-    ? getApplicationScopeFromLocation(location, storage)
-    : normalizeApplicationScope(storedScope) || getApplicationScopeFromLocation(location, storage)
+  if (queryScope !== null) {
+    const scope = getApplicationScopeFromLocation(location, storage)
+    if (!scope || isProjectApplicationScope(scope)) {
+      return { type: 'project' }
+    }
+    return { type: 'application', applicationId: scope, kind: 'business' }
+  }
+
+  const scope = normalizeApplicationScope(storedScope) || getApplicationScopeFromLocation(location, storage)
 
   return scope && !isProjectApplicationScope(scope)
-    ? { type: 'application', applicationId: scope }
+    ? { type: 'application', applicationId: scope, kind: 'business' }
     : { type: 'project' }
 }
 

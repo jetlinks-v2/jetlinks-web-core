@@ -60,6 +60,41 @@ export interface ModuleDefinition {
    * 命中后宿主在 `application` 运行态挂载该组件；未命中时回落默认 `ApplicationLayoutPage`。
    */
   getApplicationShell?: () => ApplicationShellDeclaration | undefined
+  /**
+   * 声明本模块向项目工作台与独立应用顶栏暴露的静态展示元数据。
+   *
+   * 仅承载纯展示元信息（固定 `appId`、三语键、图标、语义色与排序），
+   * 是否展示由后端授权菜单决定；核心包不静态导入任何业务模块。
+   */
+  getSubscribedAppMeta?: () => SubscribedAppMeta | SubscribedAppMeta[] | undefined
+}
+
+export type SubscribedAppAccent = 'danger' | 'info' | 'warning' | 'success' | 'primary'
+
+export interface SubscribedAppIconSvg {
+  viewBox?: string
+  paths?: string[]
+  rects?: Array<{ x: number; y: number; width: number; height: number; rx?: number }>
+  circles?: Array<{ cx: number; cy: number; r: number }>
+}
+
+export interface SubscribedAppMeta {
+  /** 固定唯一应用标识（非随机，与菜单 owner='app' 节点的 appId 严格一致）。 */
+  appId: string
+  /** 三语名称翻译键。 */
+  nameKey: string
+  /** 三语简短定位翻译键（用于悬停 Tooltip 与单应用横条副文案）。 */
+  descKey?: string
+  /** 翻译缺失时的兜底显示名称。 */
+  fallbackName?: string
+  /** AIcon 图标名（当未提供 iconSvg 时使用）。 */
+  icon?: string
+  /** 结构化安全 SVG 路径定义（无 v-html 注入风险）。 */
+  iconSvg?: SubscribedAppIconSvg
+  /** 语义配色档位，映射到宿主状态语义 Token。 */
+  accent?: SubscribedAppAccent
+  /** 默认展示排序权重，越小越靠前。 */
+  sortIndex?: number
 }
 
 /** 应用外壳匹配上下文，只在菜单已加载后求值。 */
@@ -72,9 +107,11 @@ export interface ApplicationShellContext {
 
 /** 模块声明的应用外壳。 */
 export interface ApplicationShellDeclaration {
+  /** 精确匹配的固定模块 appId（优先级高于 `match`）。 */
+  appId?: string
   /** 外壳根组件，内部必须渲染一次页面路由出口。 */
   component: () => Promise<Component>
-  /** 命中条件；缺省表示不参与自动匹配。 */
+  /** 命中条件；缺省且未声明 `appId` 表示不参与自动匹配。 */
   match?: (context: ApplicationShellContext) => boolean
 }
 

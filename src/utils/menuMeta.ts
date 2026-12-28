@@ -23,7 +23,7 @@ export const handleMeta = (item: MenuItem, isApp: boolean): RouteMeta => {
 }
 
 export const isRoutePlaceholderMenu = (item: MenuItem) => (
-  isComingSoonMenuMeta(handleMeta(item, !!item.appId))
+  isComingSoonMenuMeta(handleMeta(item, Boolean(item.appId) && item.owner !== 'app'))
 )
 
 export const getMenuAliasCodes = (item: MenuItem, meta: RouteMeta) => {

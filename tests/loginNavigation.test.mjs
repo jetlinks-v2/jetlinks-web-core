@@ -4463,7 +4463,7 @@ test('private deployment root legacy single-segment app link preserves applicati
         target.utils.setToken('priv-tok')
         const runtime = target.load('utils/project-runtime')
         assert.equal(runtime.isProjectRuntime(), true, `${label}:isProjectRuntime`)
-        assert.deepEqual(runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'alpha' }, `${label}:entry`)
+        assert.deepEqual(runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'alpha', kind: 'business' }, `${label}:entry`)
 
         const menuHeaders = []
         target.client.defaults.adapter = async config => {
@@ -5020,7 +5020,7 @@ test('private deployment root legacy single-segment link preserves alpha through
     })
 
     await businessStore.initialize()
-    assert.deepEqual(f.load('utils/project-runtime').getApplicationRuntimeEntry(), { type: 'application', applicationId: 'alpha' })
+    assert.deepEqual(f.load('utils/project-runtime').getApplicationRuntimeEntry(), { type: 'application', applicationId: 'alpha', kind: 'business' })
     assert.deepEqual(f.navigations, ['/#/overview?applicationScope=alpha'])
     await f.load('router/startup').ensureMenuRoutes({ hasRoute: () => true, addRoute() {} }, false)
     assert.deepEqual(menuHeaders, ['business_application:alpha'])

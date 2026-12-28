@@ -56,14 +56,36 @@ export const listApplicationShells = () => collect()
 /**
  * 按声明顺序解析命中的应用外壳。
  *
- * - 只考虑提供了 `match` 的声明；未声明 `match` 的模块不参与自动匹配。
+ * - 优先级 1：精确匹配 `declaration.appId === context.applicationId`（高优先级模块胜出并告警冲突方）。
+ * - 优先级 2：未命中精确 `appId` 时，回退执行提供了 `match` 的声明兼容历史行为。
  * - `match` 抛错时跳过该模块并告警，避免单个模块阻断整个应用入口。
- * - 多个模块同时命中时高优先级胜出，并对落败方告警，防止静默接管。
  */
 export const resolveApplicationShell = (
   context: ApplicationShellContext,
 ): ResolvedApplicationShell | undefined => {
   const shells = collect()
+  const targetAppId = typeof context.applicationId === 'string' ? context.applicationId.trim() : ''
+
+  if (targetAppId) {
+    let exactMatched: ResolvedApplicationShell | undefined
+    for (const shell of shells) {
+      const declaredAppId = typeof shell.declaration.appId === 'string' ? shell.declaration.appId.trim() : ''
+      if (!declaredAppId || declaredAppId !== targetAppId) continue
+
+      if (exactMatched) {
+        console.warn(
+          `[Application Shell] Module "${shell.moduleName}" also declared appId "${targetAppId}" but `
+          + `"${exactMatched.moduleName}" wins by priority (${exactMatched.priority} > ${shell.priority}).`,
+        )
+        continue
+      }
+
+      exactMatched = shell
+    }
+
+    if (exactMatched) return exactMatched
+  }
+
   let matched: ResolvedApplicationShell | undefined
 
   for (const shell of shells) {

@@ -6,7 +6,12 @@ import {
   getRouteQueryParam,
   setRouteQueryParam,
 } from './application-scope'
-import { getApplicationIdFromPathname, getProjectIdFromPathname } from './project-path'
+import {
+  getApplicationIdFromPathname,
+  getModuleAppIdFromPathname,
+  getProjectCodeFromPathname,
+  getProjectIdFromPathname,
+} from './project-path'
 import {
   getProjectStorage, setProjectStorage,
   isProjectStorageEnabled,
@@ -240,7 +245,7 @@ const clearBootstrapQuery = (
   history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-/** 在首次路由守卫前承接项目凭据，随后清理地址中的 token。 */
+/** 在首次路由守卫前承接项目凭据（含 /app/{projectCode}/{appId}/ 跨源首跳），随后清理地址中的 token。 */
 export const consumeProjectApplicationEntry = (
   location: ApplicationBootstrapLocation = window.location,
   history: ApplicationBootstrapHistory = window.history,
@@ -249,15 +254,19 @@ export const consumeProjectApplicationEntry = (
   if (!dependencies.isProjectStorageEnabled()) return
   const url = new URL(location.href)
   const route = url.hash.split('?')[0]
+  const moduleAppId = getModuleAppIdFromPathname(url.pathname)
   const projectHome = route === '#/' && getRouteQueryParam(url, 'projectEntry') === 'true'
-  if (route !== '#/application-entry' && !projectHome) return
+  if (route !== '#/application-entry' && !projectHome && !moduleAppId) return
   const token = getRouteQueryParam(url, 'token')
   if (!token) return
   deleteRouteQueryParam(url, 'token')
   if (projectHome) deleteRouteQueryParam(url, 'projectEntry')
   history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`)
   const code = getRouteQueryParam(url, 'pCode')
-  if (!code || url.pathname !== `/${encodeURIComponent(code)}/`) return
+  const matchesPathname = moduleAppId
+    ? getProjectCodeFromPathname(url.pathname) === code
+    : url.pathname === `/${encodeURIComponent(code || '')}/`
+  if (!code || !matchesPathname) return
   const project = {
     domain: code,
     token,

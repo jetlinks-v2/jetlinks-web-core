@@ -22,6 +22,7 @@ import { getProjectStorage, isProjectStorageEnabled } from '@jetlinks-web-core/u
 import { isAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request'
 import {
     applyApplicationScopeHeaders,
+    getBusinessApplicationScopeId,
     type MenuApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
 import { getApplicationRuntimeEntry, isCloudTenantRuntime } from '@jetlinks-web-core/utils/project-runtime'
@@ -123,7 +124,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
   applyApplicationScopeHeaders(
     headers,
     config.applicationScope,
-    getApplicationRuntimeEntry().applicationId,
+    getBusinessApplicationScopeId(getApplicationRuntimeEntry()),
     config.projectContext,
     config.orgScope,
   )

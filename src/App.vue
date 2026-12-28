@@ -236,7 +236,12 @@ watch(() => JSON.stringify(route.query || {}), () => {
   }
 
   Object.entries(query).forEach(([key, value]) => {
-    if (value === undefined || key === 'loginRedirect') return
+    if (
+      value === undefined
+      || key === 'loginRedirect'
+      || key === 'appId'
+      || key === 'applicationScope'
+    ) return
 
     const storageValue = Array.isArray(value)
       ? value.filter((item) => item !== null).join(',')

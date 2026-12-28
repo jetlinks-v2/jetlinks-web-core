@@ -30,6 +30,7 @@ import {
 } from '@jetlinks-web-core/utils/application-access'
 import {
   createApplicationRuntimeHref,
+  createModuleAppRuntimeHref,
   createProjectRuntimeHref,
   getApplicationRuntimeEntry,
   getLegacyApplicationPathCode,
@@ -138,7 +139,9 @@ export function useLoginSuccess(hookOptions?: LoginSuccessHookOptions) {
 
     if (!canProceed(false)) return false
 
-    if (entry.type === 'application' && isProjectStorageEnabled()) {
+    const isModuleAppEntry = entry.type === 'application' && entry.kind === 'module'
+    const isLegacyBusinessAppEntry = entry.type === 'application' && !isModuleAppEntry
+    if (isLegacyBusinessAppEntry && isProjectStorageEnabled()) {
       const id = entry.applicationId
       const existing = getProjectStorage(id)
       setProjectStorage(id, {
@@ -205,7 +208,7 @@ export function useLoginSuccess(hookOptions?: LoginSuccessHookOptions) {
     let loginRedirect: string
     let resolvedApplicationId: string | undefined = entry.type === 'application' ? entry.applicationId : undefined
     try {
-      if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
+      if (isBusinessApplicationRuntime() && !isModuleAppEntry) initializeBusinessApplicationEntry()
       await userStore.getUserInfo()
       if (!canProceed()) return false
       // 私有化根部署旧单段应用链接（如 /alpha/#/login）在离开原 pathname 前必须等待名单确认，避免导航至 /#/ 后丢失应用身份。
@@ -229,7 +232,7 @@ export function useLoginSuccess(hookOptions?: LoginSuccessHookOptions) {
       ) {
         resolvedApplicationId = businessApplicationStore.menuApplicationId
       }
-      if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
+      if (isLegacyBusinessAppEntry && businessApplicationStore.menuApplicationId !== entry.applicationId) {
         throw new ApplicationEntryUnavailableError()
       }
       if (!resolvedApplicationId && isCloudTenantRuntime() && canUsePlatformEntry(router)) {
@@ -278,7 +281,9 @@ export function useLoginSuccess(hookOptions?: LoginSuccessHookOptions) {
     if (resolvedApplicationId) {
       // 旧回跳可能自带项目路径，只恢复业务路由，入口始终使用本次指定或旧链接确认的应用。
       const path = loginRedirect.includes('#/') ? loginRedirect.slice(loginRedirect.indexOf('#/') + 1) : loginRedirect
-      const href = createApplicationRuntimeHref(resolvedApplicationId, path || '/')
+      const href = isModuleAppEntry
+        ? createModuleAppRuntimeHref(resolvedApplicationId, path || '/', currentProjectCode)
+        : createApplicationRuntimeHref(resolvedApplicationId, path || '/')
       if (loginRedirect) markLoginRedirect(href, userStore.userInfo?.id)
       window.location.href = href
       return true

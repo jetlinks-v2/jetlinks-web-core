@@ -21,7 +21,7 @@ import {
   clearLoginTargetBaseline,
   resolveSessionTargetBaseline,
 } from '@jetlinks-web-core/utils/application-access'
-import { getApplicationRuntimeEntry } from '@jetlinks-web-core/utils/project-runtime'
+import { getApplicationRuntimeEntry, isModuleApplicationRuntime } from '@jetlinks-web-core/utils/project-runtime'
 import { ApplicationEntryUnavailableError } from '@jetlinks-web-core/utils/application-scope'
 import { isSubApp, OpenMicroApp } from '@jetlinks-web-core/utils/consts'
 import { clearSameAccountReloginTokens } from './login-transition'
@@ -129,7 +129,7 @@ export const bootstrapSession = async (resolveDefaultEntry = true, resolvePlatfo
   const systemStore = useSystemStore()
   const applicationStore = useApplication()
 
-  if (isBusinessApplicationRuntime()) initializeBusinessApplicationEntry()
+  if (isBusinessApplicationRuntime() && !isModuleApplicationRuntime()) initializeBusinessApplicationEntry()
 
   if (!Object.keys(userStore.userInfo).length || (resolvePlatformIdentity && !userStore.isCurrentSession())) {
     await userStore.getUserInfo()
@@ -197,7 +197,7 @@ export const ensureMenuRoutes = async (
   }
 
   const entry = getApplicationRuntimeEntry()
-  const scopeKey = entry.type === 'application' ? `app:${entry.applicationId}` : 'project'
+  const scopeKey = entry.type === 'application' ? `${entry.kind}:${entry.applicationId}` : 'project'
   const activeToken = getToken() || undefined
 
   if (menuRouteTask && menuRouteTask.scopeKey === scopeKey && menuRouteTask.token === activeToken) {
@@ -208,7 +208,7 @@ export const ensureMenuRoutes = async (
   const isTaskCurrent = () => {
     if (menuRouteTask !== task) return false
     const latestEntry = getApplicationRuntimeEntry()
-    const latestScopeKey = latestEntry.type === 'application' ? `app:${latestEntry.applicationId}` : 'project'
+    const latestScopeKey = latestEntry.type === 'application' ? `${latestEntry.kind}:${latestEntry.applicationId}` : 'project'
     return latestScopeKey === task.scopeKey && (getToken() || undefined) === task.token
   }
   task = {
@@ -216,12 +216,20 @@ export const ensureMenuRoutes = async (
     token: activeToken,
     promise: (async () => {
       const businessApplicationStore = useBusinessApplicationStore()
-      if (entry.type === 'application' && businessApplicationStore.menuApplicationId !== entry.applicationId) {
+      if (
+        entry.type === 'application'
+        && entry.kind !== 'module'
+        && businessApplicationStore.menuApplicationId !== entry.applicationId
+      ) {
         throw new ApplicationEntryUnavailableError()
       }
 
-      // 权限由当前入口的服务端菜单决定，应用入口始终携带自己的 Scope。
-      await menuStore.queryMenus(entry.applicationId || false)
+      // 权限由当前入口的服务端菜单决定；模块应用通过 appId 过滤菜单，不附带旧 business_application 头。
+      await menuStore.queryMenus(
+        entry.type === 'application'
+          ? (entry.kind === 'module' ? { moduleAppId: entry.applicationId } : entry.applicationId)
+          : false,
+      )
       // 同文档切换到新应用或会话变化时，旧菜单任务不能继续注册回退路由或干扰新任务。
       if (!isTaskCurrent()) {
         return false

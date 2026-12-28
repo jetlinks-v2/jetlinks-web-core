@@ -8,7 +8,9 @@ export const NO_MENU_REASON = 'no-menu'
 export const forbiddenLocation = (query: LocationQuery, noMenu = false) => ({
   path: FORBIDDEN_PATH,
   query: {
-    [APPLICATION_SCOPE_QUERY_KEY]: query[APPLICATION_SCOPE_QUERY_KEY],
+    ...(query[APPLICATION_SCOPE_QUERY_KEY] !== undefined
+      ? { [APPLICATION_SCOPE_QUERY_KEY]: query[APPLICATION_SCOPE_QUERY_KEY] }
+      : {}),
     ...(noMenu ? { reason: NO_MENU_REASON } : {}),
   },
   replace: true,
