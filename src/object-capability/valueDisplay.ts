@@ -45,9 +45,21 @@ export function isStateFields(fields: readonly ObjectValueField[]) {
 }
 export const memberValueType = (metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata) =>
   (metadata as ObjectPropertyMetadata | undefined)?.valueType || (metadata as ObjectFunctionMetadata | undefined)?.output
-export function fieldPresentation(metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata): ObjectPresentationHints {
+export function fieldPresentation(metadata?: { expands?: Record<string, unknown> }): ObjectPresentationHints {
   const value = metadata?.expands?.presentation
   return isValueRecord(value) ? value : {}
+}
+
+/** 重点属性优先使用明确的展示声明，包含显式关闭。旧标记只在缺少声明时读取。 */
+export function isKeyMetricProperty(property?: Record<string, unknown> | null): boolean {
+  if (!property) return false
+  const expands = isValueRecord(property.expands) ? property.expands : property
+  const presentation = fieldPresentation({ expands })
+  if (Object.hasOwn(presentation, 'primary')) return presentation.primary === true
+  return [
+    expands.focus, expands.focused, expands.attention, expands.concern,
+    expands.keyMetric, expands.isKeyMetric, expands.showInOverview, property.isKeyMetric
+  ].some(value => value === true || value === 'true' || value === 1 || value === '1')
 }
 export function fieldRole(metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata): string | undefined {
   const role = metadata?.expands?.semanticRole

@@ -1,6 +1,29 @@
 import type { CapabilitySchema } from '../data-capability/types'
 import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
 
+/** 原始物模型可来自 JSON 或已解析的对象。保留成员扩展和声明顺序。 */
+export function normalizeThingModelMetadata(value: unknown) {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { value = undefined }
+  }
+  const model = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const members = (items: unknown): Record<string, any>[] => Array.isArray(items) ? items : []
+  return {
+    properties: members(model.properties),
+    functions: members(model.functions),
+    events: members(model.events),
+    tags: members(model.tags)
+  }
+}
+
+/** 优先使用指定层的完整模型。该层没有任何成员时才解析另一层。 */
+export function resolveThingModelMetadata(own: unknown, inherited: unknown, independent: boolean) {
+  const preferred = normalizeThingModelMetadata(independent ? own : inherited)
+  return Object.values(preferred).some(items => items.length)
+    ? preferred
+    : normalizeThingModelMetadata(independent ? inherited : own)
+}
+
 /** 统一来源和旧版设备、指标来源对应同一成员类别。未知来源不参与映射。 */
 export function mappingMemberKind(kind: string) {
   switch (kind) {
