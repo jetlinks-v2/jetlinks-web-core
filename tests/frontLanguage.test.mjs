@@ -77,7 +77,7 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
   const themeCalls = { user: 0, applied: [], persisted: [] }
   const dependencies = {
     vue, 'vue-i18n': { useI18n }, pinia: { defineStore: (name, setup) => () => defineStore(name, setup)(pinia) },
-    dayjs, '@jetlinks-web/core': { request }, '@jetlinks-web/utils': { getToken: () => token },
+    dayjs, '@jetlinks-web/core': { request }, '@jetlinks-web/utils': { getToken: () => token, LocalStore: { get: key => storage.getItem(key) } },
     '@jetlinks-web-core/locales': i18n,
     '@jetlinks-web-core/utils/consts': { langKey, ruleEditorKey, frontLanguagePreferenceKey: 'jetlinks-front-language-preference', isSubApp: micro },
     '@jetlinks-web-core/api/system/calendar': {}, '@jetlinks-web-core/api/account/theme': {
@@ -205,6 +205,18 @@ for (const [label, filename] of [
     assert.equal(page.hasForm(), true)
     assert.deepEqual(page.options(), defaults)
     assert.equal(f.reloads(), 0)
+  })
+
+  test(`${label} login loads public front branding without applying or persisting in-app theme preferences`, async t => {
+    const f = fixture({ token: 'existing-session' })
+    const appliedBefore = f.themeCalls.applied.length
+    f.respond(async () => ({ ...configured, headerTheme: 'ai' }))
+    f.mount(t, filename)
+    await flush()
+    assert.equal(f.store.layout.title, configured.title)
+    assert.equal(f.themeCalls.user, 0)
+    assert.equal(f.themeCalls.applied.length, appliedBefore)
+    assert.deepEqual(f.themeCalls.persisted, [])
   })
 }
 

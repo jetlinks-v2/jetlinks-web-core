@@ -108,7 +108,22 @@ function retry() {
       <Suspense :key="`${identity}:${attempt}`" @pending="onPending" @resolve="onResolved">
         <component :is="component" v-bind="previewProps" />
         <template #fallback>
-          <div class="object-preview__state" role="status">{{ t('loading') }}</div>
+          <div class="object-preview__skeleton-block" role="status" :aria-label="t('loading')">
+            <div class="object-preview__skeleton-row">
+              <span class="object-preview__skeleton object-preview__skeleton--label" />
+              <span class="object-preview__skeleton object-preview__skeleton--pill" />
+            </div>
+            <div class="object-preview__skeleton-divider" />
+            <div class="object-preview__skeleton-row">
+              <span class="object-preview__skeleton object-preview__skeleton--label" />
+              <span class="object-preview__skeleton object-preview__skeleton--value" />
+            </div>
+            <div class="object-preview__skeleton-row">
+              <span class="object-preview__skeleton object-preview__skeleton--label" />
+              <span class="object-preview__skeleton object-preview__skeleton--short" />
+            </div>
+            <div class="object-preview__skeleton-card" />
+          </div>
         </template>
       </Suspense>
     </template>
@@ -140,4 +155,15 @@ function retry() {
 .object-preview__actions { display:flex; gap:8px; margin-top:12px; }
 .object-preview__link { padding:0; border:0; background:transparent; color:var(--ant-color-primary, var(--accent)); cursor:pointer; font:inherit; }
 .object-preview__link:hover { text-decoration:underline; }
+.object-preview__skeleton-block { display:grid; gap:10px; }
+.object-preview__skeleton-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:20px; }
+.object-preview__skeleton-divider { height:1px; background:var(--ant-color-border-secondary, var(--line, #f0f0f0)); }
+.object-preview__skeleton-card { height:40px; border-radius:6px; background:linear-gradient(90deg, rgba(148,163,184,.14) 25%, rgba(148,163,184,.24) 50%, rgba(148,163,184,.14) 75%); background-size:200% 100%; animation:object-preview-shimmer 1.2s ease-in-out infinite; }
+.object-preview__skeleton { display:inline-block; height:13px; border-radius:4px; background:linear-gradient(90deg, rgba(148,163,184,.16) 25%, rgba(148,163,184,.28) 50%, rgba(148,163,184,.16) 75%); background-size:200% 100%; animation:object-preview-shimmer 1.2s ease-in-out infinite; }
+.object-preview__skeleton--label { width:56px; }
+.object-preview__skeleton--pill { width:44px; height:18px; border-radius:999px; }
+.object-preview__skeleton--value { width:128px; }
+.object-preview__skeleton--short { width:84px; }
+@keyframes object-preview-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+@media (prefers-reduced-motion: reduce) { .object-preview__skeleton, .object-preview__skeleton-card { animation:none; } }
 </style>

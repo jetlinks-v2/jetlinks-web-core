@@ -12,7 +12,8 @@ export default defineComponent({
     pageCode: { type: String, default: '' },
     code: { type: String, default: 'default' },
     is: { type: [Object, String], default: '' },
-    activeKey: { type: [String, Number], default: '' }
+    activeKey: { type: [String, Number], default: '' },
+    keepInactive: { type: Boolean, default: true }
   },
   setup(props, { slots, attrs }) {
     const route = useRoute()
@@ -30,9 +31,13 @@ export default defineComponent({
     )
 
     const registryItems = computed(() => {
-      return componentsRegistry.getRegistry(
+      const items = componentsRegistry.getRegistry(
         `${props.pageCode || route.name as string}:${props.code}`
       ) ?? []
+      if (props.activeKey && !props.keepInactive) {
+        return items.filter(item => `${item.code}:${item.target ?? 'append'}` === String(props.activeKey))
+      }
+      return items
     })
 
     /** vnodes 派生 */
@@ -44,6 +49,10 @@ export default defineComponent({
 
     const renderContent = () => {
       if (!props.activeKey) return mergedVNodes.value
+
+      if (!props.keepInactive) {
+        return mergedVNodes.value.filter(node => String(node.key) === String(props.activeKey))
+      }
 
       // 保留组件状态，仅控制显示
       return mergedVNodes.value.map(node =>

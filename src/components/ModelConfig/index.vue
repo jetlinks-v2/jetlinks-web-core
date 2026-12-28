@@ -147,6 +147,10 @@ const configurationReadOnly = computed(() => props.readOnly || workspace.isAiEdg
 const visibleParameterTabs = computed<ModelParameterTab[] | undefined>(() => (
   workspace.isAiEdgeModel ? ['config', 'others'] : undefined
 ))
+// 由需要在提交前检查草稿的宿主读取当前工作区修改状态。
+defineExpose({
+  hasUnsavedChanges: () => workspace.hasUnsavedChanges(),
+})
 </script>
 
 <style scoped lang="less" src="./workspace/modelConfig.less"></style>

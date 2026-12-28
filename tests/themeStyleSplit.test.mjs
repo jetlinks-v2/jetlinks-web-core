@@ -99,3 +99,78 @@ test('style.css imports split token sheets before :root legacy compat variables 
   assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#282342;[\s\S]*--r-pill:\s*999px;/)
   assert.match(layoutTokensCss, /:root\s*\{[\s\S]*--shadow-1:[\s\S]*--code-dark-hover:/)
 })
+
+test('login theme isolation locks login routes and previews to default light theme regardless of in-app theme changes', () => {
+  const load = createLoader({
+    '@theme-config': { default: { colorPrimary: '#282342', borderRadius: 6 }, __esModule: true },
+    './theme-color': {
+      DEFAULT_THEME_COLOR: '#282342',
+      normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
+      applyThemeColor: (color) => color || '#282342',
+      persistThemeColor: () => {}
+    },
+    '@/utils/theme-color': {
+      DEFAULT_THEME_COLOR: '#282342',
+      normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
+      applyThemeColor: (color) => color || '#282342',
+      persistThemeColor: () => {}
+    }
+  })
+
+  const themeStyle = load(resolve(src, 'utils/theme-style.ts'))
+  const loginTheme = load(resolve(src, 'utils/login-theme.ts'))
+
+  assert.equal(loginTheme.isLoginThemeRoute({ name: 'Login', path: '/login', matched: [{}] }), true)
+  assert.equal(loginTheme.isLoginThemeRoute({ name: 'SystemLogin', path: '/system/login', matched: [{}] }), true)
+  assert.equal(loginTheme.isLoginThemeRoute({ name: 'Other', path: '/login/', matched: [{}] }), true)
+  assert.equal(loginTheme.isLoginThemeRoute({ name: 'Console', path: '/console/index', matched: [{}] }), false)
+  assert.equal(loginTheme.isLoginThemeRoute({ matched: [] }, '#/login?redirect=%2Fconsole'), true)
+  assert.equal(loginTheme.isLoginThemeRoute({ matched: [] }, '#/system/login'), true)
+  assert.equal(loginTheme.isLoginThemeRoute({ matched: [] }, '#/console/index'), false)
+
+  const aiToken = themeStyle.getThemeStyleToken('ai')
+  const darkToken = themeStyle.getThemeStyleToken('dark')
+
+  const onLoginWithAi = loginTheme.resolveActiveTheme({
+    isLoginRoute: true,
+    themeStyle: 'ai',
+    themeStyleToken: aiToken,
+    themeColor: '#6E4BFF',
+  })
+  assert.equal(onLoginWithAi.style, 'light')
+  assert.equal(onLoginWithAi.color, '#282342')
+  assert.equal(onLoginWithAi.token.colorPrimary, '#282342')
+
+  const onLoginWithDark = loginTheme.resolveActiveTheme({
+    isLoginRoute: true,
+    themeStyle: 'dark',
+    themeStyleToken: darkToken,
+    themeColor: '#5B6778',
+  })
+  assert.equal(onLoginWithDark.style, 'light')
+  assert.equal(onLoginWithDark.color, '#282342')
+
+  const inAppWithAi = loginTheme.resolveActiveTheme({
+    isLoginRoute: false,
+    themeStyle: 'ai',
+    themeStyleToken: aiToken,
+    themeColor: '#6E4BFF',
+  })
+  assert.equal(inAppWithAi.style, 'ai')
+  assert.equal(inAppWithAi.color, '#6E4BFF')
+  assert.equal(inAppWithAi.token, aiToken)
+
+  const previewAntdTheme = loginTheme.buildFixedLoginAntdTheme('defaultAlgorithm')
+  assert.equal(previewAntdTheme.algorithm, 'defaultAlgorithm')
+  assert.equal(previewAntdTheme.token.colorPrimary, '#282342')
+
+  const previewVars = loginTheme.getFixedLoginPreviewCssVars()
+  assert.equal(previewVars['--jet-theme-primary'], '#282342')
+  assert.equal(previewVars['--primary-color'], '#282342')
+  assert.equal(previewVars['--shell-surface-solid'], '#ffffff')
+
+  const appSource = readFileSync(resolve(src, 'App.vue'), 'utf8')
+  assert.match(appSource, /isLoginThemeRoute/)
+  assert.match(appSource, /resolveActiveTheme/)
+  assert.match(appSource, /systemStore\.themeSyncRevision/)
+})

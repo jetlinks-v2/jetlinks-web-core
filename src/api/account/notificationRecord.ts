@@ -22,4 +22,4 @@ export const getDetail = (id: string): any => request.get(`/alarm/record/${id}`)
 /**
  * 查询等级
  */
-export const queryLevel = () => request.get('/alarm/config/default/level');
+export const queryLevel = () => request.get('/alarm/config/default/level', undefined, { hiddenError: true });

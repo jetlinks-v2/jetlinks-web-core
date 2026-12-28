@@ -36,6 +36,7 @@
         <div class="field-label-row">
           <label class="field-label" for="login-password-input">{{ t('Login.passwordLabel') }}</label>
           <button
+            v-if="showForgotPassword"
             type="button"
             class="forgot-password"
             :aria-expanded="forgotHintOpen"
@@ -68,7 +69,7 @@
       </FormItem>
 
       <!-- 就地恢复引导卡：不弹易消失的孤立 Toast，已开启验证码时提供一键切换入口。 -->
-      <div v-if="forgotHintOpen" class="recovery-hint" role="note">
+      <div v-if="showForgotPassword && forgotHintOpen" class="recovery-hint" role="note">
         <div class="recovery-hint__title">{{ t('Login.forgotPasswordTitle') }}</div>
         <div class="recovery-hint__body">{{ t('Login.forgotPasswordTip') }}</div>
         <div class="recovery-hint__actions">
@@ -125,12 +126,16 @@
         </div>
       </FormItem>
 
-      <div class="form-actions">
-        <Checkbox v-model:checked="formState.remember">{{ rememberText || t('Login.rememberMe') }}</Checkbox>
+      <div
+        v-if="showRememberMe || $slots.actions"
+        class="form-actions"
+        :class="{ 'form-actions--end': !showRememberMe }"
+      >
+        <Checkbox v-if="showRememberMe" v-model:checked="formState.remember">{{ rememberText || t('Login.rememberMe') }}</Checkbox>
         <slot name="actions" />
       </div>
 
-      <FormItem class="submit-form-item">
+      <FormItem class="submit-form-item" :class="{ 'submit-form-item--no-actions': !showRememberMe && !$slots.actions }">
         <Button
           type="primary"
           html-type="submit"
@@ -164,13 +169,19 @@ const props = withDefaults(
     rememberText?: string
     allowAutofill?: boolean
     autofocus?: boolean
+    showForgotPassword?: boolean
+    showRememberMe?: boolean
   }>(),
   {
     loading: false,
     image: undefined,
     canSwitchToCode: false,
+    showForgotPassword: true,
+    showRememberMe: true,
   },
 )
+
+defineSlots<{ actions?: () => unknown }>()
 
 const emit = defineEmits<{
   (e: 'submit', values: PasswordLoginValues): void
@@ -201,7 +212,7 @@ const handlePasswordKeyEvent = (event: KeyboardEvent) => {
 }
 
 const handleFinish = () => {
-  emit('submit', { ...formState })
+  emit('submit', { ...formState, remember: props.showRememberMe ? formState.remember : true })
 }
 
 const getCode = () => {
@@ -215,6 +226,12 @@ const handleSwitchToCode = () => {
 
 watch(() => props.image, () => {
   formState.verifyCode = undefined
+})
+
+watch(() => props.showForgotPassword, (visible) => {
+  if (!visible) {
+    forgotHintOpen.value = false
+  }
 })
 </script>
 

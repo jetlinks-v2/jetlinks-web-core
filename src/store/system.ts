@@ -112,6 +112,7 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
   const themeStyle = ref<ThemeStyleKey>(initialThemeStyle.style)
   const themeStyleToken = ref(initialThemeStyle.token)
   const themeColor = ref<string>(applyThemeColor(getThemeStyleInitialColor(themeStyle.value, getInitialThemeColor())))
+  const themeSyncRevision = ref(0)
   applyThemeStyle(themeStyle.value, themeColor.value)
   const ico = ref<string>(resolvePublicAssetUrl('favicon.ico')) // 浏览器标签页logo
   const systemInfo = ref<Record<string, any>>({})
@@ -151,6 +152,7 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     themeColor.value = persistThemeColor(color)
     const result = applyThemeStyle(themeStyle.value, themeColor.value)
     themeStyleToken.value = result.token
+    themeSyncRevision.value += 1
   }
 
   const changeThemeStyle = (style: string, color?: string, persist = true) => {
@@ -161,6 +163,7 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     themeStyle.value = result.style
     themeStyleToken.value = result.token
     themeColor.value = result.color
+    themeSyncRevision.value += 1
   }
 
   const getUserThemeStyle = async () => {
@@ -201,15 +204,22 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     document.title = value
   }
 
-  const handleFront = (_value: any, userThemeStyle?: ThemeStyleKey, persistPreferences = true) => {
+  const handleFront = (
+    _value: any,
+    userThemeStyle?: ThemeStyleKey,
+    persistPreferences = true,
+    applyTheme = true,
+  ) => {
     if (!_value) return
     const title = resolveLayoutTitle(_value.title)
     layout.title = title
     layout.logo = getFileReadUrl(resolvePublicAssetUrl(_value.logo))
     layout.layout = normalizeLayoutMode(_value.layout)
-    const frontThemeStyle = userThemeStyle || normalizeThemeStyle(_value.headerTheme)
-    // localStorage 只负责接口返回前的首屏主题；登录后用户设置优先，系统设置兜底。
-    changeThemeStyle(frontThemeStyle, getThemeStylePrimaryColor(frontThemeStyle), persistPreferences)
+    if (applyTheme) {
+      const frontThemeStyle = userThemeStyle || normalizeThemeStyle(_value.headerTheme)
+      // localStorage 只负责接口返回前的首屏主题；登录后用户设置优先，系统设置兜底。
+      changeThemeStyle(frontThemeStyle, getThemeStylePrimaryColor(frontThemeStyle), persistPreferences)
+    }
     changeIco(_value.ico)
     changeTitle(title)
   }
@@ -232,16 +242,17 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     return resp
   }
 
-  const querySingleInfo = async (__keys: string) => {
+  const querySingleInfo = async (__keys: string, options?: { applyTheme?: boolean }) => {
     if (!__keys) return
-    const userThemeStyle = __keys === 'front' ? await getUserThemeStyle() : undefined
+    const applyTheme = options?.applyTheme ?? true
+    const userThemeStyle = __keys === 'front' && applyTheme ? await getUserThemeStyle() : undefined
     const resp = await source.queryScope(__keys)
     if (resp.success) {
       const _value = resp.result
       systemInfo.value[__keys] = _value ?? {}
       if (__keys === 'front') {
         applyFrontLanguages(_value?.languages, 'public')
-        handleFront(_value, userThemeStyle)
+        handleFront(_value, userThemeStyle, true, applyTheme)
       }
     }
   }
@@ -295,6 +306,7 @@ export const createSystemStore = (source: SystemConfigSource) => defineStore('sy
     themeStyle,
     themeStyleToken,
     themeColor,
+    themeSyncRevision,
     ico,
     layout,
     calendarTagColor,
