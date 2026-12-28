@@ -28,8 +28,10 @@ export interface ModelFile {
   md5?: string
   sha256?: string
   format?: string[]
+  metadata?: string
   content?: string
   local?: boolean
+  modified?: boolean
   extract?: boolean
 }
 

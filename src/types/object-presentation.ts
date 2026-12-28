@@ -41,6 +41,13 @@ export interface ObjectDetailPresentationProps {
   typeId: string
 }
 
+/** Compact, read-only content mounted by ObjectPreview. The host owns identity and cancellation. */
+export interface ObjectPreviewProps {
+  object: ObjectReference
+  signal: AbortSignal
+  projectId?: string
+}
+
 /** Read-only record content; the host retains querying, selection, navigation and tracing. */
 export interface ObjectRecordPresentationProps {
   record: { id: string; [key: string]: unknown }
@@ -128,6 +135,8 @@ export interface ObjectPresentation {
     component: Component<ObjectDetailPresentationProps>
     available?: (object: { id: string; [key: string]: unknown }) => boolean
   }
+  /** Optional compact read-only presentation used by map/canvas previews. */
+  preview?: { component: Component<ObjectPreviewProps> }
   /** Execution tracing is opt-in; it never qualifies an otherwise empty inspector. */
   lineage?: boolean
   /** Owning-module content for derived records, with a fixed virtual row height. */

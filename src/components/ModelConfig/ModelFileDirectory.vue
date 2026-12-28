@@ -24,7 +24,7 @@
       >
         <template #prefix><AIcon type="SearchOutlined" /></template>
       </a-input>
-      <a-button v-if="showAddFile" block @click="emit('add-file', '')">
+      <a-button v-if="!readOnly && showAddFile" block @click="emit('add-file', '')">
         <AIcon type="PlusOutlined" />
         {{ locale.addFile }}
       </a-button>
@@ -83,7 +83,7 @@
               </a-tooltip>
             </span>
             <a-button
-              v-if="!isFile"
+              v-if="!isFile && !readOnly"
               type="link"
               size="small"
               class="model-config__tree-add"
@@ -132,6 +132,7 @@ const props = defineProps({
   formatNames: { type: Object as PropType<Map<string, string>>, required: true },
   locale: { type: Object as PropType<FileDirectorySource['locale']>, required: true },
   filesLoading: { type: Boolean, default: false },
+  readOnly: { type: Boolean, default: false },
   showAddFile: { type: Boolean, default: true },
   showModelManagement: { type: Boolean, default: true },
   modelConfigActive: { type: Boolean, default: false }

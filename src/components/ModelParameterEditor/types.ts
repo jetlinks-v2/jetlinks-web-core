@@ -1,5 +1,7 @@
 export type ModelParameterScene = 'setupTranscode' | 'processImage'
 
+export type ModelParameterTab = 'config' | 'realtime' | 'image' | 'targetInference' | 'others'
+
 export type ModelParameterSceneMode = 'user' | 'default'
 
 export type ModelParameterDefinitionSource = 'params' | 'testParams'
