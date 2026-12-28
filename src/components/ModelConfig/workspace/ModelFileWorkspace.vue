@@ -8,6 +8,7 @@
       :format-names="workspace.formatNameMap"
       :locale="workspace.text"
       :files-loading="workspace.props.filesLoading"
+      :read-only="workspace.props.readOnly"
       :show-add-file="workspace.props.showAddFile"
       :show-model-management="false"
       @select="workspace.onTreeSelect"
@@ -40,10 +41,10 @@
             {{ workspace.text.downloadFile }}
           </a-button>
           <ModelConfigActions
-            v-if="(workspace.canEditFile && workspace.filePreviewLoaded) || workspace.editing"
+            v-if="!workspace.props.readOnly && ((workspace.canEditFile && workspace.filePreviewLoaded) || workspace.editing)"
             :workspace="workspace"
           />
-          <a-button danger @click="workspace.openDeleteFileConfirm">
+          <a-button v-if="!workspace.props.readOnly" danger @click="workspace.openDeleteFileConfirm">
             <AIcon type="DeleteOutlined" />
             {{ workspace.text.delete }}
           </a-button>
@@ -80,7 +81,7 @@
                   {{ workspace.text.preview }}
                 </a-button>
                 <a-upload
-                  v-else-if="!workspace.canEditFile"
+                  v-else-if="!workspace.props.readOnly && !workspace.canEditFile"
                   :show-upload-list="false"
                   :before-upload="workspace.replaceFile"
                 >

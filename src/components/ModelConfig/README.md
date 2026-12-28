@@ -2,6 +2,28 @@
 
 共享模型配置工作区，提供两级配置导航、文件目录与编辑器、manifest、批量上传和扩展页签。组件通过 props、slots、emits 对接宿主，不调用模型业务接口。
 
+#### AI-edge 文件元数据计划
+
+- 影响范围：两份独立 `ModelConfig` core、运营端开发中心版本编辑器和运行端模型配置宿主。普通驱动、场景包和已有文件目录保持原行为。
+- 文件契约：`ModelFile.metadata` 使用后端已有的原始字符串字段。新增文件上传弹窗和已有文件配置弹窗共用元数据编辑器，并在同一次提交中携带文件和 metadata。
+- 编辑器：metadata 为空或为顶层 JSON 对象时提供键值编辑视图，支持新增、删除和编辑键值。其他内容使用文本视图。键值视图可切到文本视图，文本视图在内容为空或为顶层 JSON 对象时可切回键值视图。键值校验在点击确认时执行。
+- 保存：运营端更新版本草稿，发布时随 `metadata.files` 提交。运行端复用模型文件保存接口并提交完整文件字段，保存成功后刷新文件列表。替换文件保留原 metadata。
+- 标签：开发中心模型创建表单保存识别目标 ID 和行业 ID。识别目标必填，行业 ID 可为空。
+- 验证：完成两份 core 和两个宿主的定向类型检查、SFC 解析、样式检查与 `git diff --check`。本次补充 metadata 往返定向测试，不自动打开浏览器。
+
+## AI-edge 驱动模型文件卡片
+
+- **目标**：在运营端开发中心的通用 `ModelConfig` 中，为 AI-edge 模型提供独立文件卡片布局，默认保留 `models` 与 `python` 两张空卡片，已有文件按路径依次展示；空卡片支持上传 ZIP 或代码文件，并沿现有 `add-file` 事件保存。AI-edge 模型的模型配置页只读，文件上传与文件管理仍可用。
+- **实现**：`workspace/AiEdgeModelFiles.vue` 负责卡片布局、文件详情浮层和文件操作，`workspace/AiEdgeModelFileUploadModal.vue` 负责按路径限制上传类型。新文件不再写入架构归属，历史文件的 `format` 数据原样保留；共享工作区只在 AI-edge 文件页切换卡片视图，普通驱动继续使用目录编辑器。上传、替换、删除和下载复用现有事件及文件地址工具，未增加后端接口或改变文件保存结构。
+- **只读边界**：只对模型配置操作栏、表单编辑状态和 JSON 编辑器施加只读限制，AI-edge 文件卡片仍保留宿主允许的上传、替换、删除和下载能力；外部 `readOnly` 仍会同时限制文件操作。
+- **驱动识别**：运营端优先读取 `model.metadata.driverId`，运行时 `AiModelEntity` 读取顶层 `model.driverId`；任一字段值为 `ai-edge` 时启用该布局。
+- **参数页签**：ai-edge 模型的默认参数编辑器只展示“参数定义”和“其他配置”。普通驱动仍展示参数定义、二次推理、实时推理、图片推理和其他配置；当前页签若因驱动切换变为不可见，会自动回到第一个可见页签。
+- **本轮验证**：`ModelConfig` 和 `ModelParameterEditor` 的 Vue SFC 脚本/模板编译、两端定向 `vue-tsc`、运营端样式门禁和 `git diff --check` 通过。运行端定向构建通过；运营端定向构建完成 9,587 个模块转换后，被 `edge-cloud-ui/api/project.ts` 缺少既有导出阻断，未自动打开浏览器。
+- **元数据交互**：新增和已有文件都可在上传/配置弹窗中编辑 metadata。空值或顶层 JSON 对象使用键值视图，其他内容使用文本视图，保存时按后端 `String` 字段原样提交。
+- **运营端版本编辑器**：开发中心 `VersionEditor.vue` 不再把发布信息作为 `ModelConfig` 扩展页签，改为顶部“发布”按钮打开表单弹窗；原版本校验、重新发布确认、发布接口和顶部取消离开确认继续保留。版本编辑器样式只压缩顶部工具栏，不减少模型配置内容区高度。
+
+- 可选属性 `readOnly` 默认为 `false`。开启后保留配置查看、格式切换、预览和下载，隐藏内置编辑、添加、替换及删除入口。宿主自行控制摘要操作和扩展页签。
+
 #### 统一工作区
 
 采用单对象配置工作区，宿主保留自己的摘要、状态与动作；共享组件统一承载导航和内容，不增加统计区、条件筛选或新的编辑流程。
@@ -60,6 +82,7 @@
 - `workspace/useModelConfigWorkspace.ts`：组合状态、目录、配置编辑、文件操作、导航和尺寸 hooks；业务请求继续由宿主负责。
 - `workspace/useModelConfigEditor.ts`：编辑草稿、表单/JSON、唯一保存前校验、文件选择及原保存回调。
 - `workspace/useModelConfigFiles.ts`：新增、上传、替换、预览、删除确认和事件分发；`workspace/ModelFileWorkspace.vue` 仅组合目录、文件内容和属性展示。
+- `workspace/AiEdgeModelFileMetadataEditor.vue`：为 AI-edge 文件提供键值和文本双视角元数据编辑。空 metadata 或顶层 JSON 对象进入键值视图，其他内容保留文本视图。
 - 原 `fileOwnerOptions.ts`、`batchFileUpload.ts` 及其外部引用路径保留。新增内部文件集中在 `workspace/`，避免继续平铺稳定职责域；本次拆分的入口和新增 Vue/TS 文件均不超过 300 行。
 
 #### 验证
@@ -68,8 +91,8 @@
 - 本轮两端定向 `vue-tsc --noEmit`、SFC/模板/LESS、UI 样式门禁通过；两份 core 实现一致，参数编辑器与参数表分别为 297 / 285 行。脚本对比仅增加导航选项和列配置，原草稿、预览、校验与保存函数未变，参数输入和勾选事件绑定保持一致。浏览器已验证五个二级页、文件页切换、新增/删除草稿、改路径、实时及图片适用性预览和退出编辑恢复原 23 行；只读和测试禁用规则保持原样。未保存服务端数据、未新增或修改单元测试，本轮局部修改未重跑完整构建。
 - 两个宿主工作区的定向 `vue-tsc --noEmit`、共享组件 SFC/模板/LESS、运营端 UI 样式门禁通过。目录原有通用控件事件类型按字符串 key 契约收窄；可选回调参数声明与既有事件一致，不改变运行时处理。
 - 运行现有 `node --test tests/slantedTabsOverflow.test.mjs`，17 项通过；未新增或修改单元测试。原主组件 51 个函数中，50 个函数体保持不变，布局函数适配拆分后的编辑器引用。
-- 从 `runtime-ui` 执行 `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name jetlinks-ai-ui` 通过：10564 个模块，耗时 1m 9s。构建保留已有的 Node 版本、CSS 注释、输出选项及大 chunk 警告；入口事件声明采用现有构建插件支持的内联形式，未修改插件或依赖。
-- 从 `ui` 执行 `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name saas-manager-ui` 在 7287 个模块转换后被既有依赖缺失阻断：`src/utils/json/index.ts` 导入的 `lossless-json` 已声明为 4.3.3，但当前运营端 node_modules 与 lockfile 均未包含。保留现有依赖文件修改，需先按工作区既有依赖流程同步安装，再重跑同一命令。运营端完整打包结果尚未验证；共享组件在运营端的定向类型、SFC 和样式检查已通过。
+- 从 `runtime-ui` 执行 `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name jetlinks-ai-ui` 通过：12,925 个模块转换完成。构建保留已有的 Node 版本、CSS 注释、循环依赖和大 chunk 警告。
+- 从 `ui` 执行 `pnpm --config.verify-deps-before-run=false -F jetlinks-web-core build -- --module-name saas-manager-ui` 在 9,587 个模块转换后被既有 `edge-cloud-ui/api/project.ts` 缺少多个导出阻断，错误与本次 ModelConfig 改动无关。运营端完整打包结果尚未验证；共享组件在运营端的定向类型、SFC 和样式检查已通过。
 - core 和运营端没有独立 lint 脚本，已使用既有 `check:ui-style` 门禁；两份 core 及运行端宿主 `git diff --check` 通过。
 - 已获用户授权使用浏览器对照设备与模型配置页。模型/场景包/开发者模型包三类入口的完整业务回归（测试启用/禁用和切页取消、保存取消、错误定位、目录搜索/架构切换及算法模型/模板操作）仍需验收。宿主仅调整当前配置路由的背景声明与重复外壳样式，原大文件不扩展业务职责。
 
@@ -101,6 +124,7 @@
 | `add-file-close` | 关闭新增文件面板 | `()` |
 | `save-file` | 保存文件 | `(payload)` |
 | `replace-file` | 替换文件 | `(payload)` |
+| `update-file-metadata` | 更新 AI-edge 文件元数据 | `(payload)` |
 | `preview-file` | 预览文件 | `(payload)` |
 | `delete-file` | 删除文件 | `(file)` |
 
@@ -128,3 +152,19 @@
 ### 宿主文件新增弹窗
 
 模型目录可用 `#model-add-file-dialog`、其他目录可用 `#add-file-dialog` 接管新增弹窗，作用域包含 `open`、`path`、`locale`、`showBatchUpload`、`setOpen`、`submit`、`submitBatch` 和 `complete`。宿主继续转发常规新增和批量新增；外部保存成功后调用 `complete(true)` 关闭弹窗并刷新文件目录。未提供对应插槽时仍使用内置弹窗。
+
+#### PR #389 审核修复计划（2026-12-28）
+
+- 当前结论：AI-edge 元数据键值编辑器会把未修改的字符串值重新解析为布尔、数字、`null` 或数组；`update-file-metadata` 事件在未接入的宿主中会让编辑器持续处于保存中；新增 AI-edge 文案在宿主 locale 中没有完整映射；运行端存在对 `ModelConfig/workspace` 私有文件的深路径引用。
+- 影响范围：`src/components/ModelConfig/workspace/AiEdgeModelFileMetadataEditor.vue`、`useModelConfigFiles.ts`、`defaultLocale.ts`、`src/components/index.ts`，以及运营端和运行端两个独立 core 检出。
+- 实施步骤：为键值行显式记录文本/JSON 类型并保持未修改值的原类型；保持保存成功和失败都结束等待；补齐公共导出和两个宿主的三语 locale 映射；运行端改为从 `@jetlinks-web-core/components` 稳定入口导入。
+- 明确不做：不改变 metadata 后端字段类型、不新增业务 API、不把宿主保存逻辑下沉到 core；两份 core 检出保持同一实现。
+- 验证：执行 metadata 往返测试、保存成功/失败分支、三语键校验、受影响 SFC/TypeScript 检查、core 组件测试和 `git diff --check`。
+
+#### PR #389 审核修复结果（2026-12-28）
+
+- AI-edge 元数据键值行显式记录文本/JSON 类型，未修改的字符串值在确认时保持字符串，不再被重新解析成数字、布尔、`null` 或数组。
+- 两份 core 的 `AiEdgeModelFileMetadataEditor` 实现保持一致，并从 `src/components/index.ts` 提供稳定具名导出；运行端宿主已改为使用公共导出。
+- 运营端和运行端宿主均对 `update-file-metadata` 的成功、失败回调负责，文件保存结束后释放等待状态；未改变 metadata 后端字段契约。
+- 运行端 ModelConfig locale 补齐 AI-edge 上传、元数据和修改状态三语映射。
+- 验证：两份 core 的 `tests/aiEdgeModelFileMetadataEditor.test.mjs` 通过，JSON 与 `git diff --check` 通过；运行端 `jetlinks-ai-ui` 定向构建通过。共享 UI 测试另有既有分层门禁失败和本机缺少 Playwright Chromium，运营端构建被既有 `edge-cloud-ui/api/project.ts` 导出缺失阻断。
