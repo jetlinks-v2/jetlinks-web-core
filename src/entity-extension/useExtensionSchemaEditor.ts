@@ -4,6 +4,7 @@ import { cloneDeep, isEqual } from 'lodash-es'
 import { extensionFieldValueType, extensionSchemaPageSize, type ExtensionField, type ExtensionFieldKind, type ExtensionSchema, type ExtensionTarget, type ExtensionSchemaApi } from './schema'
 import { useFieldRenderers } from '../field-renderers/useFieldRenderers'
 import { resolveFieldRenderer } from '../field-renderers/registry'
+import { createUuid } from '../utils/uuid'
 
 /** 字段定义使用原扩展接口独立保存；类别切换和迟到响应不能覆盖另一类别的草稿。 */
 export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; text: (key: string) => string }, type: Readonly<Ref<string>>, target: Readonly<Ref<ExtensionTarget | undefined>>, enabled: Readonly<Ref<boolean>>, pending: Readonly<Ref<boolean>> = ref(false)) {
@@ -119,14 +120,14 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
   async function create() {
     if (!editable.value || !target.value || !(await beforeLeave())) return
     newGroupOrigin.value = cloneDeep(baseline.value); baseline.value = undefined; closeField(); closeGroup(); error.value = ''
-    draft.value = { id: crypto.randomUUID(), schemaKey: `info_${crypto.randomUUID().slice(0, 8)}`,
+    draft.value = { id: createUuid(), schemaKey: `info_${createUuid().slice(0, 8)}`,
       assetType: target.value.target, bindingKey: target.value.bindingKeys[0],
       name: t('newFieldSet'), fields: {}, enabled: true, version: 0 }
     closeGroup()
   }
   function addField(fieldType: ExtensionFieldKind) {
     if (!draft.value || !editable.value || !finishGroup() || !finishField()) return
-    const id = `field_${crypto.randomUUID().slice(0, 8)}`
+    const id = `field_${createUuid().slice(0, 8)}`
     draft.value.fields[id] = { id, name: t('newField'), type: fieldType === 'REFERENCE' ? 'STRING' : fieldType, required: false,
       ...(fieldType === 'REFERENCE' ? { expands: { reference: { targetType: '' } } } : {}),
       ...(fieldType === 'ENUM' ? { optionSource: { type: 'custom', items: [] } as const } : {}) }
@@ -149,7 +150,7 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
     return ''
   }
   function addOption() {
-    if (editable.value && selectedField.value?.optionSource?.type === 'custom') selectedField.value.optionSource.items.push({ value: crypto.randomUUID(), text: t('newOption'), enabled: true })
+    if (editable.value && selectedField.value?.optionSource?.type === 'custom') selectedField.value.optionSource.items.push({ value: createUuid(), text: t('newOption'), enabled: true })
   }
   async function save() {
     if (conditionBlocked.value || !draft.value || !dirty.value || !editable.value || !finishGroup() || !finishField()) return false

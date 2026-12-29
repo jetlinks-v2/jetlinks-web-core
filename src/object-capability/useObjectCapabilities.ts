@@ -9,6 +9,7 @@ import { referencePropertyKeys, referenceValue, resolveReferenceNames } from './
 import { resolveReferenceDisplays } from './referenceDisplay'
 import { useObjectAutoRefresh, type ObjectAutoRefreshOptions } from './useObjectAutoRefresh'
 import type { ObjectCapabilityValue, ObjectMember, ObjectMemberState, ObjectReference, ObjectReferenceValue, ObjectProviderModel } from './types'
+import { createUuid } from '../utils/uuid'
 
 export type { ObjectMemberState } from './types'
 
@@ -113,7 +114,7 @@ export function useObjectCapabilities(object: Readonly<Ref<ObjectReference | und
     members.value = []; models.value = []; values.value = {}; failed.value = false
     if (!object.value) { loading.value = false; return }
     loading.value = true
-    runtime.value = dataCapabilityRegistry.createRuntime({ ...context(), runtimeId: `object:${current}:${crypto.randomUUID()}` })
+    runtime.value = dataCapabilityRegistry.createRuntime({ ...context(), runtimeId: `object:${current}:${createUuid()}` })
     try {
       const data = await objectCapabilitiesApi(context()).models(object.value.type, object.value.id, controller.signal)
       if (current !== generation) return

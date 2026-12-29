@@ -14,6 +14,7 @@ import { resolveObjectTargets } from '../../object-capability/provider'
 import { selectionKey } from '../../object-capability/dashboard'
 import type { ObjectReference } from '../../object-capability/types'
 import type { ObjectPageHeaderItem, ObjectPageProps } from '../../types/object-page'
+import { createUuid } from '../../utils/uuid'
 
 const props = defineProps<{ items: readonly ObjectPageHeaderItem[]; context: ObjectPageProps }>()
 const emit = defineEmits<{ open: [object: ObjectReference] }>()
@@ -50,7 +51,7 @@ async function load() {
   if (!props.context.active || !selections.value.length) return
   const signal = controller.signal
   const context = { request, attributes: { object: props.context.object }, parameters: { ...props.context.parameters, object: props.context.object, profile: props.context.profile } }
-  runtime = dataCapabilityRegistry.createRuntime({ ...context, runtimeId: `object-page-header:${crypto.randomUUID()}` })
+  runtime = dataCapabilityRegistry.createRuntime({ ...context, runtimeId: `object-page-header:${createUuid()}` })
   loading.value = true
   const resolved = await Promise.all(selections.value.map(async selection => {
     try {

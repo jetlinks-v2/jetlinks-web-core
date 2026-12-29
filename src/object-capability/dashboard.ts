@@ -6,6 +6,7 @@ import { defaultObjectMembers } from './references'
 import { objectContentGroups, objectMemberContentGroup, type ObjectContentGroupKind, type ObjectContentLabels } from './content'
 import type { ObjectSectionPresentation } from '../types/object-presentation'
 import { objectMemberSection } from './sections'
+import { createUuid } from '../utils/uuid'
 
 export interface ObjectContentWidget extends DashboardWidget {
   componentProps: DashboardWidget['componentProps'] & { selections?: ObjectMemberSelection[]; sectionId?: string; contentGroup?: ObjectContentGroupKind; contentGroups?: ObjectContentGroupKind[]; collapsible?: boolean }
@@ -149,7 +150,7 @@ export function objectDefaultDashboard(members: ObjectMember[], labels: ObjectCo
 export function addObjectDashboardGroup(value: DashboardValue, kind: ObjectContentGroupKind, labels: ObjectContentLabels): DashboardValue {
   if (value.components.some(widget => widget.visible !== false && objectWidgetGroups(widget as ObjectContentWidget).includes(kind))) return value
   return { ...value, components: [...value.components, {
-    id: crypto.randomUUID(), type: kind === 'actions' ? 'object-actions' : 'object-data', name: labels[kind] || labels.data,
+    id: createUuid(), type: kind === 'actions' ? 'object-actions' : 'object-data', name: labels[kind] || labels.data,
     componentProps: { contentGroup: kind, gridItem: {
       x: 0, y: Math.max(0, ...value.components.map(widget => Number(widget.componentProps.gridItem?.y || 0) + Number(widget.componentProps.gridItem?.h || 4))),
       w: 12, h: objectContentHeight(kind === 'actions' ? 4 : 6, 3, kind === 'actions'), minW: 4, minH: 3
@@ -187,7 +188,7 @@ export function addObjectDashboardSelection(
       components: [
         ...value.components,
         {
-          id: crypto.randomUUID(),
+          id: createUuid(),
           type,
           name: section?.label() || labels[kind] || labels.data,
           componentProps: {
