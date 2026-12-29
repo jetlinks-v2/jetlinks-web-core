@@ -82,7 +82,7 @@
       </div>
     </a-config-provider>
 
-    <AiChat :hide-floating-launcher="true" :external-anchor-el="aiAnchorEl" />
+    <AiChat />
   </div>
 </template>
 
@@ -92,7 +92,6 @@ import ProjectSecondaryMenu from '../components/ProjectSecondaryMenu.vue'
 import RouteContentSurface from '../components/RouteContentSurface/index.vue'
 import ProjectShellHeader from '../components/project-shell/ProjectShellHeader.vue'
 import ProjectShellSider from '../components/project-shell/ProjectShellSider.vue'
-import { provideProjectHeaderAiAnchor } from '../hooks/useProjectHeaderAiAction'
 import { useProjectLayoutPage } from '../hooks/useProjectLayoutPage'
 import { useProjectProLayoutContext } from '../hooks/useProjectProLayoutContext'
 
@@ -107,7 +106,6 @@ const {
 } = useProjectLayoutPage()
 
 useProjectProLayoutContext({ back: goBack, headerHeight: 64 })
-const aiAnchorEl = provideProjectHeaderAiAnchor()
 </script>
 
 <style scoped lang="less" src="./ProjectLayoutPage.less"></style>
