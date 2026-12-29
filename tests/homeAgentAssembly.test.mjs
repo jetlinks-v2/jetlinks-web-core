@@ -72,8 +72,7 @@ const load = filename => {
     if (id === '@jetlinks-web-core/store/auth') return { useAuthStore: () => ({ hasPermission: key => permissions.has(key) }) }
     if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => menuStore }
     if (id === '@device-manager-ui/api/device') return {
-      queryDevicePage_api: async args => (await request.post('/device/instance/detail/_query', args)).result,
-      getDeviceDetail_api: async id => (await request.post('/device/instance/detail/_query', { id })).result,
+      queryDevicePage_api: async args => (await request.post('/device/instance/_directory', args)).result,
       toDevice: record => record,
     }
     if (filename.endsWith('/views/device/Instance/homeAgentProvider.ts') && id === '../../../api/device') return {
@@ -471,10 +470,8 @@ for (const entry of entries) {
     respond = () => ({ total: 1, data: [{ id: 'device-1', name: 'Device' }] })
     const result = await invoke(toolsFor(ctx).find(tool => tool.id === 'device_instance_search'), ctx)
     assert.equal(calls.length, 1)
-    assert.equal(calls[0].url, '/device-instance/detail/_query')
-    assert.deepEqual(calls[0].data.context, {
-      includeTags: false, includeBind: false, includeRelations: false, includeFirmwareInfos: false, includeParent: false,
-    })
+    assert.equal(calls[0].url, '/device/instance/_directory')
+    assert.equal(calls[0].data.context, undefined)
     assert.equal(result.summary.menu.path, entry.path)
     assert.equal(result.summary.menu.code, entry.code)
     const item = result.__clientToolOutputs.output1[0]
@@ -684,8 +681,8 @@ test('general query and detail navigation follow all authorized menu aliases and
     const path = `${entry.path}/${entry.code === 'device/Instance' ? 'detail' : 'Detail'}/device%2Fa`
     assert.equal(result.navigation[0].menuCode, entry.code)
     assert.equal(result.navigation[0].path, path)
-    respond = () => ({ id: 'device/a', name: 'Device' })
     const opened = await navigation.openDetail({ deviceId: 'device/a', tab: 'data' }, ctx)
+    assert.deepEqual(calls.at(-2).data.terms, [{ column: 'id', termType: 'eq', value: 'device/a' }])
     assert.equal(opened.navigation[0].menuCode, entry.code)
     assert.equal(opened.navigation[0].path, `${path}?tab=data`)
     assert.equal(calls.at(-1).path, `${path}?tab=data`)
@@ -731,7 +728,6 @@ test('home and general navigation reuse registered device types, route parameter
     assert.deepEqual(JSON.parse(link.get('params')), { nodeId: record.id })
     const result = await query.search({}, ctx)
     assert.equal(result.navigation[0].path, '/registered/nodes/node%2Fa?type=node')
-    respond = () => record
     const opened = await navigation.openDetail({ deviceId: record.id, tab: 'data' }, ctx)
     assert.equal(opened.data.path, '/registered/nodes/node%2Fa?type=node&tab=data')
     assert.equal(calls.at(-1).path, opened.data.path)
@@ -742,7 +738,6 @@ test('home and general navigation reuse registered device types, route parameter
     const revoked = await invoke(toolsFor(ctx).find(tool => tool.id === 'device_instance_search'), ctx)
     assert.equal(revoked.__clientToolOutputs.output1[0].detailLink, undefined)
     assert.equal((await query.search({}, ctx)).navigation, undefined)
-    respond = () => record
     calls = []
     assert.equal((await navigation.openDetail({ deviceId: record.id }, ctx)).failureDisposition, 'permission/user')
     assert.equal(calls.some(call => call.method === 'navigate'), false)
