@@ -2,6 +2,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
+import {
+  COMING_SOON_MENU_BADGE_TYPE,
+  DEFAULT_COMING_SOON_MENU_BADGE_I18N_KEY,
+} from '@jetlinks-web-core/utils/menuBadge'
 import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import type { ProjectShellHeaderState } from '../components/project-shell/ProjectShellHeader.vue'
@@ -11,7 +15,12 @@ import type {
   ProjectShellSiderNavigation,
 } from '../components/project-shell/ProjectShellSider.vue'
 import { useBasicLayoutControllerContext } from './basicLayoutContext'
-import { useProjectShellNavigation } from './useProjectShellNavigation'
+import type { ProjectNavigationItem } from './useProjectNavigation'
+import {
+  useProjectShellNavigation,
+  type ProjectTopbarContext,
+  type ProjectTopbarTab,
+} from './useProjectShellNavigation'
 import { useProjectShellTheme } from './useProjectShellTheme'
 import { provideShellBack } from './useShellBack'
 import { useRouteContentPanel } from './useRouteContentPanel'
@@ -50,6 +59,7 @@ export function useProjectLayoutPage() {
     settingsActive,
     state,
     systemInfo,
+    pageSecondaryMenuActive,
     visibleSecondaryGrouped,
     visibleSecondaryItems,
     visibleSecondarySelectedKey,
@@ -106,13 +116,89 @@ export function useProjectLayoutPage() {
     workbenchLabel,
   })
 
-  const shellBackActive = computed(() => !state.pure && topbarContext.value.canGoBack)
+  const resolveSecondaryBadgeText = (item: ProjectNavigationItem): string | undefined => {
+    const badge = item.menuBadge
+    if (!badge) return undefined
+    if (badge.i18nKey) return String($t(badge.i18nKey))
+    if (badge.text) return badge.text
+    if (badge.type === COMING_SOON_MENU_BADGE_TYPE) return String($t(DEFAULT_COMING_SOON_MENU_BADGE_I18N_KEY))
+    return undefined
+  }
+
+  // 页面级平铺导航（如个人中心）直接提升到项目壳顶栏上下文页签，避免在工作区内再叠一层导航栏。
+  const pageTopbarTabs = computed<ProjectTopbarTab[]>(() => {
+    const baseContext = topbarContext?.value
+    const items = visibleSecondaryItems?.value || []
+    if (
+      state.pure
+      || !pageSecondaryMenuActive?.value
+      || visibleSecondaryGrouped?.value
+      || !items.length
+      || baseContext?.mode !== 'title'
+      || baseContext?.isDetail
+    ) {
+      return []
+    }
+    return items.map((item) => {
+      const comingSoon = item.menuBadge?.type === COMING_SOON_MENU_BADGE_TYPE
+      return {
+        key: item.key,
+        name: item.code,
+        label: item.label,
+        icon: item.icon,
+        path: item.key,
+        entryPath: item.key,
+        disabled: Boolean(item.disabled) || comingSoon,
+        comingSoon,
+        badgeText: resolveSecondaryBadgeText(item),
+      }
+    })
+  })
+
+  const usesPageTopbarTabs = computed(() => pageTopbarTabs.value.length > 0)
+
+  // 同路由切换页面级顶栏页签时同样复位滚动条与顶栏阴影。
+  watch(
+    () => (usesPageTopbarTabs.value ? visibleSecondarySelectedKey?.value || '' : ''),
+    (nextKey, prevKey) => {
+      if (!nextKey || nextKey === prevKey) return
+      const main = mainElement.value
+      if (main) {
+        main.scrollTop = 0
+        const nested = main.querySelector<HTMLElement>(nestedHost)
+        if (nested) nested.scrollTop = 0
+      }
+      headerScrolled.value = false
+    },
+    { flush: 'post' },
+  )
+
+  const shellBackActive = computed(() => !state.pure && Boolean(topbarContext?.value?.canGoBack))
   const shellBack = provideShellBack(shellBackActive)
   const handleBack = () => shellBack.triggerBack(goBack)
-  const headerContext = computed(() => ({
-    ...topbarContext.value,
-    backLabel: shellBack.label.value,
-  }))
+  const headerContext = computed<ProjectTopbarContext>(() => {
+    const baseContext = topbarContext?.value
+    if (usesPageTopbarTabs.value) {
+      const tabs = pageTopbarTabs.value
+      const activeKey = visibleSecondarySelectedKey?.value || ''
+      const activeTab = tabs.find(tab => tab.key === activeKey)
+      return {
+        mode: tabs.length > 1 ? 'tabs' : 'title',
+        areaLabel: baseContext?.areaLabel || baseContext?.title || '',
+        title: activeTab?.label || baseContext?.title || '',
+        tabs,
+        activeTabKey: activeTab?.key || '',
+        isDetail: false,
+        detailTitle: '',
+        canGoBack: false,
+        backLabel: shellBack.label.value,
+      }
+    }
+    return {
+      ...baseContext,
+      backLabel: shellBack.label.value,
+    }
+  })
 
   const brandInfo = computed<ProjectShellBrand>(() => {
     const code = getProjectCodeFromLocation()
@@ -153,16 +239,18 @@ export function useProjectLayoutPage() {
     showResources: Boolean(systemInfo.value?.front?.resources),
   }))
 
-  const effectiveSecondaryItems = computed(() => (
-    visibleSecondaryItems.value.length ? visibleSecondaryItems.value : fourthLevelItems.value
-  ))
+  const effectiveSecondaryItems = computed(() => {
+    if (usesPageTopbarTabs.value) return []
+    return visibleSecondaryItems?.value?.length ? visibleSecondaryItems.value : (fourthLevelItems?.value || [])
+  })
 
-  const effectiveSecondarySelectedKey = computed(() => (
-    visibleSecondaryItems.value.length ? visibleSecondarySelectedKey.value : fourthLevelSelectedKey.value
-  ))
+  const effectiveSecondarySelectedKey = computed(() => {
+    if (usesPageTopbarTabs.value) return ''
+    return visibleSecondaryItems?.value?.length ? visibleSecondarySelectedKey.value : (fourthLevelSelectedKey?.value || '')
+  })
 
   const effectiveSecondaryTabPosition = computed<'top' | 'left'>(() => {
-    if (visibleSecondaryItems.value.length) return secondaryTabPosition.value
+    if (!usesPageTopbarTabs.value && visibleSecondaryItems?.value?.length) return secondaryTabPosition.value
     return 'top'
   })
 
@@ -189,8 +277,16 @@ export function useProjectLayoutPage() {
     if (narrow.value) state.collapsed = true
   }
 
+  const handleTopbarTabSelect = (tab: ProjectTopbarTab) => {
+    if (usesPageTopbarTabs.value) {
+      if (!tab.disabled) selectVisibleSecondaryItem(tab.key)
+      return
+    }
+    navigateTab(tab)
+  }
+
   const handleSecondarySelect = (key: string) => {
-    if (visibleSecondaryItems.value.length) {
+    if (!usesPageTopbarTabs.value && visibleSecondaryItems?.value?.length) {
       selectVisibleSecondaryItem(key)
       return
     }
@@ -221,7 +317,7 @@ export function useProjectLayoutPage() {
   return {
     mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
     siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
-    closeMobileSider, topbarContext: headerContext, headerState, navigateTab, goBack: handleBack,
+    closeMobileSider, topbarContext: headerContext, headerState, navigateTab: handleTopbarTabSelect, goBack: handleBack,
     onClick, settingsActive,
     routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,
     effectiveSecondarySelectedKey, handleSecondarySelect,

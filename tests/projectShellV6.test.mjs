@@ -844,3 +844,264 @@ test('the project workspace clips both islands at matching insets and keeps the 
   assert.match(skeleton, /clamp\(360px, 26%, 440px\)/)
   assert.match(skeleton, /@media \(max-width: 1160px\)/)
 })
+
+test('flat page secondary menus project into project shell topbar tabs without duplicating content navigation', (t) => {
+  const route = vue.reactive({ path: '/account/center', query: { tab: 'BasicInfo' }, meta: { title: '个人中心' } })
+  const pageSecondaryMenuActive = vue.ref(true)
+  const visibleSecondaryGrouped = vue.ref(false)
+  const visibleSecondaryItems = vue.ref([
+    { key: 'BasicInfo', label: '基本信息' },
+    { key: 'PersonalToken', label: '个人令牌' },
+    { key: 'StationMessage', label: '消息中心', menuBadge: { text: '3' } },
+    { key: 'Subscribe', label: '通知设置' },
+  ])
+  const visibleSecondarySelectedKey = vue.ref('BasicInfo')
+  const baseTopbar = vue.ref({
+    mode: 'title', areaLabel: '个人中心', title: '个人中心', tabs: [], activeTabKey: '', isDetail: false, detailTitle: '', canGoBack: false,
+  })
+  const selectedSecondary = []
+  const navigatedTabs = []
+
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: () => false }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      goBack: () => {}, hideHeaderRight: false, layout: vue.ref({}), narrow: vue.ref(false), onClick: () => {},
+      routeLayoutClassName: vue.ref(''), secondaryTabPosition: vue.ref('top'),
+      selectVisibleSecondaryItem: key => { selectedSecondary.push(key); visibleSecondarySelectedKey.value = key },
+      settingsActive: vue.ref(false), state: vue.reactive({ collapsed: false, pure: false }),
+      systemInfo: vue.ref({}), pageSecondaryMenuActive, visibleSecondaryGrouped,
+      visibleSecondaryItems, visibleSecondarySelectedKey,
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
+      activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
+      topbarContext: baseTopbar, fourthLevelItems: vue.ref([]), fourthLevelSelectedKey: vue.ref(''),
+      navigateWorkbench: () => {}, navigateGroup: () => {}, navigateArea: () => {},
+      navigateTab: tab => navigatedTabs.push(tab.key), navigateToTarget: () => {},
+    }) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({ antdThemeConfig: vue.ref(undefined) }) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: true }) },
+  })
+
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+
+  assert.equal(view.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(view.topbarContext.value.tabs.map(tab => [tab.key, tab.label, tab.badgeText]), [
+    ['BasicInfo', '基本信息', undefined],
+    ['PersonalToken', '个人令牌', undefined],
+    ['StationMessage', '消息中心', '3'],
+    ['Subscribe', '通知设置', undefined],
+  ])
+  assert.equal(view.topbarContext.value.activeTabKey, 'BasicInfo')
+  assert.equal(view.topbarContext.value.title, '基本信息')
+  assert.deepEqual(view.effectiveSecondaryItems.value, [])
+
+  view.navigateTab(view.topbarContext.value.tabs[2])
+  assert.deepEqual(selectedSecondary, ['StationMessage'])
+  assert.deepEqual(navigatedTabs, [])
+  assert.equal(view.topbarContext.value.activeTabKey, 'StationMessage')
+
+  // 单项时顶栏退化为纯标题，不渲染孤立页签。
+  visibleSecondaryItems.value = [{ key: 'BasicInfo', label: '基本信息' }]
+  visibleSecondarySelectedKey.value = 'BasicInfo'
+  assert.equal(view.topbarContext.value.mode, 'title')
+  assert.equal(view.topbarContext.value.title, '基本信息')
+  assert.deepEqual(view.effectiveSecondaryItems.value, [])
+
+  // 路由树已有顶栏页签或详情面包屑时不抢占顶栏。
+  visibleSecondaryItems.value = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }]
+  baseTopbar.value = { ...baseTopbar.value, mode: 'tabs', tabs: [{ key: '/x', label: 'X' }, { key: '/y', label: 'Y' }], activeTabKey: '/x' }
+  assert.deepEqual(view.topbarContext.value.tabs.map(tab => tab.key), ['/x', '/y'])
+  assert.deepEqual(view.effectiveSecondaryItems.value.map(item => item.key), ['a', 'b'])
+  view.navigateTab({ key: '/y' })
+  assert.deepEqual(navigatedTabs, ['/y'])
+
+  baseTopbar.value = { ...baseTopbar.value, mode: 'breadcrumb', tabs: [], isDetail: false }
+  assert.equal(view.topbarContext.value.mode, 'breadcrumb')
+  assert.deepEqual(view.effectiveSecondaryItems.value.map(item => item.key), ['a', 'b'])
+})
+
+test('switching page topbar tabs resets project scroll host and headerScrolled state', async (t) => {
+  const route = vue.reactive({ path: '/account/center', query: { tab: 'BasicInfo' }, meta: { title: '个人中心' } })
+  const visibleSecondarySelectedKey = vue.ref('BasicInfo')
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: () => false }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      goBack: () => {}, hideHeaderRight: false, layout: vue.ref({}), narrow: vue.ref(false), onClick: () => {},
+      routeLayoutClassName: vue.ref(''), secondaryTabPosition: vue.ref('top'),
+      selectVisibleSecondaryItem: key => { visibleSecondarySelectedKey.value = key },
+      settingsActive: vue.ref(false), state: vue.reactive({ collapsed: false, pure: false }),
+      systemInfo: vue.ref({}), pageSecondaryMenuActive: vue.ref(true), visibleSecondaryGrouped: vue.ref(false),
+      visibleSecondaryItems: vue.ref([{ key: 'BasicInfo', label: '基本信息' }, { key: 'StationMessage', label: '消息中心' }]),
+      visibleSecondarySelectedKey,
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
+      activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
+      topbarContext: vue.ref({ mode: 'title', areaLabel: '个人中心', title: '个人中心', tabs: [], activeTabKey: '', isDetail: false, detailTitle: '', canGoBack: false }),
+      fourthLevelItems: vue.ref([]), fourthLevelSelectedKey: vue.ref(''),
+      navigateWorkbench: () => {}, navigateGroup: () => {}, navigateArea: () => {},
+      navigateTab: () => {}, navigateToTarget: () => {},
+    }) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({ antdThemeConfig: vue.ref(undefined) }) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: true }) },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage())
+  const panel = { scrollTop: 180, matches: selector => selector.includes('.route-content-surface__panel') }
+  view.mainElement.value = vue.markRaw({ scrollTop: 90, querySelector: () => panel })
+  view.onMainScroll({ target: panel })
+  assert.equal(view.headerState.value.scrolled, true)
+  visibleSecondarySelectedKey.value = 'StationMessage'
+  await vue.nextTick()
+  assert.equal(panel.scrollTop, 0)
+  assert.equal(view.headerState.value.scrolled, false)
+})
+
+test('sliding pill indicator rebinds ResizeObserver on late container mount and tracks dynamic badge width changes', async (t) => {
+  const observed = []
+  const disconnected = []
+  const prevRO = globalThis.ResizeObserver
+  const prevWin = globalThis.window
+  globalThis.ResizeObserver = class {
+    constructor(cb) { this.cb = cb }
+    observe(el) { observed.push(el) }
+    disconnect() { disconnected.push(true) }
+  }
+  globalThis.window = {
+    requestAnimationFrame: cb => { cb(); return 1 },
+    cancelAnimationFrame: () => {},
+  }
+  t.after(() => {
+    if (prevRO === undefined) delete globalThis.ResizeObserver
+    else globalThis.ResizeObserver = prevRO
+    if (prevWin === undefined) delete globalThis.window
+    else globalThis.window = prevWin
+  })
+
+  const load = createLoader({ vue: { ...vue, onMounted: () => {}, onBeforeUnmount: () => {} } })
+  const { useSlidingPillIndicator } = load(resolve(src, 'layout/hooks/useSlidingPillIndicator.ts'))
+  const containerRef = vue.ref(undefined)
+  const badgeText = vue.ref('3')
+  let activeWidth = 104
+  let activeLeft = 200
+  const makeContainer = () => ({
+    scrollLeft: 0,
+    scrollTop: 0,
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    querySelector: () => ({ getBoundingClientRect: () => ({ left: activeLeft, top: 0, width: activeWidth, height: 64 }) }),
+  })
+
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const indicator = scope.run(() => useSlidingPillIndicator(containerRef, {
+    deps: () => [`StationMessage:消息中心:${badgeText.value}`],
+  }))
+
+  assert.equal(indicator.visible.value, false)
+  assert.equal(observed.length, 0)
+
+  // 从单页 title 模式切入 tabs 模式后延迟挂载 nav 容器，必须自动挂载观察者并测量。
+  const navEl = makeContainer()
+  containerRef.value = navEl
+  await vue.nextTick()
+  await vue.nextTick()
+  assert.equal(observed.length, 1)
+  assert.equal(indicator.visible.value, true)
+  assert.equal(indicator.thumbStyle.value.width, '104px')
+  assert.equal(indicator.thumbStyle.value.transform, 'translate3d(200px, 0px, 0)')
+
+  // 未读角标清零后按钮变窄，指示器宽度同步收紧。
+  activeWidth = 80
+  badgeText.value = ''
+  await vue.nextTick()
+  await vue.nextTick()
+  assert.equal(indicator.thumbStyle.value.width, '80px')
+
+  // 容器卸载后重置动画态与尺寸，重新挂载时不残留旧位置。
+  containerRef.value = undefined
+  await vue.nextTick()
+  assert.equal(indicator.visible.value, false)
+  assert.equal(indicator.animated.value, false)
+  assert.ok(disconnected.length >= 1)
+
+  const headerTabsSource = readFileSync(resolve(src, 'layout/components/project-shell/HeaderContextTabs.vue'), 'utf8')
+  assert.match(headerTabsSource, /item\.badgeText/)
+})
+
+test('useLayoutSidebarUser normalizes project runtime paths and excludes public bind routes from account center active state', (t) => {
+  const currentRoute = vue.ref({ name: 'account/center', path: '/account/center', matched: [{ name: 'account/center' }] })
+  const load = createLoader({
+    ...runtimeStubs,
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-router': { useRouter: () => ({ currentRoute, hasRoute: () => false }) },
+    '@jetlinks-web-core/services/file-address': { getFileReadUrl: v => v || '' },
+    '@jetlinks-web-core/utils/shared/storage': { getToken: () => '' },
+    '@jetlinks-web-core/api/login': { logout: async () => ({ success: true }) },
+    '@jetlinks-web-core/package': { clearVerifyCache: () => {} },
+    '@jetlinks-web-core/router': { jumpLogin: () => {} },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ isTenantWorkspace: false, routerPush: () => {} }) },
+    '@jetlinks-web-core/store/user': { useUserStore: () => ({ userInfo: { name: '张三', username: 'zhangsan' }, unreadNoticeCount: 0, messageInfo: {}, other: { tabKey: '' } }) },
+    '@jetlinks-web-core/utils/user-avatar': { getUserAvatarToneClass: () => 'tone', resolveUserAvatarInitial: () => '张' },
+  })
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const sidebarUser = scope.run(() => load(resolve(src, 'layout/components/useLayoutSidebarUser.ts')).useLayoutSidebarUser())
+
+  assert.equal(sidebarUser.isAccountCenterActive.value, true)
+  currentRoute.value = { name: 'custom-account', path: '/project/demo/account/center/', matched: [] }
+  assert.equal(sidebarUser.isAccountCenterActive.value, true)
+  currentRoute.value = { name: 'AccountCenterBind', path: '/account/center/bind', matched: [] }
+  assert.equal(sidebarUser.isAccountCenterActive.value, false)
+  currentRoute.value = { name: 'AccountCenterBind', path: '/project/demo/account/center/bind', matched: [] }
+  assert.equal(sidebarUser.isAccountCenterActive.value, false)
+  currentRoute.value = { name: 'device/Product', path: '/project/demo/device/Product', matched: [] }
+  assert.equal(sidebarUser.isAccountCenterActive.value, false)
+})
+
+test('overflow tab badges, standalone secondary menu badges, and tenant flat top secondary menus compile with pill styles', async () => {
+  const shellLess = resolve(src, 'layout/shells/ProjectLayoutPage.less')
+  const shellCompiled = await compileStyleAsync({
+    filename: shellLess, source: readFileSync(shellLess, 'utf8'), id: 'data-v-shell', scoped: true, preprocessLang: 'less',
+  })
+  assert.deepEqual(shellCompiled.errors, [])
+  assert.match(shellCompiled.code, /\.header-context-tabs-overflow-overlay\s+\.header-context-tabs__badge\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
+
+  const floatingLess = resolve(src, 'style/layout-floating-shell.less')
+  const floatingCompiled = await compileStyleAsync({
+    filename: floatingLess, source: readFileSync(floatingLess, 'utf8'), id: 'data-v-floating', scoped: false, preprocessLang: 'less',
+  })
+  assert.deepEqual(floatingCompiled.errors, [])
+  const tenantTopSecondary = []
+  floatingCompiled.rawResult.root.walkRules((rule) => {
+    if (rule.selectors?.some(selector => selector.endsWith('.project-layout__content:not(.project-layout__content--grouped-page-navigation) > .project-secondary-menu'))) {
+      tenantTopSecondary.push(rule)
+    }
+  })
+  assert.equal(tenantTopSecondary.length, 1)
+  assert.equal(tenantTopSecondary[0].nodes.find(node => node.prop === 'padding')?.value, 'var(--space-3) var(--space-4)')
+
+  const secondaryVue = resolve(src, 'layout/components/ProjectSecondaryMenu.vue')
+  const { descriptor, errors } = parse(readFileSync(secondaryVue, 'utf8'), { filename: secondaryVue })
+  assert.deepEqual(errors, [])
+  const secondaryStyle = await compileStyleAsync({
+    filename: secondaryVue, source: descriptor.styles[0].content, id: 'data-v-secondary', scoped: true, preprocessLang: descriptor.styles[0].lang,
+  })
+  assert.deepEqual(secondaryStyle.errors, [])
+  assert.match(secondaryStyle.code, /\.layout-menu-badge\[data-v-secondary\]\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
+})

@@ -1,25 +1,14 @@
-// 运营端分组导航在窄屏占满一行，正文需要跟随菜单下移。
-@media (max-width: 64rem) {
-  #layout-main-content.project-layout__content--grouped-page-navigation:has(.personal-center) {
-    flex-direction: column;
-    > .project-secondary-menu { border-right: 0; border-bottom: 1px solid var(--line); }
-  }
+.personal-center {
+  min-width: 0;
 }
 
-// 仅为基本信息的两张白卡提供底色，保留壳层的导航面板。
-#layout-main-content > .project-layout__route-content:has(.account-basic) {
-  background: var(--shell-canvas) !important;
-  border-radius: 0;
-}
-
-.personal-center { min-width: 0; }
 .personal-center__content {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1200px;
+  max-width: 65rem;
   min-width: 0;
   margin-inline: auto;
-  padding: var(--space-4);
+  padding: var(--space-6);
 
   &--full {
     max-width: 100%;
@@ -30,38 +19,65 @@
   &--stretch {
     max-width: 100%;
     margin-inline: 0;
+    padding: var(--space-5) var(--space-6);
   }
 }
-.personal-center__content .cloud-page-header--plain { margin-bottom: var(--space-2); }
-.personal-center__content--summary .cloud-page-header--plain {
-  padding-bottom: 0;
-  border-bottom: 0;
+
+.personal-center__content .cloud-page-header--plain {
+  margin-bottom: var(--space-2);
 }
+
+.personal-center__content--summary .cloud-page-header--plain,
 .personal-center__content--stretch .cloud-page-header--plain {
   padding-bottom: 0;
   border-bottom: 0;
 }
+
 .personal-center__content .personal-center__basic-header.cloud-page-header--plain .cloud-page-header__title,
 .personal-center__content .personal-center__summary-header.cloud-page-header--plain .cloud-page-header__title {
   font-size: var(--fs-22);
 }
+
 .personal-center__content .personal-center__summary-header.cloud-page-header--plain .cloud-page-header__title {
   line-height: var(--lh-snug);
 }
 
-.personal-center__content > .ant-alert + .account-basic { margin-top: var(--space-4); }
+.personal-center__content > .ant-alert + .account-basic {
+  margin-top: var(--space-4);
+}
+
+// 项目端白瓷工作区直接平铺分区，避免灰底套白卡；运营端嵌入态保留独立卡片底色与内边距。
 .personal-center__content .account-basic > .content-panel {
   flex: none;
   min-width: 0;
-  padding: var(--space-6);
+  padding: 0;
   overflow: visible;
   border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.personal-center__content .account-basic > .content-panel + .content-panel {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.personal-center--embedded .personal-center__content .account-basic > .content-panel {
+  padding: var(--space-6);
   border-radius: var(--r-6);
   background: var(--bg);
-  box-shadow:none;
 }
+
+.personal-center--embedded .personal-center__content .account-basic > .content-panel + .content-panel {
+  padding-top: var(--space-6);
+  border-top: 0;
+}
+
 @container account-basic (max-width: 38rem) {
-  .personal-center__content .account-basic > .content-panel { padding: var(--space-4); }
+  .personal-center--embedded .personal-center__content .account-basic > .content-panel {
+    padding: var(--space-4);
+  }
 }
 
 // 正文保留统一内边距，装饰插图区延伸到卡片边缘，由卡片圆角裁切。
@@ -74,8 +90,9 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-5);
-  background: linear-gradient(110deg, var(--bg-elev), color-mix(in srgb, var(--accent-soft) 28%, var(--bg-elev)) 52%, color-mix(in srgb, var(--accent-soft) 65%, var(--bg-elev)));
+  background: var(--shell-surface-subtle);
 }
+
 .personal-center-summary__illustration {
   position: relative;
   min-width: 0;
@@ -100,20 +117,36 @@
     mask-image: linear-gradient(to left, black 0%, black 55%, transparent 100%);
   }
 }
+
 @container personal-center-summary (max-width: 64rem) {
   .personal-center__content .content-panel.personal-center-summary {
     --personal-center-summary-padding: var(--space-5);
     --personal-center-summary-illustration-width: 11.25rem;
   }
 }
+
 @container personal-center-summary (max-width: 54rem) {
-  .personal-center-summary__illustration { display: none; }
+  .personal-center-summary__illustration {
+    display: none;
+  }
 }
+
 @container personal-center-summary (max-width: 25rem) {
-  .personal-center__content .content-panel.personal-center-summary { --personal-center-summary-padding: var(--space-4); }
+  .personal-center__content .content-panel.personal-center-summary {
+    --personal-center-summary-padding: var(--space-4);
+  }
 }
-@media (max-width: 48rem) {
-  .personal-center__content { padding: var(--space-2); }
-  .personal-center__content--full { padding: 0; }
-  .personal-center__content--stretch { padding: var(--space-2); }
+
+@media (max-width: 64rem) {
+  .personal-center__content {
+    padding: var(--space-4);
+  }
+
+  .personal-center__content--full {
+    padding: 0;
+  }
+
+  .personal-center__content--stretch {
+    padding: var(--space-4);
+  }
 }

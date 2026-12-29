@@ -91,15 +91,29 @@ export function useSlidingPillIndicator(
     }
   })
 
-  watch(options.deps, update, { flush: 'post' })
-
-  onMounted(() => {
-    update()
-    const container = containerRef.value
-    if (container && typeof ResizeObserver !== 'undefined') {
+  const bindContainerObserver = (container: HTMLElement | undefined) => {
+    resizeObserver?.disconnect()
+    resizeObserver = undefined
+    if (rafId && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    animated.value = false
+    if (!container) {
+      rect.value = null
+      return
+    }
+    if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => measure())
       resizeObserver.observe(container)
     }
+    update()
+  }
+
+  watch(options.deps, update, { flush: 'post' })
+  watch(containerRef, bindContainerObserver, { flush: 'post', immediate: true })
+
+  onMounted(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       void document.fonts.ready.then(() => measure())
     }

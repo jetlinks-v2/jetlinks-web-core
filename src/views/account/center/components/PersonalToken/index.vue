@@ -5,6 +5,7 @@ import TokenDetails from './components/TokenDetails.vue'
 import TokenCard from './components/TokenCard.vue'
 import { usePersonalToken } from './usePersonalToken'
 import { PersonalKey, USER_CENTER_MENU_CODE, USER_CENTER_PERSONAL_TOKEN_ADD_BUTTON_CODE } from '@jetlinks-web-core/utils/consts'
+const props = defineProps<{ hideHeader?: boolean }>()
 const {
   tokenList, tokenGroups, deleting, deleteError, dialogVisible, dialogMode, selectedToken, loading, loadError, reload,
   handleAdd, handleView, handleEdit, handleRegenerate, handleDelete, handleDialogOk,
@@ -14,7 +15,7 @@ const expanded = ref<string[]>([])
 
 <template>
   <div class="personal-token">
-    <PageHeader variant="plain" :title="$t('center.data.756829-4')" class="personal-center__summary-header" />
+    <PageHeader v-if="!props.hideHeader" variant="plain" :title="$t('center.data.756829-4')" class="personal-center__summary-header" />
     <ContentPanel :background="false" :padding="0" fill class="personal-token__hero personal-center-summary">
       <div class="personal-token__hero-content">
         <div class="personal-token__usage-block">

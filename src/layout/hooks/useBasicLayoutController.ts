@@ -327,6 +327,7 @@ export const useBasicLayoutController = (
     settingsActive,
     settingsVisible,
     systemInfo,
+    pageSecondaryMenuActive,
     visibleSecondaryItems,
     visibleSecondaryGrouped,
     visibleSecondarySelectedKey,

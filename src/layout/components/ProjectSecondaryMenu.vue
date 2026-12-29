@@ -66,7 +66,28 @@ const handleClick = (key: string | number) => {
 const handleGroupedClick = ({ key }: { key: string | number }) => handleClick(key)
 </script>
 
-<style scoped>
-.project-secondary-menu--grouped { --layout-menu-item-active-line-width: 0px; }
-.project-secondary-menu__tab { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); }
+<style scoped lang="less">
+.project-secondary-menu--grouped {
+  --layout-menu-item-active-line-width: 0px;
+}
+
+.project-secondary-menu__tab {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.layout-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: var(--r-pill);
+  background: var(--shell-control-bg);
+  color: var(--shell-ink-2);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
 </style>

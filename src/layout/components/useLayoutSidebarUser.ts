@@ -8,6 +8,7 @@ import { clearVerifyCache } from '@jetlinks-web-core/package'
 import { jumpLogin } from '@jetlinks-web-core/router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
+import { normalizeProjectRuntimePath } from '@jetlinks-web-core/utils/project-runtime'
 import { getUserAvatarToneClass, resolveUserAvatarInitial } from '@jetlinks-web-core/utils/user-avatar'
 import type { CenterTabKey } from '@jetlinks-web-core/views/account/center/data'
 
@@ -48,6 +49,14 @@ export function useLayoutSidebarUser() {
     { key: 'StationMessage', label: t('components.LayoutSidebarUser.messageCenter'), count: userStore.unreadNoticeCount, icon: 'BellOutlined' },
     ...(menuStore.isTenantWorkspace ? [] : [{ key: 'PersonalToken' as const, label: t('center.data.756829-4'), icon: 'KeyOutlined' }]),
   ])
+  const isAccountCenterActive = computed(() => {
+    const current = router?.currentRoute?.value
+    if (current?.name === 'account/center' || current?.matched?.some(record => record.name === 'account/center')) {
+      return true
+    }
+    const normalizedPath = current?.path ? normalizeProjectRuntimePath(current.path).replace(/\/+$/, '') : ''
+    return normalizedPath === '/account/center'
+  })
 
   const goAccountCenter = (tabKey: CenterTabKey) => {
     open.value = false
@@ -89,6 +98,6 @@ export function useLayoutSidebarUser() {
 
   return {
     open, logoutLoading, displayName, account, roleSummary, roleList, primaryRole, extraRoleCount, avatar, avatarText, avatarToneClass,
-    menuEntries, goAccountCenter, handleLogout,
+    menuEntries, isAccountCenterActive, goAccountCenter, handleLogout,
   }
 }
