@@ -597,6 +597,30 @@ try {
     const ndjsonConfig = globalThis.__applicationRuntimeTest.ndjson.handleRequest({ url: '/device/_query' })
     assert.equal(axiosConfig.headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
     assert.deepEqual(ndjsonConfig.headers, axiosConfig.headers)
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    assert.equal(axiosConfig.headers['Time-Zone'], timeZone)
+    assert.equal(context.getUploadHeaders()['Time-Zone'], timeZone)
+    assert.equal(axiosConfig.headers['X-Time-Zone'], undefined)
+    const formatter = Intl.DateTimeFormat
+    try {
+      Intl.DateTimeFormat = () => { throw new Error('no time zone data') }
+      const headers = context.getUploadHeaders()
+      assert.equal(headers['Time-Zone'], undefined)
+      assert.equal(headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
+      scenarios++
+    } finally {
+      Intl.DateTimeFormat = formatter
+    }
+    for (const send of [
+      config => globalThis.__applicationRuntimeTest.axios.requestOptions(config),
+      config => globalThis.__applicationRuntimeTest.ndjson.handleRequest(config),
+    ]) {
+      const explicit = send({ url: '/device/_query', headers: AxiosHeaders.from({ 'time-zone': 'Asia/Tokyo' }) })
+      assert.equal(explicit.headers['time-zone'], 'Asia/Tokyo')
+      assert.equal(explicit.headers['Time-Zone'], undefined)
+      assert.equal(send({ url: 'https://external.invalid/report' }).headers['Time-Zone'], undefined)
+      assert.equal(send({ baseURL: '//external.invalid', url: '/report' }).headers['Time-Zone'], undefined)
+    }
     assert.deepEqual(context.getUploadHeaders(), context.getRequestHeaders())
     assert.equal(context.getRequestHeaders({ applicationScope: false })[scope.APPLICATION_SCOPE_HEADER], undefined)
     assert.equal(globalThis.__applicationRuntimeTest.axios.requestOptions({ url: '/edge/device/_query' }).headers[scope.APPLICATION_SCOPE_HEADER], `business_application:${applicationId}`)
@@ -740,6 +764,18 @@ try {
         apiUrl: 'https://proxy.example/api/edge/device/gateway-1/_',
       }))
       assertEdgeHeaders(context.getUploadHeaders(), 'stored edge API')
+      assert.equal(new URL(context.getRequestBaseApi()).origin, 'https://proxy.example')
+      for (const headers of [
+        globalThis.__applicationRuntimeTest.axios.requestOptions({ url: '/device/_query' }).headers,
+        globalThis.__applicationRuntimeTest.ndjson.handleRequest({ url: '/device/_query' }).headers,
+        context.getUploadHeaders(),
+      ]) {
+        assert.equal(headers['Time-Zone'], undefined, 'legacy cross-origin API must not require another CORS header')
+      }
+      const explicit = globalThis.__applicationRuntimeTest.axios.requestOptions({
+        url: '/device/_query', headers: { 'Time-Zone': 'UTC' },
+      })
+      assert.equal(explicit.headers['Time-Zone'], 'UTC')
       scenarios++
     }
 

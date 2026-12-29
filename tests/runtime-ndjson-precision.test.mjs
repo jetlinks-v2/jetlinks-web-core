@@ -11,7 +11,7 @@ const sharedCoreRoot=process.env.JETLINKS_SHARED_CORE_ROOT || dirname(require.re
 function load(file) {
   const module={exports:{}}
   new Function('require','module','exports',transformSync(readFileSync(file,'utf8'),{loader:'ts',format:'cjs'}).code)(id=>{
-    if(id==='./request-context')return {getRequestBaseApi:()=>'/api',getRequestHeaders:()=>({'X-Access-Token':'mock','X-Project-Id':'project'})}
+    if(id==='./request-context')return {getRequestBaseApi:()=>'/api',getRequestHeaders:()=>({'X-Access-Token':'mock','X-Project-Id':'project','Time-Zone':'Asia/Shanghai'})}
     if(id==='./json')return {parseJsonWithPrecision:text=>parse(text,undefined,value=>isSafeNumber(value)?Number(value):value)}
     if(id==='./consts')return {langKey:'Accept-Language'}
     if(id==='./ndjson')return load(new URL('../src/utils/ndjson.ts',import.meta.url))
@@ -25,6 +25,21 @@ function load(file) {
 const module={exports:load(new URL('../src/utils/ndjson-precision.ts',import.meta.url))}
 function setup(t,fetcher){const oldFetch=globalThis.fetch,oldStorage=globalThis.localStorage;globalThis.fetch=fetcher;globalThis.localStorage={getItem:()=> 'zh'};t.after(()=>{globalThis.fetch=oldFetch;globalThis.localStorage=oldStorage})}
 const encoder=new TextEncoder(),headers={'Content-Type':'application/x-ndjson'}
+
+test('stream forwards the client zone and preserves an explicit header', async t => {
+  const sent = []
+  setup(t, async (_, options) => {
+    const requestHeaders = new Headers(options.headers)
+    assert.equal(requestHeaders.has('X-Time-Zone'), false)
+    sent.push(requestHeaders.get('Time-Zone'))
+    return new Response('{"value":1}\n', { headers })
+  })
+  const { createRuntimeNdJson } = load(new URL('../src/utils/ndjson.ts', import.meta.url))
+  const reader = createRuntimeNdJson()
+  await lastValueFrom(reader.post('/points', {}))
+  await lastValueFrom(reader.post('/points', {}, { headers: { 'time-zone': 'UTC' } }))
+  assert.deepEqual(sent, ['Asia/Shanghai', 'UTC'])
+})
 
 test('stream preserves precision, split UTF8, CRLF and a final line without newline',async t=>{
   const bytes=encoder.encode('{"pointId":"温度","parsedData":9007199254740993}\r\n{"parsedData":0.123456789012345678901}')
