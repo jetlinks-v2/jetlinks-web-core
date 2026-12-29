@@ -268,3 +268,114 @@ test('actual RPC metadata keeps enum translations when the consumer has no busin
   assert.equal(formText(height, 'label', 'en'), 'Installation height')
   assert.equal(formText(height, 'label', 'zh'), '高度')
 })
+
+test('explicit editing zone submits the declared wire type and keeps unchanged offsets', () => {
+  const instant = binding('instant', 'date', { fieldType: 'DATETIME' })
+  const stamp = binding('stamp', 'date')
+  stamp.property.valueType.format = 'timestamp'
+  const date = binding('day', 'date', { fieldType: 'DATE' })
+  const original = { instant: '2026-11-01T06:30:00.123Z', stamp: Date.parse('2026-11-01T05:30:00.123Z'), day: '2026-11-01' }
+  const form = createMetadataForm([instant, stamp, date], { customFields: { maintenance: original } }, {
+    message, timeZone: 'America/New_York', access: { [instant.key]: 'write', [stamp.key]: 'write', [date.key]: 'write' },
+  })
+  assert.equal(form.values[instant.key], '2026-11-01T01:30:00.123')
+  assert.equal(form.values[stamp.key], form.values[instant.key])
+  assert.equal(form.validate(form.values[instant.key], form.fields[0], form.values), undefined)
+  assert.deepEqual(form.toPatch(form.values).customFields.maintenance, original)
+  const edit = '2025-12-31T19:30:00.456'
+  assert.deepEqual(form.toPatch({ [instant.key]: edit, [stamp.key]: edit }).customFields.maintenance, {
+    instant: '2026-01-01T00:30:00.456Z', stamp: Date.parse('2026-01-01T00:30:00.456Z'),
+  })
+  for (const input of ['2026-03-08T02:30', '2026-11-01T01:30']) {
+    assert.equal(form.validate(input, form.fields[0], form.values), 'invalidDate')
+    assert.throws(() => form.toPatch({ [instant.key]: input }), RangeError)
+  }
+  assert.equal(form.toPatch({ [stamp.key]: '1970-01-01T00:00:00Z' }).customFields.maintenance.stamp, 0)
+  assert.equal(form.toPatch({ [instant.key]: '' }).customFields.maintenance.instant, null)
+})
+
+test('browser default keeps the second fold on full submit and honors custom binding codecs', () => {
+  const previous = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const item = binding('instant', 'date', { fieldType: 'DATETIME' })
+    const source = { customFields: { maintenance: { instant: '2026-11-01T06:30:00.123000Z' } } }
+    const options = { message, access: { [item.key]: 'write' } }
+    const form = createMetadataForm([item], source, options)
+    assert.equal(form.validate(form.values[item.key], form.fields[0], form.values), undefined)
+    assert.equal(form.toPatch(form.values).customFields.maintenance.instant, '2026-11-01T06:30:00.123Z')
+    const custom = createMetadataForm([{ ...item, decode: () => 'custom', encode: value => value + '-wire' }],
+      source, { ...options, timeZone: 'Asia/Shanghai' })
+    assert.equal(custom.toPatch(custom.values).customFields.maintenance.instant, 'custom-wire')
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})
+
+test('editing another field preserves compact dates and legacy ISO fractions on full submission', t => {
+  const note = binding('note')
+  const compact = binding('compact', 'date')
+  compact.property.valueType.format = 'yyyyMMddHHmmss'
+  const items = [note, compact, binding('day', 'date'), binding('nanos', 'date'), binding('micros', 'date')]
+  const form = createMetadataForm(items, { customFields: { maintenance: {
+    note: 'before', compact: '20260101123000', day: '20260101',
+    nanos: '2026-01-01T00:00:00.123456789Z', micros: '2026-01-01T08:00:00.456789+08:00',
+  } } }, { message, access: Object.fromEntries(items.map(item => [item.key, 'write'])) })
+  const view = session(form)
+  t.after(view.stop)
+  assert.equal(view.commit(note.key, 'after'), true)
+  const values = view.collect()
+  assert.ok(values)
+  assert.deepEqual(form.toPatch(values).customFields.maintenance, {
+    note: 'after', compact: new Date(2026, 0, 1, 12, 30).toISOString(), day: new Date(2026, 0, 1).toISOString(),
+    nanos: '2026-01-01T00:00:00.123Z', micros: '2026-01-01T00:00:00.456Z',
+  })
+})
+
+test('explicit zone accepts compact offsets and leaves one-way binding codecs on their original clock', t => {
+  const items = [
+    binding('at', 'date'),
+    { ...binding('end', 'date'), encode: value => new Date(value).getTime() },
+    { ...binding('start', 'date'), decode: () => '2026-01-01T12:30:00' },
+  ]
+  const source = { at: '2026-01-01T08:00:00.123456+0800', end: '2026-01-01T00:00:00Z', start: 'ignored' }
+  const form = createMetadataForm(items, { customFields: { maintenance: source } }, {
+    message, timeZone: 'Asia/Tokyo', access: Object.fromEntries(items.map(item => [item.key, 'write'])),
+  })
+  assert.equal(form.values[items[0].key], '2026-01-01T09:00:00.123')
+  const view = session(form)
+  t.after(view.stop)
+  const values = view.collect()
+  assert.ok(values)
+  assert.deepEqual(form.toPatch(values).customFields.maintenance, {
+    at: '2026-01-01T00:00:00.123Z', end: Date.parse(source.end), start: new Date(2026, 0, 1, 12, 30).toISOString(),
+  })
+})
+
+test('the picker and text projection do not normalize a valid UTC time across the browser DST gap', () => {
+  const previous = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const item = binding('at', 'date')
+    item.property.valueType.format = 'timestamp'
+    const options = { message, access: { [item.key]: 'write' } }
+    const at = Date.parse('2026-03-08T02:30:00Z')
+    const form = createMetadataForm([item], { customFields: { maintenance: { at: String(at) } } }, { ...options, timeZone: 'UTC' })
+    const { displayValue } = load('../src/components/Form/model.ts')
+    assert.equal(form.values[item.key], '2026-03-08T02:30:00')
+    assert.equal(form.fields[0].timeZone, 'UTC')
+    assert.equal(form.toPatch({ [item.key]: '2026-03-08T02:30' }).customFields.maintenance.at, at)
+    assert.equal(displayValue(form.fields[0], { key: item.key }, form.values[item.key], 'en'), '2026.03.08 02:30')
+    assert.equal(form.toPatch(form.values).customFields.maintenance.at, at)
+    const legacy = createMetadataForm([item], {}, options)
+    assert.equal(legacy.toPatch({ [item.key]: '0' }).customFields.maintenance.at, 0)
+    assert.equal(legacy.toPatch({ [item.key]: String(at) }).customFields.maintenance.at, at)
+    const invalid = createMetadataForm([item], { customFields: { maintenance: { at: '2026-02-30T12:30:00Z' } } }, { ...options, timeZone: 'UTC' })
+    assert.equal(invalid.validate(invalid.values[item.key], invalid.fields[0], invalid.values), 'invalidDate')
+    assert.throws(() => invalid.toPatch(invalid.values), RangeError)
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})
