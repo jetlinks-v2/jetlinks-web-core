@@ -595,11 +595,11 @@ const hostPageCode = await compileSfcToCjs('src/layout/shells/ApplicationHostPag
   ],
 })
 
-test('ApplicationHostPage keeps document.title as {module} - {project} across queryInfo overwrites and locale switches', async () => {
+test('ApplicationHostPage keeps the module title and local logo across system refreshes and locale switches', async () => {
   const titleChanges = []
   const useMenuStore = defineStore('menu', () => ({ hasMenu: () => false, menuResultCache: ref([]) }))
   const useSystemStore = defineStore('system', () => {
-    const layout = reactive({ title: '物联网平台' })
+    const layout = reactive({ title: '物联网平台', logo: '/project.png' })
     const systemInfo = ref({ front: { title: '示范项目' } })
     const changeTitle = value => { titleChanges.push(value) }
     return { layout, systemInfo, changeTitle }
@@ -615,13 +615,16 @@ test('ApplicationHostPage keeps document.title as {module} - {project} across qu
     '../runtime/subscribedModules': {
       collectModuleFallbackNames: () => new Map(),
       getSubscribedAppMeta: appId => appId === 'fire-control'
-        ? { moduleName: 'fire', meta: { appId: 'fire-control', nameKey: 'fireControlSubscribedApp.name', descKey: '', fallbackName: '智慧消防', accent: 'danger', sortIndex: 10, iconSvg: { viewBox: '0 0 24 24', paths: [] } } }
+        ? { moduleName: 'fire', meta: { appId: 'fire-control', nameKey: 'fireControlSubscribedApp.name', fallbackName: '智慧消防', logoUrl: '/assets/fire.svg' } }
         : undefined,
       resolveSubscribedAppName: (meta, t, te) => (te(meta.nameKey) ? t(meta.nameKey) : meta.fallbackName),
       resolveProjectDisplayName: frontTitle => String(frontTitle || '').trim(),
       formatModuleDocumentTitle: (mod, proj) => (mod && proj && mod !== proj ? `${mod} - ${proj}` : mod || proj),
     },
-    './ApplicationLayoutPage.vue': defineComponent({ setup: () => () => h('div', { class: 'mock-app-layout' }) }),
+    './ApplicationLayoutPage.vue': defineComponent({
+      props: ['appLogo'],
+      setup: props => () => h('img', { src: props.appLogo }),
+    }),
   })
 
   const renderer = createTestRenderer()
@@ -634,12 +637,15 @@ test('ApplicationHostPage keeps document.title as {module} - {project} across qu
   await flushPromises()
 
   const systemStore = useSystemStore(pinia)
+  assert.equal(host.children[0].props.src, '/assets/fire.svg')
+  assert.equal(systemStore.layout.logo, '/project.png')
   assert.equal(systemStore.layout.title, '智慧消防')
   assert.equal(titleChanges.at(-1), '智慧消防 - 示范项目')
 
   // Simulate secondary platform.queryInfo() overwriting front & layout.title with bare project name
   systemStore.systemInfo.front = { title: '示范项目' }
   systemStore.layout.title = '示范项目'
+  systemStore.layout.logo = '/refreshed-project.png'
   systemStore.changeTitle('示范项目')
   await flushPromises()
 
@@ -650,6 +656,8 @@ test('ApplicationHostPage keeps document.title as {module} - {project} across qu
   i18n.global.locale.value = 'en'
   await flushPromises()
   assert.equal(systemStore.layout.title, messages.en.fireControlSubscribedApp.name)
+  assert.equal(host.children[0].props.src, '/assets/fire.svg')
+  assert.equal(systemStore.layout.logo, '/refreshed-project.png')
   assert.equal(titleChanges.at(-1), `${messages.en.fireControlSubscribedApp.name} - 示范项目`)
 
   app.unmount()

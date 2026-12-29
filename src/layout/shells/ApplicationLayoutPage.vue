@@ -24,7 +24,7 @@
       <template #menuHeaderRender>
         <div ref="headerBrand" class="project-layout__brand" :style="logoWidth">
           <div class="project-layout__brand-main">
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+            <img v-if="applicationConfig.logo" class="project-layout__brand-logo" :src="applicationConfig.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
           </div>
           <a-button
@@ -124,6 +124,7 @@ import {
 
 defineOptions({ name: 'ApplicationLayoutPage' })
 
+const props = defineProps<{ appLogo?: string }>()
 const headerBrand = ref<HTMLElement>()
 const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
 
@@ -225,6 +226,7 @@ const applicationPrimarySourceMenus = computed(() => (
 ))
 const applicationConfig = computed(() => ({
   ...config.value,
+  logo: props.appLogo || layout.value.logo,
   menuData: applicationSidebarMenus.value,
 }))
 const routeContextKeys = computed(() => getBreadcrumbPaths(route))
