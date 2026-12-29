@@ -16,7 +16,7 @@ export const createRuntimeNdJson = (onRequest?: () => void, options?: RuntimeNdJ
   handleRequest(config) {
     const headers = new Headers(config.headers)
     Object.entries(getRequestHeaders({ url: config.url })).forEach(([key, value]) => {
-      if (key === 'X-Time-Zone' && headers.has(key)) return
+      if (key === 'Time-Zone' && headers.has(key)) return
       headers.set(key, value)
     })
     headers.set('Accept', 'application/x-ndjson')
