@@ -2,10 +2,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import {
-  COMING_SOON_MENU_BADGE_TYPE,
-  DEFAULT_COMING_SOON_MENU_BADGE_I18N_KEY,
-} from '@jetlinks-web-core/utils/menuBadge'
 import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import type { ProjectShellHeaderState } from '../components/project-shell/ProjectShellHeader.vue'
@@ -15,7 +11,6 @@ import type {
   ProjectShellSiderNavigation,
 } from '../components/project-shell/ProjectShellSider.vue'
 import { useBasicLayoutControllerContext } from './basicLayoutContext'
-import type { ProjectNavigationItem } from './useProjectNavigation'
 import {
   useProjectShellNavigation,
   type ProjectTopbarContext,
@@ -24,6 +19,7 @@ import {
 import { useProjectShellTheme } from './useProjectShellTheme'
 import { provideShellBack } from './useShellBack'
 import { useRouteContentPanel } from './useRouteContentPanel'
+import { toHeaderContextTabs } from '../utils/headerContextTabs'
 
 const COLLAPSE_STORAGE_KEY = 'jl.projectShell.siderCollapsed'
 
@@ -116,15 +112,6 @@ export function useProjectLayoutPage() {
     workbenchLabel,
   })
 
-  const resolveSecondaryBadgeText = (item: ProjectNavigationItem): string | undefined => {
-    const badge = item.menuBadge
-    if (!badge) return undefined
-    if (badge.i18nKey) return String($t(badge.i18nKey))
-    if (badge.text) return badge.text
-    if (badge.type === COMING_SOON_MENU_BADGE_TYPE) return String($t(DEFAULT_COMING_SOON_MENU_BADGE_I18N_KEY))
-    return undefined
-  }
-
   // 页面级平铺导航（如个人中心）直接提升到项目壳顶栏上下文页签，避免在工作区内再叠一层导航栏。
   const pageTopbarTabs = computed<ProjectTopbarTab[]>(() => {
     const baseContext = topbarContext?.value
@@ -139,20 +126,7 @@ export function useProjectLayoutPage() {
     ) {
       return []
     }
-    return items.map((item) => {
-      const comingSoon = item.menuBadge?.type === COMING_SOON_MENU_BADGE_TYPE
-      return {
-        key: item.key,
-        name: item.code,
-        label: item.label,
-        icon: item.icon,
-        path: item.key,
-        entryPath: item.key,
-        disabled: Boolean(item.disabled) || comingSoon,
-        comingSoon,
-        badgeText: resolveSecondaryBadgeText(item),
-      }
-    })
+    return toHeaderContextTabs(items, $t)
   })
 
   const usesPageTopbarTabs = computed(() => pageTopbarTabs.value.length > 0)

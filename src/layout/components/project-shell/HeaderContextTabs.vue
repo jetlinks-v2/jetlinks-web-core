@@ -165,3 +165,5 @@ const {
   ],
 })
 </script>
+
+<style scoped lang="less" src="./HeaderContextTabs.less"></style>

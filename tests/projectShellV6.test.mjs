@@ -1110,12 +1110,13 @@ test('useLayoutSidebarUser normalizes project runtime paths and excludes public 
 })
 
 test('overflow tab badges, standalone secondary menu badges, and tenant flat top secondary menus compile with pill styles', async () => {
-  const shellLess = resolve(src, 'layout/shells/ProjectLayoutPage.less')
-  const shellCompiled = await compileStyleAsync({
-    filename: shellLess, source: readFileSync(shellLess, 'utf8'), id: 'data-v-shell', scoped: true, preprocessLang: 'less',
+  const tabsLess = resolve(src, 'layout/components/project-shell/HeaderContextTabs.less')
+  const tabsCompiled = await compileStyleAsync({
+    filename: tabsLess, source: readFileSync(tabsLess, 'utf8'), id: 'data-v-header-tabs', scoped: true, preprocessLang: 'less',
   })
-  assert.deepEqual(shellCompiled.errors, [])
-  assert.match(shellCompiled.code, /\.header-context-tabs-overflow-overlay\s+\.header-context-tabs__badge\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
+  assert.deepEqual(tabsCompiled.errors, [])
+  assert.match(tabsCompiled.code, /\.header-context-tabs-overflow-overlay\s+\.header-context-tabs__badge\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
+  assert.match(tabsCompiled.code, /\.header-context-tabs__thumb\[data-v-header-tabs\]::after\s*\{[^}]*height:\s*3px;[^}]*background:\s*var\(--shell-tab-indicator\)/)
 
   const floatingLess = resolve(src, 'style/layout-floating-shell.less')
   const floatingCompiled = await compileStyleAsync({
@@ -1123,13 +1124,21 @@ test('overflow tab badges, standalone secondary menu badges, and tenant flat top
   })
   assert.deepEqual(floatingCompiled.errors, [])
   const tenantTopSecondary = []
+  const appSecondaryHeader = []
   floatingCompiled.rawResult.root.walkRules((rule) => {
     if (rule.selectors?.some(selector => selector.endsWith('.project-layout__content:not(.project-layout__content--grouped-page-navigation) > .project-secondary-menu'))) {
       tenantTopSecondary.push(rule)
     }
+    if (rule.selectors?.some(selector => selector.endsWith('.cloud-layout-variant-application .application-layout__secondary-header'))) {
+      appSecondaryHeader.push(rule)
+    }
   })
   assert.equal(tenantTopSecondary.length, 1)
   assert.equal(tenantTopSecondary[0].nodes.find(node => node.prop === 'padding')?.value, 'var(--space-3) var(--space-4)')
+  assert.ok(appSecondaryHeader.length >= 1)
+  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'height')?.value, 'var(--project-header-height, 4rem)')
+  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'padding')?.value, '0 1.5rem')
+  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'box-shadow')?.value, 'inset 0 -1px 0 var(--shell-border)')
 
   const secondaryVue = resolve(src, 'layout/components/ProjectSecondaryMenu.vue')
   const { descriptor, errors } = parse(readFileSync(secondaryVue, 'utf8'), { filename: secondaryVue })
@@ -1139,4 +1148,42 @@ test('overflow tab badges, standalone secondary menu badges, and tenant flat top
   })
   assert.deepEqual(secondaryStyle.errors, [])
   assert.match(secondaryStyle.code, /\.layout-menu-badge\[data-v-secondary\]\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
+})
+
+test('application shell renders shared underline HeaderContextTabs matching project shell', () => {
+  const filename = resolve(src, 'layout/shells/ApplicationLayoutPage.vue')
+  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
+  assert.match(descriptor.template.content, /<header\s+v-if="secondaryMenuItems\.length"\s+class="application-layout__secondary-header">\s*<HeaderContextTabs\b/)
+  assert.doesNotMatch(descriptor.template.content, /<ProjectSecondaryMenu\b/)
+  assert.match(descriptor.template.content, /<ContentPanel\s+fill\s+:padding="0">/)
+
+  const load = createLoader(runtimeStubs)
+  const { buildHeaderContextFromNavigationItems } = load(resolve(src, 'layout/utils/headerContextTabs.ts'))
+  const multi = buildHeaderContextFromNavigationItems(
+    [
+      { key: '/oa/home', label: '办公工作台', icon: 'HomeOutlined' },
+      { key: '/oa/center', label: '审批中心', menuBadge: { text: '3' } },
+      { key: '/oa/soon', label: '即将上线', menuBadge: { type: 'comingSoon' } },
+    ],
+    '/oa/home',
+    key => `t:${key}`,
+    '协同办公',
+  )
+  assert.equal(multi.mode, 'tabs')
+  assert.equal(multi.areaLabel, '协同办公')
+  assert.equal(multi.activeTabKey, '/oa/home')
+  assert.deepEqual(multi.tabs.map(tab => [tab.key, tab.label, tab.badgeText, tab.disabled]), [
+    ['/oa/home', '办公工作台', undefined, false],
+    ['/oa/center', '审批中心', '3', false],
+    ['/oa/soon', '即将上线', 't:layout.menuBadge.comingSoon', true],
+  ])
+
+  const single = buildHeaderContextFromNavigationItems(
+    [{ key: '/oa/home', label: '办公工作台' }],
+    '/oa/home',
+    key => key,
+    '协同办公',
+  )
+  assert.equal(single.mode, 'title')
+  assert.equal(single.title, '办公工作台')
 })
