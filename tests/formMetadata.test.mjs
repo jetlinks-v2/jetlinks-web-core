@@ -313,6 +313,46 @@ test('browser default keeps the second fold on full submit and honors custom bin
   }
 })
 
+test('editing another field preserves compact dates and legacy ISO fractions on full submission', t => {
+  const note = binding('note')
+  const compact = binding('compact', 'date')
+  compact.property.valueType.format = 'yyyyMMddHHmmss'
+  const items = [note, compact, binding('day', 'date'), binding('nanos', 'date'), binding('micros', 'date')]
+  const form = createMetadataForm(items, { customFields: { maintenance: {
+    note: 'before', compact: '20260101123000', day: '20260101',
+    nanos: '2026-01-01T00:00:00.123456789Z', micros: '2026-01-01T08:00:00.456789+08:00',
+  } } }, { message, access: Object.fromEntries(items.map(item => [item.key, 'write'])) })
+  const view = session(form)
+  t.after(view.stop)
+  assert.equal(view.commit(note.key, 'after'), true)
+  const values = view.collect()
+  assert.ok(values)
+  assert.deepEqual(form.toPatch(values).customFields.maintenance, {
+    note: 'after', compact: new Date(2026, 0, 1, 12, 30).toISOString(), day: new Date(2026, 0, 1).toISOString(),
+    nanos: '2026-01-01T00:00:00.123Z', micros: '2026-01-01T00:00:00.456Z',
+  })
+})
+
+test('explicit zone accepts compact offsets and leaves one-way binding codecs on their original clock', t => {
+  const items = [
+    binding('at', 'date'),
+    { ...binding('end', 'date'), encode: value => new Date(value).getTime() },
+    { ...binding('start', 'date'), decode: () => '2026-01-01T12:30:00' },
+  ]
+  const source = { at: '2026-01-01T08:00:00.123456+0800', end: '2026-01-01T00:00:00Z', start: 'ignored' }
+  const form = createMetadataForm(items, { customFields: { maintenance: source } }, {
+    message, timeZone: 'Asia/Tokyo', access: Object.fromEntries(items.map(item => [item.key, 'write'])),
+  })
+  assert.equal(form.values[items[0].key], '2026-01-01T09:00:00.123')
+  const view = session(form)
+  t.after(view.stop)
+  const values = view.collect()
+  assert.ok(values)
+  assert.deepEqual(form.toPatch(values).customFields.maintenance, {
+    at: '2026-01-01T00:00:00.123Z', end: Date.parse(source.end), start: new Date(2026, 0, 1, 12, 30).toISOString(),
+  })
+})
+
 test('the picker and text projection do not normalize a valid UTC time across the browser DST gap', () => {
   const previous = process.env.TZ
   process.env.TZ = 'America/New_York'

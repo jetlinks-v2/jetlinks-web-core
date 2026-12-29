@@ -148,13 +148,20 @@ function field(binding: FormMetadataBinding, operation: 'create' | 'update', val
 
 type InitialTime = { text: string; millis: number }
 
-function isInstant(value: unknown): value is number | Date | string {
-  return typeof value === 'number' || value instanceof Date ||
-    (typeof value === 'string' && /^(?:[+-]?\d+|.*[T ].*(?:Z|[+-]\d\d:\d\d))$/.test(value.trim()))
+function dateTimeMillis(binding: FormMetadataBinding, field: FormField, value: unknown, original?: InitialTime): number {
+  if (original && value === original.text) return original.millis
+  // 旧格式可能是纯数字的日历文本。只有声明为 timestamp 的字段才能把整数文本当作毫秒。
+  const integer = typeof value === 'string' && /^[+-]?\d+$/.test(value.trim())
+  if (integer && binding.property.valueType.format === 'timestamp') return parseDateTime(value)
+  if (field.timeZone) {
+    if (integer) throw new RangeError('Expected an ISO date time')
+    return parseDateTime(value as string | number | Date, field.timeZone)
+  }
+  return dayjs(value as string | number | Date).valueOf()
 }
 
 function decode(binding: FormMetadataBinding, field: FormField, value: unknown,
-                initialTimes: Map<string, InitialTime>, timeZone?: string): unknown {
+                initialTimes: Map<string, InitialTime>): unknown {
   if (binding.decode) return binding.decode(value)
   if (value == null) return value
   if (field.type === 'enum') {
@@ -166,33 +173,29 @@ function decode(binding: FormMetadataBinding, field: FormField, value: unknown,
     return time.isValid() ? time.format('YYYY-MM-DD') : value
   }
   if (field.type === 'datetime') {
-    if (isInstant(value)) {
-      try {
-        const millis = parseDateTime(value)
-        const text = formatDateTime(millis, timeZone).replace(' ', 'T')
-          + (millis % 1000 ? new Date(millis).toISOString().slice(19, 23) : '')
-        initialTimes.set(field.key, { text, millis })
-        return text
-      } catch {
-        return value
-      }
+    try {
+      const millis = dateTimeMillis(binding, field, value)
+      if (!Number.isFinite(millis)) return value
+      const text = formatDateTime(millis, field.timeZone).replace(' ', 'T')
+        + (millis % 1000 ? new Date(millis).toISOString().slice(19, 23) : '')
+      initialTimes.set(field.key, { text, millis })
+      return text
+    } catch {
+      return value
     }
-    if (timeZone) return value
-    const time = dayjs(value as string)
-    return time.isValid() ? time.format(time.millisecond() ? 'YYYY-MM-DDTHH:mm:ss.SSS' : 'YYYY-MM-DDTHH:mm:ss') : value
   }
   if (field.type === 'text' && numericTypes.has(binding.property.valueType.type)) return String(value)
   return cloneDeep(value)
 }
 
-function encode(binding: FormMetadataBinding, field: FormField, value: unknown, millis?: number): unknown {
+function encode(binding: FormMetadataBinding, field: FormField, value: unknown, original?: InitialTime): unknown {
   if (binding.encode) return binding.encode(value)
   if (value == null) return value
   if (value === '' && (numericTypes.has(binding.property.valueType.type) || field.type === 'date' || field.type === 'datetime')) return null
   if (field.type === 'datetime') {
-    const time = dayjs(millis ?? (value as string))
+    const millis = dateTimeMillis(binding, field, value, original)
     return binding.property.expands?.fieldType === 'DATETIME' || binding.property.valueType.format !== 'timestamp'
-      ? time.toISOString() : time.valueOf()
+      ? new Date(millis).toISOString() : millis
   }
   // 日期不经过 UTC 转换；高精度数字以原字符串提交，后端按原声明类型转换。
   return cloneDeep(value)
@@ -219,20 +222,16 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
     const readable = typeof allowed === 'object' ? allowed.display !== 'masked' : !['denied', 'hidden', 'masked'].includes(allowed)
     const value = readable ? read(source, binding.path) : undefined
     const current = field(binding, binding.operation ?? options.operation ?? 'update', value)
-    if (current.type === 'datetime' && options.timeZone && !binding.decode) current.timeZone = options.timeZone
+    if (current.type === 'datetime' && options.timeZone && !binding.decode && !binding.encode) {
+      current.timeZone = options.timeZone
+    }
     fields.push(current)
     access[current.key] = typeof allowed === 'object' ? { ...allowed, writable: allowed.writable && !current.readonly }
       : allowed === 'write' && current.readonly ? 'read' : allowed
     if (readable) {
-      const decoded = decode(binding, current, value, initialTimes, options.timeZone)
+      const decoded = decode(binding, current, value, initialTimes)
       Object.defineProperty(values, current.key, { value: decoded, enumerable: true })
     }
-  }
-  function submissionTime(binding: FormMetadataBinding, current: FormField, value: unknown) {
-    if (binding.encode || current.type !== 'datetime' || value == null || value === '') return
-    const original = initialTimes.get(current.key)
-    if (original && original.text === value) return original.millis
-    if (options.timeZone || isInstant(value)) return parseDateTime(value as string | number, options.timeZone)
   }
   const fieldByKey = new Map(fields.map(field => [field.key, field]))
   const validate: FormValidate = (value, current) => {
@@ -245,9 +244,9 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
       if (attributes.minimum != null && compareNumber(String(value), String(attributes.minimum)) < 0) return issue('minimum', attributes.minimum)
       if (attributes.maximum != null && compareNumber(String(value), String(attributes.maximum)) > 0) return issue('maximum', attributes.maximum)
     }
-    if (current.type === 'datetime' && (options.timeZone || isInstant(value)) && !binding.encode) {
+    if (current.type === 'datetime' && !binding.encode) {
       try {
-        submissionTime(binding, current, value)
+        if (!Number.isFinite(dateTimeMillis(binding, current, value, initialTimes.get(current.key)))) return issue('invalidDate')
       } catch {
         return issue('invalidDate')
       }
@@ -268,7 +267,7 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
       const binding = registry.get(key)
       const current = fieldByKey.get(key)
       if (binding && current && ['write', 'replace'].includes(fieldAccess(current, { key }, access))) {
-        write(patch, binding.path, encode(binding, current, value, submissionTime(binding, current, value)))
+        write(patch, binding.path, encode(binding, current, value, initialTimes.get(key)))
       }
     }
     return patch

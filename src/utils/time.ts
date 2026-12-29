@@ -49,7 +49,7 @@ export function formatTime(value: Timestamp, timeZone?: string): string {
   return formatDateTime(value, timeZone).slice(-8)
 }
 
-const dateTime = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3})0{0,6})?)?(Z|[+-]\d{2}:\d{2})?$/
+const dateTime = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?$/
 
 /** 按来源时区解释本地日期时间。跳时和回拨重叠都不能静默选择一个时刻。 */
 export function parseDateTime(value: Timestamp, timeZone?: string): number {
@@ -58,11 +58,11 @@ export function parseDateTime(value: Timestamp, timeZone?: string): number {
   const parts = typeof value === 'string' && dateTime.exec(value.trim())
   if (!parts) throw new RangeError('Invalid date time')
   const [, date, hm, seconds = '00', fraction = '', offset] = parts
-  const local = `${date}T${hm}:${seconds}.${fraction.padEnd(3, '0')}`
+  const local = `${date}T${hm}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}`
   const wall = Date.parse(local + 'Z')
   if (!Number.isFinite(wall) || new Date(wall).toISOString() !== local + 'Z') throw new RangeError('Invalid date time')
   if (offset) {
-    const instant = Date.parse(local + offset)
+    const instant = Date.parse(local + offset.replace(/^([+-]\d\d)(\d\d)$/, '$1:$2'))
     if (!Number.isFinite(instant) || Math.abs(wall - instant) > 18 * 3600000) throw new RangeError('Invalid offset')
     return instant
   }

@@ -87,7 +87,7 @@ const submit: FormSubmit = changes => saveInformation(form.toPatch(changes))
 
 `numericRepresentation: 'decimal'` 和 long 使用字符串编辑，并通过现有 `lossless-json` 精确比较数值约束。HTTP 入口应使用项目已有 `parseJsonResponseWithPrecision`，普通 JSON.parse 已丢失的精度无法事后恢复。动态 DATE 保留日期字符串，DATETIME 从 ISO instant 转成本地编辑值、提交时恢复 UTC，保留毫秒。声明式 timestamp 使用毫秒时间戳，数字和日期空字符串回写 null。
 
-`createMetadataForm` 默认沿用浏览器本地编辑。传入 `options.timeZone` 可显式指定日期时间的回显和提交时区。未修改的原始时刻保留毫秒及夏令时回拨时的偏移选择。显式时区下，新输入的本地时间如不存在或有两种解释，按无效日期处理，可由宿主传入带偏移的 ISO 值消除歧义。自定义协议仍由 binding 的 `decode/encode` 优先处理。
+`createMetadataForm` 默认沿用浏览器本地编辑。传入 `options.timeZone` 可显式指定日期时间的回显和提交时区。未修改的原始时刻保留毫秒及夏令时回拨时的偏移选择。显式时区下，新输入的本地时间如不存在或有两种解释，按无效日期处理，可由宿主传入带偏移的 ISO 值消除歧义。任一方向配置 `binding.decode` 或 `binding.encode` 时，整列保留原有转换路径，避免只有一个方向切换时区。仅 `format: timestamp` 将整数文本作为毫秒。默认路径继续兼容紧凑日期文本，显式时区的日期时间文本请使用 ISO 格式。
 
 枚举从原 elements 和 optionSource 的国际化描述投影；宿主也可传已解析的字典 options。`enum`/`enum.multi` 与 `array<enum>` 共用单选/多选控件；标量与 `{value,text}` 响应都转成内部标量，响应 text 优先显示，比较与 patch 使用选项声明的 value。平台 EnumType 使用字符串代码，数字 EnumDict 的响应也按该代码归一化；宿主显式 typed options 保持严格身份，不合并数字和同名字符串。未知对象项保留 text 并标记不可新增，不把响应项扩大为可选目录。`selectableOptions` 限制新选择，停用/未知历史选项保持显示、允许移除，移除后编辑器不可再次选择；服务端核对旧值后才允许保留。原 `reference` 只选择 reference 插槽提示，关系查询与编辑器由宿主提供，不自动创建关系或写命令。其他数组和复杂结构继续使用 custom 插槽。
 
