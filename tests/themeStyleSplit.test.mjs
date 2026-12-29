@@ -283,4 +283,10 @@ test('applyThemeColor injects compatible primary bg/border aliases and core toke
   assert.match(layoutTokensCss, /--ant-color-primary-bg:\s*#edf8fe;/)
   assert.doesNotMatch(layoutTokensCss, /#1E72F0/i)
   assert.doesNotMatch(defaultVarsTs, /#1E72F0|#4096FF/i)
+
+  const [lightSection, darkSection = ''] = layoutTokensCss.split(':root[data-theme-style="dark"]')
+  assert.match(lightSection, /--shell-input-focus-border:\s*#161c24;/)
+  assert.match(lightSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(22 28 36 \/ 0\.08\);/)
+  assert.match(darkSection, /--shell-input-focus-border:\s*#9baac0;/)
+  assert.match(darkSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(237 243 248 \/ 0\.14\);/)
 })
