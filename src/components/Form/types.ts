@@ -7,6 +7,8 @@ export interface FormField {
   label: string
   i18nMessages?: I18nMessages
   type: 'text' | 'textarea' | 'number' | 'date' | 'datetime' | 'enum' | 'boolean' | 'custom'
+  /** 已投影到指定时区的 datetime 编辑值，控件不再按浏览器时区解释。 */
+  timeZone?: string
   description?: string
   unit?: string
   readonly?: boolean

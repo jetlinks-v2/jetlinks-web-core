@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import dayjs from 'dayjs'
-import { formatDateTime, formatDate, formatTime } from '../src/utils/time.ts'
+import { formatDateTime, formatDate, formatTime, parseDateTime } from '../src/utils/time.ts'
 
 const timestamp = Date.parse('2026-01-01T00:30:00Z')
 
@@ -36,4 +36,26 @@ test('does not invent an instant for empty, invalid or legacy local text', () =>
       assert.equal(format(value, 'UTC'), '')
     }
   }
+})
+
+test('parses instants once and resolves local inputs in their source zone', () => {
+  for (const value of [timestamp, String(timestamp), new Date(timestamp),
+    '2026-01-01T00:30:00Z', '2025-12-31T19:30:00-05:00']) {
+    assert.equal(parseDateTime(value, 'Asia/Shanghai'), timestamp)
+  }
+  assert.equal(parseDateTime('2025-12-31 19:30:00', 'America/New_York'), timestamp)
+  assert.equal(parseDateTime('2026-01-01T06:15:00.123', 'Asia/Kathmandu'), timestamp + 123)
+  assert.equal(parseDateTime('1969-12-31T23:59:59.999', 'UTC'), -1)
+  assert.equal(parseDateTime('1970-01-01T00:00', 'UTC'), 0)
+  assert.equal(parseDateTime(formatDateTime(timestamp)), timestamp)
+  assert.equal(parseDateTime('2026-11-01T01:30:00-05:00') - parseDateTime('2026-11-01T01:30:00-04:00'), 3600000)
+})
+
+test('strict local parsing rejects ambiguous, missing and invalid times', () => {
+  for (const value of ['2026-03-08T02:30', '2026-11-01 01:30:00', '2026-02-29 00:00:00',
+    '2026-02-30T12:30:00Z', '2026-01-01T24:00', '2026-01-01', '', '1e3', null, undefined, Infinity]) {
+    assert.throws(() => parseDateTime(value, 'America/New_York'), RangeError)
+  }
+  assert.throws(() => parseDateTime('2026-04-05T01:45', 'Australia/Lord_Howe'), RangeError)
+  assert.throws(() => parseDateTime('2026-01-01T00:30', 'Unknown/Zone'), RangeError)
 })
