@@ -22,7 +22,10 @@
           :autoCrop="true"
           :auto-crop-width="200"
           :auto-crop-height="200"
-          outputType="jpg"
+          :full="true"
+          :max-img-size="2560"
+          :info-true="true"
+          outputType="png"
       ></vue-cropper>
     </div>
   </a-modal>
