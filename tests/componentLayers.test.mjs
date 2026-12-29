@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium, expect } from '@playwright/test'
-import { buildSync } from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { buildSync, transformSync } from 'esbuild'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { createApp, defineComponent, effectScope, h } from 'vue'
@@ -269,6 +270,49 @@ test('local crop does not upload and cancel ignores a late upload result', async
   assert.equal(results.length, 1)
   assert.equal(crop.loading.value, false)
   scope.stop()
+})
+
+test('crop upload preserves blob mime extension and CropperModal defaults to full-resolution valid output', async () => {
+  const uploadedNames = []
+  const { useCropUpload } = createDashboardLoader({
+    '../../api/comm': {
+      fileUpload: async (body) => {
+        uploadedNames.push(body.get('file')?.name)
+        return { success: true, result: { accessUrl: `/api/file/${uploadedNames.at(-1)}` } }
+      }
+    }
+  })('components/Upload/useCropUpload.ts')
+  const scope = effectScope()
+  const urls = []
+  const crop = scope.run(() => useCropUpload(() => true, { complete: (item) => urls.push(item), cancel() {} }))
+  for (const [type, expectedExt] of [['image/png', '.png'], ['image/jpeg', '.jpg'], ['image/webp', '.webp']]) {
+    crop.cropper.value = { getCropBlob: (callback) => callback(new Blob(['img'], { type })) }
+    crop.ok()
+    await Promise.resolve()
+    assert.ok(uploadedNames.at(-1)?.endsWith(expectedExt), `${type} -> ${uploadedNames.at(-1)}`)
+  }
+  assert.equal(urls.length, 3)
+  scope.stop()
+
+  const cropperSource = readFileSync(join(import.meta.dirname, '../src/components/Upload/Image/CropperModal.tsx'), 'utf8')
+  const { code: cropperCode } = transformSync(cropperSource, { loader: 'tsx', format: 'cjs', jsxFactory: 'h' })
+  const cropperMod = { exports: {} }
+  const cropperMocks = {
+    vue: { defineComponent },
+    'ant-design-vue': { Modal: () => null },
+    'vue-cropper': { VueCropper: () => null },
+    'vue-cropper/dist/index.css': {},
+    '../useCropUpload': { useCropUpload: () => ({ loading: { value: false }, cropper: { value: null }, cancel() {}, ok() {} }) },
+  }
+  new Function('require', 'module', 'exports', 'h', cropperCode)(name => cropperMocks[name], cropperMod, cropperMod.exports, h)
+  const { default: CropperModal, resolveCropOutputOptions } = cropperMod.exports
+  assert.equal(CropperModal.props.full.default, true)
+  assert.equal(CropperModal.props.maxImgSize.default, 2560)
+  assert.equal(CropperModal.props.infoTrue.default, true)
+  assert.deepEqual(resolveCropOutputOptions('jpg', undefined, 'data:image/png;base64,AA=='), { outputType: 'jpeg', outputSize: 0.92 })
+  assert.deepEqual(resolveCropOutputOptions(undefined, undefined, 'data:image/png;base64,AA=='), { outputType: 'png', outputSize: 1 })
+  assert.deepEqual(resolveCropOutputOptions(undefined, undefined, 'data:image/jpeg;base64,AA=='), { outputType: 'jpeg', outputSize: 0.92 })
+  assert.deepEqual(resolveCropOutputOptions(undefined, 0.98, 'data:image/webp;base64,AA=='), { outputType: 'webp', outputSize: 0.98 })
 })
 
 test('a cancelled media consumer cannot drop the stream of the other consumer', async (t) => {

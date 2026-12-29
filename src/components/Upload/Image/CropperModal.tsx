@@ -38,11 +38,44 @@ const CropperModalProps = {
   },
   outputSize: {
     type: Number,
-    default: 1
+    default: undefined
   },
   outputType: {
     type: String,
-    default: 'jpg'
+    default: undefined
+  },
+  /** 按原图比例输出裁剪结果，避免按弹窗内缩略裁剪框尺寸降采样导致高清图变糊 */
+  full: {
+    type: Boolean,
+    default: true
+  },
+  high: {
+    type: Boolean,
+    default: true
+  },
+  enlarge: {
+    type: [Number, String] as PropType<number | string>,
+    default: 1
+  },
+  maxImgSize: {
+    type: [Number, String] as PropType<number | string>,
+    default: 2560
+  },
+  infoTrue: {
+    type: Boolean,
+    default: true
+  },
+  original: {
+    type: Boolean,
+    default: false
+  },
+  mode: {
+    type: String,
+    default: 'contain'
+  },
+  fillColor: {
+    type: String,
+    default: ''
   },
   openServer: {
     type: Boolean,
@@ -80,6 +113,23 @@ const CropperModalProps = {
   }
 }
 
+export function resolveCropOutputOptions(outputType?: string, outputSize?: number, img?: string) {
+  const normalized = outputType?.trim().toLowerCase()
+  let resolvedType: 'png' | 'jpeg' | 'webp'
+  if (normalized === 'jpg' || normalized === 'jpeg') {
+    resolvedType = 'jpeg'
+  } else if (normalized === 'png' || normalized === 'webp') {
+    resolvedType = normalized
+  } else {
+    const mime = img?.match(/^data:image\/([a-z0-9.+-]+);/i)?.[1]?.toLowerCase()
+    resolvedType = mime === 'jpeg' || mime === 'jpg' ? 'jpeg' : mime === 'webp' ? 'webp' : 'png'
+  }
+  const resolvedSize = typeof outputSize === 'number' && Number.isFinite(outputSize)
+    ? outputSize
+    : resolvedType === 'png' ? 1 : 0.92
+  return { outputType: resolvedType, outputSize: resolvedSize }
+}
+
 const CropperModal = defineComponent({
   name: 'CropperModal',
   props: CropperModalProps,
@@ -110,7 +160,8 @@ const CropperModal = defineComponent({
     )
 
     return () => {
-      const { title, width, bodyStyle, zIndex, ...cropper } = props
+      const { title, width, bodyStyle, zIndex, openServer: _openServer, outputType, outputSize, ...cropper } = props
+      const resolvedOutput = resolveCropOutputOptions(outputType, outputSize, props.img)
       return (
         <Modal
           open
@@ -135,7 +186,7 @@ const CropperModal = defineComponent({
             onMousedown={stopPointerStartEvent}
             onClick={stopPointerStartEvent}
           >
-            <VueCropper ref={cropperRef} {...cropper}/>
+            <VueCropper ref={cropperRef} {...cropper} {...resolvedOutput}/>
           </div>
         </Modal>
       )

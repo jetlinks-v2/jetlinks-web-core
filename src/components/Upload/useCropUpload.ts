@@ -32,7 +32,13 @@ export function useCropUpload(openServer: () => boolean, events: CropEvents) {
       if (version !== id) return
       if (!openServer()) return events.complete(data)
       const body = new FormData()
-      body.append('file', data, Date.now() + '.jpg')
+      const extMap: Record<string, string> = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp',
+      }
+      const ext = extMap[data.type] || 'jpg'
+      body.append('file', data, `${Date.now()}.${ext}`)
       loading.value = true
       try {
         const response = await fileUpload(body)
