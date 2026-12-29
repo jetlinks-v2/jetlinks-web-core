@@ -1,10 +1,19 @@
 <template>
   <LoginPageLayout
-    :style="loginBackground.style"
-    :has-custom-background="loginBackground.custom"
+    :style="loginBackgroundStyle"
+    :has-custom-background="hasCustomBackground"
+    :background-image="loginBackgroundImage.src.value"
+    :background-referrerpolicy="loginBackgroundImage.referrerpolicy.value"
+    @background-error="loginBackgroundImage.handleError"
   >
     <template #brand>
-      <img :src="systemStore.layout.logo || '/logo.png'" alt="" class="login-brand__logo" />
+      <img
+        :referrerpolicy="loginLogoImage.referrerpolicy.value"
+        :src="loginLogoSrc"
+        alt=""
+        class="login-brand__logo"
+        @error="handleLoginLogoError"
+      />
       <span class="login-brand__title" translate="no">{{ systemStore.layout.title || 'JetLinks Cloud' }}</span>
     </template>
     <template #actions><LoginHeaderActions v-if="frontReady" :saas="saas" /></template>
@@ -20,8 +29,10 @@
 import { computed, ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
 import type { PlatformSettingsPatch } from '@jetlinks-web-core/components/PlatformSettings/types'
+import { useFileReadImage } from '@jetlinks-web-core/hooks/useFileReadImage'
 import { useSystemStore } from '@jetlinks-web-core/store/system'
 import { resolveLoginBackground } from '@jetlinks-web-core/utils/login-background'
+import { resolvePublicAssetUrl } from '@jetlinks-web-core/utils/public-asset'
 import Login from './components/Login.vue'
 import LoginPageLayout from './components/LoginPageLayout.vue'
 import LoginHeaderActions from './components/LoginHeaderActions.vue'
@@ -31,9 +42,40 @@ defineProps<{ saas?: boolean }>()
 const emit = defineEmits<{ frontReady: [] }>()
 const t = i18n.global.t
 const systemStore = useSystemStore()
+const toCssUrl = (url: string) => `url("${url.replace(/["\\\r\n]/g, '')}")`
+const defaultLoginLogo = resolvePublicAssetUrl('/logo.png') || '/logo.png'
 
 const frontConfig = computed<PlatformSettingsPatch>(() => systemStore.systemInfo?.front || {})
-const loginBackground = computed(() => resolveLoginBackground(frontConfig.value.background))
+const baseLoginBackground = computed(() => resolveLoginBackground(frontConfig.value.background))
+const defaultLoginBackground = computed(() => resolveLoginBackground(''))
+const rawLoginBackground = computed(() =>
+  baseLoginBackground.value?.custom ? resolvePublicAssetUrl(frontConfig.value.background) : '',
+)
+const loginBackgroundImage = useFileReadImage(rawLoginBackground)
+const hasCustomBackground = computed(() =>
+  Boolean(baseLoginBackground.value?.custom && !loginBackgroundImage.failed.value && loginBackgroundImage.src.value),
+)
+const loginBackgroundStyle = computed(() => {
+  if (!baseLoginBackground.value?.custom) return baseLoginBackground.value?.style
+  if (hasCustomBackground.value) {
+    return {
+      ...baseLoginBackground.value.style,
+      '--login-bg-image': toCssUrl(loginBackgroundImage.src.value),
+    }
+  }
+  return defaultLoginBackground.value?.style
+})
+
+const rawLoginLogo = computed(() => resolvePublicAssetUrl(frontConfig.value.logo))
+const loginLogoImage = useFileReadImage(rawLoginLogo)
+const loginLogoSrc = computed(() =>
+  rawLoginLogo.value ? (loginLogoImage.src.value || defaultLoginLogo) : (systemStore.layout.logo || defaultLoginLogo),
+)
+const handleLoginLogoError = () => {
+  if (rawLoginLogo.value && !loginLogoImage.failed.value) {
+    loginLogoImage.handleError()
+  }
+}
 
 const frontReady = ref(false)
 // 登录页保持默认主题色，只读取品牌、背景、备案与语言配置，不应用或覆盖应用内主题偏好。
