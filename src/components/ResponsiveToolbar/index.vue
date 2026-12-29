@@ -37,9 +37,9 @@ watch(docked, value => emit('docked-change', value), { immediate: true })
 .responsive-toolbar__context.is-hidden, .responsive-toolbar__utilities.is-hidden { position:absolute; visibility:hidden; pointer-events:none; }
 /* Keep measured groups at content width so wrapping cannot feed back into the docking decision. */
 .responsive-toolbar__leading { flex:none; max-width:100%; }
-.responsive-toolbar__search { flex:1; min-width:200px; }
+.responsive-toolbar__search { flex:1 1 240px; min-width:200px; max-width:var(--responsive-toolbar-search-max-width, 27.5rem); }
 .responsive-toolbar__actions { flex:none; max-width:100%; margin-inline-start:auto; }
-.responsive-toolbar.is-stacked .responsive-toolbar__search { order:3; flex-basis:100%; min-width:0; }
+.responsive-toolbar.is-stacked .responsive-toolbar__search { order:3; flex-basis:100%; min-width:0; max-width:none; }
 .responsive-toolbar__selection { order:4; width:100%; min-width:0; }
 @container (max-width:480px) { .responsive-toolbar__actions { margin-inline-start:0; } }
 </style>

@@ -1,7 +1,6 @@
 <template>
   <div class="platform-settings" :aria-busy="loading">
-    <PlatformSettingsSkeleton v-if="loading && mode === 'detail'" :hidden="hidden" />
-    <div v-else-if="loading" class="platform-settings__loading"><a-spin /></div>
+    <PlatformSettingsSkeleton v-if="loading" :hidden="hidden" />
     <a-result v-else-if="error" status="error" :title="error"><template #extra><a-button @click="emit('reload')">{{ t('PlatformSettings.retry') }}</a-button></template></a-result>
     <template v-else>
       <a-alert v-if="warning" type="warning" show-icon :message="warning"><template #action><a-button size="small" :disabled="busy" @click="emit('reload')">{{ t('PlatformSettings.refresh') }}</a-button></template></a-alert>
@@ -30,10 +29,37 @@ const emit = defineEmits<{ change: [patch: PlatformSettingsPatch]; reload: []; u
 const { t } = useI18n()
 const section = computed(() => ({ model: props.model, saved: props.saved, mode: props.mode, busy: props.busy, disabled: props.disabled, errors: props.errors, hidden: props.hidden, submit: props.submit }))
 </script>
-<style scoped>
-.platform-settings { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.platform-settings__loading { padding: var(--space-6); text-align: center; }
-.platform-settings :deep(.platform-card) { height: auto; flex: none; min-width: 0; overflow: visible; }
-.platform-settings :deep(.platform-card > .content-panel__header) { flex-wrap: wrap; gap: var(--space-3); }
-.platform-settings :deep(.platform-card__description) { color: var(--text-color-secondary); font-size: var(--fs-12); margin: 0 0 var(--space-3); line-height: 1.7; }
+<style scoped lang="less">
+.platform-settings {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.platform-settings :deep(.platform-card) {
+  height: auto;
+  min-width: 0;
+  flex: none;
+  overflow: visible;
+}
+
+.platform-settings :deep(.platform-card > .content-panel__header) {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.platform-settings :deep(.platform-card__description) {
+  margin: 0 0 var(--space-3);
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.7;
+}
+
+:root[data-project-shell-theme="wq1"] .platform-settings :deep(.platform-card) {
+  border: 1px solid var(--line);
+  background: var(--shell-surface-subtle);
+  box-shadow: none;
+  backdrop-filter: none;
+}
 </style>

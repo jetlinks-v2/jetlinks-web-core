@@ -61,14 +61,61 @@ const canvasStyle = computed(() => ({
 }))
 </script>
 <style scoped lang="less" src="../../views/login/components/Login.less"></style>
-<style scoped>
-.preview-login { position: relative; width: 100%; overflow: hidden; }
-.preview-login__canvas { position: absolute; inset: 0 auto auto 0; transform-origin: top left; }
-.preview-logo.ant-btn, .preview-title.ant-btn { display: inline-flex; align-items: center; height: auto; padding: 0; border: 0; border-radius: 0; }
-.preview-logo { flex: none; }
-.preview-title.ant-btn { display: block; text-align: left; }
-.preview-record.ant-btn { height: auto; padding: 0; border: 0; border-radius: 0; line-height: inherit; }
-.preview-background.ant-btn { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; }
-.preview-background.ant-btn:hover { background: transparent; }
-.preview-active { outline: 0.375rem solid var(--jet-theme-primary, #1677ff); outline-offset: -0.375rem; }
+<style scoped lang="less">
+.preview-login {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.preview-login__canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+}
+
+.preview-logo.ant-btn, .preview-title.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.preview-logo {
+  flex: none;
+}
+
+.preview-title.ant-btn {
+  display: block;
+  text-align: left;
+}
+
+.preview-record.ant-btn {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  line-height: inherit;
+}
+
+.preview-background.ant-btn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.preview-background.ant-btn:hover {
+  background: transparent;
+}
+
+.preview-active {
+  outline: 0.375rem solid var(--primary-color);
+  outline-offset: -0.375rem;
+}
 </style>

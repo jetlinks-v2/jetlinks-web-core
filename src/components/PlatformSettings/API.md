@@ -18,7 +18,7 @@
 - Slots　—
 - Expose　—
 - 使用注意　涉及交互回调。
-- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L11](PlatformSettingsLayout.vue#L11)（组件内部组合）
+- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L10](PlatformSettingsLayout.vue#L10)（组件内部组合）
 
 ```ts
 import { PlatformAddressSection } from '@jetlinks-web-core/components'
@@ -62,7 +62,7 @@ import { PlatformAppearancePreview } from '@jetlinks-web-core/components'
 - Slots　—
 - Expose　—
 - 使用注意　涉及交互回调。
-- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L8](PlatformSettingsLayout.vue#L8)（组件内部组合）
+- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L7](PlatformSettingsLayout.vue#L7)（组件内部组合）
 
 ```ts
 import { PlatformAppearanceSection } from '@jetlinks-web-core/components'
@@ -84,7 +84,7 @@ import { PlatformAppearanceSection } from '@jetlinks-web-core/components'
 - Slots　—
 - Expose　—
 - 使用注意　涉及交互回调。
-- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L9](PlatformSettingsLayout.vue#L9)（组件内部组合）
+- 引用　[jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue L8](PlatformSettingsLayout.vue#L8)（组件内部组合）
 
 ```ts
 import { PlatformMapSection } from '@jetlinks-web-core/components'
@@ -105,7 +105,7 @@ import { PlatformMapSection } from '@jetlinks-web-core/components'
 - Emits　—
 - Slots　—
 - Expose　`submit`
-- 使用注意　涉及请求/订阅、共享状态、DOM/监听、异步扩展、交互回调。
+- 使用注意　涉及请求/订阅、共享状态、DOM/监听、下载/上传、异步扩展、交互回调。
 - 引用　[modules/authentication-manager-ui/views/system/Basis/Form.vue L2](../../../../modules/authentication-manager-ui/views/system/Basis/Form.vue#L2)（模块）
 
 ```ts
@@ -123,7 +123,7 @@ import { PlatformSettingsEditor } from '@jetlinks-web-core/components'
 
 - 通用业务组件 · 保留 · [源码和类型](PlatformSettingsLayout.vue) · 全局 —
 - 类型　`InstanceType<typeof PlatformSettingsLayout>['$props']`
-- Props　`disabled?: boolean`、`busy?: boolean`、`loading?: boolean`、`error?: string`、`submit: PlatformSettingsSubmit`、`warning?: string`、`mode: PlatformSettingsMode`、`hidden?: readonly string[]`、`model: PlatformSettingsModel`、`saved: PlatformSettingsModel`、`errors?: Partial<Record<keyof PlatformSettingsModel, string>>`、`assets: PlatformSettingsAssets`
+- Props　`disabled?: boolean`、`busy?: boolean`、`loading?: boolean`、`error?: string`、`submit: PlatformSettingsSubmit`、`mode: PlatformSettingsMode`、`warning?: string`、`hidden?: readonly string[]`、`model: PlatformSettingsModel`、`saved: PlatformSettingsModel`、`errors?: Partial<Record<keyof PlatformSettingsModel, string>>`、`assets: PlatformSettingsAssets`
 - Emits　`change(patch: Partial<PlatformSettingsModel>)`、`reload()`、`uploading(key: string, busy: boolean)`
 - Slots　`default`
 - Expose　—

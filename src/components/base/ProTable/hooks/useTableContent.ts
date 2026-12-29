@@ -15,14 +15,15 @@ export function useTableContent(props: Props, slots: Slots) {
   const forwardedSlots = computed(() => omit(slots, ['emptyText', 'bodyCell']))
   const gridTemplateColumns = computed(() => 'repeat(' + props.column + ', 1fr)')
   const tableBindings = computed(() => {
+    const bindings = omit(props, ['loading', 'skeleton', 'skeletonRows'])
     if (props.type === 'TREE') {
       const scroll = props.scroll || {}
-      return { ...props, scroll: { ...scroll, x: scroll.x || undefined, y: scroll.y || undefined } }
+      return { ...bindings, scroll: { ...scroll, x: scroll.x || undefined, y: scroll.y || undefined } }
     }
     const scroll = props.scroll || {}
     const x = !props.scroll || scroll.x === false ? undefined : scroll.x || '100%'
     const y = !props.scroll || scroll.y === false ? undefined : scroll.y || '100%'
-    return { ...props, scroll: { x, y }, pagination: false as const, class: { 'j-table-scroll': !scroll.y } }
+    return { ...bindings, scroll: { x, y }, pagination: false as const, class: { 'j-table-scroll': !scroll.y } }
   })
   const selection = computed(() => props.rowSelection || injected?.value)
   const count = computed(() => selection.value?.selectedRowKeys?.length ?? 0)

@@ -82,15 +82,69 @@ function fileChanged(event: UploadChangeParam) {
   }
 }
 </script>
-<style scoped>
-.setting-image { display: flex; align-items: center; gap: var(--space-2); max-width: 100%; flex-wrap: wrap; }
-.setting-image > img { width: 2rem; height: 2rem; object-fit: contain; border-radius: var(--r-2); }
-.setting-image :deep(.ant-upload-select) { margin: 0 !important; padding: 0; width: auto !important; height: auto !important; border: 0 !important; background: transparent; }
-.setting-image--background { flex-direction: column; flex-wrap: nowrap; align-items: stretch; align-self: stretch; width: 100%; min-height: 5.0625rem; }
-.setting-image--background :deep(.upload-file-container) { position: relative; flex: 1; min-height: 5.0625rem; }
-.setting-image--background :deep(.upload-file-container > .ant-upload-wrapper) { position: absolute; inset: 0; }
-.setting-image--background :deep(.ant-upload-list) { display: none; }
-.setting-image--background :deep(.ant-upload-select) { width: 100% !important; height: 100% !important; }
-.setting-image--background :deep(.platform-image-trigger img) { object-fit: cover; }
-.setting-image > img.setting-image__background { flex: 1; width: 100%; height: 0; min-height: 5.0625rem; object-fit: cover; }
+<style scoped lang="less">
+.setting-image {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.setting-image > img {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  border-radius: var(--r-2);
+}
+
+.setting-image :deep(.ant-upload-wrapper .ant-upload-select) {
+  margin: 0;
+  padding: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: transparent;
+}
+
+.setting-image--background {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  align-self: stretch;
+  width: 100%;
+  min-height: 5.0625rem;
+}
+
+.setting-image--background :deep(.upload-file-container) {
+  position: relative;
+  flex: 1;
+  min-height: 5.0625rem;
+}
+
+.setting-image--background :deep(.upload-file-container > .ant-upload-wrapper) {
+  position: absolute;
+  inset: 0;
+}
+
+.setting-image--background :deep(.ant-upload-list) {
+  display: none;
+}
+
+.setting-image--background :deep(.ant-upload-wrapper .ant-upload-select) {
+  width: 100%;
+  height: 100%;
+}
+
+.setting-image--background :deep(.platform-image-trigger img) {
+  object-fit: cover;
+}
+
+.setting-image > img.setting-image__background {
+  flex: 1;
+  width: 100%;
+  height: 0;
+  min-height: 5.0625rem;
+  object-fit: cover;
+}
 </style>

@@ -2,8 +2,8 @@
   <ContentPanel :title="t('PlatformSettings.map')" class="platform-card">
     <template #titleRightRender>
       <a-space wrap>
-        <a-tag :color="configured ? 'success' : 'default'">{{ t(configured ? 'PlatformSettings.configured' : 'PlatformSettings.notConfigured') }}</a-tag>
-        <PlatformSectionActions v-if="mode === 'detail' && !disabled" :editing="editing" :disabled="actionsDisabled" :saving="saving" @edit="start" @cancel="cancel" @save="save" />
+        <StatusTag :status="configured ? 'success' : 'default'" :text="t(configured ? 'PlatformSettings.configured' : 'PlatformSettings.notConfigured')" :bordered="false" />
+        <PlatformSectionActions v-if="mode === 'detail'" :editing="editing" :disabled="actionsDisabled" :no-permission="disabled" :saving="saving" @edit="start" @cancel="cancel" @save="save" />
       </a-space>
     </template>
     <p class="platform-card__description">{{ t('PlatformSettings.mapHint') }}</p>
@@ -23,6 +23,7 @@
 </template>
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import StatusTag from '../StatusTag/index.vue'
 import ContentPanel from '../ContentPanel/index.vue'
 import PlatformSettingsFields from './PlatformSettingsFields'
 import PlatformSettingRow from './PlatformSettingRow.vue'
@@ -42,8 +43,24 @@ const fields = [
   { key: 'webKey', icon: 'KeyOutlined', label: 'PlatformSettings.webKey', hint: 'PlatformSettings.webKeyHint' },
 ] as const
 </script>
-<style scoped>
-.platform-card :deep(.settings-row__icon) { width: 2.375rem; height: 2.375rem; border-radius: var(--r-3); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-20); }
-.map-form :deep(.ant-form-item) { max-width: 40rem; margin-bottom: 0; }
-.map-value { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+<style scoped lang="less">
+.platform-card :deep(.settings-row__icon) {
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: var(--r-3);
+  background: var(--shell-accent-sky-bg);
+  color: var(--primary-color);
+  font-size: var(--fs-20);
+}
+
+.map-form :deep(.ant-form-item) {
+  max-width: 40rem;
+  margin-bottom: 0;
+}
+
+.map-value {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 </style>

@@ -33,6 +33,11 @@ export function useProTable(
   const container = ref<HTMLElement>()
   const loading = ref<boolean>(false)
   const _dataSource = ref<any[]>([])
+  // Ant Table 还支持传入 Spin 配置，显式 spinning: false 不能被对象本身的真值覆盖。
+  const effectiveLoading = computed(() => Boolean(loading.value || (
+    typeof props.loading === 'object' && props.loading ? props.loading.spinning !== false : props.loading
+  )))
+  const showSkeleton = computed(() => props.skeleton !== false && effectiveLoading.value && !_dataSource.value.length)
   const _mode = ref<'TABLE' | 'CARD'>(props.mode || props.modeValue || 'CARD')
   const column = ref<number>(4)
   const page = reactive({
@@ -189,7 +194,8 @@ export function useProTable(
     _dataSource,
     _rowSelection,
     column,
-    loading,
+    effectiveLoading,
+    showSkeleton,
     showAlert,
     showPagination,
     myPagination,

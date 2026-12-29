@@ -2,6 +2,7 @@
   <div
     :class="['jtable-body-spin', hashId]"
     :style="bodyStyle"
+    :aria-busy="effectiveLoading"
     ref="container"
   >
     <div class="jtable-body">
@@ -30,7 +31,8 @@
         ></slot>
       </Alert>
       <Spin
-        :spinning="loading"
+        v-bind="typeof props.loading === 'object' ? props.loading : {}"
+        :spinning="effectiveLoading && !showSkeleton"
         wrapperClassName="jtable-content-spin"
       >
         <Content
@@ -38,6 +40,7 @@
           :mode="_mode"
           :dataSource="_dataSource"
           :column="column"
+          :skeleton="showSkeleton"
         >
           <template
             v-for="(_, key) in slots"
@@ -96,7 +99,8 @@ const {
   _dataSource,
   _rowSelection,
   column,
-  loading,
+  effectiveLoading,
+  showSkeleton,
   showAlert,
   showPagination,
   myPagination,

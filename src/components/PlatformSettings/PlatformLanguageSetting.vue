@@ -30,6 +30,9 @@ const defaultLabel = computed(() => t('PlatformSettings.languagesDefault', { lan
 const selectedLabel = computed(() => props.value.length ? format(props.value) : defaultLabel.value)
 </script>
 
-<style scoped>
-.platform-language-select { width: 100%; margin-top: var(--space-1); }
+<style scoped lang="less">
+.platform-language-select {
+  width: 100%;
+  margin-top: var(--space-1);
+}
 </style>

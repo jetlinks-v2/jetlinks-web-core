@@ -1,7 +1,7 @@
 <template>
   <ContentPanel :title="t('PlatformSettings.appearance')" class="platform-card">
-    <template v-if="mode === 'detail' && !disabled" #titleRightRender>
-      <PlatformSectionActions :editing="editing" :disabled="actionsDisabled" :saving="saving" @edit="start" @cancel="cancel" @save="save" />
+    <template v-if="mode === 'detail'" #titleRightRender>
+      <PlatformSectionActions :editing="editing" :disabled="actionsDisabled" :no-permission="disabled" :saving="saving" @edit="start" @cancel="cancel" @save="save" />
     </template>
     <p class="platform-card__description">{{ t('PlatformSettings.appearanceHint') }}</p>
     <a-alert v-if="failure" type="error" show-icon :message="failure" />
@@ -69,24 +69,98 @@ function locate(key: PlatformSettingKey) {
   row?.querySelector<HTMLElement>('button, input, [tabindex="0"]')?.focus()
 }
 </script>
-<style scoped>
-.appearance-content { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-4); }
-.appearance-fields { display: flex; flex-direction: column; min-width: 0; align-self: start; overflow: hidden; }
-.appearance-fields:has([data-setting="background"]) { align-self: stretch; }
-.appearance-fields :deep(.settings-row) { flex: none; padding: var(--space-4) var(--space-2); }
-.appearance-fields :deep([data-setting="background"]) { flex: 1; }
-.appearance-fields :deep([data-setting="background"] .settings-row__action) { align-self: stretch; width: 40%; min-width: 9rem; max-width: 24rem; }
-.appearance-fields :deep(.settings-row:hover), .appearance-fields :deep(.settings-row--active) { background: color-mix(in srgb, var(--accent-soft) 20%, var(--bg-elev)); }
-.appearance-fields :deep(.settings-row__icon) { width: 2.375rem; height: 2.375rem; border-radius: var(--r-3); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-20); }
-.appearance-fields :deep(.settings-row__label), .appearance-fields :deep(.inline-edit-field__label) { font-size:
-    var(--fs-14);}
-.appearance-fields :deep(.inline-edit-field--detail .inline-edit-field__label) { color: var(--text-color); }
-.appearance-fields :deep(.settings-row__description), .appearance-fields :deep(.inline-edit-field__hint) { font-size: var(--fs-13); line-height: var(--lh-relaxed); color: var(--text-color-secondary); }
-.record-switch { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); }
-@media (max-width: 64rem) { .appearance-content { grid-template-columns: minmax(0, 1fr); } }
+<style scoped lang="less">
+.appearance-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.appearance-fields {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+}
+
+.appearance-fields:has([data-setting="background"]) {
+  align-self: stretch;
+}
+
+.appearance-fields :deep(.settings-row) {
+  flex: none;
+  padding: var(--space-4) var(--space-2);
+}
+
+.appearance-fields :deep([data-setting="background"]) {
+  flex: 1;
+}
+
+.appearance-fields :deep([data-setting="background"] .settings-row__action) {
+  align-self: stretch;
+  width: 40%;
+  min-width: 9rem;
+  max-width: 24rem;
+}
+
+.appearance-fields :deep(.settings-row:hover), .appearance-fields :deep(.settings-row--active) {
+  background: color-mix(in srgb, var(--shell-accent-sky-bg) 20%, var(--bg-elev));
+}
+
+.appearance-fields :deep(.settings-row__icon) {
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: var(--r-3);
+  background: var(--shell-accent-sky-bg);
+  color: var(--primary-color);
+  font-size: var(--fs-20);
+}
+
+.appearance-fields :deep(.settings-row__label), .appearance-fields :deep(.inline-edit-field__label) {
+  font-size: var(--fs-14);
+}
+
+.appearance-fields :deep(.inline-edit-field--detail .inline-edit-field__label) {
+  color: var(--text-color);
+}
+
+.appearance-fields :deep(.settings-row__description), .appearance-fields :deep(.inline-edit-field__hint) {
+  font-size: var(--fs-13);
+  line-height: var(--lh-relaxed);
+  color: var(--text-color-secondary);
+}
+
+.record-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 64rem) {
+  .appearance-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 48rem) {
-  .appearance-fields :deep(.settings-row) { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); align-items: start; padding: var(--space-3) var(--space-4); }
-  .appearance-fields :deep(.settings-row__action) { grid-column: 2; justify-content: flex-end; margin-left: 0; }
-  .appearance-fields :deep([data-setting="background"] .settings-row__action) { justify-self: end; width: 9rem; }
+  .appearance-fields :deep(.settings-row) {
+    display: grid;
+    grid-template-columns: 2.375rem minmax(0, 1fr);
+    align-items: start;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .appearance-fields :deep(.settings-row__action) {
+    grid-column: 2;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .appearance-fields :deep([data-setting="background"] .settings-row__action) {
+    justify-self: end;
+    width: 9rem;
+  }
 }
 </style>
