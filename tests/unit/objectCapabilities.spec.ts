@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { lastValueFrom, toArray } from 'rxjs'
 import { DefaultDataCapabilityRegistry } from '../../src/data-capability/internal/provider-registry'
+import { CapabilitySchemaValidator } from '../../src/data-capability/validation'
 import { createObjectCapabilityProvider } from '../../src/object-capability/provider'
 import { objectMembers, objectCapabilityId, objectValueSchema } from '../../src/object-capability/metadata'
 import { currentObjectSelection, objectDashboardHeight, objectDefaultDashboard } from '../../src/object-capability/dashboard'
 import type { DataCapabilityRequest, PersistedDataBinding, PersistedOperationBinding } from '../../src/data-capability/types'
-import type { ObjectProviderModel } from '../../src/object-capability/types'
+import type { ObjectPropertyMetadata, ObjectProviderModel } from '../../src/object-capability/types'
 
 const models: ObjectProviderModel[] = [
   { providerId: 'identity', name: 'Identity', identity: true, metadata: { properties: [{ id: 'state', name: 'State', valueType: { type: 'enum', elements: [{ value: 1, text: 'On' }] } }],
@@ -27,9 +28,9 @@ assert.equal(objectDashboardHeight({ canvas: { gridLayout: { rowHeight: 20, marg
 
 const reads: Array<{ caller: string; url: string; data?: unknown; config?: any }> = []
 let writes = 0, target = 'A', multiple = false
-function request(caller: string): DataCapabilityRequest {
+function request(caller: string, result = models): DataCapabilityRequest {
   return {
-    async get(url: string) { reads.push({ caller, url }); return { status: 200, result: models } },
+    async get(url: string) { reads.push({ caller, url }); return { status: 200, result } },
     async post(url: string, data: unknown, config: unknown) {
       reads.push({ caller, url, data, config })
       if (url.endsWith('_resolve')) return { status: 200, result: { objects: multiple ? [{ type: 'sample', id: 'A' }, { type: 'sample', id: 'B' }] : [{ type: 'sample', id: target }], limited: false } }
@@ -38,6 +39,37 @@ function request(caller: string): DataCapabilityRequest {
     },
   } as DataCapabilityRequest
 }
+const inputs: ObjectPropertyMetadata[] = [
+  { id: 'items', name: 'Items', expands: { required: true }, valueType: { type: 'array', elementType: {
+    type: 'object', properties: [
+      { id: 'secret', valueType: { type: 'password', expands: { required: true } } },
+      { id: 'optional', valueType: { type: 'boolean' } },
+    ],
+  } } },
+  { id: 'unsupported', expands: { required: true }, valueType: { type: 'custom' } },
+]
+const provider = createObjectCapabilityProvider()
+const context = {
+  attributes: { object: { type: 'sample', id: 'A' } },
+  request: request('schema', [{ ...models[0], metadata: {
+    functions: ['query', 'action'].map(kind => ({ id: kind, expands: { functionKind: kind }, inputs })),
+  } }]),
+}
+const { operations } = await provider.dynamicOperations!.discover(context)
+const { sources } = await provider.dynamicSources!.discover(context)
+const schema = operations[0].inputSchema!
+assert.deepEqual(sources[0].querySchema, schema)
+assert.deepEqual(schema.required, ['items'])
+assert.equal(schema.properties!.items.title, 'Items')
+const item = schema.properties!.items.items!
+assert.deepEqual(item.required, ['secret'])
+assert.equal(item.properties!.secret.sensitive, true)
+assert.equal(item.properties!.optional.sensitive, undefined)
+const validator = new CapabilitySchemaValidator()
+assert.deepEqual(validator.validate(schema, { items: [{}] }, 'input').map(issue => issue.path), [['items', 0, 'secret']])
+assert.deepEqual(validator.validate(schema, { items: [{ secret: 'test', optional: false }] }, 'query'), [])
+assert.equal(objectValueSchema(inputs[0].valueType)?.items?.required, undefined, 'partial outputs stay valid')
+
 const registry = new DefaultDataCapabilityRegistry({ loadModuleProviders: false })
 registry.registerProvider(createObjectCapabilityProvider())
 const first = registry.createRuntime({ runtimeId: 'first', request: request('alice'), attributes: { object: { type: 'sample', id: 'A' } }, parameters: { object: { type: 'sample', id: 'A' } } })

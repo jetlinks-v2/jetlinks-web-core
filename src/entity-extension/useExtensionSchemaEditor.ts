@@ -73,10 +73,18 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
   }
   function cancelField() {
     if (!editable.value || !draft.value || !fieldEditing.value) return
-    const previous = fieldBackup.value
-    draft.value.fields = Object.fromEntries(Object.entries(draft.value.fields).flatMap(([key, field]) =>
-      key !== fieldId.value ? [[key, field]] : previous ? [[previous.id, cloneDeep(previous)]] : []))
+    replaceField(cloneDeep(fieldBackup.value))
     closeField()
+  }
+  // 改名和撤销都保留原位置，同组参与声明跟随字段，避免旧标识复用后指向另一字段。
+  function replaceField(next?: ExtensionField) {
+    const schema = draft.value!
+    schema.fields = Object.fromEntries(Object.entries(schema.fields).flatMap(([key, field]) => {
+      if (key === fieldId.value) return next ? [[next.id, next]] : []
+      const participation = field.expands?.participation
+      if (next && participation?.contextProperty === fieldId.value) participation.contextProperty = next.id
+      return [[key, field]]
+    }))
   }
   async function beforeLeave() {
     if (saving.value) return false
@@ -136,9 +144,7 @@ export function useExtensionSchemaEditor(options: { api: ExtensionSchemaApi; tex
     if (!value.trim() || value.length > 64) return t('fieldKeyFormat')
     if (value === fieldId.value) return ''
     if (Object.keys(draft.value.fields).includes(value)) return t('duplicateFieldKey')
-    // 重建 Map 保留字段顺序和完整定义，也支持后端允许的 __proto__ 等普通字段标识。
-    draft.value.fields = Object.fromEntries(Object.entries(draft.value.fields).map(([key, field]) =>
-      key === fieldId.value ? [value, { ...field, id: value }] : [key, field]))
+    replaceField({ ...selectedField.value, id: value })
     fieldId.value = value
     return ''
   }
