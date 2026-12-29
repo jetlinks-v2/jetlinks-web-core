@@ -85,7 +85,7 @@ export const resolveDefaultApplicationEntry = async (
   const initialTargetTokens = options?.initialTargetTokens
     ?? resolveSessionTargetBaseline(initialSourceToken)
   const isEntryCurrent = (source: URL) => (
-    isCurrentProjectEntry(source)
+    isCurrentProjectEntry(source, { allowAccountHome: useMenuStore().isProjectAccountHome })
     && (getToken() || undefined) === initialSourceToken
     && (!options?.isCurrent || options.isCurrent())
   )

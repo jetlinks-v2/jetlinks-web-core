@@ -6,7 +6,20 @@
       'login-container--custom-bg': hasCustomBackground,
     }"
   >
-    <div class="login-backdrop" aria-hidden="true" />
+    <div
+      class="login-backdrop"
+      :class="{ 'login-backdrop--image': hasCustomBackground && !!backgroundImage }"
+      aria-hidden="true"
+    >
+      <img
+        v-if="hasCustomBackground && backgroundImage"
+        class="login-backdrop__image"
+        :referrerpolicy="backgroundReferrerpolicy"
+        :src="backgroundImage"
+        alt=""
+        @error="emit('backgroundError')"
+      />
+    </div>
     <div class="login-scene" :aria-hidden="$slots.scene ? undefined : true">
       <slot name="scene" />
     </div>
@@ -29,10 +42,22 @@
 </template>
 <script setup lang="ts">
 // 登录页与外观预览共用单瓷居中浮岛壳层；preview 模式下不触发移动端断点以保持桌面缩放比例。
-withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>(), {
-  preview: false,
-  hasCustomBackground: false,
-})
+withDefaults(
+  defineProps<{
+    preview?: boolean
+    hasCustomBackground?: boolean
+    backgroundImage?: string
+    backgroundReferrerpolicy?: 'no-referrer'
+  }>(),
+  {
+    preview: false,
+    hasCustomBackground: false,
+    backgroundImage: '',
+    backgroundReferrerpolicy: undefined,
+  },
+)
+
+const emit = defineEmits<{ backgroundError: [] }>()
 </script>
 <style lang="less">
 .login-container {
@@ -98,6 +123,7 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
   position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
   pointer-events: none;
   opacity: 0;
   background-image: var(--login-bg-image);
@@ -105,6 +131,18 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
   background-repeat: no-repeat;
   background-size: cover;
   transition: opacity 220ms var(--login-ease-out);
+}
+
+.login-backdrop--image {
+  background-image: none;
+}
+
+.login-backdrop__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
 }
 
 .login-container--custom-bg .login-backdrop {

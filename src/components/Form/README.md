@@ -37,7 +37,7 @@ const submit: FormSubmit = async changes => {
 
 也可从 `@jetlinks-web-core/components` 具名导入。`FormDesigner` 为异步组件，未全局注册；渲染器不主动下载设计器。现有 Editable、MetadataValueItem、KvGrid 等组件默认行为不变。
 
-原位编辑沿输入类型确认：短文本／数字保留 Enter 与离开整个字段的本地确认，键盘确认后返回字段入口；长文本 Enter 换行，普通失焦保留当前编辑器，Ctrl／Cmd + Enter 或就近按钮确认，Tab可进入动作区。选择面板在确认前只维护草稿，取消恢复原值；手机使用底部面板与44px动作。手机日期／日期时间在同一底部面板中使用浏览器原生 date／datetime-local 输入，确认前不写回字段；桌面沿 DatePicker 的选择／确认事件。字段确认只进入本地表单草稿，整页保存继续由 `useFormSession` 与宿主提交契约控制。
+原位编辑沿输入类型确认：短文本／数字保留 Enter 与离开整个字段的本地确认，键盘确认后返回字段入口；长文本 Enter 换行，普通失焦保留当前编辑器，Ctrl／Cmd + Enter 或就近按钮确认，Tab可进入动作区。选择面板在确认前只维护草稿，取消恢复原值；手机使用底部面板与44px动作。手机日期／日期时间在同一底部面板中使用浏览器原生 date／datetime-local 输入，确认前不写回字段。桌面默认沿用 DatePicker 的选择和确认事件。显式指定编辑时区的日期时间字段也使用 `datetime-local` 和面板确认，避免浏览器时区影响输入。字段确认只进入本地表单草稿，整页保存继续由 `useFormSession` 与宿主提交契约控制。
 
 ## 数据契约
 
@@ -85,7 +85,9 @@ const submit: FormSubmit = changes => saveInformation(form.toPatch(changes))
 
 `binding.operation` 优先于整张表单的 `options.operation`（缺省 update）。宿主按来源记录的实际写入阶段，为同来源字段传入相同 operation；页面可同时更新主对象、创建首次填写的依附记录、更新已有依附记录。不从空值或缺失字段推断记录存在性，通用组件不额外查询。阶段变化后宿主使用最新状态重新适配；服务端仍按真实记录和仓储列能力执行。
 
-`numericRepresentation: 'decimal'` 和 long 使用字符串编辑，并通过现有 `lossless-json` 精确比较数值约束。HTTP 入口应使用项目已有 `parseJsonResponseWithPrecision`，普通 JSON.parse 已丢失的精度无法事后恢复。动态 DATE 保留日期字符串，DATETIME 从 ISO instant 转成本地编辑值、提交时恢复 UTC，保留毫秒；声明式 timestamp 使用毫秒时间戳。自定义日期协议/时区由 binding 的 `decode/encode` 显式转换，数字和日期空字符串回写 null。
+`numericRepresentation: 'decimal'` 和 long 使用字符串编辑，并通过现有 `lossless-json` 精确比较数值约束。HTTP 入口应使用项目已有 `parseJsonResponseWithPrecision`，普通 JSON.parse 已丢失的精度无法事后恢复。动态 DATE 保留日期字符串，DATETIME 从 ISO instant 转成本地编辑值、提交时恢复 UTC，保留毫秒。声明式 timestamp 使用毫秒时间戳，数字和日期空字符串回写 null。
+
+`createMetadataForm` 默认沿用浏览器本地编辑。传入 `options.timeZone` 可显式指定日期时间的回显和提交时区。未修改的原始时刻保留毫秒及夏令时回拨时的偏移选择。显式时区下，新输入的本地时间如不存在或有两种解释，按无效日期处理，可由宿主传入带偏移的 ISO 值消除歧义。任一方向配置 `binding.decode` 或 `binding.encode` 时，整列保留原有转换路径，避免只有一个方向切换时区。仅 `format: timestamp` 将整数文本作为毫秒。默认路径继续兼容紧凑日期文本，显式时区的日期时间文本请使用 ISO 格式。
 
 枚举从原 elements 和 optionSource 的国际化描述投影；宿主也可传已解析的字典 options。`enum`/`enum.multi` 与 `array<enum>` 共用单选/多选控件；标量与 `{value,text}` 响应都转成内部标量，响应 text 优先显示，比较与 patch 使用选项声明的 value。平台 EnumType 使用字符串代码，数字 EnumDict 的响应也按该代码归一化；宿主显式 typed options 保持严格身份，不合并数字和同名字符串。未知对象项保留 text 并标记不可新增，不把响应项扩大为可选目录。`selectableOptions` 限制新选择，停用/未知历史选项保持显示、允许移除，移除后编辑器不可再次选择；服务端核对旧值后才允许保留。原 `reference` 只选择 reference 插槽提示，关系查询与编辑器由宿主提供，不自动创建关系或写命令。其他数组和复杂结构继续使用 custom 插槽。
 

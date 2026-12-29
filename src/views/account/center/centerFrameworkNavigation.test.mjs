@@ -10,6 +10,7 @@ import { parse, compileScript } from 'vue/compiler-sfc'
 const require = createRequire(import.meta.url)
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const registrationPath = fileURLToPath(new URL('../../../layout/hooks/useProjectSecondaryMenu.ts', import.meta.url))
+const noticeUtilsPath = fileURLToPath(new URL('../../../layout/components/noticeUtils.ts', import.meta.url))
 const key = '__centerFrameworkFixture'
 const stubs = {
   '@jetlinks-web-core/layout/FullPage.vue': "import {h} from 'vue';export default {setup(_, {slots}){ctx.fullPageMounts++;return ()=>h('div',slots.default?.())}}",
@@ -37,6 +38,7 @@ const bundle = await build({
   bundle: true, write: false, platform: 'node', format: 'cjs', external: ['vue'],
   plugins: [{ name: 'framework-boundaries', setup(builder) {
     builder.onResolve({ filter: /^@jetlinks-web-core\/layout\/hooks\/useProjectSecondaryMenu$/ }, () => ({ path: registrationPath }))
+    builder.onResolve({ filter: /^@jetlinks-web-core\/layout\/components\/noticeUtils$/ }, () => ({ path: noticeUtilsPath }))
     builder.onResolve({ filter: /^(?:@jetlinks-web|vue-router)/ }, ({ path }) => stubs[path] ? { path, namespace: 'fixture' } : undefined)
     builder.onResolve({ filter: /^\.\/useStationMessage$/ }, ({ path }) => ({ path, namespace: 'fixture' }))
     builder.onResolve({ filter: /^\.\/components\/StationMessage\/index\.vue$/ }, () => ({ path: fileURLToPath(new URL('./components/StationMessage/index.vue', import.meta.url)) }))
@@ -78,7 +80,7 @@ async function mount(t, options = {}) {
     tabsMounts: 0,
     route: reactive({ name: 'account/center', path: '/account/center', query: options.query || {}, hash: '' }),
     params: ref(options.params || {}),
-    user: reactive({ userInfo: { name: '测试', username: 'test' }, tabKey: 'BindThirdAccount', other: { tabKey: '' }, messageInfo: {}, isApplicationUser: false, getUserInfo: async () => {} }),
+    user: reactive({ userInfo: { name: '测试', username: 'test' }, tabKey: 'BindThirdAccount', other: { tabKey: '' }, messageInfo: {}, unreadNoticeCount: options.unreadNoticeCount ?? 0, isApplicationUser: false, getUserInfo: async () => {} }),
   }
   ctx.router = { replace: async ({ query }) => { ctx.route.query = query } }
   globalThis[key] = ctx
@@ -144,13 +146,13 @@ test('独立的消息中心继续使用壳层页签与 FullPage', async t => {
   assert.equal(ctx.chromeMounts, 1)
   assert.equal(ctx.tabsMounts, 1)
 })
-test('个人中心注册两组菜单，框架点击与页面页签双向同步', async t => {
-  const { ctx, host, center } = await mount(t, { params: { tabKey: 'PersonalToken' } })
+test('个人中心注册平铺菜单，框架点击与页面页签双向同步且同步未读角标', async t => {
+  const { ctx, host, center } = await mount(t, { params: { tabKey: 'PersonalToken' }, unreadNoticeCount: 4 })
   assert.equal(center.hasFrameworkNavigation, true)
-  assert.equal(host.grouped.value, true)
-  assert.deepEqual(host.items.value.map(group => group.children.length), [2, 2])
-  assert.deepEqual(host.items.value.map(group => group.icon), ['UserOutlined', 'MessageOutlined'])
-  assert.ok(host.items.value.flatMap(group => group.children).every(item => item.icon === 'icon-yuandian'))
+  assert.equal(host.grouped.value, false)
+  assert.deepEqual(host.items.value.map(item => item.key), ['BasicInfo', 'PersonalToken', 'StationMessage', 'Subscribe'])
+  assert.ok(host.items.value.every(item => !item.children))
+  assert.equal(host.items.value.find(item => item.key === 'StationMessage')?.menuBadge?.text, '4')
   assert.equal(center.activeKey.value, 'PersonalToken')
   assert.equal(host.selectedKey.value, 'PersonalToken')
   host.select('Subscribe')

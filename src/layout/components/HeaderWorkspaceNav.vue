@@ -90,8 +90,8 @@ const navigate = (path: string) => {
   z-index: 0;
   pointer-events: none;
   border-radius: var(--shell-radius-nav-item, 999px);
-  background: var(--shell-active-bg, #282342);
-  box-shadow: var(--shadow-shell-active, 0 2px 8px rgba(40, 35, 66, 0.24));
+  background: var(--shell-active-bg, #161c24);
+  box-shadow: var(--shadow-shell-active, 0 2px 8px rgb(22 28 36 / 0.24));
   will-change: transform, width;
 
   &.is-animated {
@@ -135,10 +135,10 @@ const navigate = (path: string) => {
   }
 
   &.is-active {
-    background: var(--shell-active-bg, #282342);
+    background: var(--shell-active-bg, #161c24);
     color: var(--shell-active-ink, #ffffff);
     font-weight: 600;
-    box-shadow: var(--shadow-shell-active, 0 2px 8px rgba(40, 35, 66, 0.24));
+    box-shadow: var(--shadow-shell-active, 0 2px 8px rgb(22 28 36 / 0.24));
   }
 
   .header-workspace-nav.has-thumb &.is-active {
@@ -147,7 +147,7 @@ const navigate = (path: string) => {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline: 2px solid var(--shell-input-focus-border, #0284c7);
     outline-offset: 1px;
   }
 }

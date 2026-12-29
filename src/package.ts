@@ -10,6 +10,7 @@ import { isSubApp, langKey, PersonalToken, PersonalUrlKey } from '@jetlinks-web-
 import { isPrivateDeployment } from '@jetlinks-web-core/utils/deployment'
 import i18n from '@jetlinks-web-core/locales'
 import {
+  applyTimeZoneHeader,
   getBaseApi,
   isFromCloud,
   getFromCloudPathName,
@@ -148,6 +149,7 @@ function packageRequestOptions<T extends PackageRequestConfig>(config: T): T {
   }
 
   stripEdgeRequestHeaders(headers, config)
+  applyTimeZoneHeader(headers, config)
   return config
 }
 

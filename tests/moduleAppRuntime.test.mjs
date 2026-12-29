@@ -34,7 +34,7 @@ const browserLocation = url => new Proxy(Object.assign(new URL(url), {
   set: (target, key, value) => Reflect.set(target, key, key === 'href' ? new URL(value, target).href : value, target),
 })
 
-const createHarness = async ({ environment = 'saas', runtimeScope = 'project', baseUrl = '/' } = {}) => {
+const createHarness = async ({ environment = 'saas', runtimeScope = 'project', baseUrl = '/', projectWorkbench = false } = {}) => {
   const outputDir = await mkdtemp(path.join(root, 'node_modules', '.cache', 'module-app-runtime-'))
   const fixtures = {
     '@jetlinks-web/core': `
@@ -115,7 +115,12 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
       export { useOrganizationScopeStore } from '${source('store/organizationScope.ts')}'
     `,
     '@jetlinks-web-core/router/globModules': `
-      export const collectCoreRouteOverrides = () => []
+      export const collectCoreRouteOverrides = () => ${environment === "cloud"} ? [{
+        path: '/', name: 'saas-tenant-root', component: {}, meta: { security: 'authenticated' },
+      }] : ${projectWorkbench} ? [{
+        path: '/workbench', name: 'project/Workbench', component: {},
+        meta: { hideInMenu: true, security: 'authenticated' },
+      }] : []
       export const getGlobModules = () => ({
         controlRoom: async () => ({ default: { name: 'ControlRoom' } }),
         'eldercare/Dashboard': async () => ({ default: { name: 'EldercareDashboard' } }),
@@ -165,6 +170,7 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
         export * as storage from '${source('utils/shared/storage.ts')}'
         export * as subscribed from '${source('layout/runtime/subscribedModules.ts')}'
         export { useMenuStore, buildOwnMenuQueryTerms } from '${source('store/menu.ts')}'
+        export { useAuthStore } from '${source('store/auth.ts')}'
         export { useOrganizationScopeStore } from '${source('store/organizationScope.ts')}'
         export { useBasicLayoutVariant } from '${source('layout/hooks/useBasicLayoutVariant.ts')}'
         export { initAxios } from '${source('package.ts')}'
@@ -347,6 +353,172 @@ test('SaaS module app /app/{projectCode}/{appId} shares project token, resists q
   assert.equal(api.router.currentRoute.value.path, '/controlRoom')
   assert.equal(api.router.currentRoute.value.query.q, '1')
   assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
+})
+
+test('cloud tenant workspace fallback applies to tenant owners and admins, excluding sub-accounts', async t => {
+  const harness = await createHarness({ environment: 'cloud', runtimeScope: 'tenant' })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/#/', {
+    modulesMap: {
+      'tenant-ui': { default: { getCoreRouteOverrides: () => [{
+        path: '/console', name: 'saas-console', meta: { title: '租户工作台' },
+        children: [{ path: '/console/index', name: 'saas-console/index', meta: { title: '首页' } }],
+      }] } },
+    },
+  })
+  const user = globalThis.__moduleAppTest.user
+  const menu = api.useMenuStore()
+
+  // 云运营端新注册/普通租户主账号（非 admin、非子账号）空菜单时必须保留默认租户工作台。
+  user.isAdmin = false
+  user.isSubAccount = false
+  await menu.queryMenus(false)
+  assert.deepEqual(menu.siderMenus.map(item => item.name), ['saas-console/index'])
+  assert.equal(menu.defaultEntryPath, '/console/index')
+  assert.equal(menu.isTenantWorkspace, true)
+  assert.deepEqual(api.useAuthStore().permissions, {})
+
+  // 普通子账号即使绕过路由守卫直接查询空菜单，也不能通过静态导航获得租户工作台入口。
+  menu.init()
+  user.isSubAccount = true
+  await menu.queryMenus(false)
+  assert.deepEqual(menu.siderMenus, [])
+  assert.equal(menu.defaultEntryPath, undefined)
+  assert.equal(menu.isTenantWorkspace, false)
+
+  // 管理员同样回退到租户默认工作台且不注入额外按钮权限。
+  menu.init()
+  user.isSubAccount = false
+  user.isAdmin = true
+  await menu.queryMenus(false)
+  assert.deepEqual(menu.siderMenus.map(item => item.name), ['saas-console/index'])
+  assert.equal(menu.defaultEntryPath, '/console/index')
+  assert.equal(menu.isTenantWorkspace, true)
+  assert.deepEqual(api.useAuthStore().permissions, {})
+})
+
+test('an empty SaaS project menu opens the existing account center without granting menu permissions', async t => {
+  const harness = await createHarness({ projectWorkbench: true })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/p_demo/#/')
+  globalThis.__moduleAppTest.user.isAdmin = false
+  assert.equal(api.runtime.isSaaSProjectRuntime(), true)
+
+  await api.router.push('/?businessParam=old')
+  assert.equal(api.router.currentRoute.value.name, 'account/center')
+  assert.deepEqual(api.router.currentRoute.value.query, { tab: 'BasicInfo' })
+  const menu = api.useMenuStore()
+  assert.equal(menu.isProjectAccountHome, true)
+  assert.equal(menu.firstMenuPath, undefined)
+  assert.equal(menu.defaultEntryPath, undefined)
+  assert.deepEqual(menu.siderMenus, [])
+  assert.deepEqual(api.useAuthStore().permissions, {})
+
+  for (const path of ['/workbench', '/ungranted-business-page']) {
+    await api.router.push(path)
+    assert.equal(api.router.currentRoute.value.path, '/403')
+    assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
+    await api.router.push('/account/center')
+    assert.equal(api.router.currentRoute.value.name, 'account/center')
+  }
+
+  const menuRequests = globalThis.__moduleAppTest.requests.filter(req => req.url === '/menu/user-own/tree')
+  assert.equal(menuRequests.length, 1)
+})
+
+test('the SaaS project account center rechecks menus on direct entry and still requires a login', async t => {
+  const harness = await createHarness()
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/p_demo/#/account/center?tab=BasicInfo')
+
+  await api.router.push('/account/center?tab=BasicInfo')
+  assert.equal(api.router.currentRoute.value.name, 'account/center')
+  assert.equal(api.useMenuStore().isProjectAccountHome, true)
+  assert.equal(globalThis.__moduleAppTest.requests.filter(req => req.url === '/menu/user-own/tree').length, 1)
+
+  localStorage.removeItem('X-Access-Token')
+  await api.router.push('/account/center')
+  assert.equal(api.router.currentRoute.value.name, 'Login')
+  assert.equal(globalThis.__moduleAppTest.requests.filter(req => req.url === '/menu/user-own/tree').length, 1)
+})
+
+test('the SaaS project uses account center when its authorized menu tree has no visible home', async t => {
+  const harness = await createHarness()
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/p_demo/#/', {
+    menus: [{ id: 'hidden', code: 'controlRoom', name: '控制室', url: '/controlRoom', owner: 'iot', options: { show: false } }],
+  })
+
+  await api.router.push('/')
+  assert.equal(api.useMenuStore().hasResponeMenu, true)
+  assert.equal(api.useMenuStore().isProjectAccountHome, true)
+  assert.equal(api.router.currentRoute.value.name, 'account/center')
+})
+
+test('SaaS project home prefers an authorized business page and does not treat failed menu requests as empty', async t => {
+  const harness = await createHarness({ projectWorkbench: true })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/p_demo/#/', { menuResponse: { success: false, message: 'menu service unavailable' } })
+
+  await api.router.push('/')
+  assert.notEqual(api.router.currentRoute.value.name, 'account/center')
+  assert.equal(api.useMenuStore().initialized, false)
+  assert.equal(api.useMenuStore().isProjectAccountHome, false)
+
+  reset('http://localhost:9200/p_demo/#/', {
+    menus: [{ id: 'project-menu', code: 'controlRoom', name: '控制室', url: '/controlRoom', owner: 'iot' }],
+  })
+  await api.router.push('/account/center')
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.name, 'project/Workbench')
+  assert.equal(api.useMenuStore().firstMenuPath, '/controlRoom')
+  assert.equal(api.useMenuStore().isProjectAccountHome, false)
+})
+
+test('SaaS project empty-menu fallback supports cold-load 403 recovery, workbench relogin redirect, and delayed app entry check', async t => {
+  // 1. 刷新或直接打开旧的 /403?reason=no-menu 时恢复到个人中心基本信息页。
+  const coldLoad = await createHarness({ projectWorkbench: true })
+  t.after(() => coldLoad.cleanup())
+  coldLoad.reset('http://localhost:9200/p_demo/#/403?reason=no-menu')
+  await coldLoad.api.router.push('/403?reason=no-menu')
+  assert.equal(coldLoad.api.router.currentRoute.value.name, 'account/center')
+  assert.deepEqual(coldLoad.api.router.currentRoute.value.query, { tab: 'BasicInfo' })
+
+  // 2. 在 /workbench 会话过期后重登（loginRedirect=1）且无菜单时，平滑回落个人中心而非落入 403。
+  const relogin = await createHarness({ projectWorkbench: true })
+  t.after(() => relogin.cleanup())
+  relogin.reset('http://localhost:9200/p_demo/#/workbench?loginRedirect=1')
+  await relogin.api.router.push('/workbench?loginRedirect=1')
+  assert.equal(relogin.api.router.currentRoute.value.name, 'account/center')
+  assert.deepEqual(relogin.api.router.currentRoute.value.query, { tab: 'BasicInfo' })
+
+  // 3. 迟到的业务应用名单在自动落点 #/account/center?tab=BasicInfo 时允许继续接管，但用户切页签后不再打断。
+  const source = new URL('http://localhost:9200/p_demo/#/')
+  window.location = browserLocation('http://localhost:9200/p_demo/#/account/center?tab=BasicInfo')
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source), false)
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source, { allowAccountHome: true }), true)
+  window.location = browserLocation('http://localhost:9200/p_demo/#/account/center?tab=StationMessage')
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source, { allowAccountHome: true }), false)
+})
+
+test('a SaaS module application with an empty menu keeps its existing 403 and cannot use the project fallback', async t => {
+  const harness = await createHarness()
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+  reset('http://localhost:9200/app/p_demo/fire-control/#/')
+
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.path, '/403')
+  assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
+  assert.equal(api.useMenuStore().isProjectAccountHome, false)
+  await api.router.push('/account/center')
+  assert.equal(api.router.currentRoute.value.path, '/403')
+  assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
 })
 
 test('private deployment uses /app/default/{appId}/#/ (with optional basePath) and rejects unauthorized appId with 403', async t => {

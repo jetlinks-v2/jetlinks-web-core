@@ -1238,6 +1238,7 @@
   "AccountCenter.createTime": "创建时间",
   "AccountCenter.manageBindings": "管理绑定",
   "AccountCenter.editField": "编辑{field}",
+  "AccountCenter.noProjectMenus": "当前暂无可访问的业务菜单，请联系项目管理员分配权限。",
   "AccountCenter.loadError": "部分账户信息加载失败",
   "AccountCenter.retry": "重试",
   "AccountInfo.basic": "基本信息",

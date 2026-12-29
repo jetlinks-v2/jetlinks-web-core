@@ -41,6 +41,7 @@ const storage = () => {
 
 // Mount the production login, password form and login hooks; replace HTTP and component-library primitives.
 const fixture = async (t, {
+  origin = 'https://runtime.example.com',
   pathname = '/ht_device/',
   environment = 'saas',
   page = false,
@@ -51,7 +52,15 @@ const fixture = async (t, {
   realCodeLogin = false,
 } = {}) => {
   const previous = Object.fromEntries(['window', 'location', 'localStorage', 'sessionStorage'].map(key => [key, globalThis[key]]))
-  const location = { origin: 'https://runtime.example.com', pathname, hash: '#/login', replace: () => assert.fail('login must preserve its entry URL') }
+  const parsedOrigin = new URL(origin)
+  const location = {
+    origin: parsedOrigin.origin,
+    protocol: parsedOrigin.protocol,
+    pathname,
+    hash: '#/login',
+    href: `${parsedOrigin.origin}${pathname}#/login`,
+    replace: () => assert.fail('login must preserve its entry URL'),
+  }
   globalThis.location = location
   globalThis.window = { location, innerWidth: 1440, addEventListener() {}, removeEventListener() {}, open() {} }
   globalThis.localStorage = storage()
@@ -214,6 +223,76 @@ test('login background and SSO icon use the current API before sign-in without c
   assert.ok(f.all().some(element => element.type === 'img' && element.props.src === expected(ssoLogo)))
   assert.equal(f.system.systemInfo.front.background, background)
   assert.equal(f.calls.some(call => call.type === 'login'), false)
+})
+
+test('login background and logo fall back once to no-referrer external URLs and then restore defaults', async t => {
+  const background = 'https://other.example/api/file/login-bg.jpg?accessKey=bg'
+  const logo = 'https://other.example/api/file/brand-logo.jpg?accessKey=logo'
+  const expected = url => '/current-api/file/_read?' + new URLSearchParams({ url })
+  const f = await fixture(t, { origin: 'http://localhost:9200', page: true, front: { background, logo } })
+
+  const layout = () => f.all().find(element => element.props.class?.includes('login-container'))
+  const backdrop = () => f.all().find(element => element.props.class?.includes('login-backdrop'))
+  const bgImg = () => f.all().find(element => element.type === 'img' && element.props.class === 'login-backdrop__image')
+  const logoImg = () => f.all().find(element => element.type === 'img' && element.props.class === 'login-brand__logo')
+
+  assert.equal(bgImg().props.src, expected(background))
+  assert.equal(bgImg().props.referrerpolicy, undefined)
+  assert.ok(backdrop().props.class.includes('login-backdrop--image'))
+  assert.equal(logoImg().props.src, expected(logo))
+  assert.equal(logoImg().props.referrerpolicy, undefined)
+
+  // First failure falls back once to the raw external URL with no-referrer.
+  bgImg().props.onError()
+  logoImg().props.onError()
+  await flush()
+  assert.equal(bgImg().props.src, background)
+  assert.equal(bgImg().props.referrerpolicy, 'no-referrer')
+  assert.equal(layout().props.style['--login-bg-image'], `url("${background}")`)
+  assert.equal(logoImg().props.src, logo)
+  assert.equal(logoImg().props.referrerpolicy, 'no-referrer')
+
+  // Second failure restores the default dot-grid background and /logo.png without retry loops.
+  bgImg().props.onError()
+  logoImg().props.onError()
+  await flush()
+  assert.equal(bgImg(), undefined)
+  assert.equal(layout().props.class.includes('login-container--custom-bg'), false)
+  assert.ok(layout().props.style['--login-bg-image'].includes('var(--jet-login-bg-image'))
+  assert.equal(logoImg().props.src, '/logo.png')
+  assert.equal(logoImg().props.referrerpolicy, undefined)
+  logoImg().props.onError()
+  await flush()
+  assert.equal(logoImg().props.src, '/logo.png')
+
+  // Updating front config resets both images back to primary /file/_read.
+  const nextBg = 'https://other.example/api/file/next-bg.jpg?accessKey=bg2'
+  const nextLogo = 'https://other.example/api/file/next-logo.jpg?accessKey=logo2'
+  f.system.systemInfo.front = { background: nextBg, logo: nextLogo }
+  await flush()
+  assert.equal(bgImg().props.src, expected(nextBg))
+  assert.equal(bgImg().props.referrerpolicy, undefined)
+  assert.equal(logoImg().props.src, expected(nextLogo))
+  assert.equal(logoImg().props.referrerpolicy, undefined)
+})
+
+test('login background and logo block unsafe HTTPS-to-HTTP downgrade and same-origin fallback retries', async t => {
+  const httpBg = 'http://legacy.example/api/file/login-bg.jpg?accessKey=bg'
+  const sameOriginLogo = 'https://runtime.example.com/api/file/logo.jpg?accessKey=logo'
+  const f = await fixture(t, {
+    origin: 'https://runtime.example.com',
+    page: true,
+    front: { background: httpBg, logo: sameOriginLogo },
+  })
+  const bgImg = () => f.all().find(element => element.type === 'img' && element.props.class === 'login-backdrop__image')
+  const logoImg = () => f.all().find(element => element.type === 'img' && element.props.class === 'login-brand__logo')
+
+  bgImg().props.onError()
+  logoImg().props.onError()
+  await flush()
+  assert.equal(bgImg(), undefined)
+  assert.equal(logoImg().props.src, '/logo.png')
+  assert.equal(logoImg().props.referrerpolicy, undefined)
 })
 
 test('switching login methods keeps the project entry and its saved redirect', async t => {

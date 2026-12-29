@@ -130,7 +130,9 @@
 
 :root[data-theme-style="dark"] .project-shell__workspace,
 :root[data-theme-style="dark"] .project-shell :deep(.project-shell-sider) {
-  box-shadow: 0 0 0 1px var(--shell-border);
+  box-shadow:
+    0 0 0 1px var(--shell-border),
+    inset 0 1px 0 rgb(125 211 252 / 0.09);
 }
 
 .project-shell :deep(.project-shell-sider__header) {
@@ -719,6 +721,14 @@
   color: var(--shell-ink-2);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.project-shell :deep(.header-context-tabs__item.is-active .header-context-tabs__badge) {
+  background: var(--shell-active-bg);
+  color: var(--shell-active-ink);
 }
 
 .project-shell :deep(.header-context-tabs__more) {
@@ -827,7 +837,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--shell-input-focus-border, #1677ff);
+      outline: 2px solid var(--shell-input-focus-border, #0284c7);
       outline-offset: 1px;
     }
   }
@@ -1397,4 +1407,16 @@
   justify-content: space-between;
   gap: 0.5rem;
   width: 100%;
+}
+
+:global(.header-context-tabs-overflow-overlay .header-context-tabs__badge) {
+  height: 1.0625rem;
+  padding: 0 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  background: var(--shell-control-bg);
+  color: var(--shell-ink-2);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
 }

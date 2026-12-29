@@ -884,7 +884,8 @@
       }
     }
 
-    /* 应用端与设置页顶部分段二级导航 */
+    /* 租户端、应用端与设置页顶部分段二级导航 */
+    .project-layout__content:not(.project-layout__content--grouped-page-navigation) > .project-secondary-menu,
     .project-layout__content--settings .project-secondary-menu,
     &.cloud-layout-variant-application .project-secondary-menu {
       padding: var(--space-3) var(--space-4);
@@ -1051,6 +1052,7 @@
       color: var(--shell-ink-1);
     }
 
+    .project-layout__content:not(.project-layout__content--grouped-page-navigation) > .project-secondary-menu .ant-tabs-tab:hover,
     .project-layout__content--settings .project-secondary-menu .ant-tabs-tab:hover,
     &.cloud-layout-variant-application .project-secondary-menu .ant-tabs-tab:hover {
       color: var(--shell-ink-1);

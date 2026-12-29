@@ -159,7 +159,7 @@ const {
 } = useSlidingPillIndicator(capsuleRef, {
   deps: () => [
     props.context.activeTabKey,
-    visibleTabs.value.map(item => item.key).join('|'),
+    visibleTabs.value.map(item => `${item.key}:${item.label}:${item.badgeText ?? ''}`).join('|'),
     locale.value,
     hostWidth.value,
   ],

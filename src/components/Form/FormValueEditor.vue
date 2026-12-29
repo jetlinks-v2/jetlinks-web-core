@@ -10,7 +10,8 @@
       <Button type="text" size="small" :aria-label="t('finishEdit')" :title="`${t('finishEdit')} (Ctrl / Cmd + Enter)`" @click="emit('confirm')"><CheckOutlined /></Button>
     </div>
   </div>
-  <span v-else-if="!mobile && (field.type === 'date' || field.type === 'datetime')" class="fw-date-editor">
+  <!-- DatePicker 的手输和“此刻”依赖浏览器时区。指定编辑时区时复用不附带偏移的输入框。 -->
+  <span v-else-if="!mobile && (field.type === 'date' || (field.type === 'datetime' && !field.timeZone))" class="fw-date-editor">
     <label class="fw-control-label" :for="radioName">{{ label(field, item) }}</label>
     <span aria-hidden="true" class="fw-date-size">{{ date?.format(dateFormat) || label(field, item) }}</span>
     <DatePicker :id="radioName" :value="date" :open="true" :autofocus="true" :bordered="false" :format="dateFormat" :placeholder="label(field, item)" :show-time="field.type === 'datetime'" :allow-clear="!field.required" :input-read-only="mobile" popup-class-name="fw-date-popup" @change="setDate" @open-change="!$event && emit('cancel')" />

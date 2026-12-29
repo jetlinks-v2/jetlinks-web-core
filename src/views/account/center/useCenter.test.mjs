@@ -7,6 +7,7 @@ import { createRenderer, h, nextTick, reactive, ref } from 'vue'
 
 const require = createRequire(import.meta.url)
 const entry = fileURLToPath(new URL('./useCenter.ts', import.meta.url))
+const noticeUtilsPath = fileURLToPath(new URL('../../../layout/components/noticeUtils.ts', import.meta.url))
 const contextKey = '__jetlinksCenterTestContext'
 const stubSources = {
   '@jetlinks-web-core/layout/hooks/useProjectSecondaryMenu': 'export const useOptionalProjectSecondaryMenu = () => undefined',
@@ -26,6 +27,7 @@ const bundle = await build({
   plugins: [{
     name: 'center-boundary-fixtures',
     setup(builder) {
+      builder.onResolve({ filter: /^@jetlinks-web-core\/layout\/components\/noticeUtils$/ }, () => ({ path: noticeUtilsPath }))
       builder.onResolve({ filter: /^(?:@jetlinks-web|vue-router)/ }, ({ path }) => {
         if (stubSources[path]) return { path, namespace: 'center-fixture' }
       })
@@ -58,7 +60,7 @@ const mountCenter = async (t, options = {}) => {
       roleList: [{ name: '管理员' }], orgList: [{ name: '研发' }], positions: [],
     },
     isApplicationUser: options.application || false,
-    tabKey: 'BindThirdAccount', other: { tabKey: 'alarm' }, messageInfo: {},
+    tabKey: 'BindThirdAccount', other: { tabKey: 'alarm' }, messageInfo: {}, unreadNoticeCount: options.unreadNoticeCount ?? 0,
     async getUserInfo() {
       calls.user += 1
       await options.loadUser?.(user)
@@ -120,8 +122,8 @@ test('租户使用身份验证改密，旧链接、临时参数与 Store 均不�
   assert.equal(user.tabKey, 'BasicInfo')
 })
 
-test('默认基本信息，四个功能入口独立切换', async t => {
-  const { center, user } = await mountCenter(t)
+test('默认基本信息，四个功能入口平铺独立切换并同步未读角标', async t => {
+  const { center, user } = await mountCenter(t, { unreadNoticeCount: 3 })
   assert.equal(center.activeKey.value, 'BasicInfo')
   assert.equal(user.tabKey, 'BasicInfo')
   assert.equal(center.profile.value.passwordByIdentity, false)
@@ -129,12 +131,16 @@ test('默认基本信息，四个功能入口独立切换', async t => {
   assert.equal(center.contactVerificationState.value, 'ready')
   assert.deepEqual(center.profile.value.items.map(item => item.key), ['id', 'username', 'roles', 'orgs', 'mobile', 'email', 'createTime'])
   assert.deepEqual(center.segments.value.map(item => item.value), ['BasicInfo', 'PersonalToken', 'StationMessage', 'Subscribe'])
-  assert.deepEqual(center.navigationGroups.value.map(group => ({ key: group.key, items: group.items.map(item => item.value) })), [
-    { key: 'account', items: ['BasicInfo', 'PersonalToken'] },
-    { key: 'messages', items: ['StationMessage', 'Subscribe'] },
+  assert.deepEqual(center.frameworkItems.value.map(item => ({ key: item.key, hasChildren: !!item.children, badge: item.menuBadge?.text })), [
+    { key: 'BasicInfo', hasChildren: false, badge: undefined },
+    { key: 'PersonalToken', hasChildren: false, badge: undefined },
+    { key: 'StationMessage', hasChildren: false, badge: '3' },
+    { key: 'Subscribe', hasChildren: false, badge: undefined },
   ])
-  center.selectContent('StationMessage')
-  assert.equal(center.activeGroupTitle.value, 'zh:PersonalCenter.messagesGroup')
+  user.unreadNoticeCount = 120
+  assert.equal(center.frameworkItems.value.find(item => item.key === 'StationMessage')?.menuBadge?.text, '99+')
+  user.unreadNoticeCount = 0
+  assert.equal(center.frameworkItems.value.find(item => item.key === 'StationMessage')?.menuBadge, undefined)
 
   center.selectContent('PersonalToken')
   await flush()

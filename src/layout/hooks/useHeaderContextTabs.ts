@@ -147,19 +147,29 @@ export function useHeaderContextTabs(
     if (!overflow) moreOpen.value = false
   })
 
+  const bindObservers = (host: HTMLElement | undefined, measureEl: HTMLElement | undefined) => {
+    resizeObserver?.disconnect()
+    resizeObserver = undefined
+    if (typeof ResizeObserver !== 'undefined' && (host || measureEl)) {
+      resizeObserver = new ResizeObserver(() => measure())
+      if (host) resizeObserver.observe(host)
+      if (measureEl) resizeObserver.observe(measureEl)
+    }
+    scheduleMeasure()
+  }
+
   watch(
     [tabs, activeKey, () => reserveWidth?.value ?? 0],
     scheduleMeasure,
     { flush: 'post', deep: true },
   )
+  watch(
+    [hostRef, measureRef],
+    ([host, measureEl]) => bindObservers(host, measureEl),
+    { flush: 'post', immediate: true },
+  )
 
   onMounted(() => {
-    scheduleMeasure()
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => measure())
-      if (hostRef.value) resizeObserver.observe(hostRef.value)
-      if (measureRef.value) resizeObserver.observe(measureRef.value)
-    }
     if (typeof document !== 'undefined' && 'fonts' in document) {
       void document.fonts.ready.then(() => measure())
     }

@@ -201,9 +201,10 @@ const orgNote = computed(() => (
   &__visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   &__organization {
-    margin-top: var(--space-6);
-    padding-top: var(--space-5);
-    border-top: 1px solid var(--line);
+    margin-top: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--r-5);
+    background: var(--shell-surface-subtle);
   }
   &__fields {
     display: grid;
@@ -214,7 +215,7 @@ const orgNote = computed(() => (
   &__cell {
     min-width: 0;
     padding-inline: var(--space-5);
-    border-inline-start: 1px solid var(--line);
+    border-inline-start: 1px solid var(--shell-divider, var(--line));
     &:first-child { border: 0; padding-inline-start: 0; }
     &:last-child { padding-inline-end: 0; }
     dt { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); color: var(--text-color-secondary); }
@@ -229,7 +230,7 @@ const orgNote = computed(() => (
   &__tags-trigger.ant-btn { max-width: 100%; height: auto; padding: 0; border: 0; vertical-align: top; }
   &__tags-trigger:focus-visible { outline: 2px solid var(--jet-theme-primary); outline-offset: 2px; }
   &__tags-summary { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-  &__tags-summary .ant-tag { margin: 0; border-radius: var(--r-2); background: var(--shell-surface-subtle); color: var(--text-color); }
+  &__tags-summary .ant-tag { margin: 0; border-radius: var(--r-2); background: var(--bg); color: var(--text-color); }
   &__tag-first.ant-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__tag-more.ant-tag { flex: none; }
   &__tags-tooltip { max-width: min(20rem, 75vw); max-height: 15rem; overflow: auto; }

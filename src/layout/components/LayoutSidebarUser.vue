@@ -12,7 +12,9 @@
       <a-tooltip :title="variant === 'sider' && collapsed && !open ? displayName : ''" placement="right">
         <a-button
           class="layout-sidebar-user__card"
+          :class="{ 'is-active': variant === 'sider' && isAccountCenterActive }"
           :aria-expanded="open"
+          :aria-current="variant === 'sider' && isAccountCenterActive ? 'page' : undefined"
           :aria-label="variant === 'sider'
             ? `${$t('components.LayoutSidebarUser.accountCenter')}：${displayName}`
             : $t('components.LayoutSidebarUser.accountCenter')"
@@ -120,7 +122,7 @@ defineProps({
 const { t: $t } = useI18n()
 const {
   open, logoutLoading, displayName, account, roleList, primaryRole, extraRoleCount,
-  avatar, avatarText, avatarToneClass, menuEntries, goAccountCenter, handleLogout,
+  avatar, avatarText, avatarToneClass, menuEntries, isAccountCenterActive, goAccountCenter, handleLogout,
 } = useLayoutSidebarUser()
 </script>
 

@@ -25,7 +25,7 @@ export const USER_CENTER_ROUTE: RouteRecordRaw = {
       path: '/account/center',
       name: 'account/center',
       meta: {
-        title: '基本设置',
+        title: '个人中心',
         icon: '',
         hideInMenu: false
       },

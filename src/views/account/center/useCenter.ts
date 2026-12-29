@@ -12,7 +12,9 @@ import { dimensionNames } from '@jetlinks-web-core/utils/user-dimensions'
 import { isNoCommunity } from '@jetlinks-web-core/utils'
 import { tabList } from './data'
 import { maskContactValue } from './contactPresentation'
+import { BADGE_OVERFLOW_COUNT } from '@jetlinks-web-core/layout/components/noticeUtils'
 import { useOptionalProjectSecondaryMenu } from '@jetlinks-web-core/layout/hooks/useProjectSecondaryMenu'
+import type { ProjectNavigationItem } from '@jetlinks-web-core/layout/hooks/useProjectNavigation'
 import type { AccountCardProfile, AccountEditTarget, CenterContentKey, ContactVerificationState } from './types'
 
 interface IdentityItem {
@@ -50,7 +52,10 @@ const maskIdentity = (value: string | undefined, provider: 'mobile' | 'email'): 
 }
 
 /** Core 个人中心的数据加载、弹窗及通知/历史页签联动；不依赖项目覆盖模块。 */
-export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () => undefined) => {
+export const useCenter = (
+  extensionTab: () => AccountCenterTab | undefined = () => undefined,
+  options?: { hideNavigation?: boolean },
+) => {
   const user = useUserStore()
   const menu = useMenuStore()
   const routerParams = useRouterParams()
@@ -107,32 +112,36 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
     return prefixes
   })
 
+  const unreadNoticeBadge = computed(() => {
+    const count = Number(user.unreadNoticeCount || 0)
+    if (!Number.isFinite(count) || count <= 0) return undefined
+    return { text: count > BADGE_OVERFLOW_COUNT ? `${BADGE_OVERFLOW_COUNT}+` : String(count) }
+  })
+
   const segments = computed(() => {
     const tab = extensionTab()
     return [
-      { label: i18n.global.t('PersonalCenter.basic'), value: 'BasicInfo', icon: 'icon-yuandian', group: 'account' },
-      ...(menu.isTenantWorkspace ? [] : [{ label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken', icon: 'icon-yuandian', group: 'account' }]),
-      ...(tab ? [{ label: tab.label, value: tab.key, icon: 'icon-yuandian', group: 'account' }] : []),
-      { label: i18n.global.t('AccountCenter.messageCenter'), value: 'StationMessage', icon: 'icon-yuandian', group: 'messages' },
-      { label: i18n.global.t('PersonalCenter.notifications'), value: 'Subscribe', icon: 'icon-yuandian', group: 'messages' },
+      { label: i18n.global.t('PersonalCenter.basic'), value: 'BasicInfo' },
+      ...(menu.isTenantWorkspace ? [] : [{ label: i18n.global.t('center.data.756829-4'), value: 'PersonalToken' }]),
+      ...(tab ? [{ label: tab.label, value: tab.key }] : []),
+      { label: i18n.global.t('AccountCenter.messageCenter'), value: 'StationMessage', menuBadge: unreadNoticeBadge.value },
+      { label: i18n.global.t('PersonalCenter.notifications'), value: 'Subscribe' },
     ]
   })
-  const navigationGroups = computed(() => [
-    { key: 'account', icon: 'UserOutlined', label: i18n.global.t('components.LayoutSidebarUser.accountCenter'), items: segments.value.filter(item => item.group === 'account') },
-    { key: 'messages', icon: 'MessageOutlined', label: i18n.global.t('PersonalCenter.messagesGroup'), items: segments.value.filter(item => item.group === 'messages') },
-  ])
-  const activeGroupTitle = computed(() => navigationGroups.value.find(group => group.items.some(item => item.value === activeKey.value))?.label)
   const activeTitle = computed(() => segments.value.find(item => item.value === activeKey.value)?.label)
-  const frameworkItems = computed(() => navigationGroups.value.map(group => ({
-    key: group.key, label: group.label, icon: group.icon,
-    children: group.items.map(item => ({ key: item.value, label: item.label, icon: item.icon })),
+  const frameworkItems = computed<ProjectNavigationItem[]>(() => segments.value.map(item => ({
+    key: item.value,
+    label: item.label,
+    ...(item.menuBadge ? { menuBadge: item.menuBadge } : {}),
   })))
-  // 个人中心仅注册菜单；布局与选中样式交给已有框架，分组为显式启用。
-  const frameworkNavigation = useOptionalProjectSecondaryMenu({
-    items: frameworkItems, grouped: true,
-    defaultActiveKey: isContentKey(initialTab) ? initialTab : 'BasicInfo',
-    queryKey: 'tab',
-  })
+  // 个人中心以平铺菜单注册给布局；项目壳层直接承接到顶栏上下文页签，其他壳层回退顶部页签。
+  const frameworkNavigation = options?.hideNavigation || route.query?.layout === 'false'
+    ? undefined
+    : useOptionalProjectSecondaryMenu({
+        items: frameworkItems,
+        defaultActiveKey: isContentKey(initialTab) ? initialTab : 'BasicInfo',
+        queryKey: 'tab',
+      })
   const hasFrameworkNavigation = !!frameworkNavigation
 
 
@@ -333,7 +342,7 @@ export const useCenter = (extensionTab: () => AccountCenterTab | undefined = () 
   })
 
   return {
-    activeKey, activeTitle, activeGroupTitle, segments, navigationGroups, frameworkItems, hasFrameworkNavigation, profile, loading, loadError, editableProviders, contactVerificationState, contactTarget, confirmedContactValue,
+    activeKey, activeTitle, segments, frameworkItems, hasFrameworkNavigation, profile, loading, loadError, editableProviders, contactVerificationState, contactTarget, confirmedContactValue,
     accountInfoVisible, homeViewVisible, editPasswordVisible,
     selectContent, loadAccount, openAccountInfo, openHomeView, closeAccountInfo,
   }

@@ -1273,6 +1273,10 @@
       background: var(--shell-surface-hover);
     }
 
+    &.is-active {
+      background: var(--shell-tree-selected-bg, var(--shell-surface-hover));
+    }
+
     &:focus-visible {
       outline: 0;
       box-shadow: var(--shell-focus-ring);
