@@ -15,6 +15,13 @@
   --jet-theme-primary-hover: #242E3B;
   --jet-theme-primary-active: var(--primary-color-active);
   --jet-theme-primary-soft: var(--primary-color-1);
+  --jet-theme-primary-bg: var(--primary-color-1);
+  --jet-theme-primary-border: var(--primary-color-2);
+  --jet-theme-color-primary-bg: var(--primary-color-1);
+  --ant-primary-1: var(--primary-color-1);
+  --ant-primary-5: var(--jet-theme-primary-hover);
+  --ant-color-primary-bg: var(--primary-color-1);
+  --ant-color-primary-border: var(--primary-color-2);
   --jet-theme-success: #007A37;
   --jet-theme-warning: #B25900;
   --jet-theme-error: #C62533;

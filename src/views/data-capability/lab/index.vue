@@ -257,7 +257,7 @@ void loadCatalog()
   cursor: pointer;
 }
 .capability-item.active {
-  background: rgba(22, 119, 255, 0.08);
+  background: var(--primary-color-1);
 }
 .runner-actions {
   width: 100%;

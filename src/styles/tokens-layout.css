@@ -61,7 +61,7 @@
   --sidebar-w: 14rem;
   --row-h: 2.25rem;
   --pad-y: 0.5rem;
-  --layout-workspace-bg: radial-gradient(ellipse 34rem 22rem at 90% 0%, #B9D6FB 0%, rgba(185, 214, 251, 0) 100%), radial-gradient(ellipse 34rem 22rem at 8% 100%, #D6EBFB 0%, rgba(214, 235, 251, 0) 100%), #F4F7FB;
+  --layout-workspace-bg: radial-gradient(ellipse 34rem 22rem at 90% 0%, #B8E5FC 0%, rgba(184, 229, 252, 0) 100%), radial-gradient(ellipse 34rem 22rem at 8% 100%, #DCF2FD 0%, rgba(220, 242, 253, 0) 100%), #F3F6F9;
   --layout-menu-width: 10.875rem;
   --layout-menu-collapsed-width: 64px;
   --layout-menu-bg: #f5f7f9;
@@ -81,10 +81,10 @@
   --layout-menu-item-muted-color: #4E5969;
   --layout-menu-item-disabled-color: var(--chrome-ink-4);
   --layout-menu-item-hover-bg: #F5F5F5;
-  --layout-menu-item-active-bg: linear-gradient(90deg, #FFFFFF 0%, #E3EFFF 100%);
-  --layout-menu-item-active-border: #E1EBF9;
-  --layout-menu-item-active-color: #1E72F0;
-  --layout-menu-item-active-line: #1E72F0;
+  --layout-menu-item-active-bg: linear-gradient(90deg, #FFFFFF 0%, rgba(255, 255, 255, 0) 100%), #EEF2F6;
+  --layout-menu-item-active-border: #DCE3EC;
+  --layout-menu-item-active-color: var(--primary-color);
+  --layout-menu-item-active-line: var(--primary-color);
   --layout-menu-item-active-line-width: 2px;
   --layout-menu-item-active-font-weight: 500;
   --layout-menu-search-bg: var(--jet-theme-bg-container);
@@ -126,8 +126,8 @@
   --chrome-focus-ring: var(--ring-focus);
   --brand-mark-bg: #1A1A1A;
   --brand-mark-ink: #FFFFFF;
-  --ambient-hero: linear-gradient(135deg, #E6F4FF, #F9F0FF, #FFF0F6);
-  --ambient-cool: linear-gradient(135deg, #E6F4FF, #F0F5FF);
+  --ambient-hero: linear-gradient(135deg, #EDF8FE, #F3F6F9, #EEF2F6);
+  --ambient-cool: linear-gradient(135deg, #EDF8FE, #F3F6F9);
   --ambient-warm: linear-gradient(135deg, #F9F0FF, #FFF0F6);
   --code-dark-bg: #0F172A;
   --code-dark-fg-1: #E2E8F0;
@@ -330,6 +330,8 @@
   --jet-theme-primary-hover: #035f94;
   --jet-theme-primary-active: #074b73;
   --jet-theme-primary-soft: #edf8fe;
+  --jet-theme-primary-bg: #edf8fe;
+  --jet-theme-primary-border: #b8e5fc;
   --jet-theme-color-primary-bg: #edf8fe;
   --jet-theme-success: #007a37;
   --jet-theme-error: #c62533;
@@ -363,7 +365,11 @@
   --danger: #f53f3f;
   --err: #c62533;
   --ant-primary-color: #0274b3;
+  --ant-primary-1: #edf8fe;
+  --ant-primary-5: #035f94;
   --ant-color-primary: #0274b3;
+  --ant-color-primary-bg: #edf8fe;
+  --ant-color-primary-border: #b8e5fc;
   --ant-color-link: #0274b3;
 }
 

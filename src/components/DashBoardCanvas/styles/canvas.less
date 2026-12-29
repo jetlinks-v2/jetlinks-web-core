@@ -82,7 +82,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid rgba(22, 119, 255, 0.28);
+      outline: 2px solid var(--primary-color);
       outline-offset: 2px;
     }
   }
@@ -91,10 +91,10 @@
   .dashboard-setting-dock:focus-within .dashboard-setting-trigger,
   .dashboard-setting-dock.is-open .dashboard-setting-trigger {
     transform: translateX(0);
-    background: #ffffff;
-    border-color: rgba(22, 119, 255, 0.16);
-    color: #1677ff;
-    box-shadow: 0 14px 28px rgba(22, 119, 255, 0.16);
+    background: var(--bg);
+    border-color: color-mix(in srgb, var(--primary-color) 20%, transparent);
+    color: var(--primary-color);
+    box-shadow: var(--shadow-pop);
   }
 
   .dashboard-setting-dock:hover .dashboard-setting-trigger::before,

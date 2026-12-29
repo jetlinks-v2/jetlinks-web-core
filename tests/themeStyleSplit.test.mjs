@@ -174,3 +174,45 @@ test('login theme isolation locks login routes and previews to default light the
   assert.match(appSource, /resolveActiveTheme/)
   assert.match(appSource, /systemStore\.themeSyncRevision/)
 })
+
+test('applyThemeColor injects compatible primary bg/border aliases and core token sheets omit legacy blue defaults', () => {
+  const props = new Map()
+  const prevDocument = globalThis.document
+  globalThis.document = {
+    documentElement: {
+      style: {
+        setProperty: (k, v) => props.set(k, v),
+      },
+    },
+  }
+  try {
+    const load = createLoader({
+      '@theme-config': { default: { colorPrimary: '#161C24', borderRadius: 6 }, __esModule: true },
+    })
+    const { applyThemeColor } = load(resolve(src, 'utils/theme-color.ts'))
+    applyThemeColor('#161C24', { hover: '#242E3B', active: '#0E1319', scale1: '#EEF2F6', scale2: '#DCE3EC' })
+
+    assert.equal(props.get('--jet-theme-primary-bg'), '#EEF2F6')
+    assert.equal(props.get('--jet-theme-primary-border'), '#DCE3EC')
+    assert.equal(props.get('--jet-theme-color-primary-bg'), '#EEF2F6')
+    assert.equal(props.get('--ant-color-primary-bg'), '#EEF2F6')
+    assert.equal(props.get('--ant-color-primary-border'), '#DCE3EC')
+    assert.equal(props.get('--ant-primary-1'), '#EEF2F6')
+    assert.equal(props.get('--ant-primary-5'), '#242E3B')
+  } finally {
+    if (prevDocument === undefined) {
+      delete globalThis.document
+    } else {
+      globalThis.document = prevDocument
+    }
+  }
+
+  const coreTokensCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
+  const layoutTokensCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+  const defaultVarsTs = readFileSync(resolve(src, 'utils/theme-style/default-css-vars.ts'), 'utf8')
+
+  assert.match(coreTokensCss, /--ant-color-primary-bg:\s*var\(--primary-color-1\);/)
+  assert.match(layoutTokensCss, /--ant-color-primary-bg:\s*#edf8fe;/)
+  assert.doesNotMatch(layoutTokensCss, /#1E72F0/i)
+  assert.doesNotMatch(defaultVarsTs, /#1E72F0|#4096FF/i)
+})
