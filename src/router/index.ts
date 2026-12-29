@@ -357,7 +357,9 @@ const getRoutesByServer = async (
       return
     }
     // 动态菜单注册后再判定，普通手动深链继续使用原有 404 规则。
-    if (loginRedirect && to.path !== '/' && isNotFoundRoute(router.resolve(to.path))) {
+    const resolvedTarget = loginRedirect && to.path !== '/' ? router.resolve(to.path) : undefined
+    if (resolvedTarget && (isNotFoundRoute(resolvedTarget)
+      || (menu.isProjectAccountHome && resolvedTarget.name === 'project/Workbench'))) {
       next({ path: '/', replace: true })
       return
     }
@@ -405,6 +407,7 @@ const enterNoMenuResult = async (
   to: RouteLocationNormalized,
   next: NavigationGuardNext,
   isCurrentNavigation: () => boolean = () => true,
+  isInitialEntry = false,
 ) => {
   const menu = useMenuStore()
   try {
@@ -426,6 +429,8 @@ const enterNoMenuResult = async (
     if (entryPath) {
       const { reason, ...query } = to.query
       next({ path: entryPath, query, replace: true })
+    } else if (isInitialEntry && menu.isProjectAccountHome) {
+      next({ name: 'account/center', query: { tab: 'BasicInfo' }, replace: true })
     } else if (menu.hasNoAccessibleMenu) {
       next()
     } else {
@@ -536,7 +541,7 @@ router.beforeEach((to, from, next) => {
     return
   }
   if (token && isForbiddenRoute(to)) {
-    if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next, isCurrentNavigation)
+    if (to.query.reason === NO_MENU_REASON) return enterNoMenuResult(to, next, isCurrentNavigation, from === START_LOCATION)
     next()
     return
   }

@@ -355,7 +355,7 @@ test('SaaS module app /app/{projectCode}/{appId} shares project token, resists q
   assert.deepEqual(api.runtime.getApplicationRuntimeEntry(), { type: 'application', applicationId: 'fire-control', kind: 'module' })
 })
 
-test('only administrators receive the cloud tenant workspace fallback for an empty menu response', async t => {
+test('cloud tenant workspace fallback applies to tenant owners and admins, excluding sub-accounts', async t => {
   const harness = await createHarness({ environment: 'cloud', runtimeScope: 'tenant' })
   t.after(() => harness.cleanup())
   const { api, reset } = harness
@@ -369,15 +369,32 @@ test('only administrators receive the cloud tenant workspace fallback for an emp
   })
   const user = globalThis.__moduleAppTest.user
   const menu = api.useMenuStore()
+
+  // 云运营端新注册/普通租户主账号（非 admin、非子账号）空菜单时必须保留默认租户工作台。
   user.isAdmin = false
+  user.isSubAccount = false
+  await menu.queryMenus(false)
+  assert.deepEqual(menu.siderMenus.map(item => item.name), ['saas-console/index'])
+  assert.equal(menu.defaultEntryPath, '/console/index')
+  assert.equal(menu.isTenantWorkspace, true)
+  assert.deepEqual(api.useAuthStore().permissions, {})
+
+  // 普通子账号即使绕过路由守卫直接查询空菜单，也不能通过静态导航获得租户工作台入口。
+  menu.init()
+  user.isSubAccount = true
   await menu.queryMenus(false)
   assert.deepEqual(menu.siderMenus, [])
   assert.equal(menu.defaultEntryPath, undefined)
+  assert.equal(menu.isTenantWorkspace, false)
 
+  // 管理员同样回退到租户默认工作台且不注入额外按钮权限。
+  menu.init()
+  user.isSubAccount = false
   user.isAdmin = true
   await menu.queryMenus(false)
   assert.deepEqual(menu.siderMenus.map(item => item.name), ['saas-console/index'])
   assert.equal(menu.defaultEntryPath, '/console/index')
+  assert.equal(menu.isTenantWorkspace, true)
   assert.deepEqual(api.useAuthStore().permissions, {})
 })
 
@@ -461,6 +478,32 @@ test('SaaS project home prefers an authorized business page and does not treat f
   assert.equal(api.router.currentRoute.value.name, 'project/Workbench')
   assert.equal(api.useMenuStore().firstMenuPath, '/controlRoom')
   assert.equal(api.useMenuStore().isProjectAccountHome, false)
+})
+
+test('SaaS project empty-menu fallback supports cold-load 403 recovery, workbench relogin redirect, and delayed app entry check', async t => {
+  // 1. 刷新或直接打开旧的 /403?reason=no-menu 时恢复到个人中心基本信息页。
+  const coldLoad = await createHarness({ projectWorkbench: true })
+  t.after(() => coldLoad.cleanup())
+  coldLoad.reset('http://localhost:9200/p_demo/#/403?reason=no-menu')
+  await coldLoad.api.router.push('/403?reason=no-menu')
+  assert.equal(coldLoad.api.router.currentRoute.value.name, 'account/center')
+  assert.deepEqual(coldLoad.api.router.currentRoute.value.query, { tab: 'BasicInfo' })
+
+  // 2. 在 /workbench 会话过期后重登（loginRedirect=1）且无菜单时，平滑回落个人中心而非落入 403。
+  const relogin = await createHarness({ projectWorkbench: true })
+  t.after(() => relogin.cleanup())
+  relogin.reset('http://localhost:9200/p_demo/#/workbench?loginRedirect=1')
+  await relogin.api.router.push('/workbench?loginRedirect=1')
+  assert.equal(relogin.api.router.currentRoute.value.name, 'account/center')
+  assert.deepEqual(relogin.api.router.currentRoute.value.query, { tab: 'BasicInfo' })
+
+  // 3. 迟到的业务应用名单在自动落点 #/account/center?tab=BasicInfo 时允许继续接管，但用户切页签后不再打断。
+  const source = new URL('http://localhost:9200/p_demo/#/')
+  window.location = browserLocation('http://localhost:9200/p_demo/#/account/center?tab=BasicInfo')
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source), false)
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source, { allowAccountHome: true }), true)
+  window.location = browserLocation('http://localhost:9200/p_demo/#/account/center?tab=StationMessage')
+  assert.equal(relogin.api.runtime.isCurrentProjectEntry(source, { allowAccountHome: true }), false)
 })
 
 test('a SaaS module application with an empty menu keeps its existing 403 and cannot use the project fallback', async t => {

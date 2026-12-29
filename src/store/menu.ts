@@ -243,9 +243,8 @@ export const useMenuStore = defineStore('menu', () => {
     afterHandleMenus: (context) => {
       if (hasCloudTenantEntry()) {
         // 仅 SaaS 租户端在服务端确认空树时展示默认导航，不能把过滤后为空的授权树当作空响应。
-        // 只有管理员在服务端没有业务菜单时才回退到租户默认工作台。
-        // 普通子账号的空授权结果必须保持为空,不能通过静态导航获得菜单入口。
-        if (!context.hasResponseMenu && userStore.isAdmin) {
+        // 租户主账号与管理员沿用租户默认工作台；普通子账号保持空菜单，不能通过静态导航获得入口。
+        if (!context.hasResponseMenu && !userStore.isSubAccount) {
           const workspace = getCoreRouteOverrideMenus({ hasResponeMenu: false })
             .find(route => route.name === 'saas-console')
           context.menus = workspace?.children ?? []
@@ -314,8 +313,10 @@ export const useMenuStore = defineStore('menu', () => {
     }
     return firstMenuPath.value
   })
-  // 只有云端菜单已加载且服务端返回空树时，才使用租户工作台的账号入口。
-  const isTenantWorkspace = computed(() => runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value)
+  // 只有云端菜单已加载、服务端返回空树且非子账号时，才使用租户工作台的账号入口。
+  const isTenantWorkspace = computed(() => (
+    runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value && !userStore.isSubAccount
+  ))
   const hasNoAccessibleMenu = computed(() => runtime.initialized.value && !defaultEntryPath.value)
   const isProjectAccountHome = computed(() => hasNoAccessibleMenu.value && hasProjectAccountEntry())
 
