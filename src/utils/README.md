@@ -8,6 +8,10 @@
 
 ## 基础工具
 
+从 `@jetlinks-web-core/utils` 引入 `formatDateTime`、`formatDate`、`formatTime`，分别输出 `YYYY-MM-DD HH:mm:ss`、`YYYY-MM-DD` 或 `HH:mm:ss`。适用于公元年份的业务时刻，输入为毫秒时间戳、十进制整数文本或 `Date`。第二个参数可指定查看时区，例如 `formatDateTime(timestamp, 'Asia/Shanghai')`。省略或无法识别时沿用浏览器时区。
+
+空值、无效时间和非时间戳文本返回空串，由页面决定占位符。可用 `formatDateTime(record.timestamp) || record.timeString` 保留旧接口的时间原文。纯日期、计划时刻和统计分桶不使用这些函数转换。
+
 [共享工具入口](shared/index.ts) 由 `@jetlinks-web-core/utils` 转出。消息提示用 `onlyMessage`，文件下载用 `downloadFileByUrl`、`downloadBlob` 或 `downloadJson`。`LocalStore`、`getToken`、`setToken`、`removeToken` 读取或更新当前入口的浏览器存储。`EventEmitter` 和 `publish` / `subscribe` 各沿用自己的事件协议，订阅方负责清理。完整清单见[公共能力迁移清单](../../docs/公共能力迁移清单.md)。
 
 ## 查询、路由与菜单
