@@ -499,7 +499,7 @@ test('device-only accounts keep device statistics without product queries or ove
   calls = []
   respond = () => [{ state: 'offline', total: 2 }, { state: 'online', total: 1 }]
   const result = await invoke(tools.find(tool => tool.id === 'device_dashboard_get_device_stats'), ctx)
-  assert.deepEqual(result.summary.device, { total: 3, online: 1, offline: 2, onlineRate: 33.33 })
+  assert.deepEqual(result.summary.device, { total: 3, online: 1, offline: 2, disabled: 0, onlineRate: 33.33 })
   assert.deepEqual(calls.map(call => [call.method, call.url]), [['post', '/device/instance/_aggregation']])
   assert.deepEqual(calls[0].data.groupBy, [{ column: 'state' }])
   assert.deepEqual(calls[0].data.columns, [{ column: 'id', alias: 'total', aggregation: 'COUNT' }])
