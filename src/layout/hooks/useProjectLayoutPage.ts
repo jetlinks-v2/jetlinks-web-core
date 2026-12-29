@@ -104,7 +104,7 @@ export function useProjectLayoutPage() {
     topbarContext,
     fourthLevelItems,
     fourthLevelSelectedKey,
-    navigateWorkbench,
+    navigateWorkbench: navigateBusinessWorkbench,
     navigateGroup,
     navigateArea,
     navigateTab,
@@ -220,11 +220,17 @@ export function useProjectLayoutPage() {
     activeGroupKey: activeGroupKey.value,
     activeAreaKey: activeAreaKey.value,
     openGroupKey: openGroupKey.value,
-    showWorkbench: !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
+    showWorkbench: !menuStore.isProjectAccountHome && !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
     workbenchActive: isWorkbenchActive.value,
     loading: menuStore.loading,
     error: menuError.value,
   }))
+
+  const navigateWorkbench = () => {
+    // 品牌按钮也走项目首页回退，不能把仅能访问个人中心的账号送到工作台。
+    if (menuStore.isProjectAccountHome) navigateToTarget('/')
+    else navigateBusinessWorkbench()
+  }
 
   const siderLayout = computed<ProjectShellSiderLayout>(() => ({
     collapsed: state.collapsed,

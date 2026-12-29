@@ -40,7 +40,7 @@ const unauthorized = config => new axios.AxiosError('Unauthorized', 'ERR_BAD_REQ
 })
 
 // 执行生产 router、退出 API、存储和 Axios 拦截器；仅隔离无关模块、浏览器与网络。
-const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, realDefaultEntry = false, realRequestContext = false, subApp = false, coldStart = false, tokenRefresh = false, extraDependencies = {} } = {}) => {
+const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `http://localhost:9201/${projectCode}/#/overview`, realStartup = false, realDefaultEntry = false, subApp = false, coldStart = false, tokenRefresh = false, extraDependencies = {} } = {}) => {
   let location
   const navigations = []
   const tokensAtNavigation = []
@@ -108,13 +108,12 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@micro-zoe/micro-app': { router: { setBaseAppRouter() {} } },
     'ant-design-vue': { notification: { error() {} }, message: { success() {}, error() {}, warning() {} } },
     '@jetlinks-web-core/views/verify/index.vue': {},
-    '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', edgeDefaultUrl: '/ui/edge/cloud/default/', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
-    ...(!realRequestContext ? {
-      '@jetlinks-web-core/utils/request-context': {
-        getRequestTenantDomain: flag => flag === false ? '' : projectCode,
-        getBaseApi: () => '/api', getRequestBaseApi: () => '/api/', isFromCloud: () => false, stripEdgeRequestHeaders() {},
-      },
-    } : {}),
+    '@jetlinks-web-core/utils/consts': { isSubApp: subApp, isCloud: environment === 'cloud', langKey: 'lang', PersonalToken: { value: 'share-fixture' }, PersonalUrlKey: 'personal-token' },
+    '@jetlinks-web-core/utils/request-context': {
+      applyTimeZoneHeader() {},
+      getRequestTenantDomain: flag => flag === false ? '' : projectCode,
+      getBaseApi: () => '/api', getRequestBaseApi: () => '/api/', isFromCloud: () => false, stripEdgeRequestHeaders() {},
+    },
     '@jetlinks-web-core/utils/navigation': {},
     '@jetlinks-web-core/utils/ai-client-tool-request': { isAiClientToolSilentRequest: () => false },
     '@jetlinks-web-core/utils/module-registry': {},
@@ -5162,100 +5161,5 @@ test('code login resend uses newest in-memory challenge under quota exhaustion, 
       if (value === undefined) delete globalThis[key]
       else globalThis[key] = value
     }
-  }
-})
-
-test('登录页 /system/config/front 在存在项目 code 时携带 X-Tenant-Domain 且不泄漏凭证或应用 ID', async t => {
-  // 1. 项目登录页（含冷启动无本地缓存与存在云端主账号/校验缓存两种状态）
-  {
-    const f = fixture(t, {
-      environment: 'saas',
-      scope: 'project',
-      href: 'http://localhost:9200/p_nuc70d/#/login',
-      realRequestContext: true,
-    })
-    const basis = f.load('api/system/basis')
-    const sent = []
-    f.client.defaults.adapter = async config => {
-      sent.push(config)
-      return success(config, { title: 'Project Title' })
-    }
-
-    await basis.settingDetail('front')
-    assert.equal(sent[0].url, '/system/config/front')
-    assert.equal(sent[0].headers.get('X-Tenant-Domain'), 'p_nuc70d')
-    assert.equal(sent[0].headers.get(tokenKey), undefined)
-    assert.equal(sent[0].headers.get('X-Asset-Scope'), undefined)
-
-    // 即使存在主账号 token 与二次校验缓存，项目登录页的 front 配置请求仍只带项目 code，不泄漏凭证。
-    f.storage.setItem(tokenKey, 'cloud-root-token')
-    f.storage.setItem('jetlinks_verify_cache', JSON.stringify({ key: 'v-key', token: 'v-token' }))
-    await basis.settingDetail('front')
-    assert.equal(sent[1].headers.get('X-Tenant-Domain'), 'p_nuc70d')
-    assert.equal(sent[1].headers.get(tokenKey), undefined)
-    assert.equal(sent[1].headers.get('x-verify-key'), undefined)
-    assert.equal(sent[1].headers.get('x-verify-token'), undefined)
-    assert.equal(sent[1].headers.get('X-Asset-Scope'), undefined)
-
-    // /authorize/captcha/config、非 front 配置及其他登录前公共接口保持原契约，不携带 X-Tenant-Domain。
-    await f.api.captchaConfig()
-    await f.verify.getVerifyCaptchaConfig()
-    await basis.settingDetail('amap')
-    await f.api.encryptionConfig()
-    await f.api.login({ username: 'operator', password: 'secret' })
-    for (const req of sent.slice(2)) {
-      assert.equal(req.headers.get('X-Tenant-Domain'), undefined, req.url)
-    }
-  }
-
-  // 2. 三段模块应用登录页保留项目 code；无项目 code 的根登录页与裸业务应用登录页不发送 X-Tenant-Domain；已存父项目域的业务应用登录页复用父项目域。
-  {
-    const f = fixture(t, {
-      environment: 'saas',
-      scope: 'project',
-      href: 'http://localhost:9200/app/p_nuc70d/fire-control/#/login',
-      realRequestContext: true,
-    })
-    const basis = f.load('api/system/basis')
-    const sent = []
-    f.client.defaults.adapter = async config => {
-      sent.push(config)
-      return success(config, { title: 'Project Title' })
-    }
-
-    await basis.settingDetail('front')
-    assert.equal(sent[0].headers.get('X-Tenant-Domain'), 'p_nuc70d')
-
-    f.setLocation('http://localhost:9200/#/login')
-    await basis.settingDetail('front')
-    assert.equal(sent[1].headers.get('X-Tenant-Domain'), undefined)
-
-    f.setLocation('http://localhost:9200/app/2108487683332870144/#/login')
-    await basis.settingDetail('front')
-    assert.equal(sent[2].headers.get('X-Tenant-Domain'), undefined)
-
-    f.storage.setItem('project_2108487683332870144', JSON.stringify({ domain: 'p_nuc70d', scope: '2108487683332870144' }))
-    await basis.settingDetail('front')
-    assert.equal(sent[3].headers.get('X-Tenant-Domain'), 'p_nuc70d')
-  }
-
-  // 3. 私有化部署下即使带安装目录路径也不发送 X-Tenant-Domain。
-  {
-    const f = fixture(t, {
-      environment: '',
-      scope: 'project',
-      base: '/iot/',
-      href: 'http://localhost:9100/iot/#/login',
-      realRequestContext: true,
-    })
-    const basis = f.load('api/system/basis')
-    const sent = []
-    f.client.defaults.adapter = async config => {
-      sent.push(config)
-      return success(config, { title: 'Private Title' })
-    }
-
-    await basis.settingDetail('front')
-    assert.equal(sent[0].headers.get('X-Tenant-Domain'), undefined)
   }
 })

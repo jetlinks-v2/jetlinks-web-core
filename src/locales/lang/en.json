@@ -1237,6 +1237,7 @@
   "AccountCenter.createTime": "Created At",
   "AccountCenter.manageBindings": "Manage Bindings",
   "AccountCenter.editField": "Edit {field}",
+  "AccountCenter.noProjectMenus": "You don’t have access to any project menus yet. Contact your project administrator to request access.",
   "AccountCenter.loadError": "Some account information could not be loaded",
   "AccountCenter.retry": "Retry",
   "center.data.accountInfo": "Account Info",

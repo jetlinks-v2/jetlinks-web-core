@@ -9,17 +9,22 @@
           {{ t('Error403.goToRoleManagement') }}
         </a-button>
       </div>
-      <dl v-else-if="noMenu" class="account-info">
-        <div><dt>{{ t('PersonalCenter.nameLabel') }}</dt><dd>{{ userInfo.name || '—' }}</dd></div>
-        <div><dt>{{ t('EditInfo.index.557023-5') }}</dt><dd>{{ userInfo.username || '—' }}</dd></div>
-        <div>
-          <dt>{{ t('EditInfo.index.557023-7') }}</dt>
-          <dd v-if="roles.length" class="role-list">
-            <a-tag v-for="role in roles" :key="role">{{ role }}</a-tag>
-          </dd>
-          <dd v-else>{{ Array.isArray(userInfo.roleList) && !userInfo.roleList.length ? t('PersonalCenter.unassignedRole') : '—' }}</dd>
-        </div>
-      </dl>
+      <div v-else-if="noMenu" class="error-403-no-menu">
+        <dl class="account-info">
+          <div><dt>{{ t('PersonalCenter.nameLabel') }}</dt><dd>{{ userInfo.name || '—' }}</dd></div>
+          <div><dt>{{ t('EditInfo.index.557023-5') }}</dt><dd>{{ userInfo.username || '—' }}</dd></div>
+          <div>
+            <dt>{{ t('EditInfo.index.557023-7') }}</dt>
+            <dd v-if="roles.length" class="role-list">
+              <a-tag v-for="role in roles" :key="role">{{ role }}</a-tag>
+            </dd>
+            <dd v-else>{{ Array.isArray(userInfo.roleList) && !userInfo.roleList.length ? t('PersonalCenter.unassignedRole') : '—' }}</dd>
+          </div>
+        </dl>
+        <a-button v-if="canGoAccountCenter" type="primary" @click="goAccountCenter">
+          {{ t('components.LayoutSidebarUser.accountCenter') }}
+        </a-button>
+      </div>
       <a-button v-else type="primary" @click="goHome">{{ t('Error.backHome') }}</a-button>
     </template>
   </a-result>
@@ -27,9 +32,9 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, inject, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { routerKey, useRoute } from 'vue-router'
 import { NO_MENU_REASON } from '@jetlinks-web-core/router/forbidden'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import { useUserStore } from '@jetlinks-web-core/store/user'
@@ -42,6 +47,7 @@ defineOptions({ name: '403Page' })
 const ROLE_MENU_CODE = 'system/Role'
 const { t } = useI18n()
 const route = useRoute()
+const router = inject(routerKey, undefined)
 const menu = useMenuStore()
 const { userInfo } = storeToRefs(useUserStore())
 
@@ -50,6 +56,7 @@ const isModuleAppForbidden = computed(() => {
   return Boolean(getModuleAppIdFromPathname(window.location.pathname, import.meta.env?.BASE_URL))
 })
 const noMenu = computed(() => !isModuleAppForbidden.value && route.query.reason === NO_MENU_REASON && menu.hasNoAccessibleMenu)
+const canGoAccountCenter = computed(() => Boolean(menu.isProjectAccountHome))
 const subTitle = computed(() => {
   if (isModuleAppForbidden.value) return t('Error403.moduleUnavailable')
   if (noMenu.value) return t('Error403.noMenus')
@@ -107,11 +114,26 @@ onScopeDispose(() => {
 })
 
 const goHome = () => navigateToErrorHome()
+const goAccountCenter = () => {
+  if (router) {
+    void router.push({ name: 'account/center', query: { tab: 'BasicInfo' } })
+    return
+  }
+  navigateToErrorProjectRuntime('/account/center?tab=BasicInfo')
+}
 const goProjectWorkbench = () => navigateToErrorProjectRuntime('/workbench')
 const goRoleManagement = () => navigateToErrorProjectRuntime('/system/Role')
 </script>
 
 <style scoped lang="less">
+.error-403-no-menu {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+
 .error-403-actions {
   display: inline-flex;
   flex-wrap: wrap;

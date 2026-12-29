@@ -1,5 +1,8 @@
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc'
 import type { FormAccess, FormField, FormLayout, FormLayoutItem, FormOption } from './types'
+
+dayjs.extend(utc)
 
 /** 静态只读、布局只读和会话权限取交集，页面配置不能提升权限。 */
 export function fieldAccess(field: FormField, item: FormLayoutItem, access?: FormAccess) {
@@ -23,7 +26,8 @@ export function displayValue(field: FormField, item: FormLayoutItem, value: unkn
     return new Intl.NumberFormat(locale, { useGrouping: !!item.thousands, minimumFractionDigits: item.digits, maximumFractionDigits: item.digits ?? 20 }).format(value)
   }
   if ((field.type === 'date' || field.type === 'datetime') && typeof value === 'string') {
-    const date = dayjs(value)
+    // 已按编辑时区投影，避免由浏览器按本地夏令时再次调整。
+    const date = field.type === 'datetime' && field.timeZone ? dayjs.utc(value) : dayjs(value)
     return date.isValid() ? date.format(item.dateFormat || (field.type === 'date' ? 'YYYY.MM.DD' : 'YYYY.MM.DD HH:mm')) : value
   }
   if (typeof value === 'object') return JSON.stringify(value, null, 2)
