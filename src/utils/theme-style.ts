@@ -24,8 +24,14 @@ export type {
 export const THEME_STYLE_KEY = 'jetlinks-theme-style'
 export const DEFAULT_THEME_STYLE = 'light'
 const legacyThemeStyleMap: Record<string, string> = {
-  light: DEFAULT_THEME_STYLE
+  light: DEFAULT_THEME_STYLE,
+  ai: DEFAULT_THEME_STYLE
 }
+
+const isDeprecatedThemeStyle = (style?: unknown) =>
+  typeof style === 'string'
+  && Object.prototype.hasOwnProperty.call(legacyThemeStyleMap, style)
+  && legacyThemeStyleMap[style] !== style
 
 export type ThemeStyleKey = keyof typeof themeStyleTokens
 
@@ -73,7 +79,8 @@ export const getThemeStyleInitialColor = (style?: unknown, color?: string) => {
 
 export const getThemeStylePrimaryStateColors = (style?: unknown, color?: string) => {
   const token = getThemeStyleToken(style)
-  const primaryColor = normalizeThemeColor(color) || normalizeThemeColor(token.colorPrimary)
+  const effectiveColor = isDeprecatedThemeStyle(style) ? undefined : color
+  const primaryColor = normalizeThemeColor(effectiveColor) || normalizeThemeColor(token.colorPrimary)
   const primaryHover = normalizeThemeColor(token.colorPrimaryHover)
   const primaryActive = normalizeThemeColor(token.colorPrimaryActive)
   const primarySoft = normalizeThemeColor(token.cssVars?.['--primary-color-1'])
@@ -167,17 +174,36 @@ export const getInitialThemeStyleConfig = () => {
   }
 }
 
-export const applyThemeStyle = (style?: unknown, color?: string) => {
-  const themeStyle = normalizeThemeStyle(style)
-  const token = getThemeStyleToken(themeStyle)
-  const primaryColor = normalizeThemeColor(color) || normalizeThemeColor(token.colorPrimary)
-  let themeColor = ''
-  const primaryStateColors = getThemeStylePrimaryStateColors(themeStyle, primaryColor)
+const resolveThemeColorStateOptions = (
+  token: ThemeStyleToken,
+  primaryStateColors: Partial<AliasToken>
+) => {
   const primaryScale1 = normalizeThemeColor(token.cssVars?.['--primary-color-1'])
     || normalizeThemeColor(token.cssVars?.['--jet-theme-primary-soft'])
     || normalizeThemeColor(token.cssVars?.['--accent-soft'])
   const primaryScale2 = normalizeThemeColor(token.cssVars?.['--primary-color-2'])
     || normalizeThemeColor(token.cssVars?.['--jet-theme-primary-2'])
+
+  return {
+    hover: primaryStateColors.colorPrimaryHover,
+    active: primaryStateColors.colorPrimaryActive,
+    soft: primaryScale1,
+    scale1: primaryScale1,
+    scale2: primaryScale2,
+    link: primaryStateColors.colorLink,
+    linkHover: primaryStateColors.colorLinkHover,
+    linkActive: primaryStateColors.colorLinkActive
+  }
+}
+
+export const applyThemeStyle = (style?: unknown, color?: string) => {
+  const themeStyle = normalizeThemeStyle(style)
+  const token = getThemeStyleToken(themeStyle)
+  const effectiveColor = isDeprecatedThemeStyle(style) ? undefined : color
+  const primaryColor = normalizeThemeColor(effectiveColor) || normalizeThemeColor(token.colorPrimary)
+  let themeColor = ''
+  const primaryStateColors = getThemeStylePrimaryStateColors(themeStyle, primaryColor)
+  const colorStateOptions = resolveThemeColorStateOptions(token, primaryStateColors)
   const textColor = token.colorText
   const textColorSecondary = token.colorTextSecondary
   const textColorDisabled = token.cssVars?.['--text-color-disabled']
@@ -223,13 +249,7 @@ export const applyThemeStyle = (style?: unknown, color?: string) => {
     rootStyle.setProperty('--jet-theme-text-description', 'var(--text-color-secondary)')
     rootStyle.setProperty('--jet-theme-text-disabled', 'var(--text-color-disabled)')
 
-    themeColor = applyThemeColor(primaryColor, {
-      hover: primaryStateColors.colorPrimaryHover,
-      active: primaryStateColors.colorPrimaryActive,
-      soft: primaryScale1,
-      scale1: primaryScale1,
-      scale2: primaryScale2
-    })
+    themeColor = applyThemeColor(primaryColor, colorStateOptions)
 
     Object.entries(token.cssVars || {}).forEach(([name, value]) => {
       if (value !== undefined) {
@@ -237,13 +257,7 @@ export const applyThemeStyle = (style?: unknown, color?: string) => {
       }
     })
   } else {
-    themeColor = applyThemeColor(primaryColor, {
-      hover: primaryStateColors.colorPrimaryHover,
-      active: primaryStateColors.colorPrimaryActive,
-      soft: primaryScale1,
-      scale1: primaryScale1,
-      scale2: primaryScale2
-    })
+    themeColor = applyThemeColor(primaryColor, colorStateOptions)
   }
 
   return {
@@ -262,8 +276,9 @@ export const persistThemeStyle = (style: string, color?: string) => {
     // ignore
   }
 
-  if (color) {
-    persistThemeColor(color)
+  if (color || isDeprecatedThemeStyle(style)) {
+    const primaryStateColors = getThemeStylePrimaryStateColors(result.style, result.color)
+    persistThemeColor(result.color, resolveThemeColorStateOptions(result.token, primaryStateColors))
   }
 
   if (typeof window !== 'undefined') {
