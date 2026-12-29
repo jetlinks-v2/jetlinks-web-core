@@ -66,6 +66,15 @@ const resolveMessageContent = (message: Record<string, any>) => normalizeMessage
   || message.payload?.message,
 );
 
+const isAiDialogueHubRoute = (route: RouteLocationNormalizedLoaded) => {
+  const normalizedPath = normalizeProjectRuntimePath(route.path);
+  const routeName = String(route.name || '').trim();
+  return normalizedPath === '/ai-search-hub'
+    || normalizedPath === '/ai-dialogue'
+    || routeName === 'ai-search-hub'
+    || routeName === 'AiDialogue';
+};
+
 const useProjectGlobalAgent = (
   route: RouteLocationNormalizedLoaded,
   projectId: string,
@@ -82,7 +91,7 @@ const useProjectGlobalAgent = (
   let unsubscribeRuntime: (() => void) | undefined;
   let disposed = false;
 
-  const isHubRoute = () => normalizeProjectRuntimePath(route.path) === '/ai-search-hub';
+  const isHubRoute = () => isAiDialogueHubRoute(route);
 
   const releasePreparedRouteAgent = () => {
     if (!preparedRouteClientId) return;
@@ -370,6 +379,11 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
 
   const sync = async () => {
     if (disposed) return;
+    if (isAiDialogueHubRoute(route)) {
+      releasePreparedRouteAgent();
+      aiStore.releaseAgentConversation(HOME_AGENT_CLIENT_ID);
+      return;
+    }
     if (prepareRouteAgent()) return;
     if (syncing || hasOtherAgentActivity()) return;
     if (isHomeAgentActive() && aiStore.agentList.length) {
@@ -380,7 +394,7 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     syncing = true;
     try {
       await loadHomeAgentCapabilityProviders({ loadAll: true });
-      if (disposed) return;
+      if (disposed || isAiDialogueHubRoute(route)) return;
       // 异步加载期间页面助手可能已经接管，查询前必须重新确认所有权，避免全局助手覆盖新 owner。
       if (prepareRouteAgent() || hasOtherAgentActivity()) return;
       const runtime = buildRuntime();

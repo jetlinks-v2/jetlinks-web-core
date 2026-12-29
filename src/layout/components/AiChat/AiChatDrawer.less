@@ -1,24 +1,25 @@
 .ai-chat-bubble-panel {
   --ai-chat-bubble-z-index: var(--jet-z-index-custom-drawer, 1100);
-  --ai-chat-panel-edge-space: 2rem;
-  --ai-chat-panel-anchor-x: calc(100% - 2rem);
-  --ai-chat-panel-anchor-y: calc(100% - 0.5rem);
+  --ai-chat-panel-edge-space: 1.5rem;
+  --ai-chat-panel-anchor-x: calc(100% - 1.375rem);
+  --ai-chat-panel-anchor-y: 100%;
 
   position: fixed;
   z-index: var(--ai-chat-bubble-z-index);
-  width: clamp(32.5rem, 44vw, 45rem);
-  height: clamp(32.5rem, 78vh, 47.5rem);
+  width: clamp(22.5rem, 30vw, 28.75rem);
+  height: clamp(26.25rem, 68vh, 41.25rem);
   max-width: calc(100vw - var(--ai-chat-panel-edge-space));
-  max-height: calc(100vh - var(--ai-chat-panel-edge-space));
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(226, 232, 240, 0.94);
-  border-radius: 1.25rem 1.25rem 0.75rem 1.25rem;
-  box-shadow: 0 1.375rem 3.25rem rgba(15, 23, 42, 0.14);
+  max-height: calc(100vh - 5.25rem);
+  background: var(--shell-surface-solid, #ffffff);
+  border: 1px solid var(--shell-border, #e5e7eb);
+  border-radius: 1.125rem;
+  box-shadow:
+    0 12px 36px rgb(15 23 42 / 11%),
+    0 2px 8px rgb(15 23 42 / 5%);
   visibility: hidden;
   opacity: 0;
   transform-origin: var(--ai-chat-panel-anchor-x) var(--ai-chat-panel-anchor-y);
   will-change: left, top, width, height, opacity;
-  backdrop-filter: blur(1rem);
 }
 
 .ai-chat-bubble-panel--ready {
@@ -51,7 +52,7 @@
 
 .ai-chat-bubble-panel :deep(.agent-access__conversation) {
   height: 100%;
-  padding: 1rem 1.125rem;
+  padding: 0.875rem 1.125rem 1rem;
   background: transparent;
   border: 0;
   border-radius: inherit;
@@ -59,7 +60,8 @@
 }
 
 .ai-chat-bubble-panel :deep(.agent-access__conversation-actions) {
-  gap: 0.25rem;
+  gap: 0.125rem;
+  cursor: default;
 }
 
 .ai-chat-bubble-panel :deep(.agent-access__conversation-header) {
@@ -72,10 +74,6 @@
   cursor: grabbing;
 }
 
-.ai-chat-bubble-panel :deep(.agent-access__conversation-actions) {
-  cursor: default;
-}
-
 .ai-chat-bubble-panel :deep(.agent-access__conversation-action),
 .ai-chat-bubble-panel :deep(.agent-access__conversation-actions button) {
   cursor: pointer;
@@ -86,11 +84,11 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  min-width: 2rem;
-  height: 2rem;
+  width: 1.875rem;
+  min-width: 1.875rem;
+  height: 1.875rem;
   padding: 0;
-  color: #475569;
+  color: var(--shell-ink-2, #646a73);
   cursor: pointer;
   background: transparent;
   border: 0;
@@ -100,8 +98,8 @@
 
 .ai-chat-bubble-panel__icon-action:hover,
 .ai-chat-bubble-panel__icon-action:focus-visible {
-  color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  color: var(--shell-ink-1, #181a1f);
+  background: var(--shell-control-bg, #f3f4f6);
   outline: none;
 }
 
@@ -139,11 +137,11 @@
   position: absolute;
   right: 0.3125rem;
   bottom: 0.3125rem;
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
   content: '';
-  border-right: 1px solid rgba(100, 116, 139, 0.45);
-  border-bottom: 1px solid rgba(100, 116, 139, 0.45);
+  border-right: 1px solid rgb(100 116 139 / 36%);
+  border-bottom: 1px solid rgb(100 116 139 / 36%);
 }
 
 .ai-chat-drawer__empty {
@@ -157,7 +155,7 @@
 @keyframes ai-chat-panel-pop {
   from {
     opacity: 0;
-    transform: translateY(0.75rem) scale(0.98);
+    transform: translateY(0.5rem) scale(0.98);
   }
 
   to {
@@ -182,7 +180,7 @@
 
 @media (max-height: 38.75rem) {
   .ai-chat-bubble-panel {
-    height: calc(100vh - 2rem);
+    height: calc(100vh - 4.75rem);
   }
 }
 

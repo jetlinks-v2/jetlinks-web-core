@@ -103,6 +103,17 @@
                 </template>
               </a-dropdown>
               <button
+                v-if="fullPageAiRoute"
+                :aria-label="$t('components.AiChat.openFullPage')"
+                :title="$t('components.AiChat.openFullPage')"
+                class="ai-chat-bubble-panel__icon-action"
+                type="button"
+                @click="handleOpenFullPage"
+                @pointerdown.stop
+              >
+                <AIcon type="ExpandOutlined" />
+              </button>
+              <button
                 :aria-label="$t('components.AiChat.collapse')"
                 :title="$t('components.AiChat.collapse')"
                 class="ai-chat-bubble-panel__icon-action"
@@ -110,7 +121,7 @@
                 @click="emits('close')"
                 @pointerdown.stop
               >
-                <AIcon type="CloseOutlined" />
+                <AIcon type="MinusOutlined" />
               </button>
             </template>
           </component>
@@ -137,7 +148,9 @@
 import type { LocalAgentChatView } from './useLocalAgentChat';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { useMenuStore } from '@jetlinks-web-core/store/menu';
+import { normalizeProjectRuntimePath } from '@jetlinks-web-core/utils/project-runtime';
 import { useAgentConversationComponent } from './useAgentConversationComponent';
 import { buildAgentSubjectPayload, normalizeAgentSubject } from './subject';
 import type { AiClientToolCall } from './clientTools';
@@ -228,6 +241,8 @@ const emits = defineEmits<{
 
 const { t: $t } = useI18n();
 const route = useRoute();
+const router = useRouter();
+const menuStore = useMenuStore();
 const activeAgent = ref<AgentDeployRecord>({});
 const { conversationComponent } = useAgentConversationComponent('access');
 const conversationRef = ref<any>();
@@ -252,18 +267,58 @@ const {
   movePanelBy,
   cleanupFloatingPanel,
 } = useFloatingPanel({
-  widthRatio: 0.44,
-  heightRatio: 0.78,
-  minWidth: 520,
-  minHeight: 520,
-  maxWidth: 720,
-  maxHeight: 760,
-  anchorOverlap: 30,
+  widthRatio: 0.3,
+  heightRatio: 0.68,
+  minWidth: 360,
+  minHeight: 420,
+  maxWidth: 460,
+  maxHeight: 660,
+  anchorGap: 12,
   initialSize: props.initialPanelSize,
   getAnchorRect: () => props.anchorRect,
   onDragMove: (delta) => emits('anchor-drag', delta),
   onSizeChange: (size) => emits('panel-size-change', size),
 });
+
+const findMenuPathByCodeOrUrl = (items: any[] = []): string => {
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const code = String(item.code || item.name || '').trim();
+    const path = normalizeProjectRuntimePath(String(item.path || item.url || '').trim());
+    if (
+      code === 'ai-search-hub'
+      || code === 'AiDialogue'
+      || path === '/ai-search-hub'
+      || path === '/ai-dialogue'
+    ) {
+      return String(item.path || item.url || '/ai-search-hub').trim();
+    }
+    if (Array.isArray(item.children) && item.children.length) {
+      const nested = findMenuPathByCodeOrUrl(item.children);
+      if (nested) return nested;
+    }
+  }
+  return '';
+};
+
+const fullPageAiRoute = computed(() => {
+  const currentPath = normalizeProjectRuntimePath(route.path);
+  if (currentPath === '/ai-search-hub' || currentPath === '/ai-dialogue') {
+    return '';
+  }
+  const menuPath = findMenuPathByCodeOrUrl(menuStore.siderMenus as any[]);
+  if (menuPath) return menuPath;
+  if (router.hasRoute('ai-search-hub')) return { name: 'ai-search-hub' };
+  if (router.hasRoute('AiDialogue')) return { name: 'AiDialogue' };
+  return '';
+});
+
+const handleOpenFullPage = () => {
+  const target = fullPageAiRoute.value;
+  if (!target) return;
+  emits('close');
+  void router.push(target);
+};
 
 const generalOpen = computed(() => props.open && !props.localChat);
 const availableAgents = computed(() => props.agentList || []);

@@ -157,8 +157,8 @@
   --shell-input-bg: #eff3f7;
   --shell-input-hover-bg: #e5ebf2;
   --shell-input-focus-bg: #ffffff;
-  --shell-input-focus-border: #0284c7;
-  --shell-input-focus-ring: 0 0 0 0.1875rem rgb(56 189 248 / 0.28);
+  --shell-input-focus-border: #161c24;
+  --shell-input-focus-ring: 0 0 0 0.125rem rgb(22 28 36 / 0.08);
   --shell-active-bg: #161c24;
   --shell-sider-active-bg: #161c24;
   --shell-tab-indicator: #161c24;
@@ -259,8 +259,8 @@
   --shell-input-bg: #eff3f7;
   --shell-input-hover-bg: #e5ebf2;
   --shell-input-focus-bg: #ffffff;
-  --shell-input-focus-border: #0284c7;
-  --shell-input-focus-ring: 0 0 0 0.1875rem rgb(56 189 248 / 0.28);
+  --shell-input-focus-border: #161c24;
+  --shell-input-focus-ring: 0 0 0 0.125rem rgb(22 28 36 / 0.08);
   --shell-active-bg: #161c24;
   --shell-sider-active-bg: #161c24;
   --shell-tab-indicator: #161c24;
@@ -395,8 +395,8 @@
   --shell-input-bg: #1a222d;
   --shell-input-hover-bg: #222c3a;
   --shell-input-focus-bg: #10161e;
-  --shell-input-focus-border: #38bdf8;
-  --shell-input-focus-ring: 0 0 0 0.1875rem rgb(56 189 248 / 0.25);
+  --shell-input-focus-border: #9baac0;
+  --shell-input-focus-ring: 0 0 0 0.125rem rgb(237 243 248 / 0.14);
   --shell-active-bg: #122938;
   --shell-sider-active-bg: #122938;
   --shell-tab-indicator: #38bdf8;

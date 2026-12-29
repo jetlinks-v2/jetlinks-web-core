@@ -6,6 +6,7 @@ export type FloatingPanelGeometryOptions = {
   edgeGap?: number;
   bubbleGap?: number;
   anchorOverlap?: number;
+  anchorGap?: number;
   mobileBreakpoint?: number;
   widthRatio?: number;
   heightRatio?: number;
@@ -27,6 +28,7 @@ export const createFloatingPanelGeometry = (options: FloatingPanelGeometryOption
   const edgeGap = options.edgeGap ?? DEFAULT_EDGE_GAP;
   const bubbleGap = options.bubbleGap ?? DEFAULT_BUBBLE_GAP;
   const anchorOverlap = options.anchorOverlap ?? DEFAULT_ANCHOR_OVERLAP;
+  const anchorGap = options.anchorGap;
   const mobileBreakpoint = options.mobileBreakpoint ?? DEFAULT_MOBILE_BREAKPOINT;
   const minWidth = options.minWidth ?? 320;
   const minHeight = options.minHeight ?? 360;
@@ -92,16 +94,22 @@ export const createFloatingPanelGeometry = (options: FloatingPanelGeometryOption
     const fallbackGap = 8;
     const anchorCenterX = anchor.x + anchor.width / 2;
     const anchorCenterY = anchor.y + anchor.height / 2;
-    const topPosition = anchor.y - size.height + anchorOverlap;
-    const bottomPosition = anchor.y + anchor.height + fallbackGap;
+    const topPosition = anchorGap !== undefined
+      ? anchor.y - size.height - anchorGap
+      : anchor.y - size.height + anchorOverlap;
+    const bottomPosition = anchor.y + anchor.height + (anchorGap ?? fallbackGap);
     const shouldOpenBelow = anchorCenterY < viewport.height / 2;
     const preferredTop = shouldOpenBelow ? bottomPosition : topPosition;
     const fallbackTop = shouldOpenBelow ? topPosition : bottomPosition;
 
-    return {
-      x: anchorCenterX < viewport.width / 2
+    const alignedX = anchorGap !== undefined
+      ? (anchorCenterX < viewport.width / 2 ? anchor.x : anchor.x + anchor.width - size.width)
+      : (anchorCenterX < viewport.width / 2
         ? anchor.x - anchorOverlap
-        : anchor.x + anchor.width - size.width + anchorOverlap,
+        : anchor.x + anchor.width - size.width + anchorOverlap);
+
+    return {
+      x: alignedX,
       y: preferredTop >= margin && preferredTop + size.height <= viewport.height - margin
         ? preferredTop
         : fallbackTop,

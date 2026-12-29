@@ -153,13 +153,13 @@
 .project-shell :deep(.project-shell-sider__brand) {
   flex: 1 1 auto;
   min-width: 0;
-  height: 2.75rem;
+  height: 2.5rem;
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0 0.5rem 0 0.25rem;
+  gap: 0.5rem;
+  padding: 0 0.375rem;
   border: 0;
-  border-radius: 0.875rem;
+  border-radius: 0.75rem;
   background: transparent;
   color: var(--shell-ink-1);
   text-align: left;
@@ -187,9 +187,15 @@
 .project-shell :deep(.project-shell-sider__logo),
 .project-shell :deep(.project-shell-sider__logo-fallback) {
   flex: none;
-  width: 2.125rem;
-  height: 2.125rem;
-  border-radius: 0.6875rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.4375rem;
+}
+
+.project-shell :deep(.project-shell-sider.is-collapsed .project-shell-sider__logo),
+.project-shell :deep(.project-shell-sider.is-collapsed .project-shell-sider__logo-fallback) {
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .project-shell :deep(.project-shell-sider__logo) {
@@ -203,8 +209,8 @@
   justify-content: center;
   background: var(--shell-active-bg);
   color: var(--shell-active-ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .project-shell :deep(.project-shell-sider__title) {
@@ -212,9 +218,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-15);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', 'PingFang SC', var(--font-sans);
+  font-size: var(--fs-16);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
   color: var(--shell-ink-brand);
 }
 

@@ -11,6 +11,9 @@ export interface ThemeColorStateOptions {
   soft?: string
   scale1?: string
   scale2?: string
+  link?: string
+  linkHover?: string
+  linkActive?: string
 }
 
 const expandHexColor = (color: string) => {
@@ -73,6 +76,9 @@ export const applyThemeColor = (color?: string, stateColors: ThemeColorStateOpti
   const themeColorSoft = normalizeThemeColor(stateColors.soft) || mixColor(themeColor, '#FFFFFF', 0.92)
   const themeColorScale1 = normalizeThemeColor(stateColors.scale1) || themeColorSoft
   const themeColorScale2 = normalizeThemeColor(stateColors.scale2) || mixColor(themeColor, '#FFFFFF', 0.72)
+  const themeLinkColor = normalizeThemeColor(stateColors.link) || themeColor
+  const themeLinkColorHover = normalizeThemeColor(stateColors.linkHover) || themeColorHover
+  const themeLinkColorActive = normalizeThemeColor(stateColors.linkActive) || themeColorActive
 
   if (typeof document !== 'undefined') {
     const rootStyle = document.documentElement.style
@@ -100,16 +106,16 @@ export const applyThemeColor = (color?: string, stateColors: ThemeColorStateOpti
     rootStyle.setProperty('--ant-color-primary-active', themeColorActive)
     rootStyle.setProperty('--ant-color-primary-bg', themeColorScale1)
     rootStyle.setProperty('--ant-color-primary-border', themeColorScale2)
-    rootStyle.setProperty('--ant-color-link', themeColor)
-    rootStyle.setProperty('--ant-color-link-hover', themeColorHover)
-    rootStyle.setProperty('--ant-color-link-active', themeColorActive)
+    rootStyle.setProperty('--ant-color-link', themeLinkColor)
+    rootStyle.setProperty('--ant-color-link-hover', themeLinkColorHover)
+    rootStyle.setProperty('--ant-color-link-active', themeLinkColorActive)
   }
 
   return themeColor
 }
 
-export const persistThemeColor = (color: string) => {
-  const themeColor = applyThemeColor(color)
+export const persistThemeColor = (color: string, stateColors: ThemeColorStateOptions = {}) => {
+  const themeColor = applyThemeColor(color, stateColors)
 
   try {
     localStorage.setItem(THEME_COLOR_KEY, themeColor)

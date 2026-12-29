@@ -1841,6 +1841,7 @@
   "components.AiChat.open": "Agent Conversation",
   "components.AiChat.switchAgent": "Switch Agent",
   "components.AiChat.collapse": "Collapse Conversation",
+  "components.AiChat.openFullPage": "Open Full Page",
   "components.AiChat.agentHandoff.continue": "Continue previous request: {0}",
   "components.AiChat.confirm.title": "Confirm {0}",
   "components.AiChat.confirm.content": "This action will invoke a capability on the current page. Please confirm to continue.",

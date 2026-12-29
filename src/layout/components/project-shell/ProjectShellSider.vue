@@ -28,8 +28,8 @@
           v-if="brand.logo"
           :src="brand.logo"
           alt=""
-          width="34"
-          height="34"
+          width="26"
+          height="26"
           class="project-shell-sider__logo"
         />
         <span v-else class="project-shell-sider__logo-fallback" aria-hidden="true">

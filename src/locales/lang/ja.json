@@ -1150,6 +1150,7 @@
   "components.AiChat.open": "エージェントとの対話",
   "components.AiChat.switchAgent": "エージェントの切り替え",
   "components.AiChat.collapse": "対話を折り畳みます",
+  "components.AiChat.openFullPage": "全画面で開く",
   "components.AiChat.agentHandoff.continue": "先ほどの質問を続ける：{0}",
   "components.AiChat.confirm.title": "{0} の実行を確認",
   "components.AiChat.confirm.content": "この操作は現在のページの機能を呼び出します。確認のうえ続行してください。",

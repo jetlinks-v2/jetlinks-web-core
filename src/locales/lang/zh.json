@@ -1841,6 +1841,7 @@
   "components.AiChat.open": "智能体对话",
   "components.AiChat.switchAgent": "切换智能体",
   "components.AiChat.collapse": "收起对话",
+  "components.AiChat.openFullPage": "全页打开",
   "components.AiChat.agentHandoff.continue": "继续刚才的问题：{0}",
   "components.AiChat.confirm.title": "确认执行 {0}",
   "components.AiChat.confirm.content": "该操作会调用当前页面能力，请确认后继续。",
