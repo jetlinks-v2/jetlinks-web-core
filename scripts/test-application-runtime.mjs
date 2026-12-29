@@ -1350,7 +1350,7 @@ try {
     { owner: 'member', target: 'overview', expected: '/overview' },
     { owner: 'member', target: 'init-home', expected: '/workbench', denied: true },
     { target: 'invalid', expected: '/workbench' },
-    { target: 'invalid', noMenu: true, expected: '/403' },
+    { target: 'invalid', noMenu: true, expected: '/account/center' },
     { target: 'invalid', direct: true, expected: '/invalid' },
   ]) {
     const target = scenario.target + (scenario.direct ? '' : scenario.rootHandoff ? '?pCode=project&token=new' : '?tab=1&loginRedirect=1&pCode=project&token=new')
@@ -1366,7 +1366,7 @@ try {
       const route = api.router.currentRoute.value
       assert.equal(route.path, scenario.expected)
       assert.equal(route.query.loginRedirect, undefined)
-      if (scenario.noMenu) assert.equal(route.query.reason, 'no-menu')
+      if (scenario.noMenu) assert.equal(route.query.tab, 'BasicInfo')
       if (scenario.direct) assert.equal(route.name, 'error')
       if (scenario.owner === 'member' && !scenario.denied) assert.equal(route.query.tab, '1')
     }
@@ -1594,8 +1594,9 @@ try {
         assert.equal(window.location.hash, '#/')
       }
       await withNavigationDeadline(api.router.push('/'))
-      assert.equal(api.router.currentRoute.value.path, hasMenu ? (application ? '/overview' : '/workbench') : '/403')
-      assert.equal(api.router.currentRoute.value.query.reason, hasMenu ? undefined : 'no-menu')
+      assert.equal(api.router.currentRoute.value.path, hasMenu ? (application ? '/overview' : '/workbench') : application ? '/403' : '/account/center')
+      assert.equal(api.router.currentRoute.value.query.reason, hasMenu || !application ? undefined : 'no-menu')
+      if (!hasMenu && !application) assert.equal(api.router.currentRoute.value.query.tab, 'BasicInfo')
       const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
       assert.equal(menuRequests.length, 1)
       assert.equal(menuRequests[0].headers['X-Asset-Scope'], application ? `business_application:${applicationId}` : undefined)
@@ -1722,16 +1723,18 @@ try {
         })
         if (scenario.login) await api.useLoginSuccess().handleLoginSuccess('new-token')
         const home = scenario.home || scenario.expected
-        // 2.21 项目根跳工作台，应用根沿用首个业务菜单。显式深链不走默认首页。
-        const rootPath = home ? (application ? home : '/workbench') : '/403'
-        const expected = scenario.target && home ? scenario.expected : rootPath
+        const usesAccountHome = !home && environment === 'saas' && !application && !scenario.removeCenter
+        const accountPath = scenario.overridePath ? `/account/${scenario.overridePath}` : '/account/center'
+        // 2.21 项目根跳工作台，应用根沿用首个业务菜单；SaaS 项目空菜单回退个人中心，私有化与应用保持 403。
+        const rootPath = home ? (application ? home : '/workbench') : usesAccountHome ? accountPath : '/403'
+        const expected = scenario.target && (home || usesAccountHome) ? (scenario.expected || scenario.target.split('?')[0]) : rootPath
         const label = `${environment || 'private'}/${runtimeScope}/${application ? 'application' : 'project'}: ${scenario.name}`
         const originalHref = window.location.href
         await withNavigationDeadline(api.router.push(scenario.target || '/'))
         assert.equal(api.router.currentRoute.value.path, expected, label)
         assert.equal(window.location.href, originalHref, `${label}: no full-page redirect loop`)
         assert.equal(queryResults.at(-1).firstMenuPath, home, label)
-        assert.equal(api.router.currentRoute.value.query.reason, home ? undefined : 'no-menu', label)
+        assert.equal(api.router.currentRoute.value.query.reason, (home || usesAccountHome) ? undefined : 'no-menu', label)
         assert.equal(api.router.hasRoute('account-center'), false, `${label}: reuse the static route`)
         const menuRequests = state.requests.filter(request => request.url === '/menu/user-own/tree')
         assert.ok(menuRequests.length, label)
@@ -1775,8 +1778,14 @@ try {
       assert.equal(loggedErrors.length, Number(outcome === 'request-failed' || outcome === 'admission-denied'))
       const route = api.router.currentRoute.value
       const label = `${prefix} ${outcome}`
-      assert.equal(route.path, outcome === 'granted' ? '/overview' : outcome === 'signed-out' ? '/login' : '/403', label)
-      assert.equal(route.query.reason, outcome === 'still-empty' ? 'no-menu' : undefined, label)
+      const projectAccountRecovery = prefix === '/project/' && outcome === 'still-empty'
+      assert.equal(
+        route.path,
+        outcome === 'granted' ? '/overview' : outcome === 'signed-out' ? '/login' : projectAccountRecovery ? '/account/center' : '/403',
+        label,
+      )
+      assert.equal(route.query.reason, outcome === 'still-empty' && !projectAccountRecovery ? 'no-menu' : undefined, label)
+      if (projectAccountRecovery) assert.equal(route.query.tab, 'BasicInfo', label)
       assert.equal(route.query.applicationScope, scope || undefined, label)
       assert.equal(api.useMenuStore().hasNoAccessibleMenu, outcome === 'still-empty', label)
       const requests = state.requests.filter(request => request.url === '/menu/user-own/tree')
@@ -1794,11 +1803,37 @@ try {
     reset(api, 'http://localhost:9200/project/#/')
     globalThis.__applicationRuntimeTest.menus = []
     await withNavigationDeadline(api.router.push('/account/center'))
+    assert.equal(api.router.currentRoute.value.name, 'account/center')
+    assert.equal(api.useMenuStore().isProjectAccountHome, true)
+    await withNavigationDeadline(api.router.push('/workbench'))
+    assert.equal(api.router.currentRoute.value.path, '/403')
     assert.equal(api.router.currentRoute.value.query.reason, 'no-menu')
     await withNavigationDeadline(api.router.push('/oauth'))
     assert.equal(api.router.currentRoute.value.path, '/oauth', 'a public page remains accessible')
     await withNavigationDeadline(api.router.push('/403'))
     assert.equal(api.router.currentRoute.value.query.reason, undefined, 'an unrelated 403 stays generic even with an empty menu store')
+    scenarios++
+  }
+
+  // 仅业务应用角色且项目无菜单时，先回落个人中心默认页，名单迟到后仍应自动进入默认业务应用。
+  {
+    const api = await bundle('saas', 'project')
+    reset(api, 'http://localhost:9200/project/#/')
+    const state = globalThis.__applicationRuntimeTest
+    const pending = Promise.withResolvers()
+    state.applicationWait = pending.promise
+    state.user.isAdmin = false
+    state.dimensions = [{ type: 'role', options: { applicationId } }]
+    state.menus = []
+    await withNavigationDeadline(api.router.push('/'))
+    assert.equal(api.router.currentRoute.value.name, 'account/center')
+    assert.equal(api.useMenuStore().isProjectAccountHome, true)
+    window.location.hash = '#/account/center?tab=BasicInfo'
+    state.menus = [{ ...menu, owner: 'app' }]
+    pending.resolve({ success: true, result: apps })
+    await api.useBusinessApplicationStore().initialize()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(new URL(state.assignedUrl).pathname, `/app/${applicationId}/`)
     scenarios++
   }
 

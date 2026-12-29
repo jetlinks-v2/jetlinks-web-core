@@ -202,7 +202,8 @@ export const useBusinessApplicationStore = defineStore('business-application', (
     }
 
     if (!isCurrent()) return
-    const pathApplicationId = pathnameCode && isCurrentProjectEntry(source)
+    const pathApplicationId = pathnameCode
+      && isCurrentProjectEntry(source, { allowAccountHome: useMenuStore().isProjectAccountHome })
       ? result.find(item => item.id === pathnameCode)?.id : undefined
     if (pathApplicationId && useMenuStore().requestedScope === false) {
       // 项目菜单已开始加载，不能就地更改后续请求的 Scope。用规范入口重新加载原业务路径。

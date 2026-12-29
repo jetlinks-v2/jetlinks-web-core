@@ -23,7 +23,7 @@
 | `encodeQuery.ts`：`paramsEncodeQuery`、`encodeQuery`、`handleParamsToString` | 是 | 旧查询参数、`terms[]/sorts[]` 编码和固定条件字符串化 |
 | `menu.ts`：`handleMenus`、`handleAuthMenu`、`routerFallback` | 是 | 菜单树、动态路由、按钮权限映射和页面回退 |
 | `modules.ts`：模块读取与注册 | 是 | 模块菜单、初始化页和包配置 |
-| `project-runtime.ts` | 是 | 项目运行态识别、路径标准化和跳转地址；`isCloudTenantRuntime()` 以 `isCloud && !isProjectRuntime() && !isSubApp` 判断云运营端主入口 |
+| `project-runtime.ts` | 是 | 项目运行态识别、路径标准化和跳转地址；`isCloudTenantRuntime()` 以 `isCloud && !isProjectRuntime() && !isSubApp` 判断云运营端主入口，`isSaaSProjectRuntime()` 仅匹配非子应用的 SaaS 项目主入口 |
 | `application-scope.ts` / `application-access.ts` | 是 | 业务应用 Scope、入口参数和访问引导 |
 | `organization-scope.ts` | 是 | 顶栏组织 Scope 按会话、路径和应用隔离读写及清理 |
 | `project-path.ts` | 否 | 项目路径解析；使用深层路径前核验生产用法 |

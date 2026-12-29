@@ -143,10 +143,11 @@ function instantiateError403(code, { hasProjectMenuAccessImpl } = {}) {
   const useUserStore = defineStore('user', { state: () => ({ userInfo: {} }) })
   const useMenuStore = defineStore('menu', () => {
     const hasNoAccessibleMenu = ref(false)
+    const isProjectAccountHome = ref(false)
     const hasProjectMenuAccess = async (menuCode, cfg) => (
       hasProjectMenuAccessImpl ? hasProjectMenuAccessImpl(menuCode, cfg) : false
     )
-    return { hasNoAccessibleMenu, hasProjectMenuAccess }
+    return { hasNoAccessibleMenu, isProjectAccountHome, hasProjectMenuAccess }
   })
   const component = evaluateCjs(code, {
     'vue-router': router,
@@ -177,6 +178,58 @@ test('403.vue preserves ordinary no-menu and ordinary 403 behavior', async () =>
   useMenuStore(piniaPlain).hasNoAccessibleMenu = false
   const plainHtml = await renderToString(appPlain)
   assert.ok(plainHtml.includes(messages.zh['Error.backHome']))
+})
+
+test('403.vue renders localized account-center action for SaaS project account home and navigates to BasicInfo', async () => {
+  const { component, useUserStore, useMenuStore } = instantiateError403(error403CodeSaas)
+  for (const locale of ['zh', 'en', 'ja']) {
+    const pinia = createPinia()
+    const app = createSSRApp(component)
+    app.use(pinia).use(createI18n({ legacy: false, locale, messages })).use(Button).use(Result).use(Tag)
+    app.provide(router.routeLocationKey, { query: { reason: 'no-menu' } })
+    useUserStore(pinia).userInfo = { name: '林悦', username: 'lin.yue', roleList: [] }
+    useMenuStore(pinia).hasNoAccessibleMenu = true
+    useMenuStore(pinia).isProjectAccountHome = true
+    const html = await renderToString(app)
+    assert.match(html, /ant-result-403/)
+    assert.match(html, /<button[^>]*ant-btn-primary/)
+    assert.ok(html.includes(messages[locale]['components.LayoutSidebarUser.accountCenter']))
+  }
+
+  const pushed = []
+  const renderer = createTestRenderer()
+  const pinia = createPinia()
+  const app = renderer.createApp(component)
+  app.use(pinia).use(createI18n({ legacy: false, locale: 'zh', messages }))
+  app.component('AResult', {
+    props: ['status', 'title', 'subTitle'],
+    setup(_props, { slots }) { return () => slots.extra?.() },
+  })
+  app.component('AButton', {
+    props: ['type'],
+    setup(_props, { attrs, slots }) { return () => h('button', attrs, slots.default?.()) },
+  })
+  app.component('ATag', {
+    setup(_props, { slots }) { return () => h('span', slots.default?.()) },
+  })
+  app.provide(router.routeLocationKey, { query: { reason: 'no-menu' } })
+  app.provide(router.routerKey, { push: target => { pushed.push(target); return Promise.resolve() } })
+  useMenuStore(pinia).hasNoAccessibleMenu = true
+  useMenuStore(pinia).isProjectAccountHome = true
+  const host = { tag: 'root', props: {}, children: [] }
+  app.mount(host)
+  try {
+    const findButtons = node => [
+      ...(node.tag === 'button' ? [node] : []),
+      ...(node.children || []).flatMap(findButtons),
+    ]
+    const buttons = findButtons(host)
+    assert.equal(buttons.length, 1)
+    buttons[0].props.onClick()
+    assert.deepEqual(pushed, [{ name: 'account/center', query: { tab: 'BasicInfo' } }])
+  } finally {
+    app.unmount()
+  }
 })
 
 for (const locale of ['zh', 'en', 'ja']) {

@@ -10,7 +10,7 @@ import {
 } from './project-path'
 import { getProjectStorage, isProjectStorageEnabled } from './project-storage'
 import { isPrivateDeployment } from './deployment'
-import { edgeDefaultUrl, isCloud, isSubApp } from './consts'
+import { edgeDefaultUrl, isCloud, isSaaS, isSubApp } from './consts'
 import {
   APPLICATION_SCOPE_QUERY_KEY,
   createApplicationRuntimeHref,
@@ -246,6 +246,11 @@ export const getApplicationRuntimeEntry = () => resolveApplicationRuntimeEntry(
   !!isSubApp,
 )
 
+/** SaaS 项目主入口，不包括独立应用或嵌入的子应用。 */
+export const isSaaSProjectRuntime = () => (
+  isSaaS && !isSubApp && getApplicationRuntimeEntry().type === 'project'
+)
+
 export const isApplicationRuntime = () => getApplicationRuntimeEntry().type === 'application'
 
 export const isModuleApplicationRuntime = () => {
@@ -253,10 +258,18 @@ export const isModuleApplicationRuntime = () => {
   return entry.type === 'application' && entry.kind === 'module'
 }
 
+const DEFAULT_PROJECT_ENTRY_HASHES = new Set(['#/', '#/workbench', '#/403?reason=no-menu'])
+
+export const PROJECT_ACCOUNT_HOME_HASH = '#/account/center?tab=BasicInfo'
+
 /** 名单迟到时只允许从原入口或首屏默认落点继续跳转，用户已主动选择的页面优先。 */
-export const isCurrentProjectEntry = (source: URL) => {
+export const isCurrentProjectEntry = (source: URL, options?: { allowAccountHome?: boolean }) => {
   const location = window.location
   return location.pathname === source.pathname && getApplicationRuntimeEntry().type === 'project'
     && getRouteQueryParam(location, APPLICATION_SCOPE_QUERY_KEY) === null
-    && (location.hash === source.hash || ['#/', '#/workbench', '#/403?reason=no-menu'].includes(location.hash))
+    && (
+      location.hash === source.hash
+      || DEFAULT_PROJECT_ENTRY_HASHES.has(location.hash)
+      || (Boolean(options?.allowAccountHome) && location.hash === PROJECT_ACCOUNT_HOME_HASH)
+    )
 }
