@@ -864,3 +864,22 @@ div.ant-picker .ant-picker-input > input::placeholder,
 .ant-popover .ant-popover-inner-content {
   overscroll-behavior: contain;
 }
+
+/* 暗色光学天青勾选态与开关高对比保护：#38BDF8 填充上改用深碳黑勾号（8.3:1 AAA）。 */
+:root[data-theme-style="dark"] {
+  .ant-checkbox-checked .ant-checkbox-inner::after {
+    border-color: var(--shell-btn-primary-ink);
+  }
+
+  .ant-checkbox-indeterminate .ant-checkbox-inner::after {
+    background-color: var(--shell-accent-sky-ink);
+  }
+
+  .ant-switch-checked .ant-switch-inner-checked {
+    color: var(--shell-btn-primary-ink);
+  }
+}
+
+::selection {
+  background: rgb(56 189 248 / 0.22);
+}

@@ -361,22 +361,22 @@ test('project shell WQ1 porcelain theme tokens apply in light mode and yield in 
 
   const lightTheme = buildProjectShellAntdTheme(false)
   assert.ok(lightTheme)
-  assert.equal(lightTheme.token.colorPrimary, '#1677FF')
-  assert.equal(lightTheme.token.colorLink, '#1677FF')
-  assert.equal(lightTheme.token.colorBgLayout, '#F5F6F7')
+  assert.equal(lightTheme.token.colorPrimary, '#0274B3')
+  assert.equal(lightTheme.token.colorLink, '#0274B3')
+  assert.equal(lightTheme.token.colorBgLayout, '#F3F6F9')
   assert.equal(lightTheme.token.colorBgContainer, '#FFFFFF')
-  assert.equal(lightTheme.token.colorText, '#1F2329')
-  assert.equal(lightTheme.token.colorTextSecondary, '#4E5969')
-  assert.equal(lightTheme.token.colorTextTertiary, '#8F959E')
-  assert.equal(lightTheme.token.colorSuccess, '#00803A')
+  assert.equal(lightTheme.token.colorText, '#161C24')
+  assert.equal(lightTheme.token.colorTextSecondary, '#4A5568')
+  assert.equal(lightTheme.token.colorTextTertiary, '#7C8B9E')
+  assert.equal(lightTheme.token.colorSuccess, '#007A37')
   assert.equal(lightTheme.token.colorWarning, '#B25900')
-  assert.equal(lightTheme.token.colorError, '#CB2634')
-  assert.equal(lightTheme.token.colorPrimaryBg, '#E8F3FF')
-  assert.equal(lightTheme.token.colorBorder, '#E5E6EB')
+  assert.equal(lightTheme.token.colorError, '#C62533')
+  assert.equal(lightTheme.token.colorPrimaryBg, '#EDF8FE')
+  assert.equal(lightTheme.token.colorBorder, '#DDE4EC')
   const containers = {
     colorWarningBg: '#FFF7E8', colorWarningBorder: '#FFE4BA',
-    colorSuccessBg: '#E8FFEA', colorSuccessBorder: '#AFF0B5',
-    colorErrorBg: '#FFECE8', colorErrorBorder: '#FDCDC5',
+    colorSuccessBg: '#E7FBF0', colorSuccessBorder: '#AFF0B5',
+    colorErrorBg: '#FFECEE', colorErrorBorder: '#FDCDC5',
   }
   for (const [name, color] of Object.entries(containers)) assert.equal(lightTheme.token[name], color)
   assert.equal(lightTheme.token.colorWarningBgHover, '#FFEFD4')
@@ -389,20 +389,20 @@ test('project shell WQ1 porcelain theme tokens apply in light mode and yield in 
     borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
   })
   assert.deepEqual(lightTheme.components.Table, {
-    headerBg: 'transparent', headerColor: '#8F959E', headerSplitColor: 'transparent',
-    rowHoverBg: '#FAFBFC', rowSelectedBg: '#F7FAFF', rowSelectedHoverBg: '#EDF4FF',
-    borderColor: '#F2F3F5', footerBg: '#FFFFFF', colorFillAlter: '#FAFBFC',
-    controlItemBgActive: '#F7FAFF', controlItemBgActiveHover: '#EDF4FF', colorBorderSecondary: '#F2F3F5',
+    headerBg: 'transparent', headerColor: '#7C8B9E', headerSplitColor: 'transparent',
+    rowHoverBg: '#F7FAFD', rowSelectedBg: '#F2FAFF', rowSelectedHoverBg: '#E6F5FE',
+    borderColor: '#EEF2F6', footerBg: '#FFFFFF', colorFillAlter: '#F7FAFD',
+    controlItemBgActive: '#F2FAFF', controlItemBgActiveHover: '#E6F5FE', colorBorderSecondary: '#EEF2F6',
   })
   assert.deepEqual(lightTheme.components.Tree, {
-    nodeSelectedBg: '#EFF0F1', nodeHoverBg: '#F5F6F7',
-    directoryNodeSelectedBg: '#EFF0F1', directoryNodeSelectedColor: '#1F2329',
-    controlItemBgActive: '#EFF0F1', controlItemBgHover: '#F5F6F7',
+    nodeSelectedBg: '#E6ECF2', nodeHoverBg: '#F3F6F9',
+    directoryNodeSelectedBg: '#E6ECF2', directoryNodeSelectedColor: '#161C24',
+    controlItemBgActive: '#E6ECF2', controlItemBgHover: '#F3F6F9',
   })
-  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#282342')
-  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#282342')
-  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#383259')
-  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#1D1933')
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#161C24')
+  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#161C24')
+  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#242E3B')
+  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#0E1319')
   assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#FFFFFF')
 
   assert.equal(buildProjectShellAntdTheme(true), undefined)

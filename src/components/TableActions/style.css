@@ -12,6 +12,26 @@
 
 .table-actions__item--inline .ant-btn-link {
   padding-inline: 0;
+  transition:
+    color var(--duration-fast, 150ms) var(--ease-out, ease),
+    background-color var(--duration-fast, 150ms) var(--ease-out, ease);
+}
+
+/* Color on Intent：行内操作常态退为克制中性灰，行悬停/勾选或按钮聚焦时唤醒光学天青。 */
+.table-actions__item--inline .ant-btn-link:not(.ant-btn-dangerous):not(:disabled) {
+  color: var(--shell-ink-2, var(--text-color-secondary));
+}
+
+:where(.ant-table-row:hover, .ant-table-row.ant-table-row-selected, .ant-table-cell-row-hover)
+  .table-actions__item--inline
+  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled) {
+  color: var(--shell-accent-sky-ink, var(--primary-color));
+}
+
+.table-actions__item--inline
+  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible) {
+  color: var(--shell-accent-sky-ink-hover, var(--primary-color-hover));
+  background: var(--shell-accent-sky-bg, var(--primary-color-1));
 }
 
 .table-actions__trigger {

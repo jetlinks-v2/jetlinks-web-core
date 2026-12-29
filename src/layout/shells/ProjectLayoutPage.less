@@ -130,7 +130,9 @@
 
 :root[data-theme-style="dark"] .project-shell__workspace,
 :root[data-theme-style="dark"] .project-shell :deep(.project-shell-sider) {
-  box-shadow: 0 0 0 1px var(--shell-border);
+  box-shadow:
+    0 0 0 1px var(--shell-border),
+    inset 0 1px 0 rgb(125 211 252 / 0.09);
 }
 
 .project-shell :deep(.project-shell-sider__header) {
@@ -835,7 +837,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--shell-input-focus-border, #1677ff);
+      outline: 2px solid var(--shell-input-focus-border, #0284c7);
       outline-offset: 1px;
     }
   }

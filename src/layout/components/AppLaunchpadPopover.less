@@ -2,10 +2,10 @@
   width: min(664px, calc(100vw - 32px));
   padding: 14px 14px 12px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--shell-surface, rgba(255, 255, 255, 0.97));
   backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 14px 40px rgba(40, 35, 66, 0.16), 0 2px 6px rgba(40, 35, 66, 0.06);
-  color: var(--shell-ink-1, #1f2329);
+  box-shadow: var(--shadow-shell-dialog, 0 14px 40px rgb(22 28 36 / 0.16));
+  color: var(--shell-ink-1, #161c24);
 }
 
 .app-launchpad__head {
@@ -37,7 +37,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--jet-theme-primary, #1677ff);
+    outline: 2px solid var(--shell-input-focus-border, #0284c7);
     outline-offset: 1px;
   }
 }
@@ -49,8 +49,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #ffffff;
-  color: #282342;
+  background: var(--shell-surface-solid, #ffffff);
+  color: var(--shell-ink-1, #161c24);
   font-size: 14px;
 }
 
@@ -69,8 +69,8 @@
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
 
   &:focus-within {
-    background: #ffffff;
-    box-shadow: 0 0 0 2px #282342;
+    background: var(--shell-input-focus-bg, #ffffff);
+    box-shadow: inset 0 0 0 1.5px var(--shell-input-focus-border, #0284c7), var(--shell-input-focus-ring);
   }
 
   input {
@@ -128,11 +128,11 @@
   }
 
   &.is-active {
-    background: #282342;
-    color: #ffffff;
+    background: var(--shell-active-bg, #161c24);
+    color: var(--shell-active-ink, #ffffff);
 
     em {
-      color: rgba(255, 255, 255, 0.65);
+      color: color-mix(in srgb, var(--shell-active-ink, #ffffff) 68%, transparent);
     }
   }
 
@@ -140,13 +140,13 @@
     width: 30px;
     padding: 0;
     justify-content: center;
-    color: #646a73;
+    color: var(--shell-ink-tertiary, #596574);
   }
 
   &--input {
     padding: 0 8px 0 12px;
-    background: #ffffff;
-    box-shadow: inset 0 0 0 1.5px #282342;
+    background: var(--shell-input-focus-bg, #ffffff);
+    box-shadow: inset 0 0 0 1.5px var(--shell-input-focus-border, #0284c7);
     cursor: text;
 
     input {
@@ -195,10 +195,10 @@
     border: 0;
     border-radius: 8px;
     outline: 0;
-    background: #ffffff;
-    box-shadow: inset 0 0 0 1.5px #282342;
+    background: var(--shell-input-focus-bg, #ffffff);
+    box-shadow: inset 0 0 0 1.5px var(--shell-input-focus-border, #0284c7);
     font-size: 13px;
-    color: #1f2329;
+    color: var(--shell-ink-1, #161c24);
   }
 
   button {
@@ -207,21 +207,21 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: #4e5969;
+    color: var(--shell-ink-2, #4a5568);
     font-size: 12.5px;
     cursor: pointer;
 
     &:hover {
-      background: #e5e6eb;
-      color: #1f2329;
+      background: var(--shell-control-hover, #e3e9f0);
+      color: var(--shell-ink-1, #161c24);
     }
 
     &.is-primary {
-      background: #282342;
-      color: #ffffff;
+      background: var(--shell-btn-primary-bg, #161c24);
+      color: var(--shell-btn-primary-ink, #ffffff);
 
       &:hover {
-        background: rgba(40, 35, 66, 0.88);
+        background: var(--shell-btn-primary-hover, #242e3b);
       }
     }
   }
@@ -278,8 +278,8 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 6px;
-  background: #282342;
-  color: #ffffff;
+  background: var(--shell-active-bg, #161c24);
+  color: var(--shell-active-ink, #ffffff);
   font-size: 10.5px;
   line-height: 18px;
   pointer-events: none;
@@ -306,8 +306,8 @@
     transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 
   &:focus-visible {
-    background: rgba(31, 35, 41, 0.05);
-    outline: 2px solid var(--jet-theme-primary, #317ce7);
+    background: rgba(22, 28, 36, 0.05);
+    outline: 2px solid var(--shell-input-focus-border, #0284c7);
     outline-offset: -2px;
   }
 
@@ -379,8 +379,8 @@
   pointer-events: none;
 
   .app-launchpad__tile.is-picked & {
-    background: #282342;
-    color: #ffffff;
+    background: var(--shell-active-bg, #161c24);
+    color: var(--shell-active-ink, #ffffff);
     box-shadow: none;
   }
 }

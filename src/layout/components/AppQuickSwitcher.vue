@@ -195,7 +195,7 @@ const triggerTitle = computed(() => (
   height: 36px;
   flex: none;
   border-radius: 50%;
-  background: var(--shell-active-bg, #282342);
+  background: var(--shell-active-bg, #161c24);
   color: var(--shell-active-ink, #ffffff);
   font-size: 18px;
 }
