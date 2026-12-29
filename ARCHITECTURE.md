@@ -4,6 +4,8 @@
 
 This document is an entry map. It records the current implementation contracts and points to the files that own them.
 
+平台 Axios、NDJSON 和上传请求共用 `src/utils/request-context.ts` 的时区偏好。仅当页面、平台 API 和目标地址同源时自动添加浏览器的 `Time-Zone`。浏览器无法获取时区时省略，服务端无法识别时忽略该偏好。显式请求头始终优先，跨域调用若主动传入需先确认代理允许该头。该头仅表达查看偏好，统计范围与执行时区仍由业务接口决定。
+
 ## Workspace Boundary
 
 The pnpm workspace is defined in `pnpm-workspace.yaml`:

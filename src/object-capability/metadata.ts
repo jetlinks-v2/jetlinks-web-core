@@ -1,5 +1,28 @@
 import type { CapabilitySchema } from '../data-capability/types'
-import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectProviderModel, ObjectValueType } from './types'
+import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectPropertyMetadata, ObjectProviderModel, ObjectValueType } from './types'
+
+/** 原始物模型可来自 JSON 或已解析的对象。保留成员扩展和声明顺序。 */
+export function normalizeThingModelMetadata(value: unknown) {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { value = undefined }
+  }
+  const model = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const members = (items: unknown): Record<string, any>[] => Array.isArray(items) ? items : []
+  return {
+    properties: members(model.properties),
+    functions: members(model.functions),
+    events: members(model.events),
+    tags: members(model.tags)
+  }
+}
+
+/** 优先使用指定层的完整模型。该层没有任何成员时才解析另一层。 */
+export function resolveThingModelMetadata(own: unknown, inherited: unknown, independent: boolean) {
+  const preferred = normalizeThingModelMetadata(independent ? own : inherited)
+  return Object.values(preferred).some(items => items.length)
+    ? preferred
+    : normalizeThingModelMetadata(independent ? inherited : own)
+}
 
 /** 统一来源和旧版设备、指标来源对应同一成员类别。未知来源不参与映射。 */
 export function mappingMemberKind(kind: string) {
@@ -10,26 +33,45 @@ export function mappingMemberKind(kind: string) {
   }
 }
 
+export function fieldRequirement(field: ObjectPropertyMetadata) {
+  const property = field.expands?.required
+  const type = field.valueType.expands?.required
+  return { property, type, required: property === true || type === true }
+}
+
+/** 必填约束只用于输入，读取结果仍允许返回部分字段。 */
+export function objectFieldsSchema(fields: ObjectPropertyMetadata[] | undefined, usage: 'input' | 'output'): CapabilitySchema {
+  const required: string[] = []
+  const properties = Object.fromEntries((fields ?? []).flatMap(field => {
+    const schema = objectValueSchema(field.valueType, usage)
+    if (!schema) return []
+    if (usage === 'input') {
+      schema.title = field.name || field.id
+      if (fieldRequirement(field).required) required.push(field.id)
+    }
+    return [[field.id, schema]]
+  }))
+  return { type: 'object', properties, ...(required.length ? { required } : {}) }
+}
+
 /** Keep the original model alongside this execution-only conversion. */
-export function objectValueSchema(type?: ObjectValueType): CapabilitySchema | undefined {
+export function objectValueSchema(type?: ObjectValueType, usage: 'input' | 'output' = 'output'): CapabilitySchema | undefined {
   if (!type) return undefined
   const base = { description: typeof type.description === 'string' ? type.description : undefined }
   switch (type.type) {
     case 'byte': case 'short': case 'int': case 'long': return { ...base, type: 'integer' }
     case 'float': case 'double': case 'number': return { ...base, type: 'number' }
     case 'boolean': return { ...base, type: 'boolean' }
-    case 'object': return { ...base, type: 'object', properties: Object.fromEntries((type.properties || []).flatMap(p => {
-      const schema = objectValueSchema(p.valueType)
-      return schema ? [[p.id, schema]] : []
-    })) }
-    case 'array': return { ...base, type: 'array', items: objectValueSchema(type.elementType) }
+    case 'object': return { ...base, ...objectFieldsSchema(type.properties, usage) }
+    case 'array': return { ...base, type: 'array', items: objectValueSchema(type.elementType, usage) }
     case 'enum': {
       const values = type.elements?.map(item => item.value) || []
       const kinds = new Set(values.map(value => typeof value))
       const kind = kinds.size === 1 ? [...kinds][0] : undefined
       return kind === 'number' || kind === 'boolean' || kind === 'string' ? { ...base, type: kind, enum: values } : undefined
     }
-    case 'string': case 'text': case 'password': return { ...base, type: 'string' }
+    case 'password': return { ...base, type: 'string', sensitive: true }
+    case 'string': case 'text': return { ...base, type: 'string' }
     default: return undefined
   }
 }

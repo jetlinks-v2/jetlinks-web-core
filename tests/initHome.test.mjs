@@ -473,9 +473,11 @@ test('init-home Menu hides empty owner groups when only base menus match and sho
 })
 
 test('groupMenusForInitTabs and mergeTrees isolate app modules by appId, render localized multi-tabs, and submit unified owner=app payload', async t => {
+  const menuIdentity = loadTs('utils/menuIdentity.ts', {})
   const dataIndex = loadTs('views/init-home/data/index.ts', {
     './baseMenu': { default: [] },
     '@jetlinks-web-core/utils/modules': { getModulesMenu: () => [] },
+    '@jetlinks-web-core/utils/menuIdentity': menuIdentity,
     '../Menu/utils': menuUtils,
   })
 

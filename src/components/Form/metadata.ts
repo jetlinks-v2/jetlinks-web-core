@@ -1,6 +1,7 @@
 import dayjs from 'dayjs'
 import { compareNumber, isNumber } from 'lossless-json'
 import { cloneDeep } from 'lodash-es'
+import { formatDateTime, parseDateTime } from '../../utils/time'
 import type { I18nMessages } from '../I18n/types'
 import type { FormAccess, FormField, FormOption, FormValidate, FormValues } from './types'
 import { fieldAccess } from './model'
@@ -42,6 +43,8 @@ export interface FormMetadataBinding {
 
 export type FormMetadataIssue = 'invalidNumber' | 'invalidDate' | 'invalidOption' | 'minimum' | 'maximum' | 'maxLength'
 export interface FormMetadataOptions {
+  /** 指定日期时间的编辑时区，缺省保留浏览器原有解析规则。 */
+  timeZone?: string
   /** 当前会话的明确授权；缺省仅查看，布局和列能力不能提升它。 */
   access?: FormAccess
   operation?: 'create' | 'update'
@@ -143,29 +146,56 @@ function field(binding: FormMetadataBinding, operation: 'create' | 'update', val
   }
 }
 
-function decode(binding: FormMetadataBinding, field: FormField, value: unknown): unknown {
+type InitialTime = { text: string; millis: number }
+
+function dateTimeMillis(binding: FormMetadataBinding, field: FormField, value: unknown, original?: InitialTime): number {
+  if (original && value === original.text) return original.millis
+  // 旧格式可能是纯数字的日历文本。只有声明为 timestamp 的字段才能把整数文本当作毫秒。
+  const integer = typeof value === 'string' && /^[+-]?\d+$/.test(value.trim())
+  if (integer && binding.property.valueType.format === 'timestamp') return parseDateTime(value)
+  if (field.timeZone) {
+    if (integer) throw new RangeError('Expected an ISO date time')
+    return parseDateTime(value as string | number | Date, field.timeZone)
+  }
+  return dayjs(value as string | number | Date).valueOf()
+}
+
+function decode(binding: FormMetadataBinding, field: FormField, value: unknown,
+                initialTimes: Map<string, InitialTime>): unknown {
   if (binding.decode) return binding.decode(value)
   if (value == null) return value
   if (field.type === 'enum') {
     const scalar = (item: unknown) => enumValue(binding, item)
     return cloneDeep(field.multiple && Array.isArray(value) ? value.map(scalar) : scalar(value))
   }
-  if (field.type === 'date' || field.type === 'datetime') {
+  if (field.type === 'date') {
     const time = dayjs(value as string | number)
-    return time.isValid() ? time.format(field.type === 'date' ? 'YYYY-MM-DD' : time.millisecond() ? 'YYYY-MM-DDTHH:mm:ss.SSS' : 'YYYY-MM-DDTHH:mm:ss') : value
+    return time.isValid() ? time.format('YYYY-MM-DD') : value
+  }
+  if (field.type === 'datetime') {
+    try {
+      const millis = dateTimeMillis(binding, field, value)
+      if (!Number.isFinite(millis)) return value
+      const text = formatDateTime(millis, field.timeZone).replace(' ', 'T')
+        + (millis % 1000 ? new Date(millis).toISOString().slice(19, 23) : '')
+      initialTimes.set(field.key, { text, millis })
+      return text
+    } catch {
+      return value
+    }
   }
   if (field.type === 'text' && numericTypes.has(binding.property.valueType.type)) return String(value)
   return cloneDeep(value)
 }
 
-function encode(binding: FormMetadataBinding, field: FormField, value: unknown): unknown {
+function encode(binding: FormMetadataBinding, field: FormField, value: unknown, original?: InitialTime): unknown {
   if (binding.encode) return binding.encode(value)
   if (value == null) return value
   if (value === '' && (numericTypes.has(binding.property.valueType.type) || field.type === 'date' || field.type === 'datetime')) return null
   if (field.type === 'datetime') {
-    const time = dayjs(value as string)
+    const millis = dateTimeMillis(binding, field, value, original)
     return binding.property.expands?.fieldType === 'DATETIME' || binding.property.valueType.format !== 'timestamp'
-      ? time.toISOString() : time.valueOf()
+      ? new Date(millis).toISOString() : millis
   }
   // 日期不经过 UTC 转换；高精度数字以原字符串提交，后端按原声明类型转换。
   return cloneDeep(value)
@@ -185,16 +215,22 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
   const fields: FormField[] = []
   const access: FormAccess = {}
   const values: FormValues = {}
+  // 回拨时两个不同的时刻可显示为同一个本地时间。全量提交也要保留未编辑字段的原始时刻。
+  const initialTimes = new Map<string, InitialTime>()
   for (const binding of bindings) {
     const allowed = options.access?.[binding.key] ?? 'read'
     const readable = typeof allowed === 'object' ? allowed.display !== 'masked' : !['denied', 'hidden', 'masked'].includes(allowed)
     const value = readable ? read(source, binding.path) : undefined
     const current = field(binding, binding.operation ?? options.operation ?? 'update', value)
+    if (current.type === 'datetime' && options.timeZone && !binding.decode && !binding.encode) {
+      current.timeZone = options.timeZone
+    }
     fields.push(current)
     access[current.key] = typeof allowed === 'object' ? { ...allowed, writable: allowed.writable && !current.readonly }
       : allowed === 'write' && current.readonly ? 'read' : allowed
     if (readable) {
-      Object.defineProperty(values, current.key, { value: decode(binding, current, value), enumerable: true })
+      const decoded = decode(binding, current, value, initialTimes)
+      Object.defineProperty(values, current.key, { value: decoded, enumerable: true })
     }
   }
   const fieldByKey = new Map(fields.map(field => [field.key, field]))
@@ -208,7 +244,13 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
       if (attributes.minimum != null && compareNumber(String(value), String(attributes.minimum)) < 0) return issue('minimum', attributes.minimum)
       if (attributes.maximum != null && compareNumber(String(value), String(attributes.maximum)) > 0) return issue('maximum', attributes.maximum)
     }
-    if ((current.type === 'date' || current.type === 'datetime') && !dayjs(value as string).isValid()) return issue('invalidDate')
+    if (current.type === 'datetime' && !binding.encode) {
+      try {
+        if (!Number.isFinite(dateTimeMillis(binding, current, value, initialTimes.get(current.key)))) return issue('invalidDate')
+      } catch {
+        return issue('invalidDate')
+      }
+    } else if ((current.type === 'date' || current.type === 'datetime') && !dayjs(value as string).isValid()) return issue('invalidDate')
     if (typeof value === 'string' && typeof attributes.maxLength === 'number' && value.length > attributes.maxLength) return issue('maxLength', attributes.maxLength)
     if (current.type === 'enum') {
       const previous = optionValues(values[current.key], current.multiple)
@@ -224,7 +266,9 @@ export function createMetadataForm(bindings: readonly FormMetadataBinding[], sou
     for (const [key, value] of Object.entries(changes)) {
       const binding = registry.get(key)
       const current = fieldByKey.get(key)
-      if (binding && current && ['write', 'replace'].includes(fieldAccess(current, { key }, access))) write(patch, binding.path, encode(binding, current, value))
+      if (binding && current && ['write', 'replace'].includes(fieldAccess(current, { key }, access))) {
+        write(patch, binding.path, encode(binding, current, value, initialTimes.get(key)))
+      }
     }
     return patch
   }

@@ -184,3 +184,168 @@ test('初始化保留运行时和业务应用的系统设置，同归属的补�
   assert.deepEqual(merged[0].children[0].children.map(menu => menu.code), ['system/Personnel', 'system/User'])
   assert.deepEqual(merged[1], menus[1])
 })
+
+test('同父级下同 code 但不同 id 和 url 的叶子菜单在目录合并、初始化合并与路由生成时均独立保留', async () => {
+  const { createMemoryHistory, createRouter } = await import('vue-router')
+  const { handleMenus } = createModuleLoader({
+    __moduleGlob: () => ({}),
+    '@jetlinks-web-core/router': {},
+    '@jetlinks-web-core/locales': { global: { t: key => key, locale: { value: 'zh' } } },
+    '@jetlinks-web-core/utils/consts': { USER_CENTER_MENU_CODE: 'account-center', OpenMicroApp: false, isSubApp: false },
+    '../layout/BasicLayoutPage.vue': { default: { render() {} } },
+    '../layout/BlankLayoutPage.vue': { default: { render() {} } },
+  })('utils/menu.ts')
+  const listLeaf = {
+    id: 'resources-space-situation',
+    code: 'space/Situation',
+    name: '空间列表',
+    owner: 'iot',
+    url: '/resources/space/situation',
+    options: { meta: { spaceManagement: true } },
+    buttons: [{ id: 'view' }, { id: 'add' }],
+  }
+  const situationLeaf = {
+    id: 'app-resources-space-situation',
+    code: 'space/Situation',
+    name: '空间态势',
+    owner: 'iot',
+    url: '/space/situation',
+    buttons: [{ id: 'view' }, { id: 'action' }],
+  }
+  const wkLeaf = {
+    id: 'resources-space-wk-situation',
+    code: 'space/WK-Situation',
+    name: '空间驾驶舱',
+    owner: 'iot',
+    url: '/resources/space/wk-situation',
+    buttons: [{ id: 'view' }],
+  }
+  const spaceTree = [{ code: 'space-management', id: 'space-management', name: '空间管理', owner: 'iot', url: '/space-management', children: [listLeaf, situationLeaf] }]
+  const runtimeTree = [{ code: 'space-management', id: 'space-management', name: '空间管理', owner: 'iot', url: '/space-management', children: [wkLeaf] }]
+
+  const catalogMerged = mergeModuleMenuCatalog([...spaceTree, ...runtimeTree])
+  assert.equal(catalogMerged.length, 1)
+  assert.deepEqual(catalogMerged[0].children.map(item => [item.id, item.url]), [
+    ['resources-space-situation', '/resources/space/situation'],
+    ['app-resources-space-situation', '/space/situation'],
+    ['resources-space-wk-situation', '/resources/space/wk-situation'],
+  ])
+
+  const initMerged = mergeTrees(spaceTree, runtimeTree, 'iot')
+  assert.equal(initMerged.length, 1)
+  assert.deepEqual(initMerged[0].children.map(item => [item.id, item.url]), [
+    ['resources-space-situation', '/resources/space/situation'],
+    ['app-resources-space-situation', '/space/situation'],
+    ['resources-space-wk-situation', '/resources/space/wk-situation'],
+  ])
+
+  // 不注入 options.routeName 时 handleMenus 仍自动消歧，Vue Router 4 两条路由均不互相覆盖。
+  const page = label => async () => ({ name: label, render() {} })
+  const handled = handleMenus(initMerged, {}, { 'space/Situation': page('Situation'), 'space/WK-Situation': page('Wk') })
+  assert.deepEqual(handled.menus[0].children.map(item => [item.name, item.path]), [
+    ['space/Situation', '/resources/space/situation'],
+    ['app-resources-space-situation', '/space/situation'],
+    ['space/WK-Situation', '/resources/space/wk-situation'],
+  ])
+  assert.deepEqual(handled.authButtons['space/Situation'], ['view', 'add', 'action'])
+  const router = createRouter({ history: createMemoryHistory(), routes: handled.menuRoutes })
+  await router.push('/space-management')
+  assert.equal(router.currentRoute.value.path, '/resources/space/situation')
+  assert.equal(router.currentRoute.value.name, 'space/Situation')
+  await router.push('/space/situation')
+  assert.equal(router.currentRoute.value.path, '/space/situation')
+  assert.equal(router.currentRoute.value.name, 'app-resources-space-situation')
+  assert.equal(handled.menuMap.get('app-resources-space-situation')?.path, '/space/situation')
+})
+
+test('隐藏同码菜单不向可见入口泄漏按钮，仅全部隐藏时保留隐藏域按钮权限', () => {
+  const { handleMenus } = createModuleLoader({
+    __moduleGlob: () => ({}),
+    '@jetlinks-web-core/router': {},
+    '@jetlinks-web-core/locales': { global: { t: key => key, locale: { value: 'zh' } } },
+    '@jetlinks-web-core/utils/consts': { USER_CENTER_MENU_CODE: 'account-center', OpenMicroApp: false, isSubApp: false },
+    '../layout/BasicLayoutPage.vue': { default: { render() {} } },
+    '../layout/BlankLayoutPage.vue': { default: { render() {} } },
+  })('utils/menu.ts')
+  // 同级不同 URL：一显一隐
+  const siblingMixed = handleMenus([{
+    id: 'space-management', code: 'space-management', name: '空间管理', owner: 'iot', url: '/space-management',
+    children: [
+      { id: 'list', code: 'space/Situation', name: '空间列表', owner: 'iot', url: '/resources/space/situation', buttons: [{ id: 'view' }] },
+      { id: 'sit', code: 'space/Situation', name: '空间态势', owner: 'iot', url: '/space/situation', options: { show: false }, buttons: [{ id: 'delete' }, { id: 'action' }] },
+    ],
+  }], {}, {})
+  assert.deepEqual(siblingMixed.authButtons['space/Situation'], ['view'])
+
+  // 跨层级一显（空按钮）一隐（高危按钮），及纯隐藏路由域保留按钮
+  const crossLevel = handleMenus([
+    {
+      id: 'old-group', code: 'resources', name: '资源中心', owner: 'iot', url: '/resources',
+      children: [
+        { id: 'old-sit', code: 'space/Situation', name: '旧态势', owner: 'iot', url: '/resources/old-sit', options: { show: false }, buttons: [{ id: 'delete' }] },
+        { id: 'hidden-only', code: 'ontology/relations', name: '关联配置', owner: 'iot', url: '/ontology/relations', meta: { hideInMenu: true }, buttons: [{ id: 'save' }] },
+      ],
+    },
+    {
+      id: 'space-management', code: 'space-management', name: '空间管理', owner: 'iot', url: '/space-management',
+      children: [
+        { id: 'new-sit', code: 'space/Situation', name: '空间列表', owner: 'iot', url: '/resources/space/situation', buttons: [] },
+      ],
+    },
+  ], {}, {})
+  assert.deepEqual(crossLevel.authButtons['space/Situation'], [])
+  assert.deepEqual(crossLevel.authButtons['ontology/relations'], ['save'])
+})
+
+test('局部补丁缺 url、无 id 叶子更新与非规范化 URL 均不产生错位覆盖或重复菜单', () => {
+  const leafA = { id: 'leaf-a', code: 'space/Situation', name: '空间列表', owner: 'iot', url: '/resources/space/situation' }
+  const leafB = { id: 'leaf-b', code: 'space/Situation', name: '空间态势', owner: 'iot', url: '/space/situation' }
+  const base = [{ id: 'space-management', code: 'space-management', owner: 'iot', url: '/space-management', children: [leafA, leafB] }]
+  const patchB = [{ id: 'space-management', code: 'space-management', owner: 'iot', url: '/space-management', children: [{ id: 'leaf-b', code: 'space/Situation', name: '空间态势(更新)' }] }]
+  const patched = mergeTrees(base, patchB, 'iot')
+  assert.deepEqual(patched[0].children.map(item => [item.id, item.name, item.url]), [
+    ['leaf-a', '空间列表', '/resources/space/situation'],
+    ['leaf-b', '空间态势(更新)', '/space/situation'],
+  ])
+
+  // 无 id 叶子更新 URL 不拆分成双叶子
+  const noId = mergeTrees(
+    [{ code: 'demo/leaf', owner: 'iot', url: '/old' }],
+    [{ code: 'demo/leaf', owner: 'iot', url: '/new' }],
+    'iot',
+  )
+  assert.equal(noId.length, 1)
+  assert.equal(noId[0].url, '/new')
+
+  // 尾部斜杠与大小写差异按同一路径去重
+  const normalized = mergeModuleMenuCatalog([
+    { id: 'dup-1', code: 'demo/dup', owner: 'iot', url: '/foo/bar' },
+    { id: 'dup-2', code: 'demo/dup', owner: 'iot', url: ' /Foo/Bar/ ' },
+  ])
+  assert.equal(normalized.length, 1)
+})
+
+test('reconcileAuthorizedMenuLayout 在同码多叶子下隔离 routeTarget 且全量检测 id-collision', () => {
+  const targetA = { id: 'target-a', code: 'target-a', name: 'Target A', owner: 'iot', url: '/target-a', children: [{ id: 'seed-a', code: 'seed-a', url: '/seed-a' }] }
+  const targetB = { id: 'leaf-1', code: 'target-b', name: 'Target B', owner: 'iot', url: '/target-b', children: [{ id: 'seed-b', code: 'seed-b', url: '/seed-b' }] }
+  const decl1 = { id: 'leaf-1', code: 'shared/page', name: 'Leaf 1', owner: 'iot', url: '/shared/one', options: { routeTarget: 'target-a' } }
+  const decl2 = { id: 'leaf-2', code: 'shared/page', name: 'Leaf 2', owner: 'iot', url: '/shared/two' }
+  const decl3 = { id: 'leaf-3', code: 'other/page', name: 'Leaf 3', owner: 'iot', url: '/other', options: { routeTarget: 'target-b' } }
+  const declCatalog = [
+    { id: 'origin', code: 'origin', name: 'Origin', owner: 'iot', url: '/origin', children: [decl1, decl2, decl3] },
+    targetA,
+    targetB,
+  ]
+  const authorized = [{
+    id: 'origin', code: 'origin', name: 'Origin', owner: 'iot', url: '/origin',
+    children: [
+      { id: 'leaf-1', code: 'shared/page', name: 'Leaf 1', owner: 'iot', url: '/shared/one', options: {} },
+      { id: 'leaf-2', code: 'shared/page', name: 'Leaf 2', owner: 'iot', url: '/shared/two', options: {} },
+      { id: 'leaf-3', code: 'other/page', name: 'Leaf 3', owner: 'iot', url: '/other', options: {} },
+    ],
+  }]
+  const reconciled = reconcileAuthorizedMenuLayout(authorized, declCatalog)
+  assert.deepEqual(reconciled.menus.find(item => item.code === 'target-a')?.children.map(item => item.id), ['leaf-1'])
+  assert.deepEqual(reconciled.menus.find(item => item.code === 'origin')?.children.map(item => item.id), ['leaf-2', 'leaf-3'])
+  assert.ok(reconciled.issues.some(issue => issue.type === 'id-collision' && issue.sourceCode === 'other/page' && issue.target === 'target-b'))
+})

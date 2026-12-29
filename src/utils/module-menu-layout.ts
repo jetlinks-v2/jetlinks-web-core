@@ -1,5 +1,6 @@
 import type { MenuItem } from '../types/module'
 import { applyMenuRouteTargets } from '../store/menuRouteTarget'
+import { findMatchingSiblingMenuIndex, normalizeMenuId, normalizeMenuUrl } from './menuIdentity'
 
 const clone = (menus: MenuItem[]): MenuItem[] => menus.map(item => ({
   ...item,
@@ -16,12 +17,48 @@ function entries(menus: MenuItem[], owner = ''): Entry[] {
   })
 }
 
+const groupByIdentity = (list: Entry[]): Map<string, MenuItem[]> => {
+  const grouped = new Map<string, MenuItem[]>()
+  for (const entry of list) {
+    const key = identity(entry.owner, entry.item.code)
+    const bucket = grouped.get(key)
+    if (bucket) bucket.push(entry.item)
+    else grouped.set(key, [entry.item])
+  }
+  return grouped
+}
+
+const resolveDeclaredForEntry = (candidates: MenuItem[] | undefined, item: MenuItem): MenuItem | undefined => {
+  if (!candidates?.length) return undefined
+  const id = normalizeMenuId(item.id)
+  if (id) {
+    const byId = candidates.find(candidate => normalizeMenuId(candidate.id) === id)
+    if (byId) return byId
+  }
+  const url = normalizeMenuUrl(item.url)
+  if (url) {
+    const byUrl = candidates.find(candidate => normalizeMenuUrl(candidate.url) === url)
+    if (byUrl) return byUrl
+  }
+  return candidates.length === 1 ? candidates[0] : undefined
+}
+
+const pickContainerOrFirst = (candidates: MenuItem[] | undefined): MenuItem | undefined => (
+  candidates?.find(item => Boolean(item.children?.length)) ?? candidates?.[0]
+)
+
 /** Catalog composition never crosses owner boundaries; installed groups share one stable code/ID. */
 export function mergeModuleMenuCatalog(catalog: MenuItem[], inheritedOwner = ''): MenuItem[] {
   const merged: MenuItem[] = []
   for (const source of clone(catalog)) {
     const owner = ownerOf(source, inheritedOwner)
-    const existing = merged.find(item => item.code === source.code && ownerOf(item, inheritedOwner) === owner)
+    const existingIndex = findMatchingSiblingMenuIndex(
+      merged,
+      source,
+      item => item,
+      item => ownerOf(item, inheritedOwner) === owner,
+    )
+    const existing = existingIndex >= 0 ? merged[existingIndex] : undefined
     if (existing && (existing.children?.length || source.children?.length)) {
       existing.children = mergeModuleMenuCatalog([...(existing.children || []), ...(source.children || [])], owner)
     } else if (!existing) merged.push(source)
@@ -50,25 +87,30 @@ export function reconcileAuthorizedMenuLayout(authorized: MenuItem[], catalog: M
   const declarations = entries(mergeModuleMenuCatalog(catalog))
   const issues: ModuleMenuLayoutIssue[] = []
   const current = entries(menus)
-  const declared = new Map(declarations.map(entry => [identity(entry.owner, entry.item.code), entry.item]))
-  const available = new Map(current.map(entry => [identity(entry.owner, entry.item.code), entry.item]))
+  const existingIds = new Set(current.map(entry => normalizeMenuId(entry.item.id)).filter(Boolean))
+  const declared = groupByIdentity(declarations)
+  const available = groupByIdentity(current)
   for (const entry of current) {
-    const declaration = declared.get(identity(entry.owner, entry.item.code))
+    const declaration = resolveDeclaredForEntry(declared.get(identity(entry.owner, entry.item.code)), entry.item)
     if (!declaration) continue
     const targetCode = declaration.options?.routeTarget
     if (typeof targetCode !== 'string' || !targetCode || entry.item.children?.length) continue
     const targetKey = identity(entry.owner, targetCode)
-    let target = available.get(targetKey)
+    let target = pickContainerOrFirst(available.get(targetKey))
     if (!target) {
-      const seed = declared.get(targetKey)
+      const seed = pickContainerOrFirst(declared.get(targetKey))
       if (!seed?.children?.length || seed.code === entry.item.code) continue
-      if (seed.id && [...available.values()].some(candidate => candidate.id === seed.id)) {
+      const seedId = normalizeMenuId(seed.id)
+      if (seedId && existingIds.has(seedId)) {
         issues.push({ sourceCode: entry.item.code, target: targetCode, type: 'id-collision' })
         continue
       }
       target = groupShell(seed, entry.owner)
       menus.push(target)
-      available.set(targetKey, target)
+      if (seedId) existingIds.add(seedId)
+      const bucket = available.get(targetKey)
+      if (bucket) bucket.push(target)
+      else available.set(targetKey, [target])
     }
     entry.item.options = { ...entry.item.options, routeTarget: target.code }
   }

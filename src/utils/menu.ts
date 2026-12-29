@@ -1,7 +1,8 @@
 import type { RouteMeta } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { isSubApp, OpenMicroApp, USER_CENTER_MENU_CODE } from '@jetlinks-web-core/utils/consts'
-import { handleMeta, isRoutePlaceholderMenu, getMenuAliasCodes, handleAuthMenu } from './menuMeta'
+import { handleMeta, isRoutePlaceholderMenu, getMenuAliasCodes } from './menuMeta'
+import { findMatchingSiblingMenuIndex, normalizeMenuId, resolveMenuComparableUrl } from './menuIdentity'
 import { getMenuLocaleText, retainMenuSourceLabels } from './menuLocale'
 export { handleAuthMenu } from './menuMeta'
 export { routerFallback } from './navigation'
@@ -45,7 +46,11 @@ export const isExternalIframeMenu = (item: Pick<MenuItem, 'appId' | 'owner'>) =>
   Boolean(item.appId) && item.owner !== 'app'
 )
 
-export const handleRoute = (item: MenuItem, parent?: ParentType): Partial<RouteRecordRaw> => {
+export const handleRoute = (
+  item: MenuItem,
+  parent?: ParentType,
+  resolvedName?: string,
+): Partial<RouteRecordRaw> => {
   const isApp = isExternalIframeMenu(item)
   const meta = handleMeta(item, isApp)
   const appUrl = `/${item.appId}${item.url}`
@@ -59,7 +64,7 @@ export const handleRoute = (item: MenuItem, parent?: ParentType): Partial<RouteR
 
   return {
     path: isApp ? appUrl : item.url,
-    name: isApp ? appUrl : (meta as Record<string, any>)?.routeName || item.options?.routeName || item.code,
+    name: resolvedName || (isApp ? appUrl : (meta as Record<string, any>)?.routeName || item.options?.routeName || item.code),
     meta: {
       ...meta,
       breadcrumb
@@ -68,7 +73,6 @@ export const handleRoute = (item: MenuItem, parent?: ParentType): Partial<RouteR
 }
 
 const mergeMenusByCode = (data: MenuItem[] = []): MenuItem[] => {
-  const menuMap = new Map<string, MenuItem>()
   const result: MenuItem[] = []
 
   data.forEach((item) => {
@@ -84,12 +88,18 @@ const mergeMenusByCode = (data: MenuItem[] = []): MenuItem[] => {
       return
     }
 
-    const existing = menuMap.get(code)
-    if (!existing) {
-      menuMap.set(code, menu)
+    const existingIndex = findMatchingSiblingMenuIndex(
+      result,
+      menu,
+      candidate => candidate,
+      () => true,
+      { includeExternalAppPrefix: true },
+    )
+    if (existingIndex < 0) {
       result.push(menu)
       return
     }
+    const existing = result[existingIndex]
 
     // Duplicate menu groups from different sources share one route; merge their children before route generation.
     const mergedChildren = mergeMenusByCode([
@@ -104,6 +114,14 @@ const mergeMenusByCode = (data: MenuItem[] = []): MenuItem[] => {
   })
 
   return result
+}
+
+const getBaseRouteName = (item: MenuItem): string => {
+  const isApp = isExternalIframeMenu(item)
+  const meta = handleMeta(item, isApp)
+  if (isApp) return `/${item.appId}${item.url}`
+  const explicit = (meta as Record<string, any>)?.routeName || item.options?.routeName || item.code
+  return typeof explicit === 'string' ? explicit : ''
 }
 
 /**
@@ -126,10 +144,81 @@ export const handleMenus = (
   let menus: Partial<RouteRecordRaw>[] = []
   const mergedMenuData = mergeMenusByCode(menuData)
 
-  // 权限树不受侧栏可见性影响，隐藏路由域下的页面仍需保留按钮权限。
-  handleAuthMenu(mergedMenuData, (code, buttons) => {
+  // 权限树按可见性分层：存在可见授权节点时仅合并可见节点按钮，阻断隐藏副本按钮泄漏；全部隐藏时保留隐藏路由域按钮。
+  const visibleAuthButtons: Record<string, string[]> = {}
+  const hiddenAuthButtons: Record<string, string[]> = {}
+  const visibleAuthCodes = new Set<string>()
+  const collectAuthButtons = (items: MenuItem[] = [], ancestorHidden = false) => {
+    for (const item of items) {
+      const isHidden = ancestorHidden || handleMeta(item, isExternalIframeMenu(item)).hideInMenu === true
+      if (item.code && Array.isArray(item.buttons)) {
+        const buttonIds = item.buttons.map(button => button.id)
+        if (isHidden) {
+          hiddenAuthButtons[item.code] = hiddenAuthButtons[item.code]
+            ? [...new Set([...hiddenAuthButtons[item.code], ...buttonIds])]
+            : buttonIds
+        } else {
+          visibleAuthCodes.add(item.code)
+          visibleAuthButtons[item.code] = visibleAuthButtons[item.code]
+            ? [...new Set([...visibleAuthButtons[item.code], ...buttonIds])]
+            : buttonIds
+        }
+      }
+      if (item.children?.length) {
+        collectAuthButtons(item.children, isHidden)
+      }
+    }
+  }
+  collectAuthButtons(mergedMenuData)
+  for (const [code, buttons] of Object.entries(hiddenAuthButtons)) {
+    if (!visibleAuthCodes.has(code)) {
+      authButtons[code] = buttons
+    }
+  }
+  for (const [code, buttons] of Object.entries(visibleAuthButtons)) {
     authButtons[code] = buttons
-  })
+  }
+
+  // 统一为同码不同路由的叶子消歧，保证 Vue Router 4 注册名与侧栏路由名一一对应且不相互覆盖。
+  const usedRouteNames = new Set<string>()
+  const resolvedRouteNames = new Map<MenuItem, string>()
+  const claimUniqueRouteName = (preferred: string, item: MenuItem): string => {
+    if (preferred && !usedRouteNames.has(preferred)) {
+      usedRouteNames.add(preferred)
+      return preferred
+    }
+    const id = normalizeMenuId(item.id)
+    if (id && !usedRouteNames.has(id)) {
+      usedRouteNames.add(id)
+      return id
+    }
+    const normalizedUrl = resolveMenuComparableUrl(item, true)
+    const fallbackBase = preferred && normalizedUrl
+      ? `${preferred}:${normalizedUrl}`
+      : (preferred || normalizedUrl || 'menu-route')
+    let candidate = fallbackBase
+    let suffix = 2
+    while (usedRouteNames.has(candidate)) {
+      candidate = `${fallbackBase}#${suffix++}`
+    }
+    usedRouteNames.add(candidate)
+    return candidate
+  }
+  const collectRouteNames = (items: MenuItem[] = []) => {
+    for (const item of items) {
+      if (filterMenuCode.includes(item.code)) continue
+      const baseName = getBaseRouteName(item)
+      if (!isRoutePlaceholderMenu(item)) {
+        resolvedRouteNames.set(item, claimUniqueRouteName(baseName, item))
+      } else {
+        resolvedRouteNames.set(item, baseName)
+      }
+      if (item.children?.length) {
+        collectRouteNames(item.children)
+      }
+    }
+  }
+  collectRouteNames(mergedMenuData)
 
   /**
    * 过滤不需要生成路由的菜单数据
@@ -215,7 +304,8 @@ export const handleMenus = (
     for (let i = _menu.length; i > 0; i--) {
       const item = _menu[i - 1]
 
-      const _route: MenuRouteDraft = handleRoute(item, parent)
+      const resolvedName = resolvedRouteNames.get(item) ?? claimUniqueRouteName(getBaseRouteName(item), item)
+      const _route: MenuRouteDraft = handleRoute(item, parent, resolvedName)
       const myComponent = findComponent(item, level)
 
       const menuInfo = {
@@ -223,7 +313,11 @@ export const handleMenus = (
         title: _route.meta?.title as string,
         routeName: _route.name as string
       }
-      getMenuAliasCodes(item, _route.meta as RouteMeta).forEach(code => {
+      const aliasCodes = new Set([
+        ...getMenuAliasCodes(item, _route.meta as RouteMeta),
+        ...(typeof _route.name === 'string' && _route.name ? [_route.name] : []),
+      ])
+      aliasCodes.forEach(code => {
         menuMap.set(code, menuInfo)
       })
       _route.component = myComponent
@@ -231,7 +325,7 @@ export const handleMenus = (
       if (level === 1 && getRegisteredComponent(item)) {
         // 1级菜单，并且是页面
         // 为1级菜单添加父级路由
-        _route.name = `${item.code}-parent`
+        _route.name = claimUniqueRouteName(`${resolvedName || item.code}-parent`, item)
         _route.path = `${item.url}/parent`
         _route.component = basicMenuLayout
         _route.children = [item]
@@ -281,7 +375,7 @@ export const handleMenus = (
 
     if (_menu && _menu.length) {
       return _menu.map((item) => {
-        const _route = handleRoute(item)
+        const _route = handleRoute(item, undefined, resolvedRouteNames.get(item))
         _route.meta = retainMenuSourceLabels(_route.meta, item)
         _route.children = isRoutePlaceholderMenu(item) ? [] : siderLoop(item.children || [])
         return _route as RouteRecordRaw

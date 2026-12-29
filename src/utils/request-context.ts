@@ -76,6 +76,23 @@ type RequestTarget = {
   baseURL?: string
 }
 
+/** 仅补齐平台请求的查看时区，显式请求头和业务统计参数各自保留。 */
+export const applyTimeZoneHeader = (headers: Record<string, unknown>, target: RequestTarget): void => {
+  if (Object.keys(headers).some(key => key.toLowerCase() === 'time-zone')) return
+  try {
+    const api = new URL(getRequestBaseApi() || '/', window.location.origin)
+    // 跨域项目可能仍使用不允许新请求头的旧代理，不能让可选偏好阻断预检。
+    if (api.origin !== window.location.origin) return
+    const base = target.baseURL ? new URL(target.baseURL, window.location.origin) : api
+    const url = new URL(target.url || '', base)
+    if (url.origin !== api.origin) return
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (timeZone) headers['Time-Zone'] = timeZone
+  } catch {
+    // 浏览器不支持时区或无法确定目标地址时省略偏好，沿用原请求。
+  }
+}
+
 /** 仅识别真正的边端代理路径，云端 /edge/device/_query 等管理接口仍使用云端上下文。 */
 const isEdgeRequest = ({ url = '', baseURL }: RequestTarget): boolean => {
   if (isFromCloud()) return true
@@ -148,6 +165,7 @@ export const getRequestHeaders = (options: RequestTarget & {
     options.orgScope,
   )
   stripEdgeRequestHeaders(headers, options)
+  applyTimeZoneHeader(headers, options)
 
   return {
     ...headers,
