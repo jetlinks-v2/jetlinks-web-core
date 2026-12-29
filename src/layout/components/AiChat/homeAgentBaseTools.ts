@@ -1,11 +1,13 @@
 import i18n from '@jetlinks-web-core/locales'
 import {
   clientToolOutput,
+  clientToolResult,
   defineClientTool,
   defineClientTools,
   type ClientToolDefinition,
 } from './clientToolApi'
-import type { HomeAgentCapabilityContext } from './homeAgentContracts'
+import type { HomeAgentCapabilityContext, HomeAgentContextAdapter } from './homeAgentContracts'
+import { openApprovedHomeAgentMenu } from './homeAgentContext'
 import {
   compactHomeAgentCapability,
   filterHomeAgentCapabilities,
@@ -16,7 +18,7 @@ const defineHomeClientTool = (
   definition: ClientToolDefinition<Record<string, any>, HomeAgentCapabilityContext, any>,
 ) => defineClientTool(definition)
 
-export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabilityContext>([
+export const createHomeAgentBaseTools = (contextAdapter?: HomeAgentContextAdapter) => defineClientTools<HomeAgentCapabilityContext>([
   defineHomeClientTool({
     id: 'home_agent_get_context',
     description: {
@@ -106,14 +108,20 @@ export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabil
     owner: { module: 'jetlinks-web-core', group: 'home-agent' },
     execute: (args, context) => {
       const matches = filterHomeAgentCapabilities(context.capabilities, args)
-      const limit = clampLimit(args.limit)
-      return {
+      const items = matches.slice(0, clampLimit(args.limit)).map(compactHomeAgentCapability)
+      return clientToolResult.success({
         keyword: args.keyword,
         kind: args.kind,
         category: args.category,
         total: matches.length,
-        items: matches.slice(0, limit).map(compactHomeAgentCapability),
-      }
+        items,
+      }, {
+        summary: { matchedCount: matches.length, returnedCount: items.length },
+        requestSatisfied: true,
+        exhaustive: items.length === matches.length,
+        displayTruncated: items.length < matches.length,
+        supportsAbsenceClaim: false,
+      })
     },
   }),
   defineHomeClientTool({
@@ -175,16 +183,16 @@ export const createHomeAgentBaseTools = () => defineClientTools<HomeAgentCapabil
       transition: 'NAVIGATION',
     }),
     owner: { module: 'jetlinks-web-core', group: 'home-agent' },
-    execute: (args, context) => {
+    execute: async (args, context) => {
       const menuCode = String(args.menuCode || args.routeName || '')
       const menu = context.findMenu(menuCode)
-      const opened = context.navigateToMenu(menuCode, {
+      const opened = !!menu && await openApprovedHomeAgentMenu(menuCode, menu, {
         query: isPlainRecord(args.query) ? args.query : {},
         params: isPlainRecord(args.params) ? args.params : {},
-      })
+      }, contextAdapter)
       return {
         ok: opened,
-        menu: menu ? {
+        menu: opened && menu ? {
           code: menu.code,
           title: menu.title,
           breadcrumb: menu.breadcrumb,

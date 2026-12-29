@@ -7,9 +7,7 @@ import {
 import {
   homeAgentCapabilityRegistry,
 } from './homeAgentRegistry';
-import type {
-  GeneralAgentCapabilityProvider,
-} from './generalAgentRuntime';
+import type { HomeAgentCapabilityProvider } from './homeAgentContracts';
 import { normalizeText, toArray } from './homeAgentShared';
 
 export interface GeneralAgentConversationMessage {
@@ -52,6 +50,18 @@ export interface GeneralAgentToolAction {
 export const GENERAL_AGENT_TOOL_ACTION_KEY: InjectionKey<
   (action: GeneralAgentToolAction, content: string) => Promise<void>
 > = Symbol('generalAgentToolAction');
+
+/** A mounted renderer supplies its own reauthorized, read-only detail action. */
+export interface PresentedItemHandler {
+  messageId: string;
+  renderer: string;
+  source: string;
+  open: (position: number, current: () => boolean) => Promise<boolean>;
+}
+
+export const GENERAL_AGENT_PRESENTED_ITEM_KEY: InjectionKey<
+  (handler: PresentedItemHandler) => () => void
+> = Symbol('generalAgentPresentedItem');
 
 export interface GeneralAgentConversationDisplayContext {
   capabilityKey: string;
@@ -375,7 +385,7 @@ export interface GeneralAgentConversationExtension {
 export interface GeneralAgentExtension {
   id: string;
   order?: number;
-  provider?: GeneralAgentCapabilityProvider;
+  provider?: HomeAgentCapabilityProvider;
   conversation?: GeneralAgentConversationExtension;
 }
 
@@ -389,7 +399,8 @@ class GeneralAgentExtensionRegistry {
     this.versionState.value += 1;
   }
 
-  register(extension: GeneralAgentExtension, scope = 'general') {
+  // Conversation renderers share one protocol. Executable tools belong to the loading host.
+  register(extension: GeneralAgentExtension, scope = 'general', providerScope?: string) {
     const id = normalizeText(extension?.id);
     if (!id) return () => undefined;
 
@@ -402,7 +413,7 @@ class GeneralAgentExtensionRegistry {
       token,
     }]);
     const unregisterProvider = extension.provider
-      ? homeAgentCapabilityRegistry.register(extension.provider, normalizedScope)
+      ? homeAgentCapabilityRegistry.register(extension.provider, normalizeText(providerScope) || normalizedScope)
       : undefined;
     this.emitChange();
 

@@ -226,6 +226,21 @@ test('any module can declare an entry, without exposing handlers or query to the
   assert.equal(h.router.currentRoute.value.query.panel, 'library')
 })
 
+test('catalog projects only a declared type for discovery without copying an operation or instance', async t => {
+  const h = await harness(t)
+  const { compactHomeAgentCapability } = h.load(resolve(src, 'layout/components/AiChat/homeAgentCatalog.ts'))
+  const capability = h.context.capabilities[0]
+  const original = compactHomeAgentCapability(capability)
+  for (const objectType of [null, ' ', { type: 'asset' }]) {
+    assert.deepEqual(compactHomeAgentCapability({ ...capability, metadata: { objectType } }), original)
+  }
+  assert.deepEqual(compactHomeAgentCapability({
+    ...capability, metadata: { objectType: ' asset ', objectId: 'private', discovery: { tool: 'write' } },
+  }), {
+    ...original, discovery: { tool: 'object_describe', arguments: { section: 'members', objectType: 'asset' } },
+  })
+})
+
 test('controlled link ignores model-supplied navigation options and preserves menu fallback', async t => {
   const h = await harness(t)
   const handoff = h.load(resolve(src, 'layout/components/AiChat/homeAgentHandoff.ts'))

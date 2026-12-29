@@ -2427,6 +2427,13 @@ export const toAiClientToolBusinessArguments = (
   )
 }
 
+// Localized function labels belong to the skill catalog, never to command lookup or authorization.
+export const sessionSkillToolLabel = (tool: AiClientToolRoutingSource) => {
+  if (!tool.expands?.['x-ai-skill'] || typeof tool.displayName !== 'string') return undefined
+  const name = tool.displayName.trim()
+  return name && name.length <= 64 && !/[\r\n]/.test(name) ? name : undefined
+}
+
 /**
  * Creates the WebSocket-facing descriptor. Browser-only metadata never crosses this boundary,
  * and the stable id always owns the model-facing tool name.
@@ -2466,7 +2473,7 @@ export const toAiClientToolSessionDefinition = <T extends AiClientToolRoutingSou
   const annotations = isRecord(tool.annotations) ? tool.annotations : undefined
   return {
     id,
-    name: id,
+    name: sessionSkillToolLabel(tool) || id,
     ...(description ? { description } : {}),
     ...(inputs ? {
       inputs: inputs.map(input => toSessionInput(

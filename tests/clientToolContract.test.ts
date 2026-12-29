@@ -134,6 +134,7 @@ import {
   AI_CLIENT_TOOL_EVIDENCE_CONTRACT,
   type AiClientToolClaim,
   type AiClientToolOutputBinding,
+  type AiClientToolOutputField,
   normalizeAiClientToolOutputBindings,
   normalizeAiClientToolOutputFields,
   normalizeAiClientToolOrdering,
@@ -3675,6 +3676,34 @@ test('typed claims fail closed when multiple outputs do not identify a binding',
   assert.equal(prepared.evidence.claims[0].binding, 'first-output')
 })
 
+test('page totals are bound only to the single matching record set of a satisfied page', async () => {
+  const run = async (returnedCount = 1, totalCount = 4, more: unknown = true, second = false, satisfied = true) => {
+    const tool = defineClientTool({
+      id: 'typed_rows',
+      description: { text: 'Read a page', capabilities: ['test.page'] },
+      effect: { kind: 'READ' },
+      output: [
+        clientToolOutput.recordSet({ name: 'rows', shape: 'tabular.records' }),
+        ...(second ? [clientToolOutput.recordSet({ name: 'also', shape: 'tabular.records' })] : []),
+      ],
+      execute: () => clientToolResult.partial([{ key: 'a' }], {
+        requestSatisfied: satisfied, displayTruncated: true, exhaustive: false,
+        cardinality: { kind: 'record-set', recordCount: totalCount, returnedCount, totalCount },
+        facts: { hasMore: more },
+      }),
+    })
+    const result = await tool.execute({}, {}, { id: 'page', toolName: tool.id }) as any
+    return result.outputBindings.map((binding: any) => binding.totalCount)
+  }
+  assert.deepEqual(await run(), [4])
+  assert.deepEqual(await run(1, 4, false), [4])
+  assert.deepEqual(await run(1, 4, 'true'), [undefined])
+  assert.deepEqual(await run(1, 4, true, true), [undefined, undefined])
+  assert.deepEqual(await run(1, 4, true, false, false), [undefined])
+  assert.deepEqual(await run(2), [undefined])
+  assert.deepEqual(await run(1, 0), [undefined])
+})
+
 test('inline partial pages drop only the same visible array and preserve independent candidates', async () => {
   const rows = [{ code: 'x' }]
   const summary = { rows, candidates: [...rows], nextPage: 2 }
@@ -3817,6 +3846,108 @@ test('aggregate facade preserves timestamp and dynamic measure contracts without
   assert.deepEqual(dynamicPrepared.__clientToolOutputs.output0, [
     { time: 1_785_387_600_000, values: { avg: 12 } },
   ])
+})
+
+test('inline record fields are selected per execution and survive evidence, localization and delivery', async () => {
+  const time = { name: 'at', type: 'timestamp', role: 'temporal_dimension', encoding: 'epoch-millis' } as const
+  const value = { name: 'reading', type: 'number', role: 'measure' } as const
+  const text = { name: 'description', type: 'string', role: 'label' } as const
+  const declared = [time, value, text]
+  const row = { at: 1_735_660_800_000, reading: 17, description: '17 m' }
+  let rows = [row]
+  let selected: AiClientToolOutputField[] = [time, { ...value, unit: 'M', unitLabel: 'm' }]
+  const tool = defineClientTool({
+    id: 'test_inline_selection',
+    description: { text: 'Read records', capabilities: ['test.records'] },
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({
+      name: 'records', shape: 'test.records', recordPath: '$', fields: declared,
+      resolveFields: () => selected,
+      fieldLabels: (field, locale) => field.name === 'reading' && locale === 'fr'
+        ? { label: 'Longueur', unitLabel: 'mètres' } : undefined,
+    }),
+    execute: () => rows,
+  })
+  const check = async (expected: AiClientToolOutputField[], locale?: string) => {
+    const call = { id: 'read', toolName: tool.id, executionContext: { locale } }
+    const prepared = await tool.execute({}, {}, call) as any
+    assert.deepEqual(prepared.__clientToolOutputs.output0, [row])
+    const delivered = await deliverAiClientToolResult(prepared, { call, outputBindings: tool._meta?.resultBindings }) as any
+    for (const result of [prepared, delivered]) {
+      assert.deepEqual(result.outputBindings[0].fields, expected)
+      assert.deepEqual(result.evidence.outputBindings, result.outputBindings)
+    }
+    assert.deepEqual(tool._meta?.resultBindings?.[0].fields, declared)
+  }
+  await check([time, { ...value, unit: 'm', unitLabel: 'm' }])
+  await check([time, { ...value, unit: 'm', label: 'Longueur', unitLabel: 'mètres' }], 'fr')
+  selected = [time, text]
+  await check(selected)
+  selected = [value]
+  await check(selected)
+  rows = Array.from({ length: 201 }, () => row)
+  const stream = await tool.execute({}, {}, { id: 'stream', toolName: tool.id }) as any
+  assert.deepEqual(stream.data.fields, selected)
+  assert.deepEqual(stream.__clientToolOutputs, {})
+  assert.equal(stream.outputBindings?.length ?? 0, 0)
+})
+
+test('inline record selection rejects widening and invalid projections without restoring static fields', async () => {
+  const key = { name: 'key', type: 'string', role: 'dimension', axis: 'category' } as const
+  const amount = { name: 'amount', type: 'number', role: 'measure', unit: 'm', unitLabel: 'metres' } as const
+  const rejects = async (
+    fields: AiClientToolOutputField[],
+    declared: AiClientToolOutputField[] = [key, amount],
+    reading: unknown = 1,
+    ordered = false,
+  ) => {
+    const tool = defineClientTool({
+      id: 'test_invalid_selection',
+      description: { text: 'Read records', capabilities: ['test.records'] },
+      effect: { kind: 'READ' },
+      output: clientToolOutput.recordSet({
+        name: 'records', shape: 'test.records', recordPath: '$', fields: declared,
+        resolveFields: () => fields,
+        ...(ordered ? { ordering: { keys: [{ field: 'key', direction: 'asc' as const }], producerGuaranteed: true } } : {}),
+      }),
+      execute: () => [{ key: 'x', amount: reading, other: 1 }],
+    })
+    await assert.rejects(
+      async () => tool.execute({}, {}, { id: 'read', toolName: tool.id }),
+      { code: 'CLIENT_TOOL_OUTPUT_SELECTION_FAILED' },
+    )
+  }
+  await rejects([amount], [])
+  await rejects([])
+  await rejects([amount, amount])
+  await rejects([key, { ...amount, name: 'other' }])
+  await rejects([{ ...amount, type: 'integer' }])
+  await rejects([{ ...amount, role: 'dimension' }])
+  await rejects([{ ...key, axis: 'other' }])
+  await rejects([{ ...amount, measure: 'other' }])
+  await rejects([{ ...amount, aggregation: 'sum' }])
+  await rejects([{ ...amount, unit: 'cm' }])
+  await rejects([{ ...amount, unitLabel: 'centimetres' }])
+  await rejects([{ ...amount, unit: undefined }])
+  await rejects([amount], [key, amount], '1')
+  await rejects([amount], [key, amount], 1, true)
+})
+
+test('released record descriptors keep static bindings even when a resolver supplies more fields', async () => {
+  const fields = [{ name: 'name', semanticRole: 'label' as const }]
+  const tool = defineClientTool({
+    id: 'test_released_records',
+    description: { text: 'Read released records', capabilities: ['test.records'] },
+    effect: { kind: 'READ' },
+    output: clientToolOutput.recordSet({
+      name: 'records', shape: 'test.records', fields,
+      resolveFields: () => [...fields, { name: 'value', semanticRole: 'number' }],
+    }),
+    execute: () => [{ name: 'x', value: 42 }],
+  })
+  const prepared = await tool.execute({}, {}, { id: 'legacy', toolName: tool.id }) as any
+  assert.deepEqual(prepared.outputBindings[0].fields, fields)
+  assert.deepEqual(prepared.evidence.outputBindings, prepared.outputBindings)
 })
 
 test('aggregate facade keeps contract-owned field semantics when a runtime resolver proposes alternatives', async () => {
@@ -5129,6 +5260,8 @@ test('structured producer keeps one canonical binding through artifact materiali
     complete: value.complete,
     truncated: value.truncated,
   })
+  assert.equal(inline.size, undefined)
+  assert.ok(file.size > 0)
   assert.deepEqual(logicalBinding(inline.outputBindings[0]), logicalBinding(file.outputBindings[0]))
   for (const result of [inline, file]) {
     assert.deepEqual(result.outputBindings[0].requestedRange, requestedRange)
@@ -5152,11 +5285,12 @@ test('structured producer keeps one canonical binding through artifact materiali
 
   const original = { ...inline.outputBindings[0], requestedRange: { start: 20, end: 30 } }
   const retained = await deliverAiClientToolResult({
-    data: createCarrier(true), evidence: { outputBindings: [original] },
+    size: 17, data: createCarrier(true), evidence: { outputBindings: [original] },
   }, {
     call: { id: 'retained', toolName: producer.id, presentationCapabilities: [presentation] },
     ...deliveryOptions,
   }) as any
+  assert.equal(retained.size, 17, 'inline transport must not overwrite a producer measurement')
   assert.equal(retained.outputBindings.length, 1)
   assert.deepEqual(retained.outputBindings[0].requestedRange, original.requestedRange)
 
@@ -5176,6 +5310,7 @@ test('structured producer keeps one canonical binding through artifact materiali
   assert.equal(boundedPreview.outputBindings, undefined)
   assert.equal(boundedPreview.evidence?.outputBindings?.[0]?.sourceDigest, undefined)
   assert.equal(boundedPreview.data.presentationSource, undefined)
+  assert.equal(boundedPreview.size, undefined)
 })
 
 for (const cryptoMode of ['missing', 'no-subtle', 'rejecting'] as const) {
@@ -8067,11 +8202,22 @@ test('only an exact declared reusable inline value gains a digest without file o
     assert.deepEqual(delivered.outputBindings, delivered.evidence.outputBindings)
     assert.equal(delivered.outputBindings[0].path, source.path)
     assert.equal(delivered.snapshot, value)
+    const preview = { ...source, name: 'preview', path: '$.preview', audience: 'model-evidence' as const }
+    const siblings = await deliverAiClientToolResult({
+      snapshot: value, preview: value, outputBindings: [source, preview], evidence: { outputBindings: [source, preview] },
+    }, {
+      call: { id: 'mixed', toolName: 'read' },
+      outputs: [descriptor, { ...descriptor, name: 'preview', audience: 'model-evidence' }],
+    }) as any
+    assert.equal(siblings.outputBindings[0].sourceDigest, expected)
+    assert.equal(siblings.outputBindings[1].sourceDigest, undefined)
+    assert.deepEqual(siblings.outputBindings, siblings.evidence.outputBindings)
     const wrong = 'sha256:' + '0'.repeat(64)
     assert.equal((await deliver([{ ...source, sourceDigest: wrong }])).outputBindings[0].sourceDigest, wrong)
     for (const response of [
       await deliver([source, source]), await deliver([source], [descriptor, descriptor]),
-      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, path: '$.missing' }]),
+      await deliver([{ ...source, complete: false }]), await deliver([{ ...source, truncated: true }]),
+      await deliver([{ ...source, path: '$.missing' }]),
       await deliver([source], [{ ...descriptor, shape: 'other' }]),
     ]) assert.equal(response.outputBindings[0].sourceDigest, undefined)
   } finally {

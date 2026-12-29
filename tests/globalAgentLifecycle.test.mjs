@@ -317,26 +317,33 @@ test('failed deployment requests can be retried without a permanent negative cac
   assert.equal(h.store.activeClientId, 'global')
 })
 
-function globalHarness(t, { project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {} } = {}) {
+function globalHarness(t, {
+  project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {}, bindings = () => [],
+} = {}) {
   const h = storeHarness(t, queryAgentList)
   const route = vue.reactive({ path: '/a', fullPath: '/a', name: 'a', meta: {} })
   const menu = vue.reactive({ initialized: true, siderMenus: [{ name: 'a' }] })
   let creations = 0
   let disposals = 0
   let refreshes = 0
-  const createRuntime = () => {
+  const runtimeOptions = []
+  const createRuntime = options => {
     creations += 1
-    return {
+    runtimeOptions.push(options)
+    const runtime = {
       parameters: {}, clientTools: [], clientToolsVersion: 0, skillBindings: [],
       subscribeClientTools: () => () => {},
       refreshContext() {
         refreshes += 1
         this.parameters = { ...runtimeParameters, subjectId: project ? 'project' : 'iotHome', currentView: route.name }
         this.clientTools = [{ name: route.name }]
+        this.skillBindings = bindings(route.name)
         this.clientToolsVersion += 1
       },
       dispose() { disposals += 1 },
     }
+    runtime.refreshContext()
+    return runtime
   }
   const load = createLoader({
     'vue-router': { useRouter: () => ({}) },
@@ -348,6 +355,7 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
       normalizeProjectRuntimePath: value => value,
     },
     './homeAgentCapabilities': {
+      collectHomeAgentVisibleMenus: () => menu.siderMenus,
       createHomeAgentRuntime: createRuntime, HOME_AGENT_CLIENT_ID: 'iotHome',
       HOME_AGENT_CAPABILITY_CHANGE_EVENT: 'capability-change',
     },
@@ -368,8 +376,28 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
   let mounted = true
   const unmount = () => { if (mounted) { app.unmount(); mounted = false } }
   h.flush.onCleanup(unmount)
-  return { ...h, route, menu, unmount, counts: () => ({ creations, disposals, refreshes }) }
+  return { ...h, route, menu, runtimeOptions, unmount, counts: () => ({ creations, disposals, refreshes }) }
 }
+
+test('home replaces menu bindings synchronously before deferred provider loading', async t => {
+  const h = globalHarness(t, { project: false, bindings: () => h.menu.siderMenus.map(m => ({ bindingId: m.name })) })
+  await h.flush()
+  const previous = h.store.parameters.clientToolsVersion
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'a' }])
+
+  h.menu.siderMenus = [{ name: 'b' }]
+  assert.ok(h.store.parameters.clientToolsVersion > previous)
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'b' }])
+  h.menu.siderMenus = []
+  assert.deepEqual(h.store.parameters.skillBindings, [])
+  await h.flush()
+  assert.equal(h.queries(), 1)
+  assert.equal(h.counts().creations, 1)
+  h.unmount()
+  const after = h.counts()
+  h.menu.siderMenus = [{ name: 'a' }]
+  assert.deepEqual(h.counts(), after)
+})
 
 for (const project of [true, false]) {
   test(`${project ? 'project' : 'home'} owner reuses one runtime and deployment across routes and menu replacements`, async t => {
@@ -393,20 +421,40 @@ for (const project of [true, false]) {
   })
 }
 
+for (const project of [false, true]) {
+  test(`${project ? 'project' : 'home'} bubble replaces and clears explicit skill bindings on context change`, async t => {
+    const h = globalHarness(t, { project, bindings: page => page === 'b' ? [{ bindingId: 'selected' }] : [] })
+    await h.flush()
+    assert.equal(h.runtimeOptions[0].providerSkillDiscovery, project ? undefined : true)
+    assert.equal(Object.hasOwn(h.store.parameters, 'builtinToolGroup.skill.enabled'), false)
+    assert.deepEqual(h.store.parameters.skillBindings, [])
+    for (const page of ['b', 'c']) {
+      Object.assign(h.route, { name: page, path: '/' + page, fullPath: '/' + page })
+      await h.flush()
+      assert.deepEqual(h.store.parameters.skillBindings, page === 'b' ? [{ bindingId: 'selected' }] : [])
+    }
+    assert.equal(h.counts().creations, 1)
+  })
+}
+
 test('home limits processing tools while preserving charts, reports, file access and deployment restrictions', async t => {
-  const disabled = ['dataset', 'json', 'media', 'validate', 'script', 'skill', 'memory']
-  const runtimeParameters = Object.fromEntries([...disabled, 'fs', 'chart', 'document', 'tools', 'session'].map(group => [`builtinToolGroup.${group}.enabled`, true]))
+  const disabled = ['dataset', 'json', 'media', 'validate', 'script', 'memory']
+  const inherited = ['fs', 'chart', 'document', 'tools', 'session', 'skill']
+  const runtimeParameters = Object.fromEntries([...disabled, ...inherited].map(group => [`builtinToolGroup.${group}.enabled`, true]))
   for (const project of [false, true]) {
     const h = globalHarness(t, { project, runtimeParameters })
     await h.flush()
     for (const group of disabled) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], project)
-    for (const group of ['fs', 'chart', 'document', 'tools', 'session']) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], true)
+    for (const group of inherited) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], true)
     assert.equal(h.store.parameters.sessionFilesEnabled, undefined)
     h.unmount()
   }
-  const h = globalHarness(t, { project: false, runtimeParameters: { 'builtinToolGroup.document.enabled': false } })
+  const h = globalHarness(t, { project: false, runtimeParameters: {
+    'builtinToolGroup.document.enabled': false, 'builtinToolGroup.skill.enabled': false,
+  } })
   await h.flush()
   assert.equal(h.store.parameters['builtinToolGroup.document.enabled'], false)
+  assert.equal(h.store.parameters['builtinToolGroup.skill.enabled'], false)
 })
 
 test('page-specific ownership and returning to the global assistant reuse the same runtime', async t => {

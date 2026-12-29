@@ -1,9 +1,16 @@
-import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  type RouteLocationNormalizedLoaded,
+  type RouteRecordRaw,
+} from 'vue-router'
 import router from '@jetlinks-web-core/router'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type {
   HomeAgentCapability,
   HomeAgentCapabilityContext,
+  HomeAgentCapabilityProvider,
+  HomeAgentContextAdapter,
   HomeAgentMenuEntry,
   HomeAgentNavigationOptions,
   HomeAgentRouteLink,
@@ -75,7 +82,7 @@ const flattenVisibleMenus = (
   return result
 }
 
-const collectVisibleMenus = (options?: HomeAgentRuntimeOptions) => {
+export const collectHomeAgentVisibleMenus = (options?: HomeAgentRuntimeOptions) => {
   const adaptedMenus = options?.contextAdapter?.getMenus?.()
   if (Array.isArray(adaptedMenus)) return flattenVisibleMenus(adaptedMenus)
   const menus = useMenuStore().siderMenus
@@ -119,24 +126,33 @@ const normalizeCapability = (item: HomeAgentCapability): HomeAgentCapability | u
   }
 }
 
-const mergeCapabilities = (items: HomeAgentCapability[]) => {
-  const result: HomeAgentCapability[] = []
-  const indexMap = new Map<string, number>()
-  items.forEach((item) => {
-    const capability = normalizeCapability(item)
-    if (!capability) return
-    const index = indexMap.get(capability.id)
-    if (index === undefined) {
-      indexMap.set(capability.id, result.length)
-      result.push(capability)
-    } else {
-      result[index] = { ...result[index], ...capability }
+const mergeCapabilities = (
+  groups: { provider?: HomeAgentCapabilityProvider; capabilities: HomeAgentCapability[] }[],
+  context: HomeAgentCapabilityContext,
+  providerSkillDiscovery = false,
+) => {
+  const merged = new Map<string, HomeAgentCapability>()
+  const typeOwners = new Map<string, HomeAgentCapabilityProvider>()
+  for (const { provider, capabilities } of groups) {
+    for (const item of capabilities) {
+      const capability = normalizeCapability(item)
+      if (!capability) continue
+      const previous = merged.get(capability.id)
+      merged.set(capability.id, previous ? { ...previous, ...capability } : capability)
+      if (!providerSkillDiscovery || !provider) continue
+      // The catalog merges duplicate ids. A replacement cannot borrow an earlier type or menu grant.
+      if (capability.metadata && (!previous || isCapabilityVisible(capability, context))) {
+        typeOwners.set(capability.id, provider)
+      } else {
+        typeOwners.delete(capability.id)
+      }
     }
-  })
-  return result.sort((a, b) => (
+  }
+  const capabilities = [...merged.values()].sort((a, b) => (
     (a.order || 0) - (b.order || 0)
     || a.id.localeCompare(b.id)
   ))
+  return { capabilities, typeOwners }
 }
 
 const getCapabilityMenuAnchors = (capability: HomeAgentCapability) => uniqueStrings([
@@ -148,14 +164,14 @@ const getCapabilityMenuAnchors = (capability: HomeAgentCapability) => uniqueStri
   capability.metadata?.path,
 ])
 
-const filterUnauthorizedCapabilities = (
-  capabilities: HomeAgentCapability[],
+const isCapabilityVisible = (
+  capability: HomeAgentCapability,
   context: HomeAgentCapabilityContext,
-) => capabilities.filter((capability) => {
+) => {
   if (capability.kind === 'menu') return true
   const anchors = getCapabilityMenuAnchors(capability)
   return !anchors.length || anchors.some(anchor => !!context.findMenu(anchor))
-})
+}
 
 const buildCurrentRouteSummary = () => {
   const current = router.currentRoute.value
@@ -196,8 +212,35 @@ const normalizeNavigationOptions = (
   params: isPlainRecord(options?.params) ? options?.params : {},
 })
 
+const pushMenuTarget = (routeName: string | undefined, path: string | undefined, options?: HomeAgentNavigationOptions) => {
+  const navigation = normalizeNavigationOptions(options)
+  if (routeName) return useMenuStore().routerPush(routeName, navigation)
+  if (path) return router.push({ path, query: navigation.query })
+  return false
+}
+
+/** The conversation confirms a menu from its earlier snapshot. Only this action needs a fresh target and arrival. */
+export const openApprovedHomeAgentMenu = async (
+  value: string,
+  approved: HomeAgentMenuEntry,
+  navigation: HomeAgentNavigationOptions,
+  contextAdapter?: HomeAgentContextAdapter,
+) => {
+  const menu = createFindMenu(collectHomeAgentVisibleMenus({ contextAdapter }))(value)
+  if (!menu || menu.code !== approved.code || menu.routeName !== approved.routeName || menu.path !== approved.path) {
+    return false
+  }
+  if (contextAdapter?.navigateToMenu) return contextAdapter.navigateToMenu(value, navigation)
+
+  const failure = await pushMenuTarget(menu.routeName, menu.path, navigation)
+  if (failure !== undefined && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
+  const current = router.currentRoute.value
+  // A guard can redirect to the page already open, which Vue Router reports as duplicated.
+  if ((failure?.to ?? current).redirectedFrom) return false
+  return menu.routeName ? current.name === menu.routeName : current.path === menu.path
+}
+
 const createMenuNavigator = (
-  menus: HomeAgentMenuEntry[],
   findMenu: (value: string) => HomeAgentMenuEntry | undefined,
   options?: HomeAgentRuntimeOptions,
 ) => (value: string, navigationOptions?: HomeAgentNavigationOptions) => {
@@ -207,21 +250,13 @@ const createMenuNavigator = (
   const text = normalizeText(value)
   if (!text) return false
 
-  const menuStore = useMenuStore()
   const storeMenu = findMenuFromStore(text)
   const menu = findMenu(text)
   const routeName = normalizeText(storeMenu?.routeName || menu?.routeName || storeMenu?.name)
-  const navOptions = normalizeNavigationOptions(navigationOptions)
-  if (storeMenu || routeName) {
-    menuStore.routerPush(routeName || text, navOptions)
-    return true
-  }
-  const target = menu || menus.find(item => normalizeText(item.path) === text)
-  if (target?.path) {
-    void router.push({ path: target.path, query: navOptions.query }).catch(() => undefined)
-    return true
-  }
-  return false
+  const pending = pushMenuTarget(routeName || (storeMenu && text), menu?.path, navigationOptions)
+  if (pending === false) return false
+  void pending?.catch(() => undefined)
+  return true
 }
 
 const createRouteNavigator = (options?: HomeAgentRuntimeOptions) => (
@@ -237,10 +272,10 @@ const createRouteNavigator = (options?: HomeAgentRuntimeOptions) => (
   return true
 }
 
-export const createHomeAgentContext = (
+export const createHomeAgentAssembly = (
   options: HomeAgentRuntimeOptions = {},
-): HomeAgentCapabilityContext => {
-  const menus = collectVisibleMenus(options)
+) => {
+  const menus = collectHomeAgentVisibleMenus(options)
   const findMenu = createFindMenu(menus)
   const latestUserMessage = options.getLatestUserMessage?.()
   const context: HomeAgentCapabilityContext = {
@@ -250,22 +285,42 @@ export const createHomeAgentContext = (
     menus,
     capabilities: [],
     findMenu,
-    navigateToMenu: createMenuNavigator(menus, findMenu, options),
+    navigateToMenu: createMenuNavigator(findMenu, options),
     navigateToRoute: createRouteNavigator(options),
   }
   const providers = homeAgentCapabilityRegistry.getProviders(options.providerScopes || 'home')
-  const providerCapabilities = providers.flatMap(provider => readHomeAgentProviderContribution(
-    provider.id,
-    'capabilities',
-    () => provider.getCapabilities?.(context),
-  ))
-  context.capabilities = filterUnauthorizedCapabilities(mergeCapabilities([
-    ...menus.map(menuToCapability),
-    ...resolveMaybeArray(options.extraCapabilities),
-    ...providerCapabilities,
-  ]), context)
-  return context
+  const groups = providers.map(provider => ({
+    provider,
+    capabilities: readHomeAgentProviderContribution(
+      provider.id,
+      'capabilities',
+      () => provider.getCapabilities?.(context),
+    ),
+  }))
+  const { capabilities, typeOwners } = mergeCapabilities([
+    { capabilities: [...menus.map(menuToCapability), ...resolveMaybeArray(options.extraCapabilities)] },
+    ...groups,
+  ], context, options.providerSkillDiscovery)
+  context.capabilities = capabilities.filter(capability => isCapabilityVisible(capability, context))
+  const objectTypes = new Map<HomeAgentCapabilityProvider, Set<string>>()
+  if (options.providerSkillDiscovery) {
+    for (const capability of context.capabilities) {
+      const owner = typeOwners.get(capability.id)
+      if (!owner) continue
+      const value = capability.metadata?.objectType
+      const type = typeof value === 'string' && value.trim()
+      if (!type) continue
+      const types = objectTypes.get(owner) || new Set<string>()
+      types.add(type)
+      objectTypes.set(owner, types)
+    }
+  }
+  return { context, providers, objectTypes }
 }
+
+export const createHomeAgentContext = (
+  options: HomeAgentRuntimeOptions = {},
+): HomeAgentCapabilityContext => createHomeAgentAssembly(options).context
 
 const findPathPermissionAnchor = (path: string, context: HomeAgentCapabilityContext) => {
   const routePath = normalizeText(path).split('?')[0]

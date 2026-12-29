@@ -138,7 +138,7 @@ test('global assistant owners recheck page ownership after asynchronous capabili
   assert.ok(projectLoad >= 0 && projectGuard > projectLoad)
   assert.ok(projectActivityGuard > projectGuard && projectQuery > projectActivityGuard)
 
-  const homeLoad = source.indexOf('await loadHomeAgentCapabilityProviders({ loadAll: true });')
+  const homeLoad = source.indexOf('await loadHomeAgentCapabilityProviders({ loadAll: true, visibleMenus: ')
   const homeGuard = source.indexOf('if (prepareRouteAgent() || hasOtherAgentActivity()) return;', homeLoad)
   const homeQuery = source.indexOf('await aiStore.queryAgent(HOME_AGENT_CLIENT_ID', homeLoad)
   assert.ok(homeLoad >= 0 && homeGuard > homeLoad && homeQuery > homeGuard)
