@@ -93,16 +93,14 @@ withDefaults(defineProps<{ preview?: boolean; hasCustomBackground?: boolean }>()
   opacity: 0;
 }
 
-/* 自定义背景图作为柔和氛围底图铺底，再叠冷雾护层，确保居中白瓷卡片始终维持高对比度。 */
+/* 自定义背景图直接铺底展示原图，不再叠加灰色渐变遮罩。 */
 .login-backdrop {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   opacity: 0;
-  background-image:
-    radial-gradient(circle at 50% 45%, rgb(245 246 247 / 0.58), rgb(245 246 247 / 0.86)),
-    var(--login-bg-image);
+  background-image: var(--login-bg-image);
   background-position: center center;
   background-repeat: no-repeat;
   background-size: cover;
