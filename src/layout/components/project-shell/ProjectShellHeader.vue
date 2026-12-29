@@ -28,7 +28,6 @@
 
     <div v-if="!shell.hideHeaderRight" class="project-shell-header__right right-content">
       <RegistryComponent pageCode="layout" code="headerRight">
-        <ProjectHeaderAiAction key="aiAssistant" />
         <Resource v-if="shell.showResources" key="resource" />
         <Org key="org" />
         <Language key="Language" />
@@ -47,7 +46,6 @@ import Notice from '../Notice.vue'
 import Org from '../Org.vue'
 import Resource from '../Resource.vue'
 import HeaderContextTabs from './HeaderContextTabs.vue'
-import ProjectHeaderAiAction from './ProjectHeaderAiAction.vue'
 import type { ProjectTopbarContext, ProjectTopbarTab } from '../../hooks/useProjectShellNavigation'
 
 export interface ProjectShellHeaderState {

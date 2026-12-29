@@ -13,11 +13,12 @@ type FloatingBubbleOptions = {
   onDragMove?: (delta: BubblePosition) => void;
 };
 
-const DEFAULT_MARGIN = 10;
-const DEFAULT_BOTTOM_RESERVED = 96;
-const SAFE_MARGIN = 10;
+const DEFAULT_MARGIN = 20;
+const DEFAULT_BOTTOM_RESERVED = 20;
+const SAFE_MARGIN = 12;
 const DOCK_THRESHOLD = 14;
 const MOVE_THRESHOLD = 3;
+const DEFAULT_BUBBLE_SIZE = 44;
 
 export const useFloatingBubble = (options: FloatingBubbleOptions = {}) => {
   const bubbleRef = ref<HTMLElement>();
@@ -33,7 +34,7 @@ export const useFloatingBubble = (options: FloatingBubbleOptions = {}) => {
   const isBubbleDragging = computed(() => Boolean(bubbleDragState.value));
   const bubbleDockSide = computed<BubbleDockSide>(() => {
     const rect = bubbleRef.value?.getBoundingClientRect();
-    const width = rect?.width || 70;
+    const width = rect?.width || DEFAULT_BUBBLE_SIZE;
     const maxX = Math.max(SAFE_MARGIN, window.innerWidth - width - SAFE_MARGIN);
     const currentX = bubblePosition.value.x;
 
@@ -58,15 +59,15 @@ export const useFloatingBubble = (options: FloatingBubbleOptions = {}) => {
     return {
       x: bubblePosition.value.x,
       y: bubblePosition.value.y,
-      width: rect?.width || 70,
-      height: rect?.height || 70,
+      width: rect?.width || DEFAULT_BUBBLE_SIZE,
+      height: rect?.height || DEFAULT_BUBBLE_SIZE,
     };
   });
 
   const clampBubblePosition = (position: BubblePosition) => {
     const rect = bubbleRef.value?.getBoundingClientRect();
-    const width = rect?.width || 70;
-    const height = rect?.height || 70;
+    const width = rect?.width || DEFAULT_BUBBLE_SIZE;
+    const height = rect?.height || DEFAULT_BUBBLE_SIZE;
 
     return {
       x: Math.min(Math.max(position.x, SAFE_MARGIN), Math.max(SAFE_MARGIN, window.innerWidth - width - SAFE_MARGIN)),
@@ -77,12 +78,11 @@ export const useFloatingBubble = (options: FloatingBubbleOptions = {}) => {
   const initBubblePosition = async () => {
     await nextTick();
     const rect = bubbleRef.value?.getBoundingClientRect();
-    const width = rect?.width || 70;
-    const height = rect?.height || 70;
+    const width = rect?.width || DEFAULT_BUBBLE_SIZE;
+    const height = rect?.height || DEFAULT_BUBBLE_SIZE;
 
     bubblePosition.value = clampBubblePosition({
       x: window.innerWidth - width - DEFAULT_MARGIN,
-      // 默认右下角需要避开列表分页和底部操作条；拖拽时仍允许用户放回底部。
       y: window.innerHeight - height - DEFAULT_BOTTOM_RESERVED,
     });
     isBubbleReady.value = true;

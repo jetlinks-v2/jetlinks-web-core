@@ -7,7 +7,7 @@
     :class="[
       bubbleConfig.className,
       {
-        'ai-float-btn-wrapper--active': showAiDrawer,
+        'ai-float-btn-wrapper--active': active,
         'ai-float-btn-wrapper--ready': isBubbleReady,
         'ai-float-btn-wrapper--dragging': isBubbleDragging,
         [`ai-float-btn-wrapper--dock-${bubbleDockSide}`]: bubbleDockSide !== 'free',
@@ -17,40 +17,44 @@
     @pointerdown="handleBubbleDragStart"
     @click="handleBubbleClick"
   >
-    <span class="ai-float-btn__halo" />
     <a-badge
       class="ai-float-btn__badge"
-      :count="bubbleUnreadCount"
+      :count="active ? 0 : bubbleUnreadCount"
       :overflow-count="99"
     >
       <button
         type="button"
         :aria-label="bubbleAriaLabel"
+        :aria-expanded="active"
         :title="bubbleAriaLabel"
         class="ai-float-btn"
       >
-        <span class="ai-float-btn__core">
-          <span class="ai-float-btn__robot" aria-hidden="true">
-            <AIcon
-              v-if="bubbleConfig.icon"
-              :type="bubbleConfig.icon"
-              class="ai-float-btn__robot-icon"
-            />
-            <RobotOutlined v-else class="ai-float-btn__robot-icon" />
-            <span
-              v-if="bubbleConfig.iconBadge"
-              class="ai-float-btn__robot-badge"
-              aria-hidden="true"
-            >
-              <AIcon
-                :type="bubbleConfig.iconBadge"
-                class="ai-float-btn__robot-badge-icon"
-              />
-            </span>
-            <span class="ai-float-btn__robot-scan" />
-          </span>
+        <span class="ai-float-btn__icon" aria-hidden="true">
+          <svg
+            v-if="active"
+            class="ai-float-btn__svg"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          >
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+          <AIcon
+            v-else-if="bubbleConfig.icon"
+            :type="bubbleConfig.icon"
+            class="ai-float-btn__custom-icon"
+          />
+          <svg
+            v-else
+            class="ai-float-btn__svg"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+          >
+            <path d="M10 1.75c.45 4.2 3.05 6.8 8.25 8.25-5.2 1.45-7.8 4.05-8.25 8.25-.45-4.2-3.05-6.8-8.25-8.25 5.2-1.45 7.8-4.05 8.25-8.25Z" />
+          </svg>
         </span>
-        <span class="ai-float-btn__status" />
       </button>
     </a-badge>
   </div>
@@ -75,7 +79,6 @@
 </template>
 
 <script setup lang="ts">
-import { RobotOutlined } from '@ant-design/icons-vue'
 import AiChatDrawer from './AiChatDrawer.vue'
 import { useAiChatLauncher } from './useAiChatLauncher'
 import './AiChatLauncher.less'
@@ -89,7 +92,7 @@ const props = withDefaults(defineProps<{
 })
 
 const {
-  canUseAi, showAiButton, showAiDrawer, active, localAgentChatView, agentList, activeClientId,
+  canUseAi, showAiButton, active, localAgentChatView, agentList, activeClientId,
   parameters, bubbleConfig, bubbleUnreadCount, bubbleAriaLabel, drawerMounted, drawerRef,
   bubbleRef, bubbleStyle, resolvedAnchorRect, bubbleDockSide, isBubbleReady, isBubbleDragging,
   manualPanelSize, handleBubbleDragStart, handleBubbleClick, onClose, handlePanelAnchorDrag,
