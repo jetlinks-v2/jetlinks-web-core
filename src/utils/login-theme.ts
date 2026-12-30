@@ -86,26 +86,26 @@ export const buildFixedLoginAntdTheme = (algorithm: ThemeConfig['algorithm']): T
 }
 
 const FIXED_LOGIN_PREVIEW_SHELL_VARS: Record<string, string> = {
-  '--shell-canvas': '#f3f6f9',
-  '--shell-surface': 'rgb(255 255 255 / 0.94)',
+  '--shell-canvas': '#f7f7f7',
+  '--shell-surface': 'rgb(255 255 255 / 0.96)',
   '--shell-surface-solid': '#ffffff',
-  '--shell-surface-subtle': '#f7f9fb',
-  '--shell-control-bg': '#eff3f7',
-  '--shell-control-hover': '#e3e9f0',
-  '--shell-control-border': '#dde4ec',
-  '--shell-divider': '#e9eef3',
-  '--shell-btn-primary-bg': '#161c24',
-  '--shell-btn-primary-hover': '#242e3b',
-  '--shell-btn-primary-active': '#0e1319',
+  '--shell-surface-subtle': '#f9f9f9',
+  '--shell-control-bg': '#f2f2f2',
+  '--shell-control-hover': '#e8e8e8',
+  '--shell-control-border': '#e2e2e2',
+  '--shell-divider': '#eaeaea',
+  '--shell-btn-primary-bg': '#111113',
+  '--shell-btn-primary-hover': '#27272a',
+  '--shell-btn-primary-active': '#09090b',
   '--shell-btn-primary-ink': '#ffffff',
-  '--shell-ink-1': '#161c24',
-  '--shell-ink-brand': '#161c24',
-  '--shell-ink-2': '#4a5568',
-  '--shell-ink-tertiary': '#596574',
-  '--shell-ink-muted': '#7c8b9e',
-  '--shell-ink-placeholder': '#9aa7b8',
-  '--shadow-shell-menu': '0 10px 30px rgb(22 28 36 / 0.14)',
-  '--shadow-shell-tab-active': '0 0.125rem 0.4375rem rgb(22 28 36 / 0.1)',
+  '--shell-ink-1': '#0d0d0d',
+  '--shell-ink-brand': '#0d0d0d',
+  '--shell-ink-2': '#5d5d5d',
+  '--shell-ink-tertiary': '#6e6e6e',
+  '--shell-ink-muted': '#8f8f8f',
+  '--shell-ink-placeholder': '#a3a3a3',
+  '--shadow-shell-menu': '0 12px 32px rgb(0 0 0 / 0.10)',
+  '--shadow-shell-tab-active': '0 1px 2px rgb(0 0 0 / 0.08)',
 }
 
 /**
@@ -117,8 +117,8 @@ export const getFixedLoginPreviewCssVars = (): Record<string, string> => {
   const primary = stateColors.colorPrimary || fixed.color
   const primaryHover = stateColors.colorPrimaryHover || primary
   const primaryActive = stateColors.colorPrimaryActive || primary
-  const primarySoft = fixed.token.cssVars?.['--primary-color-1'] || '#EEF2F6'
-  const primaryScale2 = fixed.token.cssVars?.['--primary-color-2'] || '#DCE3EC'
+  const primarySoft = fixed.token.cssVars?.['--primary-color-1'] || '#F2F2F2'
+  const primaryScale2 = fixed.token.cssVars?.['--primary-color-2'] || '#E5E5E5'
 
   return {
     ...FIXED_LOGIN_PREVIEW_SHELL_VARS,

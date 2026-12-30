@@ -74,6 +74,12 @@
   background: var(--table-actions-hover);
 }
 
+.table-actions__item--more:is(:hover, :focus-within):has(.ant-btn-dangerous):not(:has(
+  [disabled], [aria-disabled="true"], [aria-busy="true"], .ant-btn-loading, .ant-switch-loading
+)) {
+  background: var(--shell-btn-danger-bg, #fef2f2);
+}
+
 .table-actions__item--more .ant-btn-link,
 .table-actions__item--more .ant-btn-text {
   display: inline-flex;

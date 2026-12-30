@@ -540,7 +540,7 @@
 
         .ant-menu-item-selected {
           background: var(--shell-sider-active-bg) !important;
-          color: var(--shell-active-ink) !important;
+          color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
           font-weight: 600;
           box-shadow:var(--shadow-shell-sider-active);
 
@@ -548,7 +548,7 @@
           a,
           a .anticon,
           a .ant-pro-menu-item-title {
-            color: var(--shell-active-ink) !important;
+            color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
           }
         }
 
@@ -768,14 +768,14 @@
           .ant-menu-item-selected,
           .ant-menu-submenu-selected > .ant-menu-submenu-title {
             background: var(--shell-sider-active-bg) !important;
-            color: var(--shell-active-ink) !important;
+            color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
             box-shadow:var(--shadow-shell-sider-active);
 
             .anticon,
             .ant-menu-item-icon,
             a,
             a .anticon {
-              color: var(--shell-active-ink) !important;
+              color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
             }
           }
 
@@ -874,12 +874,12 @@
 
       .project-secondary-menu .ant-tabs-tab-active {
         background: var(--shell-sider-active-bg);
-        color: var(--shell-active-ink);
+        color: var(--shell-sider-active-ink, var(--shell-active-ink));
         box-shadow:var(--shadow-shell-sider-active);
 
         .ant-tabs-tab-btn,
         .anticon {
-          color: var(--shell-active-ink);
+          color: var(--shell-sider-active-ink, var(--shell-active-ink));
         }
       }
     }
@@ -1158,7 +1158,7 @@
   .ant-menu-item-selected:hover,
   .ant-menu-item-selected:active {
     background: var(--shell-sider-active-bg) !important;
-    color: var(--shell-active-ink) !important;
+    color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
     font-weight: 600;
     box-shadow: var(--shadow-shell-sider-active);
 
@@ -1167,7 +1167,7 @@
     a,
     a .anticon,
     a .ant-pro-menu-item-title {
-      color: var(--shell-active-ink) !important;
+      color: var(--shell-sider-active-ink, var(--shell-active-ink)) !important;
     }
   }
 

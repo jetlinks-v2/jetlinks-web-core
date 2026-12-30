@@ -1,6 +1,7 @@
 // 使用业务页面中的变量名表达输入。例子不加载网络，也不假设领域权限编码。
 export const examples = {
   AIcon: '<AIcon type="PlusOutlined" />',
+  EntityNameLink: '<EntityNameLink :text="row.name" @click="openDetail(row)" />',
   ProTable: '<ProTable :columns="columns" :request="loadPage" :params="query" @request-error="showError" />',
   VirtualTable:
     '<VirtualTable :columns="columns" :data-source="rows" row-key="id" :scroll="{ y: 480 }" :virtual="{ itemHeight: 48 }" />',

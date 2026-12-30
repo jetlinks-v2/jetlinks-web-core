@@ -8,6 +8,7 @@ import ConfigProvider from './ConfigProvider'
 import DragModal from './DragModal'
 import EditTable from './EditTable'
 import Ellipsis from './Ellipsis'
+import EntityNameLink from './EntityNameLink'
 import Empty from './Empty'
 import AIcon from './Icon'
 import Markdown from './Markdown'
@@ -34,6 +35,7 @@ export {
   EditTable,
   EditTableFormItem,
   Ellipsis,
+  EntityNameLink,
   Empty,
   Markdown,
   PageContainer,
@@ -44,6 +46,7 @@ export {
   ValueItem,
   VirtualTable
 }
+export type { EntityNameLinkProps } from './EntityNameLink'
 export type { ProTableQueryParams, ProTableRequest, ProTableRequestContext } from './ProTable'
 export type { VirtualTableProps } from './VirtualTable/Table'
 
@@ -60,6 +63,7 @@ const globals = {
   JEditTable: EditTable,
   JEditTableFormItem: EditTableFormItem,
   JEllipsis: Ellipsis,
+  JEntityNameLink: EntityNameLink,
   JEmpty: Empty,
   JMarkdown: Markdown,
   JPageContainer: PageContainer,

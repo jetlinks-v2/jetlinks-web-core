@@ -842,6 +842,16 @@ div.ant-picker .ant-picker-input > input::placeholder,
   border-radius: 0.625rem;
 }
 
+.ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+  color: var(--shell-btn-danger-ink);
+
+  &:hover,
+  &.ant-dropdown-menu-item-active {
+    background: var(--shell-btn-danger-bg);
+    color: var(--shell-btn-danger-ink);
+  }
+}
+
 /* 更多面板内缩 4px，操作行与外层 1rem 圆角同心。 */
 .table-actions-popover .table-actions__item--more {
   border-radius: 0.75rem;
@@ -881,5 +891,5 @@ div.ant-picker .ant-picker-input > input::placeholder,
 }
 
 ::selection {
-  background: rgb(56 189 248 / 0.22);
+  background: rgb(37 99 235 / 0.16);
 }
