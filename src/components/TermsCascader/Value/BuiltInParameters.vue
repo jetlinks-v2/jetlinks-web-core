@@ -54,13 +54,15 @@ function onExpand(keys: TreeKey[]) { expandedKeys.value = keys }
 
 <template>
   <div class="built-in-parameters">
-    <a-tree
+    <AutoTree
       v-if="nodes.length > 0"
       :tree-data="nodes"
       :selected-keys="selectedKeys"
       :expanded-keys="expandedKeys"
       :field-names="{ key: 'id', title: 'name', children: 'children' }"
       :height="360"
+      :show-line="{ showLeafIcon: false }"
+      density="compact"
       @select="onSelect"
       @expand="onExpand"
     >
@@ -70,7 +72,7 @@ function onExpand(keys: TreeKey[]) { expandedKeys.value = keys }
           <span v-if="fullName" class="node-desc">{{ fullName }}</span>
         </div>
       </template>
-    </a-tree>
+    </AutoTree>
     <CloudEmpty v-else/>
   </div>
 </template>
@@ -108,60 +110,23 @@ function onExpand(keys: TreeKey[]) { expandedKeys.value = keys }
 .built-in-parameters .manual-input :deep(.ant-input):hover {
   border-color: var(--accent);
 }
-.built-in-parameters .parameter-tree {
-  min-height: 12.5rem;
-  max-height: 25rem;
-  overflow: hidden;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) {
-  background: transparent;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-treenode {
-  padding: 0.125rem 0;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-treenode:hover .ant-tree-node-content-wrapper {
-  background-color: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-node-content-wrapper {
-  border-radius: var(--r-1);
-  transition: all 0.2s;
-  padding: var(--space-1) var(--space-2);
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-node-content-wrapper:hover {
-  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-node-content-wrapper.ant-tree-node-selected {
-  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-node-content-wrapper.ant-tree-node-selected .tree-node-title .node-name {
-  color: var(--accent);
-  font-weight: 500;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .tree-node-title {
+.built-in-parameters .tree-node-title {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.125rem;
   width: 100%;
 }
-.built-in-parameters .parameter-tree :deep(.ant-tree) .tree-node-title .node-name {
+.built-in-parameters .tree-node-title .node-name {
   font-size: var(--fs-14);
   font-weight: 400;
   color: var(--ink-1);
   line-height: 1.5;
 }
-.built-in-parameters .parameter-tree :deep(.ant-tree) .tree-node-title .node-desc {
+.built-in-parameters .tree-node-title .node-desc {
   font-size: var(--fs-12);
   color: var(--ink-4);
   line-height: 1.4;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-switcher {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.built-in-parameters .parameter-tree :deep(.ant-tree) .ant-tree-indent-unit {
-  width: 1.25rem;
 }
 .built-in-parameters .parameter-tree :deep(.ant-empty) {
   padding: 2.5rem 0;

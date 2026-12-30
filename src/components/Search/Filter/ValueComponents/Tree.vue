@@ -54,20 +54,22 @@ watch(() => props.value, (newVal) => {
 </script>
 
 <template>
-<a-tree
+<AutoTree
   :checkedKeys="checkedKeys"
   :selectedKeys="selectedKeys"
   :treeData="options"
   :checkable="props.multiple !== false"
+  :show-line="props.multiple !== false ? false : { showLeafIcon: false }"
   :height="350"
   :blockNode="true"
+  density="compact"
   :fieldNames="{title: 'name', key: 'id'}"
   style="width: auto;height: 21.875rem;overflow: auto"
   @check="onCheck"
   @select="onSelect"
 >
 
-</a-tree>
+</AutoTree>
 </template>
 
 <style scoped></style>
