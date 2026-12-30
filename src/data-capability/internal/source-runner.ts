@@ -208,6 +208,7 @@ export class DataSourceRunner {
           query,
           filter,
           signal,
+          live: true,
           limit: resolveLimit(request.options?.limit, definition.defaults?.limit),
           timeout: request.options?.timeout || definition.defaults?.timeout,
         }, runtimeContext)
@@ -352,6 +353,7 @@ export class DataSourceRunner {
         query,
         filter,
         signal: queryResource.abortController.signal,
+        live: false,
         limit: resolveLimit(options.limit, definition.defaults?.limit),
         timeout: options.timeout || definition.defaults?.timeout,
       }, runtimeContext)
