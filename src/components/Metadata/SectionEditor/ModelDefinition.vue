@@ -25,7 +25,8 @@ const summary = computed(() =>
 </script>
 <style scoped>
 .model-definition { min-width:0; overflow-wrap:anywhere; }
-.model-definition p { color:var(--ink-2,#595959); margin:4px 0 8px; }
-.model-definition dl { display:grid; grid-template-columns:minmax(80px,1fr) 2fr; gap:8px 16px; max-width:600px; }
-.model-definition dd { margin:0; }
+.model-definition p { color:var(--text-color-secondary,#5d5d5d); font-size:12px; margin:2px 0 6px; }
+.model-definition dl { display:flex; flex-wrap:wrap; gap:5px; margin:0; }
+.model-definition dt { display:inline-flex; align-items:center; padding:1px 6px; border-radius:var(--r-tag,6px) 0 0 var(--r-tag,6px); background:var(--bg-subtle,#f9f9f9); border:1px solid var(--line,#ececec); border-inline-end:0; font-size:11.5px; color:var(--text-color-secondary,#5d5d5d); }
+.model-definition dd { display:inline-flex; align-items:center; margin:0 4px 0 -5px; padding:1px 6px; border-radius:0 var(--r-tag,6px) var(--r-tag,6px) 0; background:var(--bg-subtle,#f9f9f9); border:1px solid var(--line,#ececec); border-inline-start:0; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px; color:var(--text-color,#0d0d0d); }
 </style>

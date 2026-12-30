@@ -1,7 +1,7 @@
 <template>
   <code class="function-signature" :class="{'is-editing':editing.active}">
     <span class="signature-call">
-    <InputEditable v-if="editing.active && editable" ref="identifier" mode="form" v-model:value="record.id" :max-length="64" :label="t('Base.columns.448718-14')" :title="t('ThingModelEditor.help.identifier')" :placeholder="t('Metadata.field.identifierLabel')" :text-style="{width:`${identifierWidth}ch`,maxWidth:'100%',fontFamily:'inherit','--input-editable-height':'28px'}" class="function-signature-name" @focusin="emit('identifier-editing',true)" @input="emit('identifier-editing',true)" @focusout="emit('identifier-editing',false)" @keydown.enter="!$event.isComposing && emit('identifier-editing',false)" />
+    <InputEditable v-if="editing.active && editable" ref="identifier" mode="form" v-model:value="record.id" :disabled="disabled" :error="error" :max-length="64" :label="t('Base.columns.448718-14')" :title="t('ThingModelEditor.help.identifier')" :placeholder="t('Metadata.field.identifierLabel')" :text-style="{width:`${identifierWidth}ch`,maxWidth:'100%',fontFamily:'inherit','--input-editable-height':'28px'}" class="function-signature-name" @update:value="emit('clear-error')" @focusin="emit('identifier-editing',true)" @input="emit('identifier-editing',true)" @focusout="emit('identifier-editing',false)" @keydown.enter="!$event.isComposing && emit('identifier-editing',false)" />
     <button v-else-if="editable" type="button" class="signature-token function-signature-name" :title="record.id" :aria-label="t('ThingModelEditor.editFunctionId')" @click="open('id',$event)">{{ record.id || t('ThingModelEditor.idPending') }}</button>
     <span v-else class="function-signature-name" :title="record.id">{{ record.id || t('ThingModelEditor.idPending') }}</span><span class="signature-punctuation">(</span></span>
     <span v-for="(parameter,index) in inputs" :key="index" class="signature-argument"><button v-if="editable" type="button" class="signature-token" :class="{'is-selected':expanded && editing.focus===`input:${index}`}" :title="parameter?.id" :aria-label="t('ThingModelEditor.editFunctionParameter',{name:parameterName(parameter,index)})" aria-haspopup="dialog" :aria-expanded="expanded && editing.focus===`input:${index}`" @click="open(`input:${index}`,$event)">{{ parameterName(parameter,index) }}</button><span v-else :title="parameter?.id">{{ parameterName(parameter,index) }}</span><span v-if="index<inputs.length-1" class="signature-punctuation">, </span></span>
@@ -17,8 +17,8 @@ import InputEditable from '@jetlinks-web-core/components/Editable/InputEditable.
 import type { ThingModelItem, ThingModelEditingState, ThingModelFocus } from './types'
 import { getTypeLabel } from '../components/Type/data'
 
-const props=defineProps<{record:ThingModelItem;editing:ThingModelEditingState;editable:boolean;popoverOpen?:boolean}>()
-const emit=defineEmits<{(event:'open',focus:ThingModelFocus,anchor?:HTMLElement):void;(event:'identifier-editing',value:boolean):void}>()
+const props=defineProps<{record:ThingModelItem;editing:ThingModelEditingState;editable:boolean;popoverOpen?:boolean;disabled?:boolean;error?:string}>()
+const emit=defineEmits<{(event:'open',focus:ThingModelFocus,anchor?:HTMLElement):void;(event:'identifier-editing',value:boolean):void;(event:'clear-error'):void}>()
 const {t,locale}=useI18n(),identifier=ref<{edit:()=>Promise<void>}>()
 const identifierWidth=ref(12)
 // Form mode updates the model on each keystroke; keep the initial slot until the card closes.

@@ -3,7 +3,7 @@
     <span v-if="$slots.display" class="inline-edit-surface__display" :class="{ 'is-hidden': hideDisplay() }" :inert="hideDisplay() || undefined" :aria-hidden="hideDisplay() || undefined"><slot name="display" :content-id="contentId" /></span>
   </span>
     <Teleport :to="teleportTarget" :disabled="!$slots.display || options?.placement === 'expand'">
-      <div :id="contentId" ref="layer" v-show="active() || !$slots.display" class="inline-edit-surface__layer" :class="{ 'is-active':active(), 'is-ready':ready, 'is-floating':active() && floating, 'is-adjacent':options?.placement === 'adjacent', 'is-expanded':options?.placement === 'expand', 'is-cover':options?.placement === 'cover', 'is-popover':options?.placement === 'popover' }" :style="active() ? style : undefined" :inert="active() && !ready || undefined" :aria-hidden="active() && !ready || undefined" role="group" :aria-label="label" tabindex="-1">
+      <div :id="contentId" ref="layer" v-show="active() || !$slots.display" class="inline-edit-surface__layer" :class="[{ 'is-active':active(), 'is-ready':ready, 'is-floating':active() && floating, 'is-adjacent':options?.placement === 'adjacent', 'is-expanded':options?.placement === 'expand', 'is-cover':options?.placement === 'cover', 'is-popover':options?.placement === 'popover' }, layerClass]" :style="active() ? style : undefined" :inert="active() && !ready || undefined" :aria-hidden="active() && !ready || undefined" role="group" :aria-label="label" tabindex="-1">
         <div ref="content" class="inline-edit-surface__content"><slot :ready="!active() || ready" /></div>
       </div>
     </Teleport>
@@ -14,7 +14,7 @@ import { useEventListener } from '@vueuse/core'
 import { useInlineEditSurface } from './useInlineEditSurface'
 import type { InlineEditSurfaceOptions } from './types'
 defineOptions({ inheritAttrs:false })
-const props = withDefaults(defineProps<{ open?: boolean; label?: string; options?: InlineEditSurfaceOptions }>(), { open:false })
+const props = withDefaults(defineProps<{ open?: boolean; label?: string; options?: InlineEditSurfaceOptions; layerClass?: string | Record<string, boolean> | Array<string | Record<string, boolean>> }>(), { open:false })
 const slots = useSlots(), contentId = `inline-edit-surface-${useId()}`
 const root = ref<HTMLElement>(), layer = ref<HTMLElement>(), content = ref<HTMLElement>()
 const teleportTarget=ref<string|Element>('body')
@@ -36,7 +36,9 @@ defineExpose({ element:layer, ready })
 .inline-edit-surface__layer.is-active > .inline-edit-surface__content { width:max-content; max-width:calc(100vw - 52px); }
 .inline-edit-surface__layer.is-adjacent { padding:0; }
 .inline-edit-surface__layer.is-adjacent > .inline-edit-surface__content { width:100%; max-width:100%; }
-.inline-edit-surface__layer.is-cover { padding:0; border-color:var(--jet-theme-primary); }
+.inline-edit-surface__layer.is-cover { padding:0; border-radius:12px; border-color:var(--primary-color,var(--jet-theme-primary,#111113)); box-shadow:0 14px 36px rgb(0 0 0 / 0.14),0 3px 10px rgb(0 0 0 / 0.06); }
+.inline-edit-surface__layer.is-cover.is-readonly-cover { border-color:var(--line-strong,#e2e2e2); }
+.inline-edit-surface__layer.is-cover.is-error-cover { border-color:var(--error,#b91c1c); box-shadow:0 14px 36px rgb(0 0 0 / 0.12),0 0 0 2px rgb(185 28 28 / 0.12); }
 .inline-edit-surface__layer.is-cover > .inline-edit-surface__content { width:100%; max-width:100%; }
 .inline-edit-surface__layer.is-popover {padding:0;display:flex;flex-direction:column;overflow:hidden}
 .inline-edit-surface__layer.is-popover > .inline-edit-surface__content {display:flex;flex-direction:column;min-height:0;width:auto;max-width:100%;max-height:inherit}

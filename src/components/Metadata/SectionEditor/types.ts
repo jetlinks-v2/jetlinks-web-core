@@ -4,6 +4,7 @@ import type { RuleItem } from 'async-validator'
 export type ThingModelItem = MetadataItem
 export const MODEL_TYPE_DRAFTS = Symbol('thing-model-type-drafts')
 export type ThingModelFocus = 'name' | 'id' | 'type' | 'source' | 'details' | 'output' | 'add-input' | `input:${number}`
+export type ThingModelSaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 export interface ThingModelEditingState { active: boolean; focus: ThingModelFocus; request: number }
 
 export interface ThingModelContext {
@@ -16,6 +17,8 @@ export interface ThingModelContext {
   isInherited?: (item: ThingModelItem) => boolean
   inheritedLabel?: string
   inheritedHint?: string
+  inheritedActionLabel?: string
+  onInheritedAction?: (item: ThingModelItem) => void
   showFavorite?: boolean
   showAccessModes?: boolean
   createItem?: (kind: MetadataType) => ThingModelItem
@@ -46,4 +49,19 @@ export interface ThingModelValidationIssue {
   index: number
   field: string
   message: string
+}
+
+export interface ThingModelValidationSummaryItem {
+  key: string
+  index: number
+  label: string
+  count: number
+  fields: Record<string, string>
+  firstFocus: ThingModelFocus
+}
+
+export interface ThingModelValidationSummary {
+  itemCount: number
+  issueCount: number
+  items: ThingModelValidationSummaryItem[]
 }

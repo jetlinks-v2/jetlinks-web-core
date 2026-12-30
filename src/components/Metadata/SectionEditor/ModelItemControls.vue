@@ -1,22 +1,22 @@
 <template>
   <div ref="root" class="model-item-control" :class="{'is-property':context.kind==='properties','is-property-source':field==='source' && context.kind==='properties'}" :data-control="field">
     <div class="model-control-body">
-    <EditTableFormItem v-if="field==='type' && ['properties','tags'].includes(context.kind)" :name="[index,'valueType']">
+    <EditTableFormItem v-if="field==='type' && ['properties','tags'].includes(context.kind)" :name="[index,'valueType']" error-display="inline" :hide-error="!editing.active">
       <div class="model-cell-read" :class="{'has-icon':icon}" :aria-label="`${record.name || record.id || t('ThingModelEditor.newItem')} · ${t('Base.columns.448718-20')}`">
-        <div v-if="editable && editing.active" class="model-field-edit" :class="{'has-icon':icon}"><a-tooltip :title="help"><AIcon v-if="icon" class="model-value-icon" :type="icon" tabindex="0" :aria-label="help" /></a-tooltip><TypeSelect ref="select" v-model:value="record.valueType" inline :drafts="drafts" class="model-field-input" :aria-label="t('Base.columns.448718-20')" :aria-description="help" /></div>
-        <a-tooltip v-else :title="typeDetails" :trigger="['hover','focus']" :overlay-inner-style="{whiteSpace:'pre-wrap'}" @openChange="inspecting=$event"><span class="model-cell-value" tabindex="0" :aria-label="typeDetails"><AIcon v-if="icon" class="model-value-icon" :type="icon" aria-hidden="true" /><span>{{ readonlyValue(record,'valueType') }}</span></span></a-tooltip><span v-if="example" class="model-cell-summary model-example" :title="t('ThingModelEditor.exampleHint')">{{ t('ThingModelEditor.example',{value:example}) }}</span><span v-else-if="summary" class="model-cell-summary">{{ summary }}</span>
+        <div v-if="editable && editing.active" class="model-field-edit" :class="{'has-icon':icon}"><a-tooltip :title="help"><AIcon v-if="icon" class="model-value-icon" :type="icon" tabindex="0" :aria-label="help" /></a-tooltip><TypeSelect ref="select" v-model:value="record.valueType" inline :drafts="drafts" class="model-field-input" :aria-label="t('Base.columns.448718-20')" :aria-description="help" @value-change="clearError('valueType')" /></div>
+        <a-tooltip v-else :title="typeDetails" :trigger="['hover','focus']" :overlay-inner-style="{whiteSpace:'pre-wrap'}" @openChange="inspecting=$event"><span class="model-cell-value" tabindex="0" :aria-label="typeDetails"><AIcon v-if="icon" class="model-value-icon" :type="icon" aria-hidden="true" /><span>{{ readonlyValue(record,'valueType') }}</span></span></a-tooltip><span v-if="!editable && editing.active && expandedSummary" class="model-cell-summary">{{ expandedSummary }}</span><span v-else-if="example" class="model-cell-summary model-example" :title="t('ThingModelEditor.exampleHint')">{{ t('ThingModelEditor.example',{value:example}) }}</span><span v-else-if="summary" class="model-cell-summary">{{ summary }}</span>
       </div>
     </EditTableFormItem>
-    <EditTableFormItem v-else-if="field==='source' && context.kind==='properties'" :name="[index,'expands']">
+    <EditTableFormItem v-else-if="field==='source' && context.kind==='properties'" :name="[index,'expands']" error-display="inline" :hide-error="!editing.active || sourceErrorOnModes">
       <div class="model-cell-read" :class="{'has-icon':icon}" :aria-label="`${record.name || record.id || t('ThingModelEditor.newItem')} · ${t('ThingModelEditor.readwrite')}`">
         <div v-if="editable && editing.active" class="model-field-edit" :class="{'has-icon':icon}"><a-tooltip :title="help"><AIcon v-if="icon" class="model-value-icon" :type="icon" tabindex="0" :aria-label="help" /></a-tooltip><Editable mode="form" ref="select" class="model-field-input" type="select" :value="record.expands.source" :component-props="{options:sourceChoices,defaultOpen:true,allowClear:false,placeholder:t('ThingModelEditor.sourceUnset'),'aria-label':t('Base.columns.448718-22'),'aria-description':help}" @change="changeSource"><template #default>{{ record.expands.source?readonlyValue(record,'expands'):t('ThingModelEditor.sourceUnset') }}</template></Editable></div>
         <span v-else class="model-cell-value" :title="help"><AIcon v-if="icon" class="model-value-icon" :type="icon" aria-hidden="true" /><span>{{ record.expands.source?readonlyValue(record,'expands'):t('ThingModelEditor.sourceUnset') }}</span></span><span v-if="accessModes" class="model-cell-summary">{{ accessModes }}</span>
       </div>
     </EditTableFormItem>
-    <EditTableFormItem v-else-if="field==='source' && context.kind==='events'" :name="[index,'expands']"><div class="model-cell-read has-icon"><div v-if="editing.active && editable" class="model-field-edit has-icon"><a-tooltip :title="help"><AIcon class="model-value-icon" :type="icon" tabindex="0" :aria-label="help" /></a-tooltip><Editable mode="form" ref="select" class="model-field-input" v-model:value="record.expands.level" type="select" :component-props="{options:levelChoices,allowClear:false,placeholder:t('ThingModelEditor.eventLevelUnset'),'aria-label':t('ThingModelEditor.eventLevel'),'aria-description':help}"><template #option="{label,value}"><SelectOption :label="label" :icon="eventIcon(value)" /></template></Editable></div><span v-else class="model-cell-value" :title="help"><AIcon class="model-value-icon" :type="icon" aria-hidden="true" />{{ readonlyValue(record,'expands') }}</span></div></EditTableFormItem>
-    <EditTableFormItem v-else-if="field==='source' && context.kind==='functions'" :name="[index,'async']">
+    <EditTableFormItem v-else-if="field==='source' && context.kind==='events'" :name="[index,'expands']" error-display="inline" :hide-error="!editing.active"><div class="model-cell-read has-icon"><div v-if="editing.active && editable" class="model-field-edit has-icon"><a-tooltip :title="help"><AIcon class="model-value-icon" :type="icon" tabindex="0" :aria-label="help" /></a-tooltip><Editable mode="form" ref="select" class="model-field-input" v-model:value="record.expands.level" type="select" :component-props="{options:levelChoices,allowClear:false,placeholder:t('ThingModelEditor.eventLevelUnset'),'aria-label':t('ThingModelEditor.eventLevel'),'aria-description':help}" @change="clearError('expands')"><template #option="{label,value}"><SelectOption :label="label" :icon="eventIcon(value)" /></template></Editable></div><span v-else class="model-cell-value" :title="help"><AIcon class="model-value-icon" :type="icon" aria-hidden="true" />{{ readonlyValue(record,'expands') }}</span></div></EditTableFormItem>
+    <EditTableFormItem v-else-if="field==='source' && context.kind==='functions'" :name="[index,'async']" error-display="inline" :hide-error="!editing.active">
       <div class="model-cell-read model-response-read" :class="{'has-icon':icon}">
-        <div v-if="editing.active && editable" class="model-field-edit" :class="{'has-icon':icon}"><a-tooltip :title="responseHint" :trigger="['hover','focus']"><AIcon v-if="icon" class="model-value-icon" :type="icon" tabindex="0" :aria-label="responseHint" /></a-tooltip><BooleanSelect ref="select" v-model:value="record.async" inline allow-unset :default-open="editing.focus==='source'" class="model-field-input" :placeholder="t('ThingModelEditor.responseUnset')" :true-label="t('ThingModelEditor.responseAsync')" :false-label="t('ThingModelEditor.responseSync')" :true-value="true" :false-value="false" :aria-label="t('ThingModelEditor.responseMode')" :aria-description="responseHint" :title="asyncLabel"><template #option="{label,baseValue}"><SelectOption :label="label" :icon="baseValue?'ClockCircleOutlined':'SwapOutlined'" :description="t(baseValue?'ThingModelEditor.responseHint.async':'ThingModelEditor.responseHint.sync')" /></template></BooleanSelect></div>
+        <div v-if="editing.active && editable" class="model-field-edit" :class="{'has-icon':icon}"><a-tooltip :title="responseHint" :trigger="['hover','focus']"><AIcon v-if="icon" class="model-value-icon" :type="icon" tabindex="0" :aria-label="responseHint" /></a-tooltip><BooleanSelect ref="select" v-model:value="record.async" inline allow-unset :default-open="editing.focus==='source'" class="model-field-input" :placeholder="t('ThingModelEditor.responseUnset')" :true-label="t('ThingModelEditor.responseAsync')" :false-label="t('ThingModelEditor.responseSync')" :true-value="true" :false-value="false" :aria-label="t('ThingModelEditor.responseMode')" :aria-description="responseHint" :title="asyncLabel" @update:value="clearError('async')"><template #option="{label,baseValue}"><SelectOption :label="label" :icon="baseValue?'ClockCircleOutlined':'SwapOutlined'" :description="t(baseValue?'ThingModelEditor.responseHint.async':'ThingModelEditor.responseHint.sync')" /></template></BooleanSelect></div>
         <a-tooltip v-else :title="responseHint" :trigger="['hover','focus']"><span class="model-cell-value" tabindex="0" :role="editable?'button':undefined" :aria-label="`${asyncLabel}：${responseHint}`" @click="editable&&emit('open','source')" @keydown.enter="editable&&emit('open','source')" @keydown.space.prevent="editable&&emit('open','source')"><AIcon v-if="icon" class="model-value-icon" :type="icon" aria-hidden="true" /><span>{{ asyncLabel }}</span></span></a-tooltip>
       </div>
     </EditTableFormItem>
@@ -36,6 +36,7 @@ import { modelTypeSummary } from './model'
 import { MODEL_TYPE_DRAFTS } from './types'
 import type { ThingModelContext, ThingModelItem, ThingModelEditingState } from './types'
 import { useReadonlyMetadata } from './useReadonlyMetadata'
+import { useInjectForm } from '../context'
 import Editable from '@jetlinks-web-core/components/Editable/index.vue'
 import SelectOption from '@jetlinks-web-core/components/SelectOption/index.vue'
 const props = defineProps<{
@@ -49,6 +50,9 @@ const props = defineProps<{
 const emit=defineEmits<{open:[focus:'source']}>()
 const getDrafts=inject<(item:ThingModelItem)=>Map<string,Record<string,unknown>>>(MODEL_TYPE_DRAFTS)
 const drafts=computed(()=>getDrafts?.(props.record))
+const formContext=useInjectForm() as { removeFieldError?: (key: string) => void }
+const clearError=(field:string)=>formContext?.removeFieldError?.(`${props.index}-${field}`)
+const sourceErrorOnModes=computed(()=>props.context.kind==='properties' && props.record.expands?.source==='device' && !props.record.expands?.type?.length)
 const { t } = useI18n(),
   { readonlyValue } = useReadonlyMetadata(() => props.context.kind, () => props.context)
 const root = ref<HTMLElement>(),
@@ -62,6 +66,13 @@ const summary = computed(() => {
   if(value?.type==='array'&&!value.elementType?.type)return t('ThingModelEditor.itemTypeUnset')
   if(value?.type==='date'&&!value.format||value?.type==='file'&&!value.bodyType)return t('ThingModelEditor.formatUnset')
   return [...modelTypeSummary(value,t,props.context.unitOptions,props.context.kind!=='properties'),value?.format,typeof value?.bodyType==='string'?value.bodyType:undefined].filter(Boolean).join(' · ')
+})
+const expandedSummary = computed(() => {
+  const value = props.record.valueType
+  if (!value) return ''
+  return [...modelTypeSummary(value, t, props.context.unitOptions, true), value.format, typeof value.bodyType === 'string' ? value.bodyType : undefined]
+    .filter((entry) => entry !== undefined && entry !== '')
+    .join(' · ')
 })
 const inspecting=ref(false),example=computed(()=>metadataExample(props.record.valueType))
 const typeDetails=computed(()=>[readonlyValue(props.record,'valueType'),summary.value,inspecting.value?metadataExample(props.record.valueType,true):example.value].map((value,index)=>index===2&&value?t('ThingModelEditor.example',{value}):value).filter(Boolean).join('\n'))
@@ -86,6 +97,7 @@ function changeSource(source: unknown) {
   if (typeof source !== 'string') return
   props.record.expands = { ...props.record.expands, source }
   props.context.onSourceChange?.(props.record, source)
+  clearError('expands')
 }
 const modeLabels: Record<string, string> = {
   read: 'ThingModelEditor.mode.read',

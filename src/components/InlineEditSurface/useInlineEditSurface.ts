@@ -15,8 +15,16 @@ export function inlineEditSurfacePlacement(anchor: Bounds, content: Pick<Bounds,
   }
   if (placement === 'cover') {
     const width = Math.max(0, Math.min(anchor.width, viewport.width - margin * 2))
-    const top = Math.max(margin, anchor.top)
-    return { floating: true, width, maxHeight: Math.max(0, Math.min(640, viewport.height - top - margin)), left: Math.max(margin, Math.min(anchor.left, viewport.width - width - margin)), top }
+    const left = Math.max(margin, Math.min(anchor.left, viewport.width - width - margin))
+    const anchorTop = Math.max(margin, anchor.top)
+    const bottomEdge = Math.min(anchor.bottom, viewport.height - margin)
+    const below = Math.max(0, viewport.height - anchorTop - margin)
+    const above = Math.max(0, bottomEdge - margin)
+    const desired = Math.min(content.height, 640, Math.max(0, viewport.height - margin * 2))
+    const expandUp = below < desired && above > below
+    const maxHeight = Math.max(0, Math.min(640, expandUp ? above : below))
+    const top = expandUp ? Math.max(margin, bottomEdge - Math.min(content.height, maxHeight)) : anchorTop
+    return { floating: true, width, maxHeight, left, top }
   }
   if (placement === 'adjacent') {
     const width = Math.max(0,Math.min(anchor.width,boundary.width,viewport.width-margin*2))

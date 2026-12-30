@@ -1,20 +1,20 @@
 <template>
-  <div class="model-item-fields" :class="{'has-one-section':['tags','events'].includes(context.kind),'is-function':context.kind==='functions','is-signature-editors':context.kind==='functions'&&editable&&navigation}">
+  <div v-if="showContainer" class="model-item-fields" :class="{'has-one-section':['tags','events'].includes(context.kind),'is-function':context.kind==='functions','is-signature-editors':context.kind==='functions'&&editable&&navigation}">
     <EditorLayer v-if="context.kind==='functions' && editable" ref="inputLayer" :label="t('ThingModelEditor.functionInputs')" :validate="validateInputs"><template v-if="navigation" #display /><section class="model-field-section"><ObjectItem inline ref="object" v-model:value="objectValue" :type="context.kind" purpose="inputs" :level="2" @select="selectInput" /></section></EditorLayer>
-    <section v-else class="model-field-section">
-      <h4 v-if="!['properties','tags'].includes(context.kind) || complexType">{{ t(context.kind==='functions'?'ThingModelEditor.functionInputs':context.kind==='events'?'ThingModelEditor.eventFields':`ThingModelEditor.typeSection.${record.valueType?.type}`) }}<a-tooltip v-if="['functions','events'].includes(context.kind)" :title="t(context.kind==='functions'?'ThingModelEditor.help.inputs':'ThingModelEditor.help.outputs')"><button type="button" class="model-help-button" :aria-label="t(context.kind==='functions'?'ThingModelEditor.help.inputs':'ThingModelEditor.help.outputs')"><AIcon type="InfoCircleOutlined" /></button></a-tooltip></h4>
+    <section v-else-if="editable || context.kind!=='properties' || hasStructuredReadonlyType" class="model-field-section">
+      <h4 v-if="!['properties','tags'].includes(context.kind) || complexType || (!editable && hasStructuredReadonlyType)">{{ t(context.kind==='functions'?'ThingModelEditor.functionInputs':context.kind==='events'?'ThingModelEditor.eventFields':record.valueType?.type==='boolean'?'ThingModelEditor.typeSection.boolean':`ThingModelEditor.typeSection.${record.valueType?.type}`) }}<a-tooltip v-if="['functions','events'].includes(context.kind)" :title="t(context.kind==='functions'?'ThingModelEditor.help.inputs':'ThingModelEditor.help.outputs')"><button type="button" class="model-help-button" :aria-label="t(context.kind==='functions'?'ThingModelEditor.help.inputs':'ThingModelEditor.help.outputs')"><AIcon type="InfoCircleOutlined" /></button></a-tooltip></h4>
       <template v-if="editable">
         <EditorLayer v-if="['properties','tags'].includes(context.kind)" ref="structureLayer" :label="rootLabel" :disabled="!navigation||!objectType" :validate="validateParameters"><template #display><StructureLink :value="record.valueType" @configure="structureLayer?.enter($event.currentTarget as HTMLElement)" /></template><TypeParameters ref="parameters" :value="record.valueType || {}" :kind="context.kind" /></EditorLayer>
         <EditorLayer v-else ref="structureLayer" :label="t('ThingModelEditor.eventFields')" :disabled="!navigation" :validate="validateInputs"><template #display><StructureLink :value="{type:'object',properties:objectValue}" @configure="structureLayer?.enter($event.currentTarget as HTMLElement)" /></template><div class="model-nested-fields"><ObjectItem inline ref="object" v-model:value="objectValue" :type="context.kind" :purpose="context.kind==='functions'?'inputs':'fields'" :level="2" @select="selectInput" /></div></EditorLayer>
       </template>
       <p v-else-if="context.kind==='functions' && !objectValue.length || context.kind==='events' && (!record.valueType?.type || record.valueType.type==='object' && !record.valueType.properties?.length)" class="model-fields-empty">{{ t(context.kind==='functions'?'ThingModelEditor.functionNoInputs':'ThingModelEditor.eventNoFields') }}</p>
-      <ModelDefinition v-else :value="context.kind==='functions'?{type:'object',properties:record.inputs}:record.valueType" :unit-options="context.unitOptions" />
+      <ModelDefinition v-else :value="context.kind==='functions'?{type:'object',properties:record.inputs}:record.valueType" :unit-options="context.unitOptions" :details-only="context.kind==='properties'" />
     </section>
-    <section v-if="['properties','functions'].includes(context.kind)" class="model-field-section">
+    <section v-if="context.kind==='functions' || (context.kind==='properties' && (editable || hasReadonlyRuleSettings))" class="model-field-section">
       <template v-if="context.kind==='properties'">
-        <div v-if="context.showAccessModes" class="model-access-line"><h4>{{ t('ThingModelEditor.readwrite') }}<a-tooltip :title="t('ThingModelEditor.help.modes')"><button type="button" class="model-help-button" :aria-label="t('ThingModelEditor.help.modes')"><AIcon type="InfoCircleOutlined" /></button></a-tooltip></h4>
-        <a-checkbox-group v-if="editable" v-model:value="record.expands.type" class="model-mode-options" :options="modeOptions" />
-        <span v-else>{{ readonlyValue(record,'expands') }} · {{ record.expands.type?.map((mode:string)=>modeOptions.find(option=>option.value===mode)?.label||mode).join(' / ') }}</span></div>
+        <div v-if="editable && context.showAccessModes" class="model-access-line" :class="{'is-field-invalid':!!modesError}"><h4>{{ t('ThingModelEditor.readwrite') }}<a-tooltip :title="t('ThingModelEditor.help.modes')"><button type="button" class="model-help-button" :aria-label="t('ThingModelEditor.help.modes')"><AIcon type="InfoCircleOutlined" /></button></a-tooltip></h4>
+        <a-checkbox-group v-model:value="record.expands.type" class="model-mode-options" :options="modeOptions" @change="onModesChange" /></div>
+        <div v-if="editable && modesError" class="model-field-error" role="alert">{{ modesError }}</div>
         <slot name="source-settings" />
       </template>
       <template v-else-if="context.kind==='functions'">
@@ -44,6 +44,7 @@ import TypeSelect from '../components/Type/index.vue'
 import { getMetadataTypeIcon } from '../presentation'
 import type { ThingModelContext, ThingModelItem, ThingModelEditingState, ThingModelFocus } from './types'
 import { useReadonlyMetadata } from './useReadonlyMetadata'
+import { useInjectError, useInjectForm } from '../context'
 import EditorLayer from '../components/EditorLayer.vue'
 import { METADATA_EDITOR_NAVIGATION } from '../components/editorNavigation'
 provideFieldEditor(ObjectItem)
@@ -67,6 +68,9 @@ const navigation=inject(METADATA_EDITOR_NAVIGATION,undefined)
 const objectType=computed(()=>fieldObjectType(props.record)),outputObject=computed(()=>fieldObjectType({valueType:props.record.output}))
 const rootLabel=computed(()=>{const name=i18nText(props.record.name,props.record.expands.i18nMessages?.name,locale.value)||props.record.id||t('ThingModelEditor.newItem');return props.record.valueType?.type==='array'?t('Metadata.editor.arrayItem',{name}):name})
 const complexType = computed(() => ['object','array'].includes(props.record.valueType?.type || ''))
+const hasStructuredReadonlyType = computed(() => ['enum','boolean','object','array'].includes(props.record.valueType?.type || ''))
+const hasReadonlyRuleSettings = computed(() => props.record.expands?.source === 'rule')
+const showContainer = computed(() => props.editable || props.context.kind !== 'properties' || hasStructuredReadonlyType.value || hasReadonlyRuleSettings.value)
 const outputDrafts = new Map<string,Record<string,unknown>>()
 function selectInput(index:number|undefined){if(index!==undefined&&props.context.kind==='functions'&&props.editing.active)emit('focus',`input:${index}`)}
 watch([()=>props.editing.active,()=>props.editing.focus,()=>props.editing.request],async([active,focus])=>{
@@ -88,6 +92,16 @@ const modeOptions = computed(() => [
   { value: 'write', label: t('ThingModelEditor.mode.write') },
   { value: 'report', label: t('ThingModelEditor.mode.report') },
 ])
+const errorMap = useInjectError() as { value?: Record<string, string> } | undefined
+const formContext = useInjectForm() as { removeFieldError?: (key: string) => void } | undefined
+const modesError = computed(() => {
+  if (props.context.kind !== 'properties') return ''
+  if (props.record.expands?.source !== 'device' || props.record.expands?.type?.length) return ''
+  return errorMap?.value?.[`${props.index}-expands`] || ''
+})
+function onModesChange() {
+  if (props.record.expands?.type?.length) formContext?.removeFieldError?.(`${props.index}-expands`)
+}
 let unregister: (() => void) | undefined
 async function validateInputs(){return object.value?.validate()}
 async function validateParameters(){return parameters.value?.validate()}
@@ -128,4 +142,6 @@ onBeforeUnmount(() => unregister?.())
 .model-nested-fields {min-width:0}
 .model-fields-empty {margin:0;color:var(--ink-2,#595959);font-size:12px;line-height:24px}
 .model-mode-options {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px}
+.model-access-line.is-field-invalid .model-mode-options {padding:0 8px;border:1px solid var(--error,#b91c1c);border-radius:8px;background:var(--error-bg,#fef2f2)}
+.model-field-error {margin-top:3px;font-size:12px;line-height:1.4;color:var(--error,#b91c1c)}
 </style>

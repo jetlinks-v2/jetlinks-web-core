@@ -32,17 +32,38 @@ import type {
   ThingModelGroup,
   ThingModelItem,
   ThingModelValidationIssue,
+  ThingModelValidationSummary,
+  ThingModelValidationSummaryItem,
 } from './types'
 
 interface EditorSource {
   dataSource: ThingModelItem[]
   columns?: ThingModelColumn[]
   context: ThingModelContext
+  saving?: boolean
 }
 interface EditorEvents {
   update: (value: ThingModelItem[]) => void
   change: () => void
   save?: () => void
+}
+
+function defaultFocusForField(field: string): ThingModelFocus {
+  if (field === 'id') return 'id'
+  if (field === 'valueType') return 'type'
+  if (field === 'expands' || field === 'async') return 'source'
+  if (field === 'output') return 'output'
+  if (field === 'inputs') return 'input:0'
+  if (field === 'metrics' || field === 'description') return 'details'
+  return 'name'
+}
+
+function hasExplicitRequiredRule(columnRules?: NonNullable<ThingModelColumn['form']>['rules']) {
+  return (columnRules || []).some((rule) =>
+    Boolean((rule as { required?: boolean }).required)
+    || typeof (rule as { validator?: unknown }).validator === 'function'
+    || typeof (rule as { asyncValidator?: unknown }).asyncValidator === 'function'
+  )
 }
 
 export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
@@ -58,8 +79,9 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
   const errors = ref<Record<string, string>>({})
   const incoming = shallowRef<ThingModelItem[]>()
   const baseline = shallowRef<ThingModelItem[]>([])
+  const baselineByKey = shallowRef<Map<string, ThingModelItem>>(new Map())
   const acknowledgements = new WeakSet<object>()
-  const validators = new Map<string, () => Promise<unknown>>()
+  const validators = new Map<string, Set<() => Promise<unknown>>>()
   let typeDrafts=new WeakMap<object,Map<string,Record<string,unknown>>>()
   let keys = new WeakMap<object, string>(),
     sequence = 0,
@@ -89,6 +111,25 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       handlePureRecord({ ...item, expands: item.expands || {} })
     )
   const dirty = computed(() => !isEqual(snapshot.value, baseline.value))
+  const dirtyKeys = computed(() => {
+    const result = new Set<string>()
+    const currentRows = rows.value
+    const currentSnap = snapshot.value
+    const baseMap = baselineByKey.value
+    for (let i = 0; i < currentRows.length; i++) {
+      const key = keyFor(currentRows[i])
+      const baseItem = baseMap.get(key)
+      if (!baseItem || (currentSnap[i] !== baseItem && !isEqual(currentSnap[i], baseItem))) {
+        result.add(key)
+      }
+    }
+    return result
+  })
+  const dirtyCount = computed(() => {
+    if (dirtyKeys.value.size > 0) return dirtyKeys.value.size
+    return dirty.value ? 1 : 0
+  })
+  const isItemDirty = (item: ThingModelItem) => dirtyKeys.value.has(keyFor(item))
   const immutableIds = computed(() => new Set(props.context.immutableIds))
   const isExisting = (item: ThingModelItem) => existingItems.value.has(toRaw(item))
   const canEdit = (item: ThingModelItem) => canEditModelItem(item, props.context, isExisting(item))
@@ -113,6 +154,11 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     )
       groups.value.push({ id: '', name: '', messages: {}, implicit: true, inherited: false, items: [] })
     baseline.value = snapshot.value
+    const nextBaselineMap = new Map<string, ThingModelItem>()
+    rows.value.forEach((row, index) => {
+      nextBaselineMap.set(keyFor(row), baseline.value[index])
+    })
+    baselineByKey.value = nextBaselineMap
     active.value = ''
     visited.value = new Set()
     expanded.value = groups.value.map((group) => group.id)
@@ -180,6 +226,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     })
   }
   function close() {
+    if (props.saving) return
     active.value = ''
   }
   function openNew(item: ThingModelItem) {
@@ -207,11 +254,78 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
   }
   function remove(item: ThingModelItem) {
     if (!canEdit(item)) return
+    const index = rows.value.indexOf(item)
     const key = keyFor(item)
     for (const group of groups.value) group.items = group.items.filter((row) => row !== item)
     validators.delete(key)
     visited.value.delete(key)
-    if (active.value === key) close()
+    if (index >= 0 && Object.keys(errors.value).length) {
+      const nextErrors: Record<string, string> = {}
+      for (const [errorKey, message] of Object.entries(errors.value)) {
+        const dash = errorKey.indexOf('-')
+        if (dash < 0) continue
+        const rowIdx = Number(errorKey.slice(0, dash))
+        const field = errorKey.slice(dash + 1)
+        if (rowIdx === index) continue
+        nextErrors[`${rowIdx > index ? rowIdx - 1 : rowIdx}-${field}`] = message
+      }
+      errors.value = nextErrors
+    }
+    if (active.value === key) active.value = ''
+  }
+  function clearItemErrors(item: ThingModelItem) {
+    const index = rows.value.indexOf(item)
+    if (index < 0 || !Object.keys(errors.value).length) return
+    const prefix = `${index}-`
+    const nextErrors: Record<string, string> = {}
+    let changed = false
+    for (const [errorKey, message] of Object.entries(errors.value)) {
+      if (errorKey.startsWith(prefix)) {
+        changed = true
+        continue
+      }
+      nextErrors[errorKey] = message
+    }
+    if (changed) errors.value = nextErrors
+  }
+  function restoreItem(item: ThingModelItem) {
+    if (!canEdit(item) || props.saving) return
+    const key = keyFor(item)
+    const base = baselineByKey.value.get(key)
+    clearItemErrors(item)
+    if (!base) {
+      remove(item)
+      return
+    }
+    const restored = cloneDeep(base)
+    restored.expands = restored.expands || {}
+    for (const prop of Object.keys(item)) {
+      if (!(prop in restored)) delete (item as Record<string, unknown>)[prop]
+    }
+    Object.assign(item, restored)
+    if (props.context.kind === 'properties') {
+      const targetGroupId = String(restored.expands?.groupId || '')
+      const currentGroup = groups.value.find((group) => group.items.includes(item))
+      if (currentGroup && currentGroup.id !== targetGroupId) {
+        currentGroup.items = currentGroup.items.filter((row) => row !== item)
+        let targetGroup = groups.value.find((group) => group.id === targetGroupId)
+        if (!targetGroup) {
+          targetGroup = {
+            id: targetGroupId,
+            name: targetGroupId ? String(restored.expands?.groupName || targetGroupId) : '',
+            messages: cloneDeep(restored.expands?.i18nMessages || {}),
+            implicit: !targetGroupId,
+            inherited: false,
+            items: [],
+          }
+          const implicitIndex = groups.value.findIndex((entry) => entry.implicit)
+          if (!targetGroupId || implicitIndex === -1) groups.value.push(targetGroup)
+          else groups.value.splice(implicitIndex, 0, targetGroup)
+        }
+        targetGroup.items.push(item)
+        if (!expanded.value.includes(targetGroup.id)) expanded.value.push(targetGroup.id)
+      }
+    }
   }
   function copy(item: ThingModelItem) {
     if (props.context.readonly || !props.context.canAdd) return
@@ -297,7 +411,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     groups.value.splice(to,0,group)
   }
   async function onKeydown(event: KeyboardEvent) {
-    if (!emit.save || props.context.readonly || !(props.context.canAdd || props.context.canEditExisting)
+    if (!emit.save || props.saving || props.context.readonly || !(props.context.canAdd || props.context.canEditExisting)
       || event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey
       || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
     event.preventDefault()
@@ -308,7 +422,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     if (element && (root.value?.contains(element)||(event.composedPath?.()||[]).includes(element))) element.blur?.()
     // Atomic field editors accept on blur in nextTick, before the host validates the complete draft.
     await nextTick()
-    if (!props.context.readonly && (props.context.canAdd || props.context.canEditExisting)
+    if (!props.saving && !props.context.readonly && (props.context.canAdd || props.context.canEditExisting)
       && saveScope === `${props.context.scope}:${props.context.kind}`) {
       emit.save()
       const document = root.value?.ownerDocument
@@ -319,8 +433,16 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     }
   }
   function register(key: string, validate: () => Promise<unknown>) {
-    validators.set(key, validate)
-    return () => validators.delete(key)
+    let set = validators.get(key)
+    if (!set) {
+      set = new Set()
+      validators.set(key, set)
+    }
+    set.add(validate)
+    return () => {
+      set?.delete(validate)
+      if (set && !set.size) validators.delete(key)
+    }
   }
   const rules = computed(() =>
     collectValidateRules(
@@ -330,8 +452,11 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
           ? {
               ...column.form,
               rules: [
-                ...(column.form.required
-                  ? [{ required: true, message: String(column.title || column.dataIndex) }]
+                ...(column.form.required && !hasExplicitRequiredRule(column.form.rules)
+                  ? [{
+                      required: true,
+                      message: t('ThingModelEditor.fieldRequired', { label: String(column.title || column.dataIndex) }),
+                    }]
                   : []),
                 ...(column.form.rules || []),
               ],
@@ -361,12 +486,27 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     errors.value = {}
     if (incoming.value) return false
     const issues: ThingModelValidationIssue[] = []
-    for (const [key, check] of validators) {
-      try {
-        await check()
-      } catch {
-        const index = rows.value.findIndex((item) => keyFor(item) === key)
-        if (index >= 0) issues.push({ index, field: 'valueType', message: '' })
+    for (const [key, checks] of validators) {
+      const index = rows.value.findIndex((item) => keyFor(item) === key)
+      if (index < 0) continue
+      for (const check of checks) {
+        try {
+          await check()
+        } catch (cause) {
+          const failure = cause as { field?: string; message?: string; errors?: Array<{ field?: string; message?: string }>; focus?: ThingModelFocus }
+          if (Array.isArray(failure?.errors) && failure.errors.length) {
+            for (const entry of failure.errors) {
+              issues.push({ index, field: entry.field || 'valueType', message: entry.message || '', focus: failure.focus })
+            }
+          } else {
+            issues.push({
+              index,
+              field: failure?.field || 'valueType',
+              message: failure?.field ? (failure.message || '') : '',
+              focus: failure?.focus,
+            })
+          }
+        }
       }
     }
     await Promise.all(
@@ -382,17 +522,97 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     if (issues.length) {
       issues.sort((a, b) => a.index - b.index || Number(!a.message)-Number(!b.message))
       for (const issue of issues) errors.value[`${issue.index}-${issue.field}`] ||= issue.message
-      const first = rows.value[issues[0].index]
-      if (first){const focus=issues[0].focus||'name';if(!(props.context.kind==='functions'&&active.value===keyFor(first)&&activeFocus.value===focus&&isFunctionFragmentFocus(focus)))open(first,focus);await nextTick();try{await validators.get(keyFor(first))?.()}catch{/* The field owner reveals the invalid branch after it mounts. */}}
+      const activeIndex = rows.value.findIndex((item) => keyFor(item) === active.value)
+      const activeIssue = activeIndex >= 0 ? issues.find((issue) => issue.index === activeIndex) : undefined
+      const primary = activeIssue || issues[0]
+      const target = rows.value[primary.index]
+      if (target) {
+        const focus = primary.focus || defaultFocusForField(primary.field)
+        const stayInPlace = active.value === keyFor(target)
+          && (props.context.kind !== 'functions' || (activeFocus.value === focus && isFunctionFragmentFocus(focus)))
+        if (!stayInPlace) open(target, focus)
+        else {
+          const group = groups.value.find((group) => group.items.includes(target))
+          if (group && !expanded.value.includes(group.id)) expanded.value.push(group.id)
+        }
+        await nextTick()
+        for (const check of validators.get(keyFor(target)) || []) {
+          try { await check() } catch { /* The field owner reveals the invalid branch after it mounts. */ }
+        }
+      }
       return false
     }
     return serializeModelItems(rows.value)
   }
+  const validationSummary = computed<ThingModelValidationSummary>(() => {
+    const byIndex = new Map<number, Record<string, string>>()
+    for (const [errorKey, message] of Object.entries(errors.value)) {
+      if (!message) continue
+      const dash = errorKey.indexOf('-')
+      if (dash < 0) continue
+      const index = Number(errorKey.slice(0, dash))
+      const field = errorKey.slice(dash + 1)
+      if (!Number.isInteger(index) || index < 0 || index >= rows.value.length) continue
+      const fields = byIndex.get(index) || {}
+      fields[field] = message
+      byIndex.set(index, fields)
+    }
+    const items: ThingModelValidationSummaryItem[] = Array.from(byIndex.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([index, fields]) => {
+        const row = rows.value[index]
+        const fieldNames = Object.keys(fields)
+        return {
+          key: keyFor(row),
+          index,
+          label: String(row.name || row.id || t('ThingModelEditor.newItem')),
+          count: fieldNames.length,
+          fields,
+          firstFocus: defaultFocusForField(fieldNames[0] || 'name'),
+        }
+      })
+    const issueCount = items.reduce((sum, item) => sum + item.count, 0)
+    return { itemCount: items.length, issueCount, items }
+  })
+  function jumpToError(target: number | string) {
+    const entry = typeof target === 'string'
+      ? validationSummary.value.items.find((item) => item.key === target)
+      : validationSummary.value.items[target]
+    if (!entry) return
+    const row = rows.value[entry.index]
+    if (!row) return
+    open(row, entry.firstFocus)
+  }
+  function jumpNextError() {
+    const list = validationSummary.value.items
+    if (!list.length) return
+    const currentIdx = list.findIndex((item) => item.key === active.value)
+    const nextIdx = (currentIdx + 1) % list.length
+    jumpToError(nextIdx)
+  }
   function accept(value?: ThingModelItem[]) {
     baseline.value = value ? normalized(value).map((item, index) =>
       isEqual(item, snapshot.value[index]) ? snapshot.value[index] : item) : snapshot.value
+    const nextBaselineMap = new Map<string, ThingModelItem>()
+    const currentRows = rows.value
+    const currentSnap = snapshot.value
+    const baseById = new Map<string, ThingModelItem>()
+    for (const item of baseline.value) if (item.id) baseById.set(String(item.id), item)
+    for (let i = 0; i < currentRows.length; i++) {
+      const row = currentRows[i]
+      const snap = currentSnap[i]
+      const byIdx = baseline.value[i]
+      if (byIdx && (byIdx === snap || isEqual(byIdx, snap))) {
+        nextBaselineMap.set(keyFor(row), snap)
+      } else if (byIdx && byIdx.id && byIdx.id === row.id) {
+        nextBaselineMap.set(keyFor(row), byIdx)
+      } else if (row.id && baseById.has(String(row.id))) {
+        nextBaselineMap.set(keyFor(row), baseById.get(String(row.id))!)
+      }
+    }
+    baselineByKey.value = nextBaselineMap
     const savedIds = new Set(baseline.value.map(item => item.id))
-    for (const item of rows.value) if (savedIds.has(item.id)) existingItems.value.add(toRaw(item))
+    for (const item of currentRows) if (savedIds.has(item.id)) existingItems.value.add(toRaw(item))
     incoming.value = undefined
   }
   function publish() {
@@ -406,8 +626,10 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
   }
   function replace(value: ThingModelItem[]) {
     const saved = baseline.value
+    const savedMap = baselineByKey.value
     reset(value)
     baseline.value = saved
+    baselineByKey.value = savedMap
     publish()
   }
   function addFieldError(key: string, message: string) {
@@ -454,6 +676,10 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     errors,
     incoming,
     dirty,
+    dirtyKeys,
+    dirtyCount,
+    isItemDirty,
+    validationSummary,
     grouped,
     sortable,
     isFullscreen,
@@ -465,6 +691,7 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     close,
     add,
     remove,
+    restoreItem,
     copy,
     star,
     syncGroups,
@@ -476,6 +703,9 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
     onKeydown,
     register,
     validate,
+    jumpToError,
+    jumpNextError,
+    removeFieldError,
     accept,
     discard,
     replace,

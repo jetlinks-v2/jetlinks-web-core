@@ -87,3 +87,132 @@ test('the public editor switches selected sections, keeps disabled data and reje
   assert.equal(walk(view.root,node=>node.type==='tabs').length,0)
   props.sections=[];await flush();assert.deepEqual(await component.value.validate(),props.value)
 })
+
+function mountReactivePropertyEditor(t, initialRows = [], columns, onSave) {
+  const loader = createComponentLoader({ 'vue-i18n': { useI18n: () => ({ t: (key, params) => params ? `${key}:${JSON.stringify(params)}` : key }) } })
+  const { useThingModelEditor } = loader('components/Metadata/SectionEditor/useThingModelEditor.ts')
+  const props = vue.reactive({
+    dataSource: cloneDeep(initialRows),
+    columns,
+    saving: false,
+    context: { scope: 'model', kind: 'properties', readonly: false, canAdd: true, canEditExisting: true, immutableIds: initialRows.map(r => r.id) },
+  })
+  const { renderer, root } = createComponentRenderer()
+  let editor
+  const app = renderer.createApp({
+    setup() {
+      editor = useThingModelEditor(props, { update: value => { props.dataSource = value }, change() {}, save: onSave })
+      return () => null
+    },
+  })
+  app.mount(root)
+  t.after(() => app.unmount())
+  return { props, get editor() { return editor } }
+}
+
+test('explicit required rules are not shadowed by column titles and missing rules use fieldRequired', async t => {
+  const columns = [
+    { dataIndex: 'id', title: 'Identifier', form: { required: true, rules: [{ required: true, message: 'Please input id' }] } },
+    { dataIndex: 'name', title: 'Name', form: { required: true, rules: [{ pattern: /^.+$/, message: 'Invalid name' }] } },
+  ]
+  const fixture = mountReactivePropertyEditor(t, [{ ...field(''), name: '' }], columns)
+  await flush()
+  assert.equal(await fixture.editor.validate(), false)
+  assert.equal(fixture.editor.errors.value['0-id'], 'Please input id')
+  assert.equal(fixture.editor.errors.value['0-name'], 'ThingModelEditor.fieldRequired:{"label":"Name"}')
+})
+
+test('multiple validators per row preserve structured field errors, stay in place when active card is invalid and navigate across groups', async t => {
+  const columns = [
+    { dataIndex: 'id', title: 'Identifier', form: { required: true, rules: [{ required: true, message: 'ID required' }] } },
+    { dataIndex: 'name', title: 'Name', form: { required: true, rules: [{ required: true, message: 'Name required' }] } },
+  ]
+  const first = { ...field(''), name: 'First', expands: { groupId: 'g1', groupName: 'Group 1' } }
+  const second = { ...field('second'), name: '', expands: { groupId: 'g2', groupName: 'Group 2' } }
+  const fixture = mountReactivePropertyEditor(t, [first, second], columns)
+  await flush()
+  const { editor } = fixture
+  const secondRow = editor.rows.value[1]
+  const secondKey = editor.keyFor(secondRow)
+  const firstKey = editor.keyFor(editor.rows.value[0])
+
+  const unregister1 = editor.register(secondKey, async () => true)
+  const unregister2 = editor.register(secondKey, async () => {
+    throw Object.assign(new Error('Invalid metric threshold'), { field: 'metrics', message: 'Invalid metric threshold', focus: 'details' })
+  })
+  t.after(() => { unregister1(); unregister2() })
+
+  editor.open(secondRow, 'details')
+  editor.expanded.value = ['g2']
+  await flush()
+
+  assert.equal(await editor.validate(), false)
+  assert.equal(editor.active.value, secondKey, 'stay in place when active card itself has errors')
+  assert.equal(editor.errors.value['1-metrics'], 'Invalid metric threshold')
+  assert.equal(editor.validationSummary.value.itemCount, 2)
+  assert.equal(editor.validationSummary.value.issueCount, 3)
+
+  editor.jumpNextError()
+  assert.equal(editor.active.value, firstKey, 'jumpNextError navigates to the next invalid item across groups')
+  assert.ok(editor.expanded.value.includes('g1'))
+
+  editor.jumpToError(secondKey)
+  assert.equal(editor.active.value, secondKey)
+
+  editor.removeFieldError('1-metrics')
+  assert.equal(editor.errors.value['1-metrics'], undefined)
+  assert.equal(editor.validationSummary.value.issueCount, 2)
+})
+
+test('per-item dirty tracking, single-item restore and saving lock behave consistently', async t => {
+  const saves = []
+  const columns = [
+    { dataIndex: 'id', title: 'Identifier', form: { required: true, rules: [{ required: true, message: 'ID required' }] } },
+    { dataIndex: 'name', title: 'Name', form: { required: true, rules: [{ required: true, message: 'Name required' }] } },
+  ]
+  const first = { ...field('a'), name: 'Alpha', expands: { groupId: 'g1', groupName: 'G1' } }
+  const second = { ...field('b'), name: 'Beta', expands: { groupId: 'g2', groupName: 'G2' } }
+  const fixture = mountReactivePropertyEditor(t, [first, second], columns, () => saves.push('save'))
+  await flush()
+  const { editor } = fixture
+  const rowA = editor.rows.value[0], rowB = editor.rows.value[1]
+  assert.equal(editor.dirtyCount.value, 0)
+  assert.equal(editor.isItemDirty(rowA), false)
+
+  rowA.name = 'Alpha edited'
+  editor.moveByKeyboard(rowA, { key: 'ArrowRight', preventDefault() {} })
+  await flush()
+  assert.equal(rowA.expands.groupId, 'g2')
+  assert.equal(editor.dirtyCount.value, 1)
+  assert.equal(editor.isItemDirty(rowA), true)
+  assert.equal(editor.isItemDirty(rowB), false)
+
+  const added = editor.add()
+  await flush()
+  assert.equal(editor.dirtyCount.value, 2)
+  assert.equal(editor.isItemDirty(added), true)
+
+  editor.restoreItem(added)
+  await flush()
+  assert.equal(editor.rows.value.length, 2, 'restoring an unsaved new item removes it')
+  assert.equal(editor.dirtyCount.value, 1)
+
+  editor.open(rowA, 'details')
+  fixture.props.saving = true
+  await flush()
+  editor.close()
+  assert.equal(editor.active.value, editor.keyFor(rowA), 'saving locks card dismissal')
+  editor.restoreItem(rowA)
+  assert.equal(rowA.name, 'Alpha edited', 'saving locks single-item restore')
+  await editor.onKeydown({ key: 's', ctrlKey: true, preventDefault() {}, stopPropagation() {} })
+  assert.equal(saves.length, 0, 'saving locks Ctrl/Cmd+S re-submission')
+
+  fixture.props.saving = false
+  await flush()
+  editor.restoreItem(rowA)
+  await flush()
+  assert.equal(rowA.name, 'Alpha')
+  assert.equal(rowA.expands.groupId, 'g1', 'restoreItem moves item back to its baseline group')
+  assert.equal(editor.dirtyCount.value, 0)
+  assert.equal(editor.dirty.value, false)
+})

@@ -72,9 +72,9 @@ async function save() {
 - `sourceOptions`、`eventLevelOptions`、`unitOptions`：宿主提供业务候选；没有来源或等级候选时不显示相应控件。
 - `createItem(kind)`、`copyItem(item)`、`onSourceChange(item,source)`：宿主提供新增、复制及来源变化策略，组件仍负责克隆、排序和权限判断。
 
-单分区公开 `validate/accept/discard/replace/close/dirty`，保存对象为本分区数组。`columns` 可附加既有宿主校验规则。`save` 事件接入 Ctrl/⌘+S；宿主负责复用保存按钮与未保存离开确认。
+单分区公开 `validate/accept/discard/replace/restoreItem/jumpToError/jumpNextError/close/dirty/dirtyCount/validationSummary`，保存对象为本分区数组，并支持外部传入 `saving` 与 `saveStatus`（`idle | saving | saved | error`）驱动工具栏 5 态反馈与保存中展开卡锁定。`columns` 可附加既有宿主校验规则：当列规则已包含显式 `required`、`validator` 或 `asyncValidator` 时不再用列名覆盖错误文案，字段错误在原位输入框下方直接以 12px 提示展示，并在工具栏下方提供可点击错误汇总导航条（当前展开卡本身有错时原地停留高亮，不来回跳滚）。工具栏主保存区与错误汇总条标记 `data-editor-dismiss-ignore`，`useEditorDismiss` 同时支持 `locked` 锁定态，使点击保存与 `Ctrl/⌘+S` 行为一致且保存成功原地保展。`save` 事件接入 Ctrl/⌘+S；宿主负责复用保存按钮、放弃修改二次确认与未保存离开确认。
 
-可组合插槽：`primary-action`、`import-options`、`more-options`、兼容的 `toolbar`，以及 `source-settings`、`extension-settings`、`actions`。只有需要替换默认呈现时才使用 `type/source/default`。逐项插槽提供 `record`，并按用途提供 `index/editable/editing/register/actionsTarget/identifierEditing`；完整模型组合额外提供 `section`，业务扩展仍使用原保存边界。
+可组合插槽：`primary-action`、`import-options`、`more-options`、兼容的 `toolbar`，以及 `source-settings`、`extension-settings`、`actions`。只有需要替换默认呈现时才使用 `type/source/default`。逐项插槽提供 `record`，并按用途提供 `index/editable/editing/register/saving/actionsTarget/statusTarget/identifierEditing/onExtensionEditing`（同一条目允许 `ModelItemFields` 与 `extension-settings` 分别注册校验器并携带 `field/message`）；`ThingModelContext` 可提供 `inheritedActionLabel/onInheritedAction` 用于只读继承条目的快捷跳转；完整模型组合额外提供 `section`。
 
 ## 独立结构编辑
 

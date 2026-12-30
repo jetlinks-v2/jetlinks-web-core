@@ -37,12 +37,16 @@ test('single-line content expands in remaining space and becomes floating beyond
   assert.equal(place(anchor,{width:240,height:80},rect(0,0,600,400),viewport).floating,true)
 })
 
-test('whole-card configuration keeps the source origin and width while bounding a long editor',()=>{
+test('whole-card configuration keeps the source origin and width, expanding upward from the card bottom when space below is tight',()=>{
   const anchor=rect(100,120,340,110), boundary=rect(0,0,800,600), viewport={width:800,height:600}
   const result=place(anchor,{width:600,height:900},boundary,viewport,'cover')
   assert.deepEqual(result,{floating:true,left:100,top:120,width:340,maxHeight:464})
-  const nearBottom=place(rect(100,480,340,100),{width:340,height:900},boundary,viewport,'cover')
-  assert.equal(nearBottom.top,480);assert.equal(nearBottom.maxHeight,104)
+  const nearBottom=place(rect(100,480,340,100),{width:340,height:360},boundary,viewport,'cover')
+  assert.deepEqual(nearBottom,{floating:true,left:100,top:220,width:340,maxHeight:564})
+  const nearBottomLong=place(rect(100,480,340,100),{width:340,height:900},boundary,viewport,'cover')
+  assert.deepEqual(nearBottomLong,{floating:true,left:100,top:16,width:340,maxHeight:564})
+  const clippedBottom=place(rect(100,520,340,100),{width:340,height:360},boundary,viewport,'cover')
+  assert.deepEqual(clippedBottom,{floating:true,left:100,top:224,width:340,maxHeight:568})
   const narrow=place(rect(0,100,480,100),{width:480,height:900},boundary,{width:390,height:600},'cover')
   assert.equal(narrow.left,16);assert.equal(narrow.width,358)
 })
@@ -125,4 +129,68 @@ test('placement updates settle without refocusing, closing restores the trigger 
   open.value=true;await settle();assert.equal(focuses,2)
   callbacks.forEach(fn=>fn());assert.ok(frames.size)
   app.unmount();assert.equal(frames.size,0)
+})
+
+test('useEditorDismiss honors data-editor-dismiss-ignore and saving lock for click-outside and Escape',async t=>{
+  const listeners=[]
+  let outsideHandler,outsideOptions
+  const previousElement=globalThis.Element,previousDocument=globalThis.document,previousGetComputedStyle=globalThis.getComputedStyle
+  class MockElement{
+    constructor(attrs={},parent=null){this.attrs=attrs;this.parentElement=parent}
+    matches(selector){
+      const ignored=this.attrs['data-editor-dismiss-ignore']
+      if(selector.includes('data-editor-dismiss-ignore') && ignored!==undefined && ignored!=='false')return true
+      return false
+    }
+    closest(selector){
+      let cur=this
+      while(cur){if(cur.matches(selector))return cur;cur=cur.parentElement}
+      return null
+    }
+  }
+  globalThis.Element=MockElement
+  globalThis.document={querySelectorAll:()=>[]}
+  globalThis.getComputedStyle=()=>({visibility:'visible',pointerEvents:'auto'})
+  t.after(()=>{
+    globalThis.Element=previousElement
+    globalThis.document=previousDocument
+    globalThis.getComputedStyle=previousGetComputedStyle
+  })
+  const loadDismiss=createComponentLoader({
+    '@vueuse/core':{
+      onClickOutside:(_target,handler,options)=>{outsideHandler=handler;outsideOptions=options},
+      useEventListener:(_target,event,handler)=>{if(event==='keydown')listeners.push(handler)},
+    },
+  })
+  const {useEditorDismiss}=loadDismiss('components/InlineEditSurface/useEditorDismiss.ts')
+  const active=vue.ref(true),locked=vue.ref(false),panel=vue.ref(),dismissed=[]
+  const scope=vue.effectScope()
+  scope.run(()=>useEditorDismiss({active,panel,anchor:()=>undefined,locked,dismiss:restore=>dismissed.push(restore)}))
+  t.after(()=>scope.stop())
+
+  assert.ok(outsideOptions.ignore.some(item=>typeof item==='string' && item.includes('data-editor-dismiss-ignore')))
+
+  const saveZone=new MockElement({'data-editor-dismiss-ignore':'true'})
+  const saveButton=new MockElement({},saveZone)
+  outsideHandler({target:saveButton,composedPath:()=>[saveButton,saveZone]})
+  assert.equal(dismissed.length,0,'clicking inside data-editor-dismiss-ignore must not dismiss')
+
+  const optOut=new MockElement({'data-editor-dismiss-ignore':'false'})
+  outsideHandler({target:optOut,composedPath:()=>[optOut]})
+  assert.deepEqual(dismissed,[false],'explicit data-editor-dismiss-ignore="false" still dismisses')
+
+  const outside=new MockElement({})
+  locked.value=true
+  outsideHandler({target:outside,composedPath:()=>[outside]})
+  assert.equal(dismissed.length,1,'saving lock prevents click-outside dismissal')
+
+  let prevented=0
+  listeners[0]({key:'Escape',defaultPrevented:false,isComposing:false,composedPath:()=>[],preventDefault(){prevented++},stopPropagation(){}})
+  assert.equal(dismissed.length,1,'saving lock prevents Escape dismissal')
+  assert.equal(prevented,0)
+
+  locked.value=false
+  listeners[0]({key:'Escape',defaultPrevented:false,isComposing:false,composedPath:()=>[],preventDefault(){prevented++},stopPropagation(){}})
+  assert.deepEqual(dismissed,[false,true],'unlocking restores Escape dismissal')
+  assert.equal(prevented,1)
 })

@@ -1,6 +1,6 @@
 <template>
   <a-tooltip
-    v-if="errorMap.visible"
+    v-if="errorDisplay === 'tooltip' && !hideError && errorMap.visible"
     color="#ffffff"
     :get-popup-container="popContainer"
     :arrowPointAtCenter="true"
@@ -10,15 +10,16 @@
     </template>
     <div class="table-form-error-target" ></div>
   </a-tooltip>
-  <div :id="`${fieldPrefix}-${eventKey}`" style="position: relative" :class="{'edit-table-form-has-error': errorMap.message }">
+  <div :id="`${fieldPrefix}-${eventKey}`" style="position: relative" :class="{'edit-table-form-has-error': !hideError && !!errorMap.message, 'edit-table-form-inline-error': errorDisplay === 'inline'}">
     <slot></slot>
+    <div v-if="errorDisplay === 'inline' && !hideError && errorMap.message" class="table-form-error-message" role="alert">{{ errorMap.message }}</div>
   </div>
 </template>
 
 <script setup>
 import {useInjectError, useInjectForm, useTableWrapper} from "./context";
 import {get, isArray } from 'lodash-es'
-import {onBeforeUnmount, computed, useId} from "vue";
+import {computed, onBeforeUnmount, provide, reactive, useId, watch} from "vue";
 import { useProvideFormItemContext } from 'ant-design-vue/es/form/FormItemContext'
 import {TABLE_FORM_ITEM_ERROR} from "./consts";
 
@@ -30,6 +31,14 @@ const props = defineProps({
     default: undefined
   },
   required: {
+    type: Boolean,
+    default: false
+  },
+  errorDisplay: {
+    type: String,
+    default: 'tooltip'
+  },
+  hideError: {
     type: Boolean,
     default: false
   }
@@ -168,9 +177,18 @@ watch(() => [filedName.value, props.name], () => {
   right: 2px;
   top: -9px;
   border: 16px solid transparent;
-  border-top-color: @error-color;
+  border-top-color: var(--error, @error-color);
   border-right-width: 0;
   border-bottom-width: 0;
+}
+
+.table-form-error-message {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--error, #b91c1c);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>
 
@@ -179,23 +197,41 @@ watch(() => [filedName.value, props.name], () => {
 
   .select-no-value {
     .ant-select-selector {
-      border-color: @error-color !important;
+      border-color: var(--error, @error-color) !important;
       &:focus {
-        box-shadow: 0 0 0 2px var(--ant-error-color-outline) !important;
+        box-shadow: 0 0 0 2px rgb(185 28 28 / 0.12) !important;
       }
     }
   }
 
   > input {
-    border-color: @error-color !important;
+    border-color: var(--error, @error-color) !important;
 
     &:focus {
-      box-shadow: 0 0 0 2px var(--ant-error-color-outline) !important;
+      box-shadow: 0 0 0 2px rgb(185 28 28 / 0.12) !important;
+    }
+  }
+
+  &.edit-table-form-inline-error {
+    .inline-edit-surface {
+      border-radius: 6px;
+      background: var(--error-bg, #fef2f2);
+      box-shadow: inset 0 0 0 1px var(--error, #b91c1c);
+    }
+
+    .inline-edit-surface:focus-within {
+      box-shadow: inset 0 0 0 1px var(--error, #b91c1c), 0 0 0 2px rgb(185 28 28 / 0.12);
+    }
+
+    .ant-select-selector,
+    .ant-input,
+    .ant-input-number {
+      border-color: var(--error, #b91c1c) !important;
     }
   }
 
   .table-form-required-aicon {
-    color: @error-color;
+    color: var(--error, @error-color);
   }
 }
 </style>
