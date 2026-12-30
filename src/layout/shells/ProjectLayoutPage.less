@@ -403,7 +403,7 @@
 
   &.is-active {
     background: var(--shell-sider-active-bg);
-    color: var(--shell-active-ink);
+    color: var(--shell-sider-active-ink, var(--shell-active-ink));
     font-weight: 600;
     box-shadow: var(--shadow-shell-sider-active);
   }
@@ -445,15 +445,15 @@
 }
 
 .project-shell :deep(.project-sider-row.is-active .project-sider-row__icon-box) {
-  background: rgb(255 255 255 / 0.16);
-  color: var(--shell-active-ink);
+  background: var(--shell-sider-active-icon-bg, rgb(255 255 255 / 0.16));
+  color: var(--shell-sider-active-ink, var(--shell-active-ink));
 }
 
 .project-shell :deep(.project-sider-group.is-current > .project-sider-row--group) {
   font-weight: 600;
 
   .project-sider-row__icon-box {
-    background: var(--shell-sider-active-bg);
+    background: var(--shell-active-bg);
     color: var(--shell-active-ink);
   }
 }
@@ -496,8 +496,8 @@
 }
 
 .project-shell :deep(.project-sider-row.is-active .project-sider-row__badge) {
-  background: rgb(255 255 255 / 0.18);
-  color: var(--shell-active-ink);
+  background: var(--shell-sider-active-badge-bg, rgb(255 255 255 / 0.18));
+  color: var(--shell-sider-active-ink, var(--shell-active-ink));
 }
 
 .project-shell :deep(.project-sider-accordion) {
@@ -1136,12 +1136,12 @@
 
     .ant-menu-item-selected {
       background: var(--shell-sider-active-bg);
-      color: var(--shell-active-ink);
-      font-weight: 500;
+      color: var(--shell-sider-active-ink, var(--shell-active-ink));
+      font-weight: 600;
 
       a,
       .anticon {
-        color: var(--shell-active-ink);
+        color: var(--shell-sider-active-ink, var(--shell-active-ink));
       }
     }
   }
@@ -1378,8 +1378,8 @@
 
 :global(.project-sider-flyout__item.is-active) {
   background: var(--shell-sider-active-bg);
-  color: var(--shell-active-ink);
-  font-weight: 500;
+  color: var(--shell-sider-active-ink, var(--shell-active-ink));
+  font-weight: 600;
 }
 
 :global(.project-sider-flyout__item.is-disabled) {

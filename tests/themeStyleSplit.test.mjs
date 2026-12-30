@@ -39,17 +39,17 @@ function createLoader(stubs = {}) {
 
 test('theme-style and theme-config splits preserve exports, tokens, and runtime behavior without circular deps', () => {
   const load = createLoader({
-    '@theme-config': { default: { colorPrimary: '#161C24', borderRadius: 6 }, __esModule: true },
+    '@theme-config': { default: { colorPrimary: '#111113', borderRadius: 6 }, __esModule: true },
     './theme-color': {
-      DEFAULT_THEME_COLOR: '#161C24',
+      DEFAULT_THEME_COLOR: '#111113',
       normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim() : ''),
-      applyThemeColor: (color) => color || '#161C24',
+      applyThemeColor: (color) => color || '#111113',
       persistThemeColor: () => {}
     },
     '@/utils/theme-color': {
-      DEFAULT_THEME_COLOR: '#161C24',
+      DEFAULT_THEME_COLOR: '#111113',
       normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim() : ''),
-      applyThemeColor: (color) => color || '#161C24',
+      applyThemeColor: (color) => color || '#111113',
       persistThemeColor: () => {}
     }
   })
@@ -77,14 +77,14 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
 
   const appliedLegacyAi = themeStyle.applyThemeStyle('ai', '#6E4BFF')
   assert.equal(appliedLegacyAi.style, 'light')
-  assert.equal(appliedLegacyAi.color, '#161C24')
+  assert.equal(appliedLegacyAi.color, '#111113')
   assert.equal(appliedLegacyAi.token.label, '白色')
-  assert.equal(appliedLegacyAi.token.colorLink, '#0274B3')
-  assert.equal(themeStyle.getThemeStyleInitialColor('ai', '#6E4BFF'), '#161C24')
-  assert.equal(themeStyle.getThemeStyleInitialColor('light', '#6E4BFF'), '#161C24')
+  assert.equal(appliedLegacyAi.token.colorLink, '#2563EB')
+  assert.equal(themeStyle.getThemeStyleInitialColor('ai', '#6E4BFF'), '#111113')
+  assert.equal(themeStyle.getThemeStyleInitialColor('light', '#6E4BFF'), '#111113')
   const legacyAiStates = themeStyle.getThemeStylePrimaryStateColors('ai', '#6E4BFF')
-  assert.equal(legacyAiStates.colorPrimary, '#161C24')
-  assert.equal(legacyAiStates.colorLink, '#0274B3')
+  assert.equal(legacyAiStates.colorPrimary, '#111113')
+  assert.equal(legacyAiStates.colorLink, '#2563EB')
 
   const storage = new Map([
     ['jetlinks-theme-style', 'ai'],
@@ -99,11 +99,11 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
     const persistedColors = []
     const persistedStateColors = []
     const loadWithStorage = createLoader({
-      '@theme-config': { default: { colorPrimary: '#161C24', borderRadius: 6 }, __esModule: true },
+      '@theme-config': { default: { colorPrimary: '#111113', borderRadius: 6 }, __esModule: true },
       './theme-color': {
-        DEFAULT_THEME_COLOR: '#161C24',
+        DEFAULT_THEME_COLOR: '#111113',
         normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
-        applyThemeColor: (color) => color || '#161C24',
+        applyThemeColor: (color) => color || '#111113',
         persistThemeColor: (color, stateColors) => {
           persistedColors.push(color)
           persistedStateColors.push(stateColors)
@@ -112,9 +112,9 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
         }
       },
       '@/utils/theme-color': {
-        DEFAULT_THEME_COLOR: '#161C24',
+        DEFAULT_THEME_COLOR: '#111113',
         normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
-        applyThemeColor: (color) => color || '#161C24',
+        applyThemeColor: (color) => color || '#111113',
         persistThemeColor: (color, stateColors) => {
           persistedColors.push(color)
           persistedStateColors.push(stateColors)
@@ -126,19 +126,19 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
     const themeStyleWithStorage = loadWithStorage(resolve(src, 'utils/theme-style.ts'))
     const initial = themeStyleWithStorage.getInitialThemeStyleConfig()
     assert.equal(initial.style, 'light')
-    assert.equal(initial.color, '#161C24')
+    assert.equal(initial.color, '#111113')
 
     const persisted = themeStyleWithStorage.persistThemeStyle('ai', '#6E4BFF')
     assert.equal(persisted.style, 'light')
-    assert.equal(persisted.color, '#161C24')
+    assert.equal(persisted.color, '#111113')
     assert.equal(storage.get('jetlinks-theme-style'), 'light')
-    assert.deepEqual(persistedColors, ['#161C24'])
-    assert.equal(persistedStateColors[0]?.link, '#0274B3')
-    assert.equal(persistedStateColors[0]?.scale1, '#EEF2F6')
+    assert.deepEqual(persistedColors, ['#111113'])
+    assert.equal(persistedStateColors[0]?.link, '#2563EB')
+    assert.equal(persistedStateColors[0]?.scale1, '#F2F2F2')
 
     storage.set('jetlinks-theme-color', '#6E4BFF')
     themeStyleWithStorage.persistThemeStyle('ai')
-    assert.equal(storage.get('jetlinks-theme-color'), '#161C24')
+    assert.equal(storage.get('jetlinks-theme-color'), '#111113')
   } finally {
     if (prevLocalStorage === undefined) {
       delete globalThis.localStorage
@@ -163,23 +163,23 @@ test('style.css imports split token sheets before :root legacy compat variables 
   assert.doesNotMatch(styleCss, /tailwindcss|@theme\b/, 'Tailwind directives must not remain in style.css')
   assert.match(styleCss, /:root\s*\{[\s\S]*--color-jet-primary:\s*var\(--jet-theme-primary\);[\s\S]*--radius-jet:\s*var\(--jet-theme-radius\);/)
 
-  assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#161C24;[\s\S]*--r-pill:\s*999px;/)
+  assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#111113;[\s\S]*--r-pill:\s*999px;/)
   assert.match(layoutTokensCss, /:root\s*\{[\s\S]*--shadow-1:[\s\S]*--code-dark-hover:/)
 })
 
 test('login theme isolation locks login routes and previews to default light theme regardless of in-app theme changes', () => {
   const load = createLoader({
-    '@theme-config': { default: { colorPrimary: '#161C24', borderRadius: 6 }, __esModule: true },
+    '@theme-config': { default: { colorPrimary: '#111113', borderRadius: 6 }, __esModule: true },
     './theme-color': {
-      DEFAULT_THEME_COLOR: '#161C24',
+      DEFAULT_THEME_COLOR: '#111113',
       normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
-      applyThemeColor: (color) => color || '#161C24',
+      applyThemeColor: (color) => color || '#111113',
       persistThemeColor: () => {}
     },
     '@/utils/theme-color': {
-      DEFAULT_THEME_COLOR: '#161C24',
+      DEFAULT_THEME_COLOR: '#111113',
       normalizeThemeColor: (c) => (typeof c === 'string' && c.trim() ? c.trim().toUpperCase() : ''),
-      applyThemeColor: (color) => color || '#161C24',
+      applyThemeColor: (color) => color || '#111113',
       persistThemeColor: () => {}
     }
   })
@@ -204,8 +204,8 @@ test('login theme isolation locks login routes and previews to default light the
     themeColor: '#38BDF8',
   })
   assert.equal(onLoginWithDark.style, 'light')
-  assert.equal(onLoginWithDark.color, '#161C24')
-  assert.equal(onLoginWithDark.token.colorPrimary, '#161C24')
+  assert.equal(onLoginWithDark.color, '#111113')
+  assert.equal(onLoginWithDark.token.colorPrimary, '#111113')
 
   const inAppWithDark = loginTheme.resolveActiveTheme({
     isLoginRoute: false,
@@ -219,11 +219,11 @@ test('login theme isolation locks login routes and previews to default light the
 
   const previewAntdTheme = loginTheme.buildFixedLoginAntdTheme('defaultAlgorithm')
   assert.equal(previewAntdTheme.algorithm, 'defaultAlgorithm')
-  assert.equal(previewAntdTheme.token.colorPrimary, '#161C24')
+  assert.equal(previewAntdTheme.token.colorPrimary, '#111113')
 
   const previewVars = loginTheme.getFixedLoginPreviewCssVars()
-  assert.equal(previewVars['--jet-theme-primary'], '#161C24')
-  assert.equal(previewVars['--primary-color'], '#161C24')
+  assert.equal(previewVars['--jet-theme-primary'], '#111113')
+  assert.equal(previewVars['--primary-color'], '#111113')
   assert.equal(previewVars['--shell-surface-solid'], '#ffffff')
 
   const appSource = readFileSync(resolve(src, 'App.vue'), 'utf8')
@@ -244,29 +244,29 @@ test('applyThemeColor injects compatible primary bg/border aliases and core toke
   }
   try {
     const load = createLoader({
-      '@theme-config': { default: { colorPrimary: '#161C24', borderRadius: 6 }, __esModule: true },
+      '@theme-config': { default: { colorPrimary: '#111113', borderRadius: 6 }, __esModule: true },
     })
     const { applyThemeColor } = load(resolve(src, 'utils/theme-color.ts'))
-    applyThemeColor('#161C24', {
-      hover: '#242E3B',
-      active: '#0E1319',
-      scale1: '#EEF2F6',
-      scale2: '#DCE3EC',
-      link: '#0274B3',
-      linkHover: '#035F94',
-      linkActive: '#074B73',
+    applyThemeColor('#111113', {
+      hover: '#27272A',
+      active: '#09090B',
+      scale1: '#F2F2F2',
+      scale2: '#E5E5E5',
+      link: '#2563EB',
+      linkHover: '#1D4ED8',
+      linkActive: '#1E40AF',
     })
 
-    assert.equal(props.get('--jet-theme-primary-bg'), '#EEF2F6')
-    assert.equal(props.get('--jet-theme-primary-border'), '#DCE3EC')
-    assert.equal(props.get('--jet-theme-color-primary-bg'), '#EEF2F6')
-    assert.equal(props.get('--ant-color-primary-bg'), '#EEF2F6')
-    assert.equal(props.get('--ant-color-primary-border'), '#DCE3EC')
-    assert.equal(props.get('--ant-primary-1'), '#EEF2F6')
-    assert.equal(props.get('--ant-primary-5'), '#242E3B')
-    assert.equal(props.get('--ant-color-link'), '#0274B3')
-    assert.equal(props.get('--ant-color-link-hover'), '#035F94')
-    assert.equal(props.get('--ant-color-link-active'), '#074B73')
+    assert.equal(props.get('--jet-theme-primary-bg'), '#F2F2F2')
+    assert.equal(props.get('--jet-theme-primary-border'), '#E5E5E5')
+    assert.equal(props.get('--jet-theme-color-primary-bg'), '#F2F2F2')
+    assert.equal(props.get('--ant-color-primary-bg'), '#F2F2F2')
+    assert.equal(props.get('--ant-color-primary-border'), '#E5E5E5')
+    assert.equal(props.get('--ant-primary-1'), '#F2F2F2')
+    assert.equal(props.get('--ant-primary-5'), '#27272A')
+    assert.equal(props.get('--ant-color-link'), '#2563EB')
+    assert.equal(props.get('--ant-color-link-hover'), '#1D4ED8')
+    assert.equal(props.get('--ant-color-link-active'), '#1E40AF')
   } finally {
     if (prevDocument === undefined) {
       delete globalThis.document
@@ -280,7 +280,16 @@ test('applyThemeColor injects compatible primary bg/border aliases and core toke
   const defaultVarsTs = readFileSync(resolve(src, 'utils/theme-style/default-css-vars.ts'), 'utf8')
 
   assert.match(coreTokensCss, /--ant-color-primary-bg:\s*var\(--primary-color-1\);/)
-  assert.match(layoutTokensCss, /--ant-color-primary-bg:\s*#edf8fe;/)
+  assert.match(layoutTokensCss, /--ant-color-primary-bg:\s*#eff6ff;/)
   assert.doesNotMatch(layoutTokensCss, /#1E72F0/i)
   assert.doesNotMatch(defaultVarsTs, /#1E72F0|#4096FF/i)
+
+  const [lightSection, darkSection = ''] = layoutTokensCss.split(':root[data-theme-style="dark"]')
+  assert.match(lightSection, /--shell-input-focus-border:\s*#111113;/)
+  assert.match(lightSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(17 17 19 \/ 0\.08\);/)
+  assert.match(lightSection, /--shell-sider-active-bg:\s*#ebebeb;/)
+  assert.match(lightSection, /--shell-sider-active-ink:\s*#0d0d0d;/)
+  assert.match(darkSection, /--shell-input-focus-border:\s*#9baac0;/)
+  assert.match(darkSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(237 243 248 \/ 0\.14\);/)
+  assert.match(darkSection, /--shell-sider-active-ink:\s*#7dd3fc;/)
 })

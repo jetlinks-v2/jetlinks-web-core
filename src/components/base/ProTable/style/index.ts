@@ -55,7 +55,7 @@ const genProTableStyle = (config: any): CSSObject => {
             padding: '0 8px'
           },
           '.ant-radio-button-wrapper-checked': {
-            color: token.colorPrimary
+            color: token.colorText
           }
         }
       }

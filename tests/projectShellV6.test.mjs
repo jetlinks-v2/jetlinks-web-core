@@ -361,48 +361,49 @@ test('project shell WQ1 porcelain theme tokens apply in light mode and yield in 
 
   const lightTheme = buildProjectShellAntdTheme(false)
   assert.ok(lightTheme)
-  assert.equal(lightTheme.token.colorPrimary, '#0274B3')
-  assert.equal(lightTheme.token.colorLink, '#0274B3')
-  assert.equal(lightTheme.token.colorBgLayout, '#F3F6F9')
+  assert.equal(lightTheme.token.colorPrimary, '#2563EB')
+  assert.equal(lightTheme.token.colorLink, '#2563EB')
+  assert.equal(lightTheme.token.colorBgLayout, '#F7F7F7')
   assert.equal(lightTheme.token.colorBgContainer, '#FFFFFF')
-  assert.equal(lightTheme.token.colorText, '#161C24')
-  assert.equal(lightTheme.token.colorTextSecondary, '#4A5568')
-  assert.equal(lightTheme.token.colorTextTertiary, '#7C8B9E')
-  assert.equal(lightTheme.token.colorSuccess, '#007A37')
-  assert.equal(lightTheme.token.colorWarning, '#B25900')
-  assert.equal(lightTheme.token.colorError, '#C62533')
-  assert.equal(lightTheme.token.colorPrimaryBg, '#EDF8FE')
-  assert.equal(lightTheme.token.colorBorder, '#DDE4EC')
+  assert.equal(lightTheme.token.colorText, '#0D0D0D')
+  assert.equal(lightTheme.token.colorTextSecondary, '#5D5D5D')
+  assert.equal(lightTheme.token.colorTextTertiary, '#8F8F8F')
+  assert.equal(lightTheme.token.colorSuccess, '#067647')
+  assert.equal(lightTheme.token.colorWarning, '#B54708')
+  assert.equal(lightTheme.token.colorError, '#B91C1C')
+  assert.equal(lightTheme.token.colorPrimaryBg, '#EFF6FF')
+  assert.equal(lightTheme.token.colorBorder, '#E2E2E2')
   const containers = {
-    colorWarningBg: '#FFF7E8', colorWarningBorder: '#FFE4BA',
-    colorSuccessBg: '#E7FBF0', colorSuccessBorder: '#AFF0B5',
-    colorErrorBg: '#FFECEE', colorErrorBorder: '#FDCDC5',
+    colorWarningBg: '#FFF7ED', colorWarningBorder: '#FEDF89',
+    colorSuccessBg: '#ECFDF3', colorSuccessBorder: '#A6F4C5',
+    colorErrorBg: '#FEF2F2', colorErrorBorder: '#FECACA',
   }
   for (const [name, color] of Object.entries(containers)) assert.equal(lightTheme.token[name], color)
-  assert.equal(lightTheme.token.colorWarningBgHover, '#FFEFD4')
-  assert.equal(lightTheme.token.colorWarningBorderHover, '#FFCF8B')
-  assert.equal(lightTheme.token.colorWarningText, '#B25900')
+  assert.equal(lightTheme.token.colorWarningBgHover, '#FFEDD5')
+  assert.equal(lightTheme.token.colorWarningBorderHover, '#FDBA74')
+  assert.equal(lightTheme.token.colorWarningText, '#B54708')
   assert.deepEqual(lightTheme.components.Alert, {
-    ...containers, colorWarning: '#FF7D00', colorSuccess: '#00B42A', colorError: '#F53F3F',
+    ...containers, colorWarning: '#F79009', colorSuccess: '#12B76A', colorError: '#EF4444',
   })
   assert.deepEqual(lightTheme.components.Button, {
     borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
   })
   assert.deepEqual(lightTheme.components.Table, {
-    headerBg: 'transparent', headerColor: '#7C8B9E', headerSplitColor: 'transparent',
-    rowHoverBg: '#F7FAFD', rowSelectedBg: '#F2FAFF', rowSelectedHoverBg: '#E6F5FE',
-    borderColor: '#EEF2F6', footerBg: '#FFFFFF', colorFillAlter: '#F7FAFD',
-    controlItemBgActive: '#F2FAFF', controlItemBgActiveHover: '#E6F5FE', colorBorderSecondary: '#EEF2F6',
+    headerBg: 'transparent', headerColor: '#8F8F8F', headerSplitColor: 'transparent',
+    rowHoverBg: '#FAFAFA', rowSelectedBg: '#EFF6FF', rowSelectedHoverBg: '#DBEAFE',
+    borderColor: '#ECECEC', footerBg: '#FFFFFF', colorFillAlter: '#FAFAFA',
+    controlItemBgActive: '#EFF6FF', controlItemBgActiveHover: '#DBEAFE', colorBorderSecondary: '#ECECEC',
   })
   assert.deepEqual(lightTheme.components.Tree, {
-    nodeSelectedBg: '#E6ECF2', nodeHoverBg: '#F3F6F9',
-    directoryNodeSelectedBg: '#E6ECF2', directoryNodeSelectedColor: '#161C24',
-    controlItemBgActive: '#E6ECF2', controlItemBgHover: '#F3F6F9',
+    nodeSelectedBg: '#EBEBEB', nodeHoverBg: '#F7F7F7',
+    directoryNodeSelectedBg: '#EBEBEB', directoryNodeSelectedColor: '#0D0D0D',
+    controlItemBgActive: '#EBEBEB', controlItemBgHover: '#F7F7F7',
   })
-  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#161C24')
-  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#161C24')
-  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#242E3B')
-  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#0E1319')
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#EBEBEB')
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveInk, '#0D0D0D')
+  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#111113')
+  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#27272A')
+  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#09090B')
   assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#FFFFFF')
 
   assert.equal(buildProjectShellAntdTheme(true), undefined)

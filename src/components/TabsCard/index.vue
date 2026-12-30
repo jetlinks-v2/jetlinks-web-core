@@ -60,5 +60,6 @@ const onClick = (key: string) => {
   cursor: pointer;
 }
 .tab-select-item.active {
-  border: 1px solid var(--accent);
+  border: 1px solid var(--shell-ink-1, #0d0d0d);
+  background: var(--shell-surface-solid, #ffffff);
 }</style>

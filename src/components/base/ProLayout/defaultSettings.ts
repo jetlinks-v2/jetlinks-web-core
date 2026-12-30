@@ -55,7 +55,7 @@ export const defaultSettings = {
   headerHeight: 48,
   title: 'Jetlink UI Components',
   iconfontUrl: '',
-  primaryColor: '#161C24'
+  primaryColor: '#111113'
 }
 
 export const LayoutType = {

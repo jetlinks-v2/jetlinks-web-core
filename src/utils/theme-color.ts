@@ -1,7 +1,7 @@
 import theme from '@theme-config'
 
 export const THEME_COLOR_KEY = 'jetlinks-theme-color'
-export const DEFAULT_THEME_COLOR = '#161C24'
+export const DEFAULT_THEME_COLOR = '#111113'
 
 const hexColorReg = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 

@@ -75,7 +75,7 @@
   border-radius: var(--r-2);
 }
 .quick-filter-sidebar__row--active {
-  background: var(--accent-soft);
+  background: var(--shell-sider-active-bg, #ebebeb);
 }
 .quick-filter-sidebar__item {
   display: flex;
@@ -104,9 +104,9 @@
   cursor: not-allowed;
 }
 .quick-filter-sidebar__item--active {
-  color: var(--accent);
+  color: var(--shell-sider-active-ink, #0d0d0d);
   font-weight: 600;
-  background: var(--accent-soft);
+  background: var(--shell-sider-active-bg, #ebebeb);
 }
 .quick-filter-sidebar__item-content {
   display: flex;
