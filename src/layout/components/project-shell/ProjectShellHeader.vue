@@ -26,12 +26,15 @@
       </div>
     </div>
 
-    <div v-if="!shell.hideHeaderRight" class="project-shell-header__right right-content">
+    <div class="project-shell-header__right right-content">
       <RegistryComponent pageCode="layout" code="headerRight">
-        <Resource v-if="shell.showResources" key="resource" />
-        <Org key="org" />
-        <Language key="Language" />
-        <Notice key="notice" />
+        <AppProjectSwitcher key="project-switcher" />
+        <template v-if="!shell.hideHeaderRight">
+          <Resource v-if="shell.showResources" key="resource" />
+          <Org key="org" />
+          <Language key="Language" />
+          <Notice key="notice" />
+        </template>
       </RegistryComponent>
     </div>
   </header>
@@ -41,6 +44,7 @@
 import { useI18n } from 'vue-i18n'
 import { AIcon } from '@jetlinks-web/components'
 import RegistryComponent from '../../../components/RegisterComponents'
+import AppProjectSwitcher from '../AppProjectSwitcher.vue'
 import Language from '../Language.vue'
 import Notice from '../Notice.vue'
 import Org from '../Org.vue'

@@ -36,8 +36,8 @@ defineOptions({ name: 'RouteContentSurface' })
 /**
  * 布局壳层的路由内容区：统一给路由页面套 `ContentPanel`，并预留"面板外页面头部"容器。
  *
- * 项目端/租户端（`BasicLayoutShell`）与应用端（`ApplicationLayoutPage`）原本各自
- * 复刻同一段内容区结构，这里合并为唯一实现，避免第三处重复。
+ * 由 `ProjectLayoutPage`（项目端与默认应用端）及 `BasicLayoutShell`（租户端）共用，
+ * 避免各壳层重复维护路由渲染与 `PageChrome` 容器。
  *
  * 是否包裹**只由代码侧声明决定**（模块的 `getContentPanelOverrides()`，见
  * `useRouteContentPanel`），不去猜测页面里有没有 `ContentPanel`：壳层是跨路由常驻的，

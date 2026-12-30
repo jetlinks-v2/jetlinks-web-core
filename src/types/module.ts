@@ -57,7 +57,7 @@ export interface ModuleDefinition {
    * 声明本模块为业务应用提供的外壳（自带 DOM 布局与全局样式）。
    *
    * 绑定关系完全写在模块代码里，不依赖应用模板、`configuration` 或管理界面字段。
-   * 命中后宿主在 `application` 运行态挂载该组件；未命中时回落默认 `ApplicationLayoutPage`。
+   * 命中后宿主在 `application` 运行态挂载该组件；未命中时回落默认 `ProjectLayoutPage`。
    */
   getApplicationShell?: () => ApplicationShellDeclaration | undefined
   /**

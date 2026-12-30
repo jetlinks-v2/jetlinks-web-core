@@ -23,8 +23,13 @@ import { toHeaderContextTabs } from '../utils/headerContextTabs'
 
 const COLLAPSE_STORAGE_KEY = 'jl.projectShell.siderCollapsed'
 
-/** 组合项目端的品牌、导航和布局状态，桌面折叠偏好与移动端抽屉互相独立。 */
-export function useProjectLayoutPage() {
+export interface UseProjectLayoutPageOptions {
+  /** 应用端传入的模块本地 Logo；优先于系统全局 Logo。 */
+  appLogo?: () => string | undefined
+}
+
+/** 组合项目端与默认应用端的品牌、导航和布局状态，桌面折叠偏好与移动端抽屉互相独立。 */
+export function useProjectLayoutPage(options: UseProjectLayoutPageOptions = {}) {
   const route = useRoute()
   const router = useRouter()
   const { t: $t } = useI18n()
@@ -40,7 +45,9 @@ export function useProjectLayoutPage() {
   })
 
   const controller = useBasicLayoutControllerContext('side')
-  const routeContentPanel = useRouteContentPanel()
+  const layoutVariant = computed(() => controller.layoutVariant?.value ?? 'project')
+  const isApplication = computed(() => layoutVariant.value === 'application')
+  const routeContentPanel = useRouteContentPanel({ shellEnabled: true })
   const { antdThemeConfig } = useProjectShellTheme()
 
   const {
@@ -112,10 +119,17 @@ export function useProjectLayoutPage() {
     workbenchLabel,
   })
 
+  // 应用端复用项目壳层时一、二级导航已由左侧手风琴承接，不再重复渲染 controller 返回的二级菜单。
+  const activeSecondaryItems = computed(() => (
+    isApplication.value && !pageSecondaryMenuActive?.value
+      ? []
+      : (visibleSecondaryItems?.value || [])
+  ))
+
   // 页面级平铺导航（如个人中心）直接提升到项目壳顶栏上下文页签，避免在工作区内再叠一层导航栏。
   const pageTopbarTabs = computed<ProjectTopbarTab[]>(() => {
     const baseContext = topbarContext?.value
-    const items = visibleSecondaryItems?.value || []
+    const items = activeSecondaryItems.value
     if (
       state.pure
       || !pageSecondaryMenuActive?.value
@@ -175,14 +189,20 @@ export function useProjectLayoutPage() {
   })
 
   const brandInfo = computed<ProjectShellBrand>(() => {
+    if (isApplication.value) {
+      return {
+        logo: options.appLogo?.() || layout?.value?.logo || '',
+        title: layout?.value?.title?.trim() || '',
+      }
+    }
     const code = getProjectCodeFromLocation()
     const storage = code ? getProjectStorage(code) : undefined
     const title = storage?.projectName?.trim()
       || storage?.name?.trim()
-      || layout.value.title
+      || layout?.value?.title
       || workbenchLabel.value
     return {
-      logo: layout.value.logo || '',
+      logo: layout?.value?.logo || '',
       title,
     }
   })
@@ -194,15 +214,15 @@ export function useProjectLayoutPage() {
     activeGroupKey: activeGroupKey.value,
     activeAreaKey: activeAreaKey.value,
     openGroupKey: openGroupKey.value,
-    showWorkbench: !menuStore.isProjectAccountHome && !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
+    showWorkbench: !isApplication.value && !menuStore.isProjectAccountHome && !hasWorkbenchInMenus.value && router.hasRoute('project/Workbench'),
     workbenchActive: isWorkbenchActive.value,
     loading: menuStore.loading,
     error: menuError.value,
   }))
 
   const navigateWorkbench = () => {
-    // 品牌按钮也走项目首页回退，不能把仅能访问个人中心的账号送到工作台。
-    if (menuStore.isProjectAccountHome) navigateToTarget('/')
+    // 应用端与仅个人中心账号的品牌点击都回各自首页，不能把账号送到项目工作台。
+    if (isApplication.value || menuStore.isProjectAccountHome) navigateToTarget('/')
     else navigateBusinessWorkbench()
   }
 
@@ -221,16 +241,16 @@ export function useProjectLayoutPage() {
 
   const effectiveSecondaryItems = computed(() => {
     if (usesPageTopbarTabs.value) return []
-    return visibleSecondaryItems?.value?.length ? visibleSecondaryItems.value : (fourthLevelItems?.value || [])
+    return activeSecondaryItems.value.length ? activeSecondaryItems.value : (fourthLevelItems?.value || [])
   })
 
   const effectiveSecondarySelectedKey = computed(() => {
     if (usesPageTopbarTabs.value) return ''
-    return visibleSecondaryItems?.value?.length ? visibleSecondarySelectedKey.value : (fourthLevelSelectedKey?.value || '')
+    return activeSecondaryItems.value.length ? visibleSecondarySelectedKey.value : (fourthLevelSelectedKey?.value || '')
   })
 
   const effectiveSecondaryTabPosition = computed<'top' | 'left'>(() => {
-    if (!usesPageTopbarTabs.value && visibleSecondaryItems?.value?.length) return secondaryTabPosition.value
+    if (!usesPageTopbarTabs.value && activeSecondaryItems.value.length) return secondaryTabPosition.value
     return 'top'
   })
 
@@ -266,7 +286,7 @@ export function useProjectLayoutPage() {
   }
 
   const handleSecondarySelect = (key: string) => {
-    if (!usesPageTopbarTabs.value && visibleSecondaryItems?.value?.length) {
+    if (!usesPageTopbarTabs.value && activeSecondaryItems.value.length) {
       selectVisibleSecondaryItem(key)
       return
     }
@@ -295,7 +315,7 @@ export function useProjectLayoutPage() {
   })
 
   return {
-    mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
+    layoutVariant, mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
     siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
     closeMobileSider, topbarContext: headerContext, headerState, navigateTab: handleTopbarTabSelect, goBack: handleBack,
     onClick, settingsActive,

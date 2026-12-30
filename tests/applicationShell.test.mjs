@@ -183,7 +183,7 @@ test('higher priority wins on duplicate appId declaration and warns', t => {
   assert.match(warnings[0], /high-fire/)
 })
 
-test('module app without a matching custom shell falls back to default ApplicationLayoutPage', t => {
+test('module app without a matching custom shell falls back to default ProjectLayoutPage', t => {
   const { shell } = setup(t, {
     'fire-ui': {
       name: 'fire-ui',

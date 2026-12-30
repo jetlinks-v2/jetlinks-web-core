@@ -6,7 +6,7 @@
     :data-jl-app="applicationId"
     :app-logo="moduleMeta?.logoUrl"
   />
-  <ApplicationLayoutPage v-else :app-logo="moduleMeta?.logoUrl" />
+  <ProjectLayoutPage v-else :app-logo="moduleMeta?.logoUrl" />
 </template>
 
 <script setup lang="ts">
@@ -23,7 +23,7 @@ import {
   resolveProjectDisplayName,
   resolveSubscribedAppName,
 } from '../runtime/subscribedModules'
-import ApplicationLayoutPage from './ApplicationLayoutPage.vue'
+import ProjectLayoutPage from './ProjectLayoutPage.vue'
 
 defineOptions({ name: 'ApplicationHostPage' })
 
@@ -31,7 +31,7 @@ defineOptions({ name: 'ApplicationHostPage' })
  * 应用端外壳分派。
  *
  * 应用自带外壳由模块在 `getApplicationShell()` 里声明并按固定 `appId` 或菜单标识命中；
- * 未命中任何声明时回落到默认 `ApplicationLayoutPage`。外壳组件复用同一棵组件树，因此菜单、
+ * 未命中任何声明时直接复用默认 `ProjectLayoutPage`。外壳组件复用同一棵组件树，因此菜单、
  * 权限、路由、`contentPanelOverrides` 与默认布局完全一致。
  */
 const menuStore = useMenuStore()

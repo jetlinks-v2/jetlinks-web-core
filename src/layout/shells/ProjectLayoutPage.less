@@ -609,6 +609,10 @@
   gap: 0.25rem;
   margin-left: auto;
 
+  &:empty {
+    display: none;
+  }
+
   .project-shell-header__action,
   .resource-link,
   .org-switch.ant-btn,
@@ -674,6 +678,14 @@
     margin: 0 !important;
     margin-inline-end: 0 !important;
     font-size: 1.125rem;
+  }
+
+  .app-project-switcher__trigger {
+    margin-inline-end: 0.25rem;
+
+    .anticon {
+      font-size: var(--fs-12);
+    }
   }
 
   .ant-badge {

@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, inject, provide, type InjectionKey } from 'vue'
 import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
 import type { ContentPanelOverride } from '@jetlinks-web-core/types/content-panel'
 import { resolveContentPanelOverride } from '../runtime/contentPanelOverrides'
@@ -14,14 +14,22 @@ import type { BasicLayoutVariant } from '../runtime/layoutVariant'
 export const DEFAULT_CONTENT_PANEL_ENABLED = true
 
 /**
- * 允许布局壳层统一提供内容面板的布局变体：**只有项目布局**。
+ * 允许布局壳层统一提供内容面板的默认布局变体：**项目布局**。
  *
- * - 租户端复用同一个 `BasicLayoutShell`，但保持引入内容面板之前的内容区结构，壳层不包裹面板；
- * - 应用端 `ApplicationLayoutPage` 的内容区不走统一面板，由该壳层自己决定。
+ * - 租户端复用 `BasicLayoutShell`，保持引入内容面板之前的内容区结构，壳层不包裹面板；
+ * - 默认应用端复用 `ProjectLayoutPage`，由壳层通过 `provideContentPanelShell(true)` 显式启用面板；
+ * - 应用自带外壳（如 `SmartParkLayout`）不调用 `provideContentPanelShell(true)`，是否包裹面板由该壳层自己决定。
  *
  * 因此「是否包裹面板」的判定入口只有这里，避免同一份能力在多个壳层各自漂移。
  */
 export const CONTENT_PANEL_LAYOUT_VARIANTS: readonly BasicLayoutVariant[] = ['project']
+
+const CONTENT_PANEL_SHELL_KEY: InjectionKey<boolean> = Symbol('content-panel-shell')
+
+/** 由采用统一内容面板的壳层（如 `ProjectLayoutPage`）显式声明，避免影响自带外壳。 */
+export const provideContentPanelShell = (enabled = true) => {
+  provide(CONTENT_PANEL_SHELL_KEY, enabled)
+}
 
 export const isContentPanelLayout = (variant: BasicLayoutVariant) =>
   CONTENT_PANEL_LAYOUT_VARIANTS.includes(variant)
@@ -93,14 +101,16 @@ export const getContentPanelLookupKeys = (route: RouteLocationNormalizedLoaded):
   return keys.filter((key): key is string => !!key)
 }
 
-export const useRouteContentPanel = () => {
+export const useRouteContentPanel = (options?: { shellEnabled?: boolean }) => {
   const route = useRoute()
   const variant = useBasicLayoutVariant()
+  const injectedShellEnabled = inject(CONTENT_PANEL_SHELL_KEY, false)
+  const shellEnabled = options?.shellEnabled ?? injectedShellEnabled
 
   return computed<ResolvedContentPanel>(() => {
-    // 非项目布局直接退化为改造前的内容区结构，不解析任何声明，
-    // 保证面板不会被别的壳层或页面上的配置意外打开。
-    if (!isContentPanelLayout(variant.value)) {
+    // 非项目布局且未由壳层显式启用时直接退化为改造前的内容区结构，不解析任何声明，
+    // 保证面板不会被租户壳层或应用自带外壳意外打开。
+    if (!shellEnabled && !isContentPanelLayout(variant.value)) {
       return { enabled: false, background: true }
     }
 

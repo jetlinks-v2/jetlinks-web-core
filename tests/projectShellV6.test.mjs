@@ -812,16 +812,20 @@ test('organization popover separates search from choices within the viewport', a
   assert.equal(style['max-width'], 'calc(100vw - 2rem)')
 })
 
-test('application shell keys its route view by the organization revision', () => {
-  const filename = resolve(src, 'layout/shells/ApplicationLayoutPage.vue')
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
+test('default application shell reuses ProjectLayoutPage and keys its route view by the organization revision', () => {
+  const hostFilename = resolve(src, 'layout/shells/ApplicationHostPage.vue')
+  const hostDescriptor = parse(readFileSync(hostFilename, 'utf8'), { filename: hostFilename }).descriptor
+  assert.match(hostDescriptor.template.content, /<ProjectLayoutPage\s+v-else\s+:app-logo="moduleMeta\?\.logoUrl"\s*\/>/)
+
+  const surfaceFilename = resolve(src, 'layout/components/RouteContentSurface/index.vue')
+  const { descriptor } = parse(readFileSync(surfaceFilename, 'utf8'), { filename: surfaceFilename })
   assert.match(descriptor.template.content, /<PageRouteView\b[^>]*:key="organizationScope\.revision"[^>]*\btransition\b/)
   assert.match(descriptor.scriptSetup.content, /const organizationScope = useOrganizationScopeStore\(\)/)
 })
 
 test('project shell SFCs compile with TypeScript and stay within 300 lines', async () => {
   for (const path of [
-    'shells/ApplicationLayoutPage.vue',
+    'shells/ApplicationHostPage.vue',
     'shells/ProjectLayoutPage.vue',
     'components/project-shell/ProjectShellHeader.vue',
     'components/project-shell/ProjectShellSider.vue',
@@ -1191,21 +1195,13 @@ test('overflow tab badges, standalone secondary menu badges, and tenant flat top
   })
   assert.deepEqual(floatingCompiled.errors, [])
   const tenantTopSecondary = []
-  const appSecondaryHeader = []
   floatingCompiled.rawResult.root.walkRules((rule) => {
     if (rule.selectors?.some(selector => selector.endsWith('.project-layout__content:not(.project-layout__content--grouped-page-navigation) > .project-secondary-menu'))) {
       tenantTopSecondary.push(rule)
     }
-    if (rule.selectors?.some(selector => selector.endsWith('.cloud-layout-variant-application .application-layout__secondary-header'))) {
-      appSecondaryHeader.push(rule)
-    }
   })
   assert.equal(tenantTopSecondary.length, 1)
   assert.equal(tenantTopSecondary[0].nodes.find(node => node.prop === 'padding')?.value, 'var(--space-3) var(--space-4)')
-  assert.ok(appSecondaryHeader.length >= 1)
-  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'height')?.value, 'var(--project-header-height, 4rem)')
-  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'padding')?.value, '0 1.5rem')
-  assert.equal(appSecondaryHeader[0].nodes.find(node => node.prop === 'box-shadow')?.value, 'inset 0 -1px 0 var(--shell-border)')
 
   const secondaryVue = resolve(src, 'layout/components/ProjectSecondaryMenu.vue')
   const { descriptor, errors } = parse(readFileSync(secondaryVue, 'utf8'), { filename: secondaryVue })
@@ -1217,13 +1213,128 @@ test('overflow tab badges, standalone secondary menu badges, and tenant flat top
   assert.match(secondaryStyle.code, /\.layout-menu-badge\[data-v-secondary\]\s*\{[^}]*border-radius:\s*var\(--r-pill\)[^}]*font-variant-numeric:\s*tabular-nums/)
 })
 
-test('application shell renders shared underline HeaderContextTabs matching project shell', () => {
-  const filename = resolve(src, 'layout/shells/ApplicationLayoutPage.vue')
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
-  assert.match(descriptor.template.content, /<header\s+v-if="secondaryMenuItems\.length"\s+class="application-layout__secondary-header">\s*<HeaderContextTabs\b/)
-  assert.doesNotMatch(descriptor.template.content, /<ProjectSecondaryMenu\b/)
-  assert.match(descriptor.template.content, /<ContentPanel\s+fill\s+:padding="0">/)
+test('default application mode reuses ProjectLayoutPage with module brand, no workbench, and no duplicate level-2 menu', (t) => {
+  const route = vue.reactive({ path: '/eldercare/Elderly/Profile', query: {}, meta: { title: '老人档案' } })
+  const pageSecondaryMenuActive = vue.ref(false)
+  const visibleSecondaryItems = vue.ref([
+    { key: '/eldercare/Elderly/Behavior', label: '行为监测' },
+    { key: '/eldercare/Elderly/Profile', label: '老人档案' },
+  ])
+  const visibleSecondarySelectedKey = vue.ref('/eldercare/Elderly/Profile')
+  const fourthLevelItems = vue.ref([{ key: '/eldercare/Elderly/Profile/detail', label: '档案明细' }])
+  const targets = []
+  const selectedSecondary = []
 
+  const load = createLoader({
+    vue: { ...vue, onMounted: () => {} },
+    'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: name => name === 'project/Workbench' }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, isProjectAccountHome: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => 'demo' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => ({ projectName: '示范项目' }) },
+    './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
+      layoutVariant: vue.ref('application'),
+      goBack: () => {}, hideHeaderRight: false,
+      layout: vue.ref({ title: '智慧养老', logo: '/project-logo.png' }),
+      narrow: vue.ref(false), onClick: () => {},
+      routeLayoutClassName: vue.ref(''), secondaryTabPosition: vue.ref('top'),
+      selectVisibleSecondaryItem: key => { selectedSecondary.push(key) },
+      settingsActive: vue.ref(false), state: vue.reactive({ collapsed: false, pure: false }),
+      systemInfo: vue.ref({}), pageSecondaryMenuActive, visibleSecondaryGrouped: vue.ref(false),
+      visibleSecondaryItems, visibleSecondarySelectedKey,
+    }) },
+    './useProjectShellNavigation': { useProjectShellNavigation: () => ({
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
+      activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
+      topbarContext: vue.ref({ mode: 'title', areaLabel: '老人行为分析', title: '老人档案', tabs: [], activeTabKey: '', isDetail: false, detailTitle: '', canGoBack: false }),
+      fourthLevelItems, fourthLevelSelectedKey: vue.ref('/eldercare/Elderly/Profile/detail'),
+      navigateWorkbench: () => targets.push('/workbench'), navigateGroup: () => {}, navigateArea: () => {},
+      navigateTab: () => {}, navigateToTarget: path => targets.push(path),
+    }) },
+    './useProjectShellTheme': { useProjectShellTheme: () => ({ antdThemeConfig: vue.ref(undefined) }) },
+    './useRouteContentPanel': { useRouteContentPanel: () => vue.ref({ enabled: true }) },
+  })
+
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const view = scope.run(() => load(resolve(src, 'layout/hooks/useProjectLayoutPage.ts')).useProjectLayoutPage({
+    appLogo: () => '/assets/eldercare.svg',
+  }))
+
+  assert.equal(view.layoutVariant.value, 'application')
+  assert.deepEqual(view.brandInfo.value, { logo: '/assets/eldercare.svg', title: '智慧养老' })
+  assert.equal(view.siderNavigation.value.showWorkbench, false)
+  view.navigateWorkbench()
+  assert.deepEqual(targets, ['/'])
+
+  // 菜单来源的二级列表不重复渲染到内容区，仍保留四级菜单兜底。
+  assert.deepEqual(view.effectiveSecondaryItems.value.map(item => item.key), ['/eldercare/Elderly/Profile/detail'])
+  view.handleSecondarySelect('/eldercare/Elderly/Profile/detail')
+  assert.deepEqual(targets, ['/', '/eldercare/Elderly/Profile/detail'])
+
+  // 页面级平铺导航（如个人中心）仍可提升至顶栏上下文页签。
+  pageSecondaryMenuActive.value = true
+  visibleSecondaryItems.value = [{ key: 'BasicInfo', label: '基本信息' }, { key: 'Subscribe', label: '通知设置' }]
+  visibleSecondarySelectedKey.value = 'BasicInfo'
+  assert.equal(view.topbarContext.value.mode, 'tabs')
+  assert.deepEqual(view.topbarContext.value.tabs.map(tab => tab.key), ['BasicInfo', 'Subscribe'])
+  assert.deepEqual(view.effectiveSecondaryItems.value, [])
+  view.navigateTab(view.topbarContext.value.tabs[1])
+  assert.deepEqual(selectedSecondary, ['Subscribe'])
+})
+
+test('useRouteContentPanel enables panel inside ProjectLayoutPage for application mode without affecting custom shells', (t) => {
+  const variant = vue.ref('application')
+  const route = vue.reactive({ name: 'eldercare/Dashboard', path: '/eldercare/Dashboard', matched: [] })
+  const overrides = { 'eldercare/Custom': { padding: 0 }, 'eldercare/Off': false }
+  let provided = new Map()
+  const load = createLoader({
+    vue: {
+      ...vue,
+      provide: (key, value) => { provided.set(key, value) },
+      inject: (key, fallback) => (provided.has(key) ? provided.get(key) : fallback),
+    },
+    'vue-router': { useRoute: () => route },
+    '../runtime/contentPanelOverrides': {
+      resolveContentPanelOverride: keys => keys.map(key => overrides[key]).find(value => value !== undefined),
+    },
+    './useBasicLayoutVariant': { useBasicLayoutVariant: () => variant },
+  })
+  const mod = load(resolve(src, 'layout/hooks/useRouteContentPanel.ts'))
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+
+  scope.run(() => {
+    // 自定义应用外壳（如 SmartParkLayout）未声明 provideContentPanelShell，默认不包裹面板。
+    const customAppPanel = mod.useRouteContentPanel()
+    assert.equal(customAppPanel.value.enabled, false)
+
+    // ProjectLayoutPage 自身调用 shellEnabled: true，并向子级 RouteContentSurface provide 同一开关。
+    const hostPanel = mod.useRouteContentPanel({ shellEnabled: true })
+    assert.equal(hostPanel.value.enabled, true)
+
+    mod.provideContentPanelShell(true)
+    const childPanel = mod.useRouteContentPanel()
+    assert.equal(childPanel.value.enabled, true)
+
+    route.name = 'eldercare/Custom'
+    assert.equal(childPanel.value.enabled, true)
+    assert.equal(childPanel.value.padding, 0)
+
+    route.name = 'eldercare/Off'
+    assert.equal(childPanel.value.enabled, false)
+
+    // 租户端未声明壳层面板时仍关闭。
+    provided = new Map()
+    variant.value = 'tenant'
+    route.name = 'eldercare/Dashboard'
+    const tenantPanel = mod.useRouteContentPanel()
+    assert.equal(tenantPanel.value.enabled, false)
+  })
+})
+
+test('headerContextTabs helper builds tabs or title context from navigation items', () => {
   const load = createLoader(runtimeStubs)
   const { buildHeaderContextFromNavigationItems } = load(resolve(src, 'layout/utils/headerContextTabs.ts'))
   const multi = buildHeaderContextFromNavigationItems(

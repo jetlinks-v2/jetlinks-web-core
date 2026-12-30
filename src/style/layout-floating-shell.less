@@ -940,34 +940,6 @@
       }
     }
 
-    /* 应用端右侧内容岛顶部页签栏：与项目壳 HeaderContextTabs 保持一致 */
-    &.cloud-layout-variant-application .application-layout__secondary-header {
-      flex: none;
-      height: var(--project-header-height, 4rem);
-      display: flex;
-      align-items: stretch;
-      padding: 0 1.5rem;
-      background: var(--shell-surface-solid);
-      box-shadow: inset 0 -1px 0 var(--shell-border);
-    }
-
-    /* 应用端外壳直属 ContentPanel 去重嵌套 */
-    &.cloud-layout-variant-application .project-layout__content > .content-panel {
-      display: flex;
-      flex: 1 1 auto;
-      flex-direction: column;
-      padding: 0;
-      border-radius: inherit;
-      background: transparent;
-      backdrop-filter: none;
-      box-shadow:none;
-    }
-
-    &.cloud-layout-variant-application .application-layout__secondary-header + .content-panel {
-      border-top-left-radius: 0;
-      border-top-right-radius: 0;
-    }
-
     /* 移动端窄屏侧栏抽屉：丝滑滑出 + 清晰遮罩层级 */
     &.cloud-project--narrow {
       .ant-layout-sider.ant-pro-sider {
@@ -1214,10 +1186,6 @@
 
 @media (max-width: 48rem) {
   .basic-layout-page .ant-pro-basicLayout.cloud-project {
-    &.cloud-layout-variant-application .application-layout__secondary-header {
-      padding: 0 var(--space-3);
-    }
-
     .shell-sider-footer {
       display: none;
     }
@@ -1236,12 +1204,6 @@
         padding-inline: 0;
       }
     }
-  }
-}
-
-@media (max-width: 30rem) {
-  .basic-layout-page .ant-pro-basicLayout.cloud-project.cloud-layout-variant-application .application-layout__secondary-header {
-    padding: 0 0.5rem;
   }
 }
 

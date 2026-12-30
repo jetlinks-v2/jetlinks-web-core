@@ -591,7 +591,7 @@ const hostPageCode = await compileSfcToCjs('src/layout/shells/ApplicationHostPag
     '@jetlinks-web-core/store/system',
     '../runtime/applicationShell',
     '../runtime/subscribedModules',
-    './ApplicationLayoutPage.vue',
+    './ProjectLayoutPage.vue',
   ],
 })
 
@@ -621,7 +621,7 @@ test('ApplicationHostPage keeps the module title and local logo across system re
       resolveProjectDisplayName: frontTitle => String(frontTitle || '').trim(),
       formatModuleDocumentTitle: (mod, proj) => (mod && proj && mod !== proj ? `${mod} - ${proj}` : mod || proj),
     },
-    './ApplicationLayoutPage.vue': defineComponent({
+    './ProjectLayoutPage.vue': defineComponent({
       props: ['appLogo'],
       setup: props => () => h('img', { src: props.appLogo }),
     }),
@@ -665,9 +665,12 @@ test('ApplicationHostPage keeps the module title and local logo across system re
 
 // ---------- 4. Shell wiring contract checks ----------
 
-test('ApplicationLayoutPage, FireLayout, and SmartParkLayout wire AppProjectSwitcher without breaking duty/cockpit/pure boundaries', () => {
-  const appLayoutSrc = readFileSync(resolve(root, 'src/layout/shells/ApplicationLayoutPage.vue'), 'utf8')
-  assert.match(appLayoutSrc, /<RegistryComponent pageCode="layout" code="headerRight">[\s\S]*?<AppProjectSwitcher key="project-switcher" \/>/)
+test('ProjectShellHeader, ApplicationHostPage, FireLayout, and SmartParkLayout wire AppProjectSwitcher without breaking duty/cockpit/pure boundaries', () => {
+  const hostSrc = readFileSync(resolve(root, 'src/layout/shells/ApplicationHostPage.vue'), 'utf8')
+  assert.match(hostSrc, /<ProjectLayoutPage\s+v-else\s+:app-logo="moduleMeta\?\.logoUrl"\s*\/>/)
+
+  const projectHeaderSrc = readFileSync(resolve(root, 'src/layout/components/project-shell/ProjectShellHeader.vue'), 'utf8')
+  assert.match(projectHeaderSrc, /<RegistryComponent pageCode="layout" code="headerRight">[\s\S]*?<AppProjectSwitcher key="project-switcher" \/>/)
 
   const fireLayoutSrc = readFileSync(resolve(workspaceRoot, 'modules/fire-control-saas-ui/runtime/layout/FireLayout.vue'), 'utf8')
   assert.match(fireLayoutSrc, /<template v-if="!user\.isDuty" #rightContentRender>[\s\S]*?<AppProjectSwitcher \/>[\s\S]*?<RuntimeFeatures \/>/)

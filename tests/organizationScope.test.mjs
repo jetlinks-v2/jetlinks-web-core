@@ -255,8 +255,8 @@ test('account, login, application entry and menu calls opt out while ordinary qu
   assert.equal(calls.at(-1).value, '["business_application:app","org:team"]')
 })
 
-test('all three compiled shells place the organization switch immediately before language', () => {
-  for (const path of ['components/project-shell/ProjectShellHeader.vue', 'shells/BasicLayoutShell.vue', 'shells/ApplicationLayoutPage.vue']) {
+test('compiled project/application and tenant shells place the organization switch immediately before language', () => {
+  for (const path of ['components/project-shell/ProjectShellHeader.vue', 'shells/BasicLayoutShell.vue']) {
     const text = source(`layout/${path}`)
     assert.match(text, /<Org key="org" \/>\s*<Language key="Language" \/>/)
     assert.ok(text.trimEnd().split('\n').length <= 300)

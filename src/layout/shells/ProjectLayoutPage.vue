@@ -2,7 +2,7 @@
   <div
     :class="[
       'basic-layout-page',
-      'basic-layout-page--project',
+      `basic-layout-page--${layoutVariant}`,
       'project-layout-page',
       routeLayoutClassName,
       { 'basic-layout-page--header-scrolled': headerScrolled },
@@ -18,7 +18,7 @@
         :class="[
           'ant-pro-basicLayout',
           'cloud-project',
-          'cloud-layout-variant-project',
+          `cloud-layout-variant-${layoutVariant}`,
           'project-shell',
           {
             'project-shell--collapsed': state.collapsed && !narrow,
@@ -94,16 +94,21 @@ import ProjectShellHeader from '../components/project-shell/ProjectShellHeader.v
 import ProjectShellSider from '../components/project-shell/ProjectShellSider.vue'
 import { useProjectLayoutPage } from '../hooks/useProjectLayoutPage'
 import { useProjectProLayoutContext } from '../hooks/useProjectProLayoutContext'
+import { provideContentPanelShell } from '../hooks/useRouteContentPanel'
 
 defineOptions({ name: 'ProjectLayoutPage' })
 
+const props = defineProps<{ appLogo?: string }>()
+
+provideContentPanelShell(true)
+
 const {
-  mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
+  layoutVariant, mainElement, onMainScroll, routeLayoutClassName, headerScrolled, antdThemeConfig, state, narrow, brandInfo, siderNavigation,
   siderLayout, toggleCollapsed, expandSider, navigateWorkbench, navigateGroup, navigateArea,
   closeMobileSider, topbarContext, headerState, navigateTab, goBack, onClick, settingsActive,
   routeContentPanel, visibleSecondaryGrouped, effectiveSecondaryTabPosition, effectiveSecondaryItems,
   effectiveSecondarySelectedKey, handleSecondarySelect,
-} = useProjectLayoutPage()
+} = useProjectLayoutPage({ appLogo: () => props.appLogo })
 
 useProjectProLayoutContext({ back: goBack, headerHeight: 64 })
 </script>
