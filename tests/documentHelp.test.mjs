@@ -420,7 +420,7 @@ test('business help keeps the current session and tenant when reading a point', 
   const signal = new AbortController().signal
   const response = await api.getDocumentHelpContent({ code: 'overview', key: 'device' }, signal)
   assert.deepEqual(response.result, configuration)
-  assert.deepEqual(calls, [['/system/config/document-help', {}, { signal, hiddenError: true }]])
+  assert.deepEqual(calls, [['/system/config/document-help', {}, { signal, hiddenError: true, orgScope: false }]])
 })
 
 test('document management reads platform settings without project or tenant context', async () => {
@@ -431,6 +431,6 @@ test('document management reads platform settings without project or tenant cont
   const signal = new AbortController().signal
   await api.getDocumentHelpSettings(signal)
   assert.deepEqual(calls, [['/system/config/document-help', {}, {
-    signal, hiddenError: true, projectContext: false, tenantDomain: false,
+    signal, hiddenError: true, projectContext: false, tenantDomain: false, orgScope: false,
   }]])
 })
