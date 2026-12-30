@@ -32,7 +32,6 @@
         :aria-label="placeholderText"
         autocomplete="off"
         @focus="handleFocus"
-        @blur="focused = false"
         @keydown.down.prevent="moveActive(1)"
         @keydown.up.prevent="moveActive(-1)"
         @keydown.enter.prevent="handleEnter"
@@ -42,9 +41,6 @@
       >
         <template #prefix>
           <AIcon type="SearchOutlined" aria-hidden="true" />
-        </template>
-        <template v-if="variant === 'sider' && !focused && !keyword" #suffix>
-          <kbd class="menu-search__kbd" aria-hidden="true">/</kbd>
         </template>
       </a-input>
 
@@ -149,7 +145,6 @@ const emit = defineEmits<{
 
 const { t: $t } = useI18n()
 const composing = ref(false)
-const focused = ref(false)
 const inputRef = ref<{ focus?: () => void }>()
 
 const {
@@ -190,7 +185,6 @@ const setHighlightByKey = (key: string) => {
 }
 
 const handleFocus = () => {
-  focused.value = true
   if (keyword.value.trim() || (props.variant === 'sider' && recentItems.value.length > 0)) {
     open.value = true
     activeIndex.value = 0
@@ -218,14 +212,7 @@ const handleGlobalKeydown = (event: KeyboardEvent) => {
   if (props.variant !== 'sider' || event.isComposing || event.defaultPrevented) return
 
   const isCommandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
-  const isSlash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey
-  if (!isCommandK && !isSlash) return
-
-  if (isSlash) {
-    const target = event.target as HTMLElement | null
-    const tag = target?.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
-  }
+  if (!isCommandK) return
 
   event.preventDefault()
   if (props.collapsed) {
