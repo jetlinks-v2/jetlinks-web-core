@@ -117,11 +117,13 @@ watch(() => termsValue.value.column, (newValue, oldValue) => {
 
   <template #overlay>
     <div class="column-tree-dropdown">
-      <a-tree
+      <AutoTree
         v-if="props.options.length"
         :selectedKeys="getSelectedKeys"
         :treeData="options"
         :height="360"
+        :show-line="{ showLeafIcon: false }"
+        density="compact"
         :field-names="{...defaultFieldNames, key: props.column}"
         v-model:expandedKeys="expendsKeys"
         tree-default-expand-all
@@ -135,7 +137,7 @@ watch(() => termsValue.value.column, (newValue, oldValue) => {
             </span>
           </a-space>
         </template>
-      </a-tree>
+      </AutoTree>
       <CloudEmpty v-else />
     </div>
   </template>
@@ -205,12 +207,4 @@ watch(() => termsValue.value.column, (newValue, oldValue) => {
   background-color: var(--bg);
   min-width: 25rem;
 }
-.column-tree-dropdown :deep(.ant-tree) .ant-tree-node-content-wrapper {
-  border-radius: var(--r-1);
-}
-.column-tree-dropdown :deep(.ant-tree) .ant-tree-node-content-wrapper:hover {
-  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.column-tree-dropdown :deep(.ant-tree) .ant-tree-node-selected .ant-tree-node-content-wrapper {
-  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
-}</style>
+</style>

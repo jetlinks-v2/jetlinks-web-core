@@ -1,0 +1,258 @@
+/*
+ * @deprecated JetLinks 历史兼容别名层（仅供存量业务子模块零改动兼容，新代码禁止新增使用）
+ *
+ * 约定：
+ * 1. 本文件集中隔离历史 6 套变量体系（--jet-theme-*、--color-jet-*、--ant-*、--chrome-*、
+ *    --layout-* 颜色别名、冗余 --shell-* 颜色别名）及旧短名（--accent*、--ink-*、--ok/--warn/--err）。
+ * 2. 所有颜色别名必须以 var(...) / color-mix(...) 纯引用指向 tokens-core.css 核心语义层，
+ *    禁止在本文件重复硬编码任何十六进制色值。
+ */
+
+:root {
+  /* ==================== @deprecated 1. 主色色阶旧别名 ==================== */
+  --primary-color-1: var(--primary-color-soft);
+  --primary-color-2: var(--line-strong);
+
+  /* ==================== @deprecated 2. --jet-theme-* 体系 ==================== */
+  --jet-theme-primary: var(--primary-color);
+  --jet-theme-primary-hover: var(--primary-color-hover);
+  --jet-theme-primary-active: var(--primary-color-active);
+  --jet-theme-primary-soft: var(--primary-color-soft);
+  --jet-theme-primary-bg: var(--primary-color-soft);
+  --jet-theme-primary-border: var(--primary-color-2);
+  --jet-theme-color-primary-bg: var(--primary-color-soft);
+  --jet-theme-primary-1: var(--primary-color-soft);
+  --jet-theme-primary-2: var(--primary-color-2);
+  --jet-theme-primary-3: color-mix(in srgb, var(--primary-color) 20%, var(--bg));
+  --jet-theme-primary-4: color-mix(in srgb, var(--primary-color) 40%, var(--bg));
+  --jet-theme-primary-5: color-mix(in srgb, var(--primary-color) 70%, var(--bg));
+  --jet-theme-success: var(--success);
+  --jet-theme-warning: var(--warning);
+  --jet-theme-error: var(--error);
+  --jet-theme-bg-base: var(--bg);
+  --jet-theme-bg-layout: var(--canvas);
+  --jet-theme-bg-container: var(--bg);
+  --jet-theme-bg-elevated: var(--bg-subtle);
+  --jet-theme-text-title: var(--text-color);
+  --jet-theme-text: var(--text-color);
+  --jet-theme-text-secondary: var(--text-color-secondary);
+  --jet-theme-text-description: var(--text-color-secondary);
+  --jet-theme-text-disabled: var(--text-color-disabled);
+  --jet-theme-border: var(--line-strong);
+  --jet-theme-border-secondary: var(--line);
+  --jet-theme-border-color-1: var(--line);
+  --jet-theme-radius: 12px;
+  --jet-theme-radius-lg: 14px;
+  --jet-theme-radius-sm: 10px;
+  --jet-theme-button-r: 8px;
+  --jet-theme-button-r-sm: 6px;
+  --jet-theme-shadow: var(--shadow-pop);
+  --jet-theme-shadow-secondary: var(--shadow-2);
+  --jet-theme-font-family: var(--font-sans);
+  --jet-theme-stroke-width: 1px;
+  --jet-z-index-custom-drawer: var(--z-drawer);
+
+  /* ==================== @deprecated 3. --color-jet-* / --radius-jet* / --shadow-jet* 体系 ==================== */
+  --font-ali: var(--font-sans);
+  --color-jet-primary: var(--primary-color);
+  --color-jet-primary-hover: var(--primary-color-hover);
+  --color-jet-primary-active: var(--primary-color-active);
+  --color-jet-primary-soft: var(--primary-color-soft);
+  --color-jet-success: var(--success);
+  --color-jet-warning: var(--warning);
+  --color-jet-error: var(--error);
+  --color-jet-bg-base: var(--bg);
+  --color-jet-bg-layout: var(--canvas);
+  --color-jet-bg-container: var(--bg);
+  --color-jet-bg-elevated: var(--bg);
+  --color-jet-text-title: var(--text-color);
+  --color-jet-text: var(--text-color);
+  --color-jet-text-secondary: var(--text-color-secondary);
+  --color-jet-text-description: var(--text-color-secondary);
+  --color-jet-text-disabled: var(--text-color-disabled);
+  --color-jet-border: var(--line-strong);
+  --color-jet-border-secondary: var(--line);
+  --color-jet-gray-0: var(--bg);
+  --color-jet-gray-50: var(--bg-subtle);
+  --color-jet-gray-200: var(--bg-hover);
+  --color-jet-gray-300: var(--line-strong);
+  --color-jet-gray-400: var(--text-color-disabled);
+  --color-jet-gray-500: var(--text-color-muted);
+  --color-jet-gray-600: var(--text-color-secondary);
+  --color-jet-gray-900: var(--text-color);
+  --radius-jet: var(--jet-theme-radius);
+  --radius-jet-lg: var(--jet-theme-radius-lg);
+  --radius-jet-sm: var(--jet-theme-radius-sm);
+  --shadow-jet: var(--shadow-pop);
+  --shadow-jet-secondary: var(--shadow-2);
+
+  /* ==================== @deprecated 4. --ant-* 体系 ==================== */
+  --ant-primary-color: var(--primary-color);
+  --ant-primary-color-hover: var(--primary-color-hover);
+  --ant-primary-color-active: var(--primary-color-active);
+  --ant-primary-1: var(--primary-color-soft);
+  --ant-primary-5: var(--primary-color-hover);
+  --ant-color-primary: var(--primary-color);
+  --ant-color-primary-hover: var(--primary-color-hover);
+  --ant-color-primary-active: var(--primary-color-active);
+  --ant-color-primary-bg: var(--primary-color-soft);
+  --ant-color-primary-border: var(--primary-color-2);
+  --ant-color-link: var(--color-link);
+  --ant-color-link-hover: var(--color-link-hover);
+  --ant-color-link-active: var(--color-link-active);
+
+  /* ==================== @deprecated 5. --chrome-* 体系 ==================== */
+  --chrome-header-height: var(--app-header-height);
+  --chrome-bg: var(--bg);
+  --chrome-elev: var(--bg-elev);
+  --chrome-sunken: var(--canvas);
+  --chrome-hover: var(--bg-hover);
+  --chrome-line: var(--line);
+  --chrome-line-strong: var(--line-strong);
+  --chrome-ink-1: var(--text-color);
+  --chrome-ink-2: var(--text-color-secondary);
+  --chrome-ink-3: var(--text-color-muted);
+  --chrome-ink-4: var(--text-color-placeholder);
+  --chrome-active-bg: transparent;
+  --chrome-active-ink: var(--primary-color);
+  --chrome-active-line: var(--primary-color);
+  --chrome-nav-font-size: var(--fs-14);
+  --chrome-nav-font-weight: 400;
+  --chrome-active-font-weight: 600;
+  --chrome-brand-font-weight: 600;
+  --chrome-label-font-weight: 600;
+  --chrome-control-radius: var(--r-2);
+  --chrome-popover-radius: var(--r-3);
+  --chrome-focus-ring: var(--ring-focus);
+
+  /* ==================== @deprecated 6. --layout-* 颜色别名 ==================== */
+  --layout-workspace-bg: var(--canvas);
+  --layout-menu-bg: var(--bg-subtle);
+  --layout-menu-item-color: var(--text-color);
+  --layout-menu-item-muted-color: var(--text-color-secondary);
+  --layout-menu-item-disabled-color: var(--text-color-disabled);
+  --layout-menu-item-hover-bg: var(--bg-hover);
+  --layout-menu-item-active-bg: var(--bg-selected);
+  --layout-menu-item-active-border: transparent;
+  --layout-menu-item-active-color: var(--text-color);
+  --layout-menu-item-active-line: var(--text-color);
+  --layout-menu-search-bg: var(--bg);
+  --layout-menu-search-border: var(--line);
+  --layout-project-menu-bg: var(--bg-subtle);
+
+  /* ==================== @deprecated 7. 冗余 --shell-* 颜色别名 ==================== */
+  --shell-canvas: var(--canvas);
+  --shell-surface-solid: var(--bg);
+  --shell-surface-subtle: var(--bg-subtle);
+  --shell-surface-hover: var(--bg-hover);
+  --shell-control-bg: var(--bg-control);
+  --shell-control-border: var(--line-strong);
+  --shell-border: var(--line);
+  --shell-ink-1: var(--text-color);
+  --shell-ink-brand: var(--text-color);
+  --shell-ink-2: var(--text-color-secondary);
+  --shell-ink-muted: var(--text-color-muted);
+  --shell-ink-placeholder: var(--text-color-placeholder);
+  --shell-btn-primary-bg: var(--primary-color);
+  --shell-btn-primary-hover: var(--primary-color-hover);
+  --shell-btn-primary-active: var(--primary-color-active);
+  --shell-btn-primary-ink: var(--primary-color-ink);
+  --shell-btn-default-ink: var(--text-color);
+  --shell-btn-icon-ink: var(--text-color-secondary);
+  --shell-btn-danger-bg: var(--error-bg);
+  --shell-btn-danger-ink: var(--error);
+  --shell-btn-disabled-bg: var(--bg-control);
+  --shell-btn-disabled-ink: var(--text-color-disabled);
+  --shell-input-bg: var(--bg-control);
+  --shell-input-hover-bg: var(--shell-control-hover);
+  --shell-input-focus-bg: var(--bg);
+  --shell-input-focus-border: var(--primary-color);
+  --shell-active-bg: var(--primary-color);
+  --shell-active-ink: var(--primary-color-ink);
+  --shell-sider-active-bg: var(--bg-selected);
+  --shell-sider-active-ink: var(--text-color);
+  --shell-tab-indicator: var(--text-color);
+  --shell-accent-sky-bg: var(--color-link-soft);
+  --shell-accent-sky-ink: var(--color-link);
+  --shell-accent-sky-ink-hover: var(--color-link-hover);
+  --shell-status-success-bg: var(--success-bg);
+  --shell-status-success-ink: var(--success);
+  --shell-status-warning-bg: var(--warning-bg);
+  --shell-status-warning-ink: var(--warning);
+  --shell-status-error-bg: var(--error-bg);
+  --shell-status-error-ink: var(--error);
+  --shell-status-disabled-bg: var(--bg-control);
+  --shell-status-disabled-ink: var(--text-color-secondary);
+  --shell-status-info-bg: var(--info-bg);
+  --shell-status-info-ink: var(--info);
+  --shell-status-info-text: var(--color-link-hover);
+  --shell-tree-selected-bg: var(--bg-selected);
+  --shell-table-head-ink: var(--text-color-muted);
+  --shell-table-row-selected: var(--color-link-soft);
+
+  /* ==================== @deprecated 8. 旧短名与辅助色板别名 ==================== */
+  --bg-elev: var(--bg);
+  --bg-sunken: var(--canvas);
+  --bg-2: var(--bg-subtle);
+  --line-2: var(--canvas);
+  --ink-1: var(--text-color);
+  --ink-2: var(--text-color-secondary);
+  --ink-3: var(--text-color-muted);
+  --ink-4: var(--text-color-placeholder);
+  --ink-5: var(--text-color-disabled);
+  --accent: var(--primary-color);
+  --accent-ink: var(--primary-color-ink);
+  --accent-soft: var(--primary-color-soft);
+  --accent-blue: var(--color-link);
+  --accent-cyan: color-mix(in srgb, var(--color-link) 68%, var(--bg));
+  --accent-pink: color-mix(in srgb, var(--error) 60%, var(--bg));
+  --accent-magenta: var(--error);
+  --danger: var(--error);
+  --danger-bg: var(--error-bg);
+  --ok: var(--success);
+  --ok-bg: var(--success-bg);
+  --ok-line: var(--success-border);
+  --warn: var(--warning);
+  --warn-bg: var(--warning-bg);
+  --warn-line: var(--warning-border);
+  --err: var(--error);
+  --err-bg: var(--error-bg);
+  --err-line: var(--error-border);
+  --info-line: var(--info-border);
+  --brand-mark-bg: var(--primary-color);
+  --brand-mark-ink: var(--primary-color-ink);
+  --brand-50: var(--primary-color-soft);
+  --brand-100: var(--primary-color-2);
+  --brand-200: var(--jet-theme-primary-3);
+  --brand-300: var(--jet-theme-primary-4);
+  --brand-400: var(--jet-theme-primary-5);
+  --brand-500: var(--primary-color);
+  --brand-600: var(--primary-color-active);
+  --brand-700: var(--primary-color-active);
+  --brand-800: var(--primary-color-active);
+  --brand-900: var(--text-color);
+  --ambient-hero: var(--bg);
+  --ambient-cool: var(--bg-subtle);
+  --ambient-warm: linear-gradient(135deg, var(--bg-subtle), var(--canvas));
+  --ind-general: var(--text-color-secondary);
+  --ind-general-banner: var(--canvas);
+  --ind-general-mark: var(--canvas);
+  --macaron-orange-bg: var(--warning-bg);
+  --macaron-orange-text: var(--warning);
+  --macaron-orange-avatar: var(--warning-border);
+  --macaron-blue-bg: var(--info-bg);
+  --macaron-blue-text: var(--color-link-hover);
+  --macaron-blue-avatar: var(--info-border);
+  --macaron-green-bg: var(--success-bg);
+  --macaron-green-text: var(--success);
+  --macaron-green-avatar: var(--success-border);
+  --macaron-purple-bg: var(--shell-accent-lavender-bg);
+  --macaron-purple-text: var(--shell-ai-ink);
+  --macaron-purple-avatar: color-mix(in srgb, var(--shell-ai-ink) 32%, var(--bg));
+  --macaron-pink-bg: var(--error-bg);
+  --macaron-pink-text: var(--error);
+  --macaron-pink-avatar: var(--error-border);
+  --macaron-yellow-bg: var(--warning-bg);
+  --macaron-yellow-text: var(--warning);
+  --macaron-yellow-avatar: var(--warning-border);
+}

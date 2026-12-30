@@ -1,9 +1,21 @@
 import theme from '@theme-config'
+import { LIGHT_THEME_PALETTE } from './theme-config/palette'
 
 export const THEME_COLOR_KEY = 'jetlinks-theme-color'
-export const DEFAULT_THEME_COLOR = '#161C24'
+export const DEFAULT_THEME_COLOR = LIGHT_THEME_PALETTE.primary.base
 
 const hexColorReg = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
+
+export const PRIMARY_RUNTIME_CSS_VAR_NAMES = [
+  '--primary-color',
+  '--primary-color-hover',
+  '--primary-color-active',
+  '--primary-color-soft',
+  '--primary-color-2',
+  '--color-link',
+  '--color-link-hover',
+  '--color-link-active',
+] as const
 
 export interface ThemeColorStateOptions {
   hover?: string
@@ -69,46 +81,47 @@ export const getInitialThemeColor = () => {
   return getDefaultThemeColor()
 }
 
+/** 清理运行时写入 <html> 行内的自定义主色覆盖，恢复由 CSS 样式表驱动。 */
+export const clearThemeColorOverrides = () => {
+  if (typeof document === 'undefined') return
+  const rootStyle = document.documentElement.style
+  for (const name of PRIMARY_RUNTIME_CSS_VAR_NAMES) {
+    rootStyle.removeProperty?.(name)
+  }
+}
+
+/**
+ * 仅向 :root 行内写入最小核心主色（及显式指定的链接色）变量集；
+ * --jet-theme-primary*、--ant-*、--accent 等兼容别名由 src/styles/tokens-compat.css 在 :root 自动联动。
+ */
 export const applyThemeColor = (color?: string, stateColors: ThemeColorStateOptions = {}) => {
   const themeColor = normalizeThemeColor(color) || getDefaultThemeColor()
   const themeColorHover = normalizeThemeColor(stateColors.hover) || mixColor(themeColor, '#FFFFFF', 0.18)
   const themeColorActive = normalizeThemeColor(stateColors.active) || mixColor(themeColor, '#000000', 0.12)
-  const themeColorSoft = normalizeThemeColor(stateColors.soft) || mixColor(themeColor, '#FFFFFF', 0.92)
-  const themeColorScale1 = normalizeThemeColor(stateColors.scale1) || themeColorSoft
+  const themeColorSoft = normalizeThemeColor(stateColors.scale1)
+    || normalizeThemeColor(stateColors.soft)
+    || mixColor(themeColor, '#FFFFFF', 0.92)
   const themeColorScale2 = normalizeThemeColor(stateColors.scale2) || mixColor(themeColor, '#FFFFFF', 0.72)
-  const themeLinkColor = normalizeThemeColor(stateColors.link) || themeColor
-  const themeLinkColorHover = normalizeThemeColor(stateColors.linkHover) || themeColorHover
-  const themeLinkColorActive = normalizeThemeColor(stateColors.linkActive) || themeColorActive
+  const themeLinkColor = normalizeThemeColor(stateColors.link)
+  const themeLinkColorHover = normalizeThemeColor(stateColors.linkHover)
+  const themeLinkColorActive = normalizeThemeColor(stateColors.linkActive)
 
   if (typeof document !== 'undefined') {
     const rootStyle = document.documentElement.style
     rootStyle.setProperty('--primary-color', themeColor)
-    rootStyle.setProperty('--primary-color-1', themeColorScale1)
-    rootStyle.setProperty('--primary-color-2', themeColorScale2)
     rootStyle.setProperty('--primary-color-hover', themeColorHover)
     rootStyle.setProperty('--primary-color-active', themeColorActive)
-    rootStyle.setProperty('--jet-theme-primary', themeColor)
-    rootStyle.setProperty('--jet-theme-primary-1', themeColorScale1)
-    rootStyle.setProperty('--jet-theme-primary-2', themeColorScale2)
-    rootStyle.setProperty('--jet-theme-primary-hover', themeColorHover)
-    rootStyle.setProperty('--jet-theme-primary-active', themeColorActive)
-    rootStyle.setProperty('--jet-theme-primary-soft', themeColorScale1)
-    rootStyle.setProperty('--jet-theme-primary-bg', themeColorScale1)
-    rootStyle.setProperty('--jet-theme-primary-border', themeColorScale2)
-    rootStyle.setProperty('--jet-theme-color-primary-bg', themeColorScale1)
-    rootStyle.setProperty('--ant-primary-color', themeColor)
-    rootStyle.setProperty('--ant-primary-color-hover', themeColorHover)
-    rootStyle.setProperty('--ant-primary-color-active', themeColorActive)
-    rootStyle.setProperty('--ant-primary-1', themeColorScale1)
-    rootStyle.setProperty('--ant-primary-5', themeColorHover)
-    rootStyle.setProperty('--ant-color-primary', themeColor)
-    rootStyle.setProperty('--ant-color-primary-hover', themeColorHover)
-    rootStyle.setProperty('--ant-color-primary-active', themeColorActive)
-    rootStyle.setProperty('--ant-color-primary-bg', themeColorScale1)
-    rootStyle.setProperty('--ant-color-primary-border', themeColorScale2)
-    rootStyle.setProperty('--ant-color-link', themeLinkColor)
-    rootStyle.setProperty('--ant-color-link-hover', themeLinkColorHover)
-    rootStyle.setProperty('--ant-color-link-active', themeLinkColorActive)
+    rootStyle.setProperty('--primary-color-soft', themeColorSoft)
+    rootStyle.setProperty('--primary-color-2', themeColorScale2)
+    if (themeLinkColor) {
+      rootStyle.setProperty('--color-link', themeLinkColor)
+    }
+    if (themeLinkColorHover) {
+      rootStyle.setProperty('--color-link-hover', themeLinkColorHover)
+    }
+    if (themeLinkColorActive) {
+      rootStyle.setProperty('--color-link-active', themeLinkColorActive)
+    }
   }
 
   return themeColor

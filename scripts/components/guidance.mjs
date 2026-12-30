@@ -21,6 +21,7 @@ DragModal|显示可拖动、可调尺寸的窗口|普通确认用 JlConfirmDialo
 EditTable|用行键跟踪可编辑表格及校验|只读分页用 ProTable，多区段表单用 FormRenderer
 EditTableFormItem|在 EditTable 中定位并校验单元格|独立表单用 a-form-item
 Ellipsis|按行截断长文本并提供完整提示|必须全部可读的正文用普通排版，宽度自适应字号用 AutoFitText
+EntityNameLink|用于表格首列与卡片可下钻主名称，悬停保持正文墨色不变并沿文案真实宽度自左向右展开下划线|普通蓝色操作或重试链接用 a-button type="link"，纯静态截断文本用 Ellipsis
 Empty|渲染组件级空数据占位|带新增或搜索文案的列表用 CloudEmpty
 Markdown|按 source 和 markdown-it 插件处理历史正文|新正文优先 MarkdownPreview|兼容|html 和自定义插件需调用方保证内容可信
 PageContainer|在 ProLayout 路由上下文内组织标题、面包屑和内容|新页标题用 PageHeader，勿与宿主标题重复

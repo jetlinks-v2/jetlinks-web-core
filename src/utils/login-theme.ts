@@ -1,4 +1,5 @@
 import type { ThemeConfig } from 'ant-design-vue/es/config-provider/context'
+import { CORE_SEMANTIC_CSS_VARS_LIGHT, LIGHT_THEME_PALETTE } from './theme-config/palette'
 import {
   DEFAULT_THEME_STYLE,
   getThemeStylePrimaryColor,
@@ -85,48 +86,54 @@ export const buildFixedLoginAntdTheme = (algorithm: ThemeConfig['algorithm']): T
   }
 }
 
+const p = LIGHT_THEME_PALETTE
+
 const FIXED_LOGIN_PREVIEW_SHELL_VARS: Record<string, string> = {
-  '--shell-canvas': '#f3f6f9',
-  '--shell-surface': 'rgb(255 255 255 / 0.94)',
-  '--shell-surface-solid': '#ffffff',
-  '--shell-surface-subtle': '#f7f9fb',
-  '--shell-control-bg': '#eff3f7',
-  '--shell-control-hover': '#e3e9f0',
-  '--shell-control-border': '#dde4ec',
-  '--shell-divider': '#e9eef3',
-  '--shell-btn-primary-bg': '#161c24',
-  '--shell-btn-primary-hover': '#242e3b',
-  '--shell-btn-primary-active': '#0e1319',
-  '--shell-btn-primary-ink': '#ffffff',
-  '--shell-ink-1': '#161c24',
-  '--shell-ink-brand': '#161c24',
-  '--shell-ink-2': '#4a5568',
-  '--shell-ink-tertiary': '#596574',
-  '--shell-ink-muted': '#7c8b9e',
-  '--shell-ink-placeholder': '#9aa7b8',
-  '--shadow-shell-menu': '0 10px 30px rgb(22 28 36 / 0.14)',
-  '--shadow-shell-tab-active': '0 0.125rem 0.4375rem rgb(22 28 36 / 0.1)',
+  '--shell-canvas': p.surface.canvas,
+  '--shell-surface': p.surface.translucent,
+  '--shell-surface-solid': p.surface.bg,
+  '--shell-surface-subtle': p.surface.bgSubtle,
+  '--shell-control-bg': p.surface.bgControl,
+  '--shell-control-hover': p.surface.bgControlHover,
+  '--shell-control-border': p.border.control,
+  '--shell-divider': p.border.divider,
+  '--shell-btn-primary-bg': p.primary.base,
+  '--shell-btn-primary-hover': p.primary.hover,
+  '--shell-btn-primary-active': p.primary.active,
+  '--shell-btn-primary-ink': p.primary.ink,
+  '--shell-ink-1': p.text.primary,
+  '--shell-ink-brand': p.text.primary,
+  '--shell-ink-2': p.text.secondary,
+  '--shell-ink-tertiary': p.text.tertiary,
+  '--shell-ink-muted': p.text.muted,
+  '--shell-ink-placeholder': p.text.placeholder,
+  '--shadow-shell-menu': p.shadow.menu,
+  '--shadow-shell-tab-active': p.shadow.tabActive,
 }
 
 /**
- * 为应用内登录外观预览提供与真实登录页一致的默认 CSS 变量，隔绝暗黑/AI 等外层主题变量渗透。
+ * 为应用内登录外观预览提供与真实登录页一致的默认 CSS 变量，隔绝暗黑等外层主题变量渗透。
+ * 由于预览容器位于 :root 后代节点，需同时覆写核心语义变量与直属兼容别名。
  */
 export const getFixedLoginPreviewCssVars = (): Record<string, string> => {
   const fixed = getFixedLoginTheme()
   const stateColors = getThemeStylePrimaryStateColors(fixed.style, fixed.color)
   const primary = stateColors.colorPrimary || fixed.color
-  const primaryHover = stateColors.colorPrimaryHover || primary
-  const primaryActive = stateColors.colorPrimaryActive || primary
-  const primarySoft = fixed.token.cssVars?.['--primary-color-1'] || '#EEF2F6'
-  const primaryScale2 = fixed.token.cssVars?.['--primary-color-2'] || '#DCE3EC'
+  const primaryHover = stateColors.colorPrimaryHover || p.primary.hover
+  const primaryActive = stateColors.colorPrimaryActive || p.primary.active
+  const primarySoft = fixed.token.cssVars?.['--primary-color-soft'] || p.primary.soft
+  const primaryScale2 = p.primary.border
+  const link = stateColors.colorLink || p.link.base
 
   return {
+    ...(CORE_SEMANTIC_CSS_VARS_LIGHT as Record<string, string>),
     ...FIXED_LOGIN_PREVIEW_SHELL_VARS,
     '--primary-color': primary,
     '--primary-color-1': primarySoft,
     '--primary-color-2': primaryScale2,
     '--primary-color-hover': primaryHover,
     '--primary-color-active': primaryActive,
+    '--primary-color-soft': primarySoft,
     '--jet-theme-primary': primary,
     '--jet-theme-primary-1': primarySoft,
     '--jet-theme-primary-2': primaryScale2,
@@ -135,6 +142,6 @@ export const getFixedLoginPreviewCssVars = (): Record<string, string> => {
     '--jet-theme-primary-soft': primarySoft,
     '--ant-primary-color': primary,
     '--ant-color-primary': primary,
-    '--ant-color-link': stateColors.colorLink || primary,
+    '--ant-color-link': link,
   }
 }

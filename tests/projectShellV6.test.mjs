@@ -361,48 +361,83 @@ test('project shell WQ1 porcelain theme tokens apply in light mode and yield in 
 
   const lightTheme = buildProjectShellAntdTheme(false)
   assert.ok(lightTheme)
-  assert.equal(lightTheme.token.colorPrimary, '#0274B3')
-  assert.equal(lightTheme.token.colorLink, '#0274B3')
-  assert.equal(lightTheme.token.colorBgLayout, '#F3F6F9')
+  assert.equal(lightTheme.token.colorPrimary, '#111113')
+  assert.equal(lightTheme.token.colorPrimaryHover, '#27272A')
+  assert.equal(lightTheme.token.colorPrimaryActive, '#09090B')
+  assert.equal(lightTheme.token.colorPrimaryBg, '#F2F2F2')
+  assert.equal(lightTheme.token.colorLink, '#2563EB')
+  assert.equal(lightTheme.token.colorInfo, '#2563EB')
+  assert.equal(lightTheme.token.colorInfoBg, '#EFF6FF')
+  assert.equal(lightTheme.token.colorBgLayout, '#F7F7F7')
   assert.equal(lightTheme.token.colorBgContainer, '#FFFFFF')
-  assert.equal(lightTheme.token.colorText, '#161C24')
-  assert.equal(lightTheme.token.colorTextSecondary, '#4A5568')
-  assert.equal(lightTheme.token.colorTextTertiary, '#7C8B9E')
-  assert.equal(lightTheme.token.colorSuccess, '#007A37')
-  assert.equal(lightTheme.token.colorWarning, '#B25900')
-  assert.equal(lightTheme.token.colorError, '#C62533')
-  assert.equal(lightTheme.token.colorPrimaryBg, '#EDF8FE')
-  assert.equal(lightTheme.token.colorBorder, '#DDE4EC')
+  assert.equal(lightTheme.token.colorText, '#0D0D0D')
+  assert.equal(lightTheme.token.colorTextSecondary, '#5D5D5D')
+  assert.equal(lightTheme.token.colorTextTertiary, '#8F8F8F')
+  assert.equal(lightTheme.token.colorSuccess, '#067647')
+  assert.equal(lightTheme.token.colorWarning, '#B54708')
+  assert.equal(lightTheme.token.colorError, '#B91C1C')
+  assert.equal(lightTheme.token.colorBorder, '#E2E2E2')
+  assert.equal(lightTheme.token.controlItemBgActive, '#EBEBEB')
   const containers = {
-    colorWarningBg: '#FFF7E8', colorWarningBorder: '#FFE4BA',
-    colorSuccessBg: '#E7FBF0', colorSuccessBorder: '#AFF0B5',
-    colorErrorBg: '#FFECEE', colorErrorBorder: '#FDCDC5',
+    colorWarningBg: '#FFF7ED', colorWarningBorder: '#FEDF89',
+    colorSuccessBg: '#ECFDF3', colorSuccessBorder: '#A6F4C5',
+    colorErrorBg: '#FEF2F2', colorErrorBorder: '#FECACA',
+    colorInfoBg: '#EFF6FF', colorInfoBorder: '#BFDBFE',
   }
   for (const [name, color] of Object.entries(containers)) assert.equal(lightTheme.token[name], color)
-  assert.equal(lightTheme.token.colorWarningBgHover, '#FFEFD4')
-  assert.equal(lightTheme.token.colorWarningBorderHover, '#FFCF8B')
-  assert.equal(lightTheme.token.colorWarningText, '#B25900')
+  assert.equal(lightTheme.token.colorWarningBgHover, '#FFEDD5')
+  assert.equal(lightTheme.token.colorWarningBorderHover, '#FDBA74')
+  assert.equal(lightTheme.token.colorWarningText, '#B54708')
   assert.deepEqual(lightTheme.components.Alert, {
-    ...containers, colorWarning: '#FF7D00', colorSuccess: '#00B42A', colorError: '#F53F3F',
+    ...containers, colorWarning: '#F79009', colorSuccess: '#12B76A', colorError: '#EF4444', colorInfo: '#2563EB',
   })
   assert.deepEqual(lightTheme.components.Button, {
+    colorPrimary: '#111113', colorPrimaryHover: '#27272A', colorPrimaryActive: '#09090B',
+    colorLink: '#2563EB', colorLinkHover: '#1D4ED8', colorLinkActive: '#1E40AF',
     borderRadius: 999, borderRadiusSM: 999, borderRadiusLG: 999,
   })
   assert.deepEqual(lightTheme.components.Table, {
-    headerBg: 'transparent', headerColor: '#7C8B9E', headerSplitColor: 'transparent',
-    rowHoverBg: '#F7FAFD', rowSelectedBg: '#F2FAFF', rowSelectedHoverBg: '#E6F5FE',
-    borderColor: '#EEF2F6', footerBg: '#FFFFFF', colorFillAlter: '#F7FAFD',
-    controlItemBgActive: '#F2FAFF', controlItemBgActiveHover: '#E6F5FE', colorBorderSecondary: '#EEF2F6',
+    colorBgContainer: '#FFFFFF', colorFillAlter: '#FAFAFA',
+    controlItemBgActive: '#EFF6FF', controlItemBgActiveHover: '#DBEAFE',
+    colorBorderSecondary: '#ECECEC', colorTextHeading: '#8F8F8F',
   })
   assert.deepEqual(lightTheme.components.Tree, {
-    nodeSelectedBg: '#E6ECF2', nodeHoverBg: '#F3F6F9',
-    directoryNodeSelectedBg: '#E6ECF2', directoryNodeSelectedColor: '#161C24',
-    controlItemBgActive: '#E6ECF2', controlItemBgHover: '#F3F6F9',
+    controlItemBgActive: '#EBEBEB', controlItemBgHover: '#F7F7F7',
+    colorPrimary: '#2563EB', colorPrimaryHover: '#1D4ED8',
   })
-  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#161C24')
-  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#161C24')
-  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#242E3B')
-  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#0E1319')
+  assert.deepEqual(lightTheme.components.Tabs, {
+    colorPrimary: '#0D0D0D', colorPrimaryHover: '#27272A', colorPrimaryActive: '#09090B',
+    colorTextHeading: '#0D0D0D', colorTextDescription: '#5D5D5D',
+  })
+  assert.deepEqual(lightTheme.components.Radio, {
+    colorPrimary: '#111113', colorPrimaryHover: '#27272A', colorPrimaryActive: '#09090B',
+    colorTextLightSolid: '#FFFFFF', colorBgContainer: '#FFFFFF',
+  })
+  assert.deepEqual(lightTheme.components.Segmented, {
+    colorBgLayout: '#F2F2F2', colorBgElevated: '#FFFFFF',
+    colorTextLabel: '#5D5D5D', colorText: '#0D0D0D',
+  })
+  assert.deepEqual(lightTheme.components.Checkbox, {
+    colorPrimary: '#2563EB', colorPrimaryHover: '#1D4ED8',
+  })
+  assert.deepEqual(lightTheme.components.Switch, {
+    colorPrimary: '#111113', colorPrimaryHover: '#27272A',
+  })
+  assert.deepEqual(lightTheme.components.Menu, {
+    colorItemText: '#0D0D0D', colorItemTextHover: '#0D0D0D', colorItemTextSelected: '#0D0D0D',
+    colorItemTextHoverHorizontal: '#0D0D0D', colorItemTextSelectedHorizontal: '#0D0D0D',
+    colorItemTextDisabled: '#C4C4C4', colorItemBgSelected: '#EBEBEB', colorItemBgHover: '#EFEFEF',
+  })
+  assert.deepEqual(lightTheme.components.Pagination, {
+    colorPrimary: '#111113', colorPrimaryHover: '#27272A',
+  })
+  assert.equal(PROJECT_WQ1_PALETTE.primary, '#111113')
+  assert.equal(PROJECT_WQ1_PALETTE.link, '#2563EB')
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveBg, '#EBEBEB')
+  assert.equal(PROJECT_WQ1_PALETTE.navActiveInk, '#0D0D0D')
+  assert.equal(PROJECT_WQ1_PALETTE.actionBg, '#111113')
+  assert.equal(PROJECT_WQ1_PALETTE.actionHover, '#27272A')
+  assert.equal(PROJECT_WQ1_PALETTE.actionActive, '#09090B')
   assert.equal(PROJECT_WQ1_PALETTE.actionInk, '#FFFFFF')
 
   assert.equal(buildProjectShellAntdTheme(true), undefined)
@@ -480,8 +515,23 @@ test('floating headers keep the active organization colors on hover in every the
   assert.equal(findRule(button + ':hover'), undefined)
 })
 
-test('status pill text and active organization icon meet AA on default, project and dark surfaces', () => {
-  const css = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+test('status pill text and active organization icon meet AA on light and dark surfaces across layered token sheets', () => {
+  const coreCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
+  const layoutCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+  const compatCss = readFileSync(resolve(src, 'styles/tokens-compat.css'), 'utf8')
+  const parseBlock = (css, selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`))
+    return match ? Object.fromEntries([...match[1].matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])) : {}
+  }
+  const resolveHex = (tokens, name, seen = new Set()) => {
+    if (seen.has(name)) throw new Error(`Circular var: ${name}`)
+    seen.add(name)
+    const raw = tokens[name]
+    assert.ok(raw, `Missing token ${name}`)
+    const ref = raw.match(/^var\((--[a-zA-Z0-9_-]+)\)$/)
+    return ref ? resolveHex(tokens, ref[1], seen) : raw
+  }
   function luminance(hex) {
     assert.match(hex, /^#[0-9a-f]{6}$/i)
     const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
@@ -490,19 +540,36 @@ test('status pill text and active organization icon meet AA on default, project 
     })
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
-  for (const selector of [':root', ':root[data-project-shell-theme="wq1"]:not([data-theme-style="dark"])', ':root[data-theme-style="dark"]']) {
-    const block = css.split(selector + ' {')[1].split('}')[0]
-    const activeInk = luminance(block.match(/--shell-active-ink: ([^;]+);/)[1])
-    const activeBg = luminance(block.match(/--shell-active-bg: ([^;]+);/)[1])
-    const activeRatio = (Math.max(activeInk, activeBg) + 0.05) / (Math.min(activeInk, activeBg) + 0.05)
-    assert.ok(activeRatio >= 4.5, selector + ' organization switch contrast ' + activeRatio)
-    const tokens = Object.fromEntries([...block.matchAll(/--shell-status-([\w-]+): ([^;]+);/g)].map(([, key, value]) => [key, value]))
+  const contrast = (fg, bg) => {
+    const l1 = luminance(fg), l2 = luminance(bg)
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+  }
+
+  const lightTokens = { ...parseBlock(coreCss, ':root'), ...parseBlock(layoutCss, ':root'), ...parseBlock(compatCss, ':root') }
+  const darkTokens = {
+    ...lightTokens,
+    ...parseBlock(coreCss, ':root[data-theme-style="dark"]'),
+    ...parseBlock(layoutCss, ':root[data-theme-style="dark"]'),
+  }
+
+  for (const [mode, tokens] of [['light', lightTokens], ['dark', darkTokens]]) {
+    const pairs = [
+      ['organization switch', '--shell-active-ink', '--shell-active-bg'],
+      ['primary button', '--shell-btn-primary-ink', '--shell-btn-primary-bg'],
+      ['sider active', '--shell-sider-active-ink', '--shell-sider-active-bg'],
+      ['primary text on bg', '--text-color', '--bg'],
+      ['secondary text on bg', '--text-color-secondary', '--bg'],
+      ['link on bg', '--color-link', '--bg'],
+    ]
+    for (const [label, fgVar, bgVar] of pairs) {
+      const ratio = contrast(resolveHex(tokens, fgVar), resolveHex(tokens, bgVar))
+      assert.ok(ratio >= 4.5, `${mode} ${label} contrast ${ratio}`)
+    }
     for (const tone of ['success', 'warning', 'error', 'disabled', 'info']) {
-      const text = tone === 'info' ? tokens['info-text'] : tokens[tone + '-ink']
-      const fg = luminance(text === 'var(--shell-status-info-ink)' ? tokens['info-ink'] : text)
-      const bg = luminance(tokens[tone + '-bg'])
-      const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
-      assert.ok(ratio >= 4.5, selector + ' ' + tone + ' contrast ' + ratio)
+      const fgVar = tone === 'info' ? '--shell-status-info-text' : `--shell-status-${tone}-ink`
+      const bgVar = `--shell-status-${tone}-bg`
+      const ratio = contrast(resolveHex(tokens, fgVar), resolveHex(tokens, bgVar))
+      assert.ok(ratio >= 4.5, `${mode} ${tone} status pill contrast ${ratio}`)
     }
   }
 })

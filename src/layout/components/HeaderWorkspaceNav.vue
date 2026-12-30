@@ -90,7 +90,7 @@ const navigate = (path: string) => {
   z-index: 0;
   pointer-events: none;
   border-radius: var(--shell-radius-nav-item, 999px);
-  background: var(--shell-active-bg, #161c24);
+  background: var(--shell-active-bg, #111113);
   box-shadow: var(--shadow-shell-active, 0 2px 8px rgb(22 28 36 / 0.24));
   will-change: transform, width;
 
@@ -135,7 +135,7 @@ const navigate = (path: string) => {
   }
 
   &.is-active {
-    background: var(--shell-active-bg, #161c24);
+    background: var(--shell-active-bg, #111113);
     color: var(--shell-active-ink, #ffffff);
     font-weight: 600;
     box-shadow: var(--shadow-shell-active, 0 2px 8px rgb(22 28 36 / 0.24));
@@ -147,7 +147,7 @@ const navigate = (path: string) => {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--shell-input-focus-border, #0284c7);
+    outline: 2px solid var(--shell-input-focus-border, #111113);
     outline-offset: 1px;
   }
 }

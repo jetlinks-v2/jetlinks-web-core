@@ -31,7 +31,7 @@
 | 图文选择 | [CardSelect](base/CardSelect/API.md) | [IconCardSelect](CardSelect/API.md#ui-iconcardselect)、SelectableListCard | 通用卡片用 itemRender，需图标、副标题、方向与可清空用网格。受控单行用 SelectableListCard | 认定两个卡片的 select 参数相同 |
 | 按钮与复选 | `a-segmented`、CheckButton、GuardedCheckButton | SwitchGroup、ChipGroup、a-checkbox-group | 带「全部」项的列表状态分段优先 `a-segmented`（继承项目壳胶囊视觉）；可取消单选、异步拦截、计数切换、多选分别处理。CheckboxGroup 限默认含 view 的授权表单 | 把全局 CheckButton 当成具名 CheckButton |
 | 状态与枚举 | [StatusTag](StatusTag/API.md) | BadgeStatus、StatusPill | status 传展示语义，徽点按 statusNames 映射，固定发布生命周期才用 StatusPill。后端枚举展示 text，比较和提交 value | 直接渲染枚举对象，按翻译文案判色 |
-| 元信息和文本 | MetaChip、Ellipsis | AppTag、SelectionSummary、AutoFitText | 单属性、应用名、名称溢出计数和字号缩放分别有独立约束 | 为一个静态标签新增业务状态枚举 |
+| 元信息和文本 | [EntityNameLink](base/EntityNameLink/API.md)、MetaChip、Ellipsis | AppTag、SelectionSummary、AutoFitText | 表格/卡片可下钻主名称用 EntityNameLink（悬停字色不变、底部左起等宽下划线）；单属性、截断文本、应用名、溢出计数和字号缩放分别使用对应组件 | 为静态标签新增业务状态枚举，或手写列表主名称悬停变蓝样式 |
 | 加载、失败与空态 | a-spin、a-alert、[CloudEmpty](CloudEmpty/README.md)、[DetailWorkspaceSkeleton](business/DetailWorkspace/README.md) | PageRouteSkeleton、SkeletonText（目录）、[CardGridSkeleton](CardGridSkeleton/README.md)（目录）、Empty | 异步失败保留重试；成功后按已提交搜索决定新增槽；列表进详情骨架复用 `DetailWorkspaceSkeleton`（路由 `meta.routeLoadingComponent` 需配 `routeLoadingOnQueryChange: false`）；卡片网格列表加载复用 `CardGridSkeleton` | 加载或失败时显示空数据和新增 |
 | 页面、标题与布局 | [FullPage](../layout/API.md) + PageHeader | PageChrome、PageContainer、PageBack | FullPage 管可用高度。标题投放宿主用 PageChrome。PageContainer 依赖 ProLayout 路由上下文。区块短标题用 TitleComponent | 重复套壳、两个返回键、多个整页滚动容器 |
 | 主从工作区 | ResponsiveSplitter + SplitterPane | EqualHeightColumns、Splitter、SegmentPanel、SlantedTabs | 窄屏折叠、等高工具栏、固定分栏、分段、工作区页签按需组合 | 仅切换内容就创建新的全局布局 |

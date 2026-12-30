@@ -35,13 +35,15 @@
       :spinning="filesLoading"
     >
       <!-- 筛选会移除节点，禁用过渡动画，避免动画中的旧节点读取已失效的父级信息。 -->
-      <a-tree
+      <AutoTree
         v-if="visibleTree.length"
         :selected-keys="selectedKeys"
         class="model-config__tree"
         :tree-data="visibleTree"
         :expanded-keys="expandedKeys"
         :motion="null"
+        :show-line="{ showLeafIcon: false }"
+        density="compact"
         expand-action="doubleclick"
         :field-names="{ title: 'title', key: 'key', children: 'children' }"
         block-node
@@ -94,7 +96,7 @@
             </a-button>
           </span>
         </template>
-      </a-tree>
+      </AutoTree>
       <CloudEmpty
         v-else
         class="model-config__empty"

@@ -1,41 +1,6 @@
 @import "./styles/tokens-core.css";
 @import "./styles/tokens-layout.css";
-
-/* 历史 --color-jet-* / --radius-jet* / --shadow-jet* / --font-ali 兼容映射（存量迁移完成前保留） */
-:root {
-  --font-ali: AliRegular, sans-serif;
-  --color-jet-primary: var(--jet-theme-primary);
-  --color-jet-primary-hover: var(--jet-theme-primary-hover);
-  --color-jet-primary-active: var(--jet-theme-primary-active);
-  --color-jet-primary-soft: var(--jet-theme-primary-soft);
-  --color-jet-success: var(--jet-theme-success);
-  --color-jet-warning: var(--jet-theme-warning);
-  --color-jet-error: var(--jet-theme-error);
-  --color-jet-bg-base: var(--jet-theme-bg-base);
-  --color-jet-bg-layout: var(--jet-theme-bg-layout);
-  --color-jet-bg-container: var(--jet-theme-bg-container);
-  --color-jet-bg-elevated: var(--jet-theme-bg-base);
-  --color-jet-text-title: var(--jet-theme-text-title);
-  --color-jet-text: var(--jet-theme-text);
-  --color-jet-text-secondary: var(--jet-theme-text-secondary);
-  --color-jet-text-description: var(--jet-theme-text-description);
-  --color-jet-text-disabled: var(--jet-theme-text-disabled);
-  --color-jet-border: var(--jet-theme-border);
-  --color-jet-border-secondary: var(--jet-theme-border-secondary);
-  --radius-jet: var(--jet-theme-radius);
-  --radius-jet-lg: var(--jet-theme-radius-lg);
-  --radius-jet-sm: var(--jet-theme-radius-sm);
-  --shadow-jet: var(--jet-theme-shadow);
-  --shadow-jet-secondary: var(--jet-theme-shadow-secondary);
-  --color-jet-gray-0: #ffffff;
-  --color-jet-gray-50: #f8f9fa;
-  --color-jet-gray-200: #eff0f1;
-  --color-jet-gray-300: #e4e6e7;
-  --color-jet-gray-400: #c3c7cb;
-  --color-jet-gray-500: #8d9399;
-  --color-jet-gray-600: #646c73;
-  --color-jet-gray-900: #1f2429;
-}
+@import "./styles/tokens-compat.css";
 
 html {
   font-size: 16px;
@@ -60,14 +25,14 @@ html {
 }
 
 body {
-  background: var(--jet-theme-bg-layout);
+  background: var(--canvas);
   color: var(--text-color);
   margin: 0;
-  font-family: var(--jet-theme-font-family, var(--font-sans)) !important;
+  font-family: var(--font-sans) !important;
 }
 
 :where(input, textarea, select, button, .ant-input, .ant-btn, .ant-select, .ant-picker) {
-    font-family: var(--jet-theme-font-family, var(--font-sans));
+    font-family: var(--font-sans);
 }
 
 /* 组合输入框由外层绘制底色。分层覆盖内部控件的 background 简写，避免自动填充出现色块。 */
@@ -89,7 +54,7 @@ body {
 }
 
 ::selection {
-  background: var(--primary-color-1);
+  background: var(--color-link-soft);
   color: var(--text-color);
 }
 

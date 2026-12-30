@@ -1,4 +1,4 @@
-<template><a-tree :tree-data="process" :selectable="false" default-expand-all /></template>
+<template><AutoTree :tree-data="process" :selectable="false" :height="0" :virtual="false" :show-line="{ showLeafIcon: false }" density="compact" default-expand-all /></template>
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

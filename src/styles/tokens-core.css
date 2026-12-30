@@ -1,54 +1,62 @@
-:root {
-  --primary-color: #161C24;
-  --primary-color-1: #EEF2F6;
-  --primary-color-2: #DCE3EC;
-  --primary-color-active: #0E1319;
-  --text-color: #161C24;
-  --text-color-secondary: #4A5568;
-  --text-color-disabled: #C4CDD8;
-  --jet-theme-primary-1: var(--primary-color-1);
-  --jet-theme-primary-2: var(--primary-color-2);
-  --jet-theme-primary-3: #C0CBD9;
-  --jet-theme-primary-4: #8C9BAE;
-  --jet-theme-primary-5: #4A586B;
-  --jet-theme-primary: var(--primary-color);
-  --jet-theme-primary-hover: #242E3B;
-  --jet-theme-primary-active: var(--primary-color-active);
-  --jet-theme-primary-soft: var(--primary-color-1);
-  --jet-theme-primary-bg: var(--primary-color-1);
-  --jet-theme-primary-border: var(--primary-color-2);
-  --jet-theme-color-primary-bg: var(--primary-color-1);
-  --ant-primary-1: var(--primary-color-1);
-  --ant-primary-5: var(--jet-theme-primary-hover);
-  --ant-color-primary-bg: var(--primary-color-1);
-  --ant-color-primary-border: var(--primary-color-2);
-  --jet-theme-success: #007A37;
-  --jet-theme-warning: #B25900;
-  --jet-theme-error: #C62533;
-  --jet-theme-bg-base: #FFFFFF;
-  --jet-theme-bg-layout: #F3F6F9;
-  --jet-theme-bg-container: #FFFFFF;
-  --jet-theme-bg-elevated: #F7F9FB;
-  --jet-theme-text-title: var(--text-color);
-  --jet-theme-text: var(--text-color);
-  --jet-theme-text-secondary: var(--text-color-secondary);
-  --jet-theme-text-description: var(--text-color-secondary);
-  --jet-theme-text-disabled: var(--text-color-disabled);
-  --jet-theme-border: #D9D9D9;
-  --jet-theme-border-secondary: #F0F0F0;
-  --jet-theme-border-color-1: #ECEFF3;
-  --jet-theme-radius: 12px;
-  --jet-theme-radius-lg: 14px;
-  --jet-theme-radius-sm: 10px;
-  --jet-theme-button-r: 8px;
-  --jet-theme-button-r-sm: 6px;
-  --jet-theme-shadow: 0 0.375rem 1rem 0 rgba(0, 0, 0, 0.08);
-  --jet-theme-shadow-secondary: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06);
-  --jet-theme-font-family: AliRegular, sans-serif;
-  --jet-theme-stroke-width: 1px;
+/*
+ * JetLinks 核心语义 Token 层（对外唯一推荐，与 src/utils/theme-config/palette.ts 保持 1:1 同步）
+ * - 浅色（:root）：ChatGPT 纯中性灰底 + 炭黑主锚点 + 轻灰侧栏选中 + 纯净钴蓝链接/信息反馈
+ * - 暗色（:root[data-theme-style="dark"]）：深海暗底 + 光学天青交互 + 高对比状态字
+ * - 下半部分为字体、字号、行高、间距、圆角与内容面板基础原子标尺
+ */
 
-  --canvas: var(--jet-theme-bg-layout);
-  --bg: var(--jet-theme-bg-container);
+:root {
+  /* ==================== 1. 表面 (6) ==================== */
+  --canvas: #F7F7F7;
+  --bg: #FFFFFF;
+  --bg-subtle: #F9F9F9;
+  --bg-control: #F2F2F2;
+  --bg-hover: #EFEFEF;
+  --bg-selected: #EBEBEB;
+
+  /* ==================== 2. 文字 (5) ==================== */
+  --text-color: #0D0D0D;
+  --text-color-secondary: #5D5D5D;
+  --text-color-muted: #8F8F8F;
+  --text-color-placeholder: #A3A3A3;
+  --text-color-disabled: #C4C4C4;
+
+  /* ==================== 3. 边框 (2) ==================== */
+  --line: #ECECEC;
+  --line-strong: #E2E2E2;
+
+  /* ==================== 4. 主锚点 · 炭黑权威 (5) ==================== */
+  --primary-color: #111113;
+  --primary-color-hover: #27272A;
+  --primary-color-active: #09090B;
+  --primary-color-ink: #FFFFFF;
+  --primary-color-soft: #F2F2F2;
+
+  /* ==================== 5. 交互链接与信息反馈 · 纯净钴蓝 (4 + active) ==================== */
+  --color-link: #2563EB;
+  --color-link-hover: #1D4ED8;
+  --color-link-active: #1E40AF;
+  --color-link-soft: #EFF6FF;
+  --color-link-border: #BFDBFE;
+
+  /* ==================== 6. 状态色 · 4 组 WCAG AA (ink / bg / border) ==================== */
+  --success: #067647;
+  --success-bg: #ECFDF3;
+  --success-border: #A6F4C5;
+
+  --warning: #B54708;
+  --warning-bg: #FFF7ED;
+  --warning-border: #FEDF89;
+
+  --error: #B91C1C;
+  --error-bg: #FEF2F2;
+  --error-border: #FECACA;
+
+  --info: var(--color-link);
+  --info-bg: var(--color-link-soft);
+  --info-border: var(--color-link-border);
+
+  /* ==================== 7. 半透明与内容面板基础 ==================== */
   --bg-trans-1: color-mix(in srgb, var(--bg) 10%, transparent);
   --bg-trans-2: color-mix(in srgb, var(--bg) 20%, transparent);
   --bg-trans-3: color-mix(in srgb, var(--bg) 30%, transparent);
@@ -58,45 +66,10 @@
   --bg-trans-7: color-mix(in srgb, var(--bg) 70%, transparent);
   --bg-trans-8: color-mix(in srgb, var(--bg) 80%, transparent);
   --bg-trans-9: color-mix(in srgb, var(--bg) 90%, transparent);
-  --bg-elev: var(--jet-theme-bg-base);
-  --bg-sunken: var(--jet-theme-bg-layout);
-  --bg-hover: var(--jet-theme-border-secondary);
-  --bg-2: #FAFAFA;
-  --line: #ECEFF3;
-  --line-2: var(--jet-theme-bg-layout);
-  --line-strong: var(--jet-theme-border);
-  --ink-1: var(--text-color);
-  --ink-2: var(--text-color-secondary);
-  --ink-3: var(--text-color-disabled);
-  --ink-4: var(--text-color-disabled);
-  --ink-5: #D1D5DB;
-  --accent: var(--primary-color);
-  --accent-ink: #FFFFFF;
-  --accent-soft: var(--primary-color-1);
-  --accent-cyan: #38BDF8;
-  --accent-blue: #0284C7;
-  --accent-pink: #FF85C0;
-  --accent-magenta: #EB2F96;
-  --danger: var(--jet-theme-error);
-  --danger-bg: #FFF2F0;
-  --warning: var(--jet-theme-warning);
-  --warning-bg: #FFFBE6;
-  --success: var(--jet-theme-success);
-  --success-bg: #F6FFED;
-  --ok: var(--jet-theme-success);
-  --ok-bg: #F6FFED;
-  --ok-line: #B7EB8F;
-  --warn: var(--jet-theme-warning);
-  --warn-bg: #FFFBE6;
-  --warn-line: #FFE58F;
-  --err: var(--jet-theme-error);
-  --err-bg: #FFF2F0;
-  --err-line: #FFCCC7;
-  --info: var(--primary-color);
-  --info-bg: var(--primary-color-1);
-  --info-line: #DCE0EA;
-  --font-sans: var(--jet-theme-font-family);
-  --font-cjk: var(--jet-theme-font-family);
+
+  /* ==================== 8. 字体、字号与行高标尺 ==================== */
+  --font-sans: AliRegular, sans-serif;
+  --font-cjk: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --lh-tight: 1.2;
   --lh-snug: 1.3;
@@ -148,6 +121,8 @@
   --fs-h2: var(--fs-22);
   --fs-h1: var(--fs-24);
   --fs-display: var(--fs-24);
+
+  /* ==================== 9. 间距与圆角标尺 ==================== */
   --space-0: 0.25rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -164,12 +139,6 @@
   --space-13: 3.25rem;
   --space-card: 1.5rem;
   --space-card-lg: 2rem;
-  /* 内容面板与卡片的统一默认契约；特殊业务场景可由组件显式覆盖。 */
-  --panel-radius: var(--r-3);
-  --panel-padding: var(--space-4);
-  --panel-gap: var(--space-4);
-  --panel-background-rgb: 255 255 255;
-  --panel-background: rgb(var(--panel-background-rgb) / 0.8);
   --space-section: 4rem;
   --space-page: 6rem;
   --space-gutter: clamp(1.25rem, 2.2vw, 3rem);
@@ -180,4 +149,61 @@
   --r-5: 12px;
   --r-6: 16px;
   --r-pill: 999px;
+
+  /* 内容面板与卡片的统一默认契约；特殊业务场景可由组件显式覆盖。 */
+  --panel-radius: var(--r-3);
+  --panel-padding: var(--space-4);
+  --panel-gap: var(--space-4);
+  --panel-background-rgb: 255 255 255;
+  --panel-background: rgb(var(--panel-background-rgb) / 0.8);
+}
+
+:root[data-theme-style="dark"] {
+  /* 表面 */
+  --canvas: #0B0F14;
+  --bg: #131921;
+  --bg-subtle: #19212C;
+  --bg-control: #1E2733;
+  --bg-hover: #1D2633;
+  --bg-selected: #222D3B;
+
+  /* 文字 */
+  --text-color: #EDF3F8;
+  --text-color-secondary: #9BAAC0;
+  --text-color-muted: #7A8CA3;
+  --text-color-placeholder: #66788E;
+  --text-color-disabled: #546478;
+
+  /* 边框 */
+  --line: #1F2935;
+  --line-strong: #2A3646;
+
+  /* 主锚点 · 暗色光学天青 */
+  --primary-color: #38BDF8;
+  --primary-color-hover: #7DD3FC;
+  --primary-color-active: #0EA5E9;
+  --primary-color-ink: #0B0F14;
+  --primary-color-soft: #102838;
+
+  /* 交互链接 / 信息色 */
+  --color-link: #38BDF8;
+  --color-link-hover: #7DD3FC;
+  --color-link-active: #0EA5E9;
+  --color-link-soft: #102838;
+  --color-link-border: #1D4963;
+
+  /* 状态色 · 暗色高对比 WCAG AA+ */
+  --success: #6EE7A8;
+  --success-bg: #112F24;
+  --success-border: #1B5E42;
+
+  --warning: #FCD38D;
+  --warning-bg: #3D2812;
+  --warning-border: #664319;
+
+  --error: #FDA4AF;
+  --error-bg: #3A1B24;
+  --error-border: #662835;
+
+  --panel-background-rgb: 19 25 33;
 }

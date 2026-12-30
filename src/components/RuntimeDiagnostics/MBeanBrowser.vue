@@ -9,9 +9,9 @@
     <div class="bean-workspace">
       <div v-show="navigationVisible" :id="navigationId" ref="navigation" class="bean-navigation" @scroll="navigationReading.onScroll">
         <div class="bean-navigation-content">
-        <a-tree :expanded-keys="expanded" :tree-data="tree" :selected-keys="selected ? [selected] : []" :auto-expand-parent="!!search" block-node @expand="expand" @select="select">
+        <AutoTree :expanded-keys="expanded" :tree-data="tree" :selected-keys="selected ? [selected] : []" :auto-expand-parent="!!search" :height="0" :virtual="false" :show-line="{ showLeafIcon: false }" density="compact" block-node @expand="expand" @select="select">
           <template #title="node"><a-tooltip :title="node.description || node.title"><span class="bean-tree-title" :data-mbean-object="node.isLeaf ? node.key : undefined">{{ node.title }}<small v-if="node.technical && node.technical !== node.title">{{ node.technical }}</small><small v-if="node.count !== undefined">{{ node.count }}</small></span></a-tooltip></template>
-        </a-tree>
+        </AutoTree>
         <a-empty v-if="!tree.length" :description="t('runtimeDiagnostics.noMatches')" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
         </div>
       </div>

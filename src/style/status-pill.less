@@ -1,7 +1,7 @@
 // StatusTag 与旧表格 Badge 只在状态类名前缀上有差异。
 .status-pill(@prefix) {
-  --status-tag-color: var(--shell-status-disabled-ink, #596574);
-  --status-tag-bg: var(--shell-status-disabled-bg, #eef2f6);
+  --status-tag-color: var(--shell-status-disabled-ink, #5d5d5d);
+  --status-tag-bg: var(--shell-status-disabled-bg, #f2f2f2);
   display: inline-flex;
   align-items: center;
   min-height: 1.5rem;
@@ -16,23 +16,23 @@
   white-space: nowrap;
 
   &.@{prefix}success {
-    --status-tag-color: var(--shell-status-success-ink, #007a37);
-    --status-tag-bg: var(--shell-status-success-bg, #e7fbf0);
+    --status-tag-color: var(--shell-status-success-ink, #067647);
+    --status-tag-bg: var(--shell-status-success-bg, #ecfdf3);
   }
 
   &.@{prefix}warning {
-    --status-tag-color: var(--shell-status-warning-ink, #b25900);
-    --status-tag-bg: var(--shell-status-warning-bg, #fff7e8);
+    --status-tag-color: var(--shell-status-warning-ink, #b54708);
+    --status-tag-bg: var(--shell-status-warning-bg, #fff7ed);
   }
 
   &.@{prefix}error {
-    --status-tag-color: var(--shell-status-error-ink, #c62533);
-    --status-tag-bg: var(--shell-status-error-bg, #ffecee);
+    --status-tag-color: var(--shell-status-error-ink, #b91c1c);
+    --status-tag-bg: var(--shell-status-error-bg, #fef2f2);
   }
 
   &.@{prefix}info,
   &.@{prefix}processing {
-    --status-tag-color: var(--shell-status-info-text, #035f94);
-    --status-tag-bg: var(--shell-status-info-bg, #edf8fe);
+    --status-tag-color: var(--shell-status-info-text, #1d4ed8);
+    --status-tag-bg: var(--shell-status-info-bg, #eff6ff);
   }
 }

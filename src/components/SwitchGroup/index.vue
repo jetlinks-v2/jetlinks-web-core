@@ -72,17 +72,16 @@ function handleSelect(option: SwitchGroupOption) {
 
 <style scoped>
 .switch-group {
-  /* 设计给定的浅灰填充底；core 暂无等价语义 token，先收敛在组件局部变量内 */
-  --switch-group-bg: #f7f8fa;
+  --switch-group-bg: var(--shell-control-bg, #f2f2f2);
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
   gap: 2px;
   padding: 1px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-1);
+  border: 1px solid var(--shell-border, var(--line));
+  border-radius: var(--r-2);
   background-color: var(--switch-group-bg);
-  color: var(--ink-2);
+  color: var(--shell-ink-2, var(--ink-2));
 }
 
 .switch-group__item {
@@ -106,18 +105,20 @@ function handleSelect(option: SwitchGroupOption) {
 }
 
 .switch-group__item:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--shell-ink-1, var(--ink-1));
 }
 
 .switch-group__item.is-selected {
-  color: var(--accent);
-  background-color: var(--bg);
+  color: var(--shell-ink-1, var(--ink-1));
+  font-weight: 500;
+  background-color: var(--shell-surface-solid, var(--bg));
   border-radius: var(--r-2);
+  box-shadow: var(--shadow-shell-tab-active);
 }
 
 .switch-group__item:focus-visible {
-  outline: none;
-  box-shadow: var(--ring-active);
+  outline: 2px solid var(--shell-input-focus-border, var(--ink-1));
+  outline-offset: 1px;
 }
 
 .switch-group__item:disabled {
