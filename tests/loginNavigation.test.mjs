@@ -122,6 +122,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
     '@jetlinks-web-core/store/user': { useUserStore: () => user },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
     '@jetlinks-web-core/store': {
+      useAIStore: () => ({ init() {} }),
       useUserStore: () => user,
       useSystemStore: () => ({ language: 'zh', isSessionInitializedFor: () => true }),
       useApplication: () => ({ appList: [] }),
@@ -161,6 +162,7 @@ const fixture = (t, { environment = 'saas', scope = 'auto', base = '/', href = `
         ensureSystemBulletinSubscription() {},
       },
     } : {}),
+    [resolve(root, 'src/store/ai.ts')]: { useAIStore: () => dependencies['@jetlinks-web-core/store'].useAIStore() },
     [resolve(root, 'src/store/auth.ts')]: {
       useAuthStore: () => (dependencies['@jetlinks-web-core/store']?.useAuthStore?.() ?? { hasOnlyApplicationRoles: async () => false, cleanPermission() {}, init() {}, permissions: [] }),
     },
@@ -348,6 +350,23 @@ test('embedded share navigation leaves the host socket and document under host c
   assert.equal(f.reloads.length, 0)
   assert.equal(f.navigation.changingSessionDocument.value, false)
   assert.deepEqual(f.socketCalls, [])
+})
+
+test('重置登录会话时同步重置 AI 缓存', t => {
+  const f = fixture(t, { realStartup: true })
+  const resetAI = t.mock.fn()
+  const sessionStore = () => ({ init() {} })
+  Object.assign(f.dependencies['@jetlinks-web-core/store'], {
+    useAIStore: () => ({ init: resetAI }),
+    useSystemStore: () => ({ resetSessionInitialization() {} }),
+    useAuthStore: sessionStore,
+    useApplication: sessionStore,
+    useBusinessApplicationStore: sessionStore,
+    useUserStore: sessionStore,
+    useMenuStore: sessionStore,
+  })
+  f.load('router/startup').resetSessionStores()
+  assert.equal(resetAI.mock.callCount(), 1)
 })
 
 const bulletinTopic = {
@@ -3459,6 +3478,51 @@ test('enterProject commits menus and handoff atomically, manual switch suppresse
     assert.notEqual(notifications[0].description, '用户未登录')
   }
 })
+
+for (const sameDocument of [true, false]) {
+  test(sameDocument
+    ? 'same-document application switch and committed project return each reset AI once'
+    : 'cross-document application switch preserves AI and menus on the source page', async t => {
+    const f = fixture(t, sameDocument
+      ? { environment: '', scope: 'project', base: '/iot/', href: 'http://localhost:9201/iot/#/overview' }
+      : { environment: 'saas', scope: 'project' })
+    const resetAI = t.mock.fn()
+    const resetMenu = t.mock.fn()
+    const menu = {
+      init: resetMenu,
+      async queryMenus({ onCommitted }) {
+        assert.equal(resetAI.mock.callCount(), 1)
+        onCommitted('/overview')
+        assert.equal(resetAI.mock.callCount(), 2)
+        return { applied: true }
+      },
+    }
+    f.dependencies['@jetlinks-web-core/store'].useAIStore = () => ({ init: resetAI })
+    f.dependencies['@jetlinks-web-core/utils/request-context'].getApplicationAccessContext = () => ({
+      token: 'token-1', apiUrl: '/api', domain: projectCode,
+    })
+    f.dependencies['@jetlinks-web-core/api/system/menu'] = { preflightBusinessApplicationMenus: async () => {} }
+    f.stubs[resolve(root, 'src/store/menu.ts')] = { useMenuStore: () => menu }
+    f.stubs[resolve(root, 'src/store/user.ts')] = { useUserStore: () => f.user }
+    f.stubs[resolve(root, 'src/store/organizationScope.ts')] = { useOrganizationScopeStore: () => ({}) }
+    const store = f.load('store/businessApplication').useBusinessApplicationStore(f.pinia)
+    store.applications = [
+      { id: 'app-1', name: 'App 1', runtimeType: 'application' },
+      { id: '__project__', name: 'Project', runtimeType: 'project', projectCode },
+    ]
+
+    assert.equal(await store.switchApplication('app-1'), true)
+    assert.equal(new URL(f.navigations[0]).pathname === f.window.location.pathname, sameDocument)
+    assert.equal(resetMenu.mock.callCount(), sameDocument ? 1 : 0)
+    assert.equal(resetAI.mock.callCount(), sameDocument ? 1 : 0)
+    if (sameDocument) {
+      f.setLocation(f.navigations[0])
+      assert.equal(await store.switchApplication('__project__'), true)
+      assert.equal(f.navigations[1], '/iot/#/overview')
+      assert.equal(resetAI.mock.callCount(), 2)
+    }
+  })
+}
 
 test('private deployment default-app hash navigation updates menuApplicationId, resets menu/auth and loads app menus without 403 across auto/project and refresh true/false', async t => {
   for (const scope of ['auto', 'project']) {

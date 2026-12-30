@@ -117,6 +117,7 @@ test('global assistant uses project scope only when a stable project id exists',
     './generalAgentExtensionLoader': {},
     './generalAgentRuntime': {},
     './homeAgentConversationContext': {},
+    './useAgentConversationComponent': {},
   })
   const agent = load(resolve(src, 'layout/components/AiChat/useGlobalHomeAgent.ts'))
 

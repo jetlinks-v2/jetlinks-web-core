@@ -1,6 +1,12 @@
 import {defineStore} from "pinia";
 import {existsAiAgentSupport, queryAgentList} from "@jetlinks-web-core/api/comm";
 
+const isForbiddenError = (error: any): boolean => {
+  const data = error?.response?.data ?? error?.data
+  if (data?.code === 'verify.required' || data?.message === 'error.verify.requred') return false
+  return error?.response?.status === 403 || error?.status === 403
+}
+
 export const useAIStore = defineStore('ai', () => {
   const showAiButton = ref(false)
   const showAiDrawer = ref(false)
@@ -11,6 +17,7 @@ export const useAIStore = defineStore('ai', () => {
   const activeClientId = ref('')
   const pendingClientId = ref('')
   const aiAgentSupported = ref<boolean | undefined>(undefined)
+  const forbiddenClientIds = new Set<string>()
   let supportPromise: Promise<boolean> | undefined
   let queryVersion = 0
   let pendingQuery: {
@@ -63,6 +70,15 @@ export const useAIStore = defineStore('ai', () => {
     parameters.value = {}
     bubbleConfig.value = {}
     clearBubbleUnread()
+  }
+
+  const init = () => {
+    queryVersion += 1
+    forbiddenClientIds.clear()
+    aiAgentSupported.value = undefined
+    supportPromise = undefined
+    pendingQuery = undefined
+    resetAgentState()
   }
 
   // 关闭窗口/显示窗口
@@ -159,8 +175,10 @@ export const useAIStore = defineStore('ai', () => {
       return aiAgentSupported.value
     }
     if (!supportPromise) {
-      supportPromise = existsAiAgentSupport()
+      const request = existsAiAgentSupport()
         .then((resp) => {
+          // 会话重置后，旧探测不能覆盖新会话的能力缓存。
+          if (supportPromise !== request) return false
           const supported = resolveSupportedResponse(resp)
           if (supported !== undefined) {
             aiAgentSupported.value = supported
@@ -173,14 +191,20 @@ export const useAIStore = defineStore('ai', () => {
           return false
         })
         .finally(() => {
-          supportPromise = undefined
+          if (supportPromise === request) supportPromise = undefined
         })
+      supportPromise = request
     }
     return supportPromise
   }
 
   // 查询智能体列表
   const queryAgent = async (clientId: string, _parameters: Record<string, any> = {}) => {
+    if (forbiddenClientIds.has(clientId)) {
+      queryVersion += 1
+      resetAgentState()
+      return
+    }
     // Route/context refreshes reuse the current deployment without hiding or unmounting the bubble.
     if (activeClientId.value === clientId && !pendingClientId.value && agentList.value.length) {
       if (Object.keys(_parameters).length) {
@@ -230,8 +254,9 @@ export const useAIStore = defineStore('ai', () => {
         } else {
           activeClientId.value = ''
         }
-      } catch {
+      } catch (error) {
         if (currentVersion === queryVersion) {
+          if (isForbiddenError(error)) forbiddenClientIds.add(clientId)
           resetAgentState()
         }
       }
@@ -242,6 +267,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   return {
+    init,
     showAiButton,
     showAiDrawer,
     agentList,

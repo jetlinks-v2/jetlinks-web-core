@@ -106,6 +106,7 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
     '@jetlinks-web-core/store': `
       import { createPinia } from 'pinia'
       export default createPinia()
+      export const useAIStore = () => ({ init() {} })
       export { useApplication } from '@jetlinks-web-core/store/application'
       export { useUserStore } from '@jetlinks-web-core/store/user'
       export { useSystemStore } from '@jetlinks-web-core/store/system'
@@ -206,6 +207,7 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
           if (key.startsWith('@/')) key = `@jetlinks-web-core/${key.slice(2)}`
           if (args.path === './menuLocale') key = '@jetlinks-web-core/utils/menuLocale'
           if (args.path === '../utils/modules') key = '@jetlinks-web-core/utils/modules'
+          if (args.path === './ai' && importer.endsWith('/store/businessApplication.ts')) key = '@jetlinks-web-core/store'
           if (args.path === './application' && importer.includes('/store/')) key = '@jetlinks-web-core/store/application'
           if (args.path === './globModules' && importer.endsWith('/router/index.ts')) key = '@jetlinks-web-core/router/globModules'
           if (args.path === './basic' && importer.endsWith('/router/coreRoutes.ts')) key = 'basic-routes'
