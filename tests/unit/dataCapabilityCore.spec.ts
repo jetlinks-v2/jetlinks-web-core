@@ -6,6 +6,7 @@ import {
   type CapabilityAvailability,
   type DataConnectionEvent,
   type DataSourceDefinition,
+  type DataSourceRequest,
   type OperationDefinition,
   type OperationEvent,
   type PersistedDataBinding,
@@ -1962,3 +1963,44 @@ await assert.rejects(async () => {
     },
   })
 }, (error: any) => error?.message === 'Expression binding is not supported yet')
+
+// query() 传入 live: false，connect() 传入 live: true，供数据源区分单次快照与长连接流。
+const liveFlags: Array<boolean | undefined> = []
+const liveRegistry = new DefaultDataCapabilityRegistry({ loadModuleProviders: false })
+liveRegistry.sources.register({
+  id: 'test.live.flag',
+  kind: 'data-source',
+  version: 1,
+  name: 'Live Flag Source',
+  owner: { moduleId: 'test', providerId: 'test:live' },
+  modes: ['snapshot', 'stream'],
+  create: () => ({
+    query: <T = unknown>(req: DataSourceRequest) => {
+      liveFlags.push(req.live)
+      return of({ data: { live: req.live } as T })
+    },
+  }),
+})
+const liveRuntime = liveRegistry.createRuntime({ runtimeId: 'live-flag-test' })
+const oneShot = await liveRuntime.query<{ live?: boolean }>({
+  version: 1,
+  source: { capabilityId: 'test.live.flag', version: 1 },
+})
+assert.equal(oneShot.data.live, false)
+const connectedEvents: unknown[] = []
+const conn = liveRuntime.connect<{ live?: boolean }>({
+  consumerId: 'consumer-live',
+  binding: { version: 1, source: { capabilityId: 'test.live.flag', version: 1 } },
+})
+await new Promise<void>((resolve) => {
+  conn.events$.subscribe({
+    next: (event) => {
+      if (event.type === 'data') connectedEvents.push(event.result.data)
+    },
+    complete: () => resolve(),
+  })
+})
+conn.unsubscribe()
+await liveRuntime.dispose()
+assert.deepEqual(liveFlags, [false, true])
+assert.deepEqual(connectedEvents, [{ live: true }])
