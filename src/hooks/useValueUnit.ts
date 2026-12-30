@@ -2,17 +2,21 @@ import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue
 import { getDataCapabilityRequest, useDataCapabilityRequest } from '../data-capability/request'
 import type { DataCapabilityRequest } from '../data-capability/types'
 
+type ValueUnitOption = { value: string; label: string; symbol: string }
+
 /** One dictionary per host request client; a failed read may be retried on the next visit. */
 export function createValueUnitRegistry(request: DataCapabilityRequest) {
-  const symbols = shallowRef<ReadonlyMap<string, string>>(new Map())
+  const units = shallowRef<ReadonlyMap<string, ValueUnitOption>>(new Map())
+  const options = computed<readonly ValueUnitOption[]>(() => Array.from(units.value.values()))
   let identities = new Map<string, string | undefined>()
   let loaded = false
   let pending: Promise<void> | undefined
   return {
-    format: (unit: string) => symbols.value.get(unit) ?? unit,
+    options,
+    format: (unit: string) => units.value.get(unit)?.symbol ?? unit,
     matches(actual: string, expected: string): boolean | undefined {
       if (actual === expected) return true
-      const identity = (unit: string) => (symbols.value.has(unit) ? unit : identities.get(unit.normalize('NFKC')))
+      const identity = (unit: string) => (units.value.has(unit) ? unit : identities.get(unit.normalize('NFKC')))
       const left = identity(actual),
         right = identity(expected)
       return left === undefined || right === undefined ? undefined : left === right
@@ -24,20 +28,23 @@ export function createValueUnitRegistry(request: DataCapabilityRequest) {
         try {
           const response = (await request.get('/protocol/units')) as {
             status: number
-            result: Array<{ id: string; symbol: string }>
+            result: Array<{ id: string; symbol: string; name?: string; description?: string }>
           }
           if (response.status !== 200 || !Array.isArray(response.result)) return
-          const values = new Map(
-            response.result
-              .filter((unit) => typeof unit.id === 'string' && typeof unit.symbol === 'string')
-              .map((unit) => [unit.id, unit.symbol.trim()])
-          )
+          const values = new Map<string, ValueUnitOption>()
+          for (const unit of response.result) {
+            if (typeof unit?.id !== 'string' || typeof unit.symbol !== 'string') continue
+            const { id, name, description } = unit
+            const symbol = unit.symbol.trim()
+            const label = (typeof name === 'string' ? name.trim() : '') || (typeof description === 'string' ? description.trim() : '') || symbol || id
+            values.set(id, { value: id, label, symbol })
+          }
           identities = new Map()
-          for (const [id, symbol] of values) {
+          for (const [id, { symbol }] of values) {
             const key = symbol.normalize('NFKC')
             identities.set(key, identities.has(key) ? undefined : id)
           }
-          symbols.value = values
+          units.value = values
           loaded = true
         } catch {
           // A missing dictionary leaves original metadata units readable; it never hides the value.
