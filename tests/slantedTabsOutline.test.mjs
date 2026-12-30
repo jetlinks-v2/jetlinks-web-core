@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -24,3 +25,11 @@ for (const flush of [false, true]) for (const first of [true, false]) {
     assert.match(html, /class="slanted-tabs__label"/)
   })
 }
+
+test('auto size inline-size container claims full width without overriding flex main-axis sizing', () => {
+  const css = readFileSync(new URL('../src/components/SlantedTabs/style.css', import.meta.url), 'utf8')
+  const autoBlock = css.match(/\.slanted-tabs--auto\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.match(autoBlock, /container-type:\s*inline-size;/)
+  assert.match(autoBlock, /width:\s*100%;/)
+  assert.doesNotMatch(autoBlock, /\bflex\s*:/)
+})

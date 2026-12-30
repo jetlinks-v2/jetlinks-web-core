@@ -35,6 +35,7 @@
 }
 
 .slanted-tabs--auto {
+  width: 100%;
   container-type: inline-size;
   --slanted-tabs-height: 32px;
   --slanted-tabs-min-width: 0;
