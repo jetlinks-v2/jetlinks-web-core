@@ -165,6 +165,7 @@ SelectAMap|在地图上选择经纬度|只展示地图用 AMapComponent
 SelectionSummary|按宽度显示已选名称与剩余数量|输入多选用 a-select
 SelectOption|在下拉菜单展示图标、名称和说明|选择逻辑由 a-select 承担
 SkeletonText|按文本行宽绘制加载占位|路由骨架用 PageRouteSkeleton
+CardGridSkeleton|按卡片网格容器断点绘制加载占位骨架|文本行占位用 SkeletonText，路由骨架用 PageRouteSkeleton|保留|overlay 覆盖模式要求外层容器提供 position: relative 与确定高度，gridColumns 需与 JProTable 对齐
 SlantedTabs|切换工作区标签并展示加载、失败、空态|简单页签用 a-tabs
 Splitter|按最小尺寸约束拖动两个面板|需要窄屏降级用 ResponsiveSplitter
 ResponsiveSplitter|窄屏下折叠或浮出分栏内容|固定桌面分栏用 Splitter

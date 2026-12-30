@@ -99,7 +99,7 @@ export function inventory(scan, program) {
       subpath ||
       dirNames.length ||
       directoryDefault ||
-      ['MarkdownEditor', 'MCarousel', 'HomeView', 'ComponentLibrary', 'ResponsiveToolbar', 'SkeletonText'].includes(
+      ['MarkdownEditor', 'MCarousel', 'HomeView', 'ComponentLibrary', 'ResponsiveToolbar', 'SkeletonText', 'CardGridSkeleton'].includes(
         folder
       ) ||
       [
@@ -130,7 +130,7 @@ export function inventory(scan, program) {
         ? 'layout'
         : basic.has(path) ||
             folder === 'base' ||
-            ['ResponsiveToolbar', 'MCarousel', 'SkeletonText', 'CardSelect'].includes(folder)
+            ['ResponsiveToolbar', 'MCarousel', 'SkeletonText', 'CardGridSkeleton', 'CardSelect'].includes(folder)
           ? 'base'
           : 'business'
     const rules = common && guidance.get(name)
