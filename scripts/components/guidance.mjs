@@ -27,7 +27,7 @@ Markdown|按 source 和 markdown-it 插件处理历史正文|新正文优先 Mar
 PageContainer|在 ProLayout 路由上下文内组织标题、面包屑和内容|新页标题用 PageHeader，勿与宿主标题重复
 PermissionButton|按宿主授权禁用操作并承载提示或二次确认|只做动作排列用 TableActions，不能替代后端鉴权|保留|hasPermission 缺省允许。自定义 button 插槽必须自行落实禁用，确认回调内提交
 ProLayout|组合菜单、页签、头部和路由上下文|业务页用 FullPage，禁止自建应用壳
-ProTable|管理分页请求、勾选及表格与卡片切换|简单静态行用 a-table，海量可视行用 VirtualTable|保留|pageIndex 从 0 开始。传递 signal 以取消旧请求，监听 requestError，固定 terms 与查询条件分开
+ProTable|管理分页请求、勾选及表格与卡片切换|简单静态行用 a-table，海量可视行用 VirtualTable|保留|无数据加载时默认显示 6 行或 6 张卡片骨架，skeletonRows 可调数量，skeleton=false 或已有数据时使用 Spin。pageIndex 从 0 开始。传递 signal 以取消旧请求，监听 requestError，固定 terms 与查询条件分开
 Scrollbar|在受限高度内提供滚动条与定位|长数据虚拟渲染用 VirtualScroll
 Title|按基础主题呈现简短标题和附加内容|页面导航用 PageHeader，旧版区块标题用 TitleComponent|兼容
 ValueItem|按 itemType 切换基础输入和日期等控件|有物模型枚举、精度和地理位置语义用 MetadataValueItem

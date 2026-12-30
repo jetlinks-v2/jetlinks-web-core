@@ -1,7 +1,10 @@
 <template>
-  <div class="calendarContainer" v-if="showCalendar">
-    <div class="calenderButton">
-      <a-space>
+  <div class="calendarContainer" :aria-busy="!showCalendar || eventsLoading">
+    <div v-if="!showCalendar" class="calendar-toolbar-skeleton" aria-hidden="true">
+      <span v-for="button in 4" :key="button" />
+    </div>
+    <div v-else class="calendar-toolbar">
+      <a-space wrap>
         <a-date-picker
           v-model:value="current"
           :disabled="!!selectable"
@@ -10,59 +13,61 @@
           @change="changeDate"
           valueFormat="YYYY-MM"
         />
-        <a-button @click="handleCustomPrev" :disabled="!!selectable"
-        >{{ $t('FullCalendar.index.397640-0') }}</a-button
-        >
-        <a-button @click="handleCustomToday" :disabled="!!selectable"
-        >{{ $t('FullCalendar.index.397640-1') }}</a-button
-        >
-        <a-button @click="handleCustomNext" :disabled="!!selectable"
-        >{{ $t('FullCalendar.index.397640-2') }}</a-button
-        >
+        <a-button @click="handleCustomPrev" :disabled="!!selectable">
+          {{ $t('FullCalendar.index.397640-0') }}
+        </a-button>
+        <a-button @click="handleCustomToday" :disabled="!!selectable">
+          {{ $t('FullCalendar.index.397640-1') }}
+        </a-button>
+        <a-button @click="handleCustomNext" :disabled="!!selectable">
+          {{ $t('FullCalendar.index.397640-2') }}
+        </a-button>
       </a-space>
+      <div class="calendar-toolbar__actions">
+        <span class="compareTip" v-if="eventChange">{{ $t('FullCalendar.index.397640-4') }}</span>
+        <j-permission-button
+          v-if="eventChange"
+          type="primary"
+          has-permission="system/Calendar:add"
+          @click="saveCalendar"
+          :loading="saving"
+          :disabled="!!selectable || eventsLoading || loadError"
+        >{{ $t('FullCalendar.index.397640-5') }}</j-permission-button>
+        <a-button v-if="preview" type="link" @click="gotoCalendar">{{ $t('FullCalendar.index.397640-3') }}</a-button>
+      </div>
     </div>
-    <a-button v-if="preview" class="skip" type="link" @click="gotoCalendar"
-    >{{ $t('FullCalendar.index.397640-3') }}</a-button
-    >
-    <div class="compareTip" v-if="eventChange">
-      {{ $t('FullCalendar.index.397640-4') }}
-    </div>
-    <div class="compareSave" v-if="eventChange">
-      <j-permission-button
-        type="primary"
-        has-permission="system/Calendar:add"
-        @click="saveCalendar" :loading="saving"
-        :disabled="!!selectable"
-      >{{ $t('FullCalendar.index.397640-5') }}</j-permission-button
-      >
-    </div>
-    <FullCalendar
-      ref="calendarEl"
-      class="calendar"
-      :options="calendarOptions"
-    >
-      <template v-slot:eventContent="arg">
-        <div class="event">
-          <div
-            class="decoration"
-            :style="{ backgroundColor: arg.backgroundColor }"
-          ></div>
-          <a-tooltip>
-            <template #title>{{ arg.event.title }}</template>
-            <div class="event-title">{{ arg.event.title }}</div>
-          </a-tooltip>
-          <a-button
-            v-if="!selectable && !preview"
-            type="text"
-            class="closeBtn"
-            @click="() => deleteEvent(arg)"
-          >x</a-button
-          >
+    <a-alert v-if="loadError" class="calendar-load-error" type="error" show-icon :message="$t('FullCalendar.loadFailed')">
+      <template #action><a-button size="small" @click="retryLoad">{{ $t('FullCalendar.retry') }}</a-button></template>
+    </a-alert>
+    <div class="calendar-view">
+      <FullCalendar ref="calendarEl" class="calendar" :class="{ 'calendar--pending': eventsLoading || loadError }" :options="calendarOptions">
+        <template v-slot:eventContent="arg">
+          <div class="event">
+            <div class="decoration" :style="{ backgroundColor: arg.event.extendedProps.tagColor || arg.backgroundColor || 'var(--primary-color)' }"></div>
+            <a-tooltip>
+              <template #title>{{ arg.event.title }}</template>
+              <div class="event-title">{{ arg.event.title }}</div>
+            </a-tooltip>
+            <a-button
+              v-if="!selectable && !preview"
+              type="text"
+              class="closeBtn"
+              @click="() => deleteEvent(arg)"
+            >×</a-button>
+          </div>
+        </template>
+      </FullCalendar>
+      <div v-if="!loadError && (!showCalendar || eventsLoading)" class="calendar-skeleton" aria-hidden="true">
+        <div class="calendar-skeleton__week">
+          <span v-for="day in 7" :key="`head-${day}`" />
         </div>
-      </template>
-    </FullCalendar>
+        <div v-for="week in 6" :key="week" class="calendar-skeleton__week">
+          <span v-for="day in 7" :key="`${week}-${day}`"><i /><i /></span>
+        </div>
+      </div>
+    </div>
     <div
-      v-if="selectable && !choiceEnd && showTips"
+      v-if="selectable && !choiceEnd && showTips && !eventsLoading && !loadError"
       class="tips"
       :style="{ top: mouseY + 'px', left: mouseX + 20 + 'px' }"
     >
@@ -79,181 +84,285 @@ defineOptions({ name: 'FullCalendar' })
 const props = withDefaults(defineProps<{ selectable?: boolean | string; preview?: boolean }>(), { selectable: false })
 const emit = defineEmits<CalendarEvents>()
 const {
-  saving, showCalendar, current, mouseY, mouseX, showTips, calendarEl, choiceStart, choiceEnd,
+  saving, showCalendar, eventsLoading, loadError, retryLoad, current, mouseY, mouseX, showTips, calendarEl, choiceStart, choiceEnd,
   deleteEvent, eventChange, handleCustomPrev, handleCustomNext, handleCustomToday, saveCalendar,
   calendarOptions, changeDate, gotoCalendar, exposed
 } = useCalendarEvents(props, emit)
 defineExpose(exposed)
 </script>
-<style scoped>
-:deep(.fc-header-toolbar) {
-  background-color: var(--line-strong);
-}
+<style scoped lang="less">
 .calendarContainer {
   position: relative;
-  padding: 2.75rem 1.5rem 0;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-}
-.calendarContainer .compareTip {
-  position: absolute;
-  right: 20%;
-  top: 1.6875rem;
-  transform: translateX(40%);
-}
-.calendarContainer .skip {
-  position: absolute;
-  right: 0;
-  top: 1.6875rem;
-}
-.calendarContainer .compareSave {
-  position: absolute;
-  right: 0.625rem;
-  top: 1.375rem;
-}
-.calendarContainer .calenderButton {
-  position: absolute;
-  top: 1.375rem;
-}
-.calendarContainer .event {
-  position: relative;
-  height: 2rem;
-  padding: 0.375rem;
-  color: var(--ink-1);
   display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
 }
-.calendarContainer .event .closeBtn {
-  position: absolute;
-  right: 0;
-  top: 0;
-  color: var(--ink-3);
-  display: none;
-  font-size: var(--fs-16);
+
+.calendar-toolbar,
+.calendar-toolbar__actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
-.calendarContainer .event:hover .closeBtn {
-  display: inline-block;
+
+.calendar-toolbar__actions {
+  justify-content: flex-end;
+  flex: 1 1 auto;
 }
-.calendarContainer .decoration {
-  width: 0.25rem;
-  height: 1rem;
-  border-radius: 0.125rem;
-  margin: 0.125rem 0.25rem;
-  display: inline-block;
+
+.compareTip {
+  min-width: 0;
+  color: var(--text-color-secondary);
+  overflow-wrap: anywhere;
 }
-.calendarContainer .event-title {
-  white-space: nowrap;
-  /* 不换行 */
-  overflow: hidden;
-  /* 超出部分隐藏 */
-  text-overflow: ellipsis;
-  /* 显示省略号 */
-  width: calc(100% - 1.875rem);
-  font-size: var(--fs-14);
-}
-:deep(.fc-highlight) {
-  background-color: transparent;
-}
-.tips {
-  position: fixed;
-  z-index: 99999;
-  padding: 0.3125rem 0.625rem;
-  background-color: var(--ink-2);
-  border-radius: 0.3125rem;
-  color: var(--accent-ink);
-}
-:deep(.fc-theme-standard th) {
-  border: none;
-}
-:deep(.fc-theme-standard td) {
-  border: none;
-  border-top: 1px solid var(--line);
-}
-:deep(.fc-theme-standard .fc-scrollgrid) {
-  border: none;
-}
-:deep(.fc) .fc-col-header-cell-cushion {
-  color: var(--ink-3);
-}
-:deep(.fc) th {
-  text-align: right;
-  color: var(--ink-3);
-}
-:deep(.fc) table {
-  border-collapse: separate;
-  border-spacing: 0.3125rem 0;
-}
-:deep(.fc) .fc-daygrid-day.fc-day-today {
-  background-color: transparent;
-}
-:deep(.fc) .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
-  background-color: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 50%;
-  width: 1.875rem;
-  text-align: center;
-}
-:deep(.fc) .fc-event {
-  border: none !important;
-}
-:deep(.fc) .fc-daygrid-event-harness {
-  margin: 0 0.25rem;
-  margin-top: 0.25rem !important;
-  border-radius: var(--r-2);
-}
-:deep(.fc) .fc-daygrid-day-frame {
-  height: 9.6875rem;
-}
-:deep(.fc) .fc-daygrid-day-frame .fc-daygrid-day-events {
-  max-height: 7.5rem;
-  overflow-y: auto;
-}
-:deep(.fc) .fc-daygrid-day-frame .fc-daygrid-day-events::-webkit-scrollbar-thumb {
-  background-color: var(--line);
-  /* 滚动条拖动部分颜色 */
-  border-radius: var(--r-1);
-  /* 滚动条拖动部分圆角 */
-}
-:deep(.fc) .fc-scroller::-webkit-scrollbar {
-  width: 0.3125rem;
-  /* 滚动条宽度 */
-  background-color: var(--bg);
-  /* 滚动条背景色 */
-}
-:deep(.fc) .fc-scroller::-webkit-scrollbar-thumb {
-  background-color: var(--line);
-  /* 滚动条拖动部分颜色 */
-  border-radius: var(--r-1);
-  /* 滚动条拖动部分圆角 */
-}
-:deep(.fc-scrollgrid-section-body > td) {
-  border: none !important;
-}
-:deep(.fc-daygrid-day-number) {
-  color: var(--ink-1);
-  font-weight: 600;
-}</style>
-<style>
-.calendarContainer {
-  .fc-event {
-    background: var(--info-bg) !important;
+
+.calendar-toolbar-skeleton {
+  display: flex;
+  gap: var(--space-2);
+
+  span {
+    width: 4rem;
+    height: 2.125rem;
+    border-radius: var(--r-pill);
+    background: var(--shell-control-bg);
   }
-  .fc-daygrid-day-events {
-    &::-webkit-scrollbar {
-      width: 0.3125rem; /* 滚动条宽度 */
-      background-color: var(--bg); /* 滚动条背景色 */
-    }
+
+  span:first-child {
+    width: 9rem;
   }
 }
 
-.selectedDate {
-  background-color: var(--info-bg) !important;
-  .fc-event {
-    background: var(--bg) !important;
+.calendar--pending {
+  visibility: hidden;
+}
+
+.calendar-load-error {
+  margin-bottom: var(--space-2);
+}
+
+.calendar-skeleton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-rows: 2.5rem repeat(6, minmax(0, 1fr));
+  background: var(--bg);
+}
+
+.calendar-view {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.calendar-skeleton__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.calendar-skeleton__week > span {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg);
+}
+
+.calendar-skeleton__week:first-child > span {
+  background: var(--bg-sunken);
+}
+
+.calendar-skeleton__week > span::before,
+.calendar-skeleton__week > span i {
+  display: block;
+  height: 0.75rem;
+  border-radius: var(--r-2);
+  background: linear-gradient(90deg, var(--shell-control-bg), var(--bg-sunken), var(--shell-control-bg));
+  background-size: 200% 100%;
+  animation: calendar-shimmer 1.5s ease-in-out infinite;
+}
+
+.calendar-skeleton__week > span::before {
+  content: '';
+  width: 25%;
+  align-self: flex-end;
+}
+
+.calendar-skeleton__week > span i {
+  width: 72%;
+  margin-top: var(--space-2);
+}
+
+.calendar-skeleton__week > span i + i {
+  width: 48%;
+  margin-top: 0;
+}
+
+.event {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 2rem;
+  align-items: center;
+  padding: var(--space-1);
+  color: var(--text-color);
+}
+
+.closeBtn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: none;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-16);
+}
+
+.event:hover .closeBtn {
+  display: inline-flex;
+}
+
+.decoration {
+  display: inline-block;
+  width: 0.25rem;
+  height: 1rem;
+  flex: none;
+  margin: 0 var(--space-1);
+  border-radius: var(--r-1);
+}
+
+.event-title {
+  width: calc(100% - 1.875rem);
+  overflow: hidden;
+  font-size: var(--fs-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tips {
+  position: fixed;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-2);
+  background: var(--text-color-secondary);
+  color: var(--bg);
+}
+
+:deep(.fc-highlight) {
+  background-color: transparent;
+}
+
+:deep(.fc-theme-standard th),
+:deep(.fc-theme-standard td),
+:deep(.fc-theme-standard .fc-scrollgrid),
+:deep(.fc-scrollgrid-section-body > td) {
+  border: 0;
+}
+
+:deep(.fc-theme-standard td) {
+  border-top: 1px solid var(--line);
+}
+
+:deep(.fc-col-header-cell-cushion),
+:deep(.fc th) {
+  color: var(--text-color-secondary);
+}
+
+:deep(.fc th) {
+  text-align: right;
+}
+
+:deep(.fc table) {
+  border-collapse: separate;
+  border-spacing: var(--space-1) 0;
+}
+
+:deep(.fc-daygrid-day.fc-day-today) {
+  background: transparent;
+}
+
+:deep(.fc-daygrid-day.fc-day-today .fc-daygrid-day-number) {
+  width: 1.875rem;
+  border-radius: var(--r-pill);
+  background: var(--primary-color);
+  color: var(--bg);
+  text-align: center;
+}
+
+:deep(.fc-event) {
+  border: 0;
+  background: var(--shell-accent-sky-bg);
+}
+
+:deep(.fc-daygrid-event-harness) {
+  margin: var(--space-1) var(--space-1) 0;
+  border-radius: var(--r-2);
+}
+
+:deep(.fc-daygrid-day-frame) {
+  min-height: 6.25rem;
+  height: auto;
+}
+
+:deep(.fc-daygrid-day-frame .fc-daygrid-day-events) {
+  max-height: 4.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+:deep(.fc-daygrid-day-events::-webkit-scrollbar-thumb),
+:deep(.fc-scroller::-webkit-scrollbar-thumb) {
+  border-radius: var(--r-1);
+  background: var(--line);
+}
+
+:deep(.fc-scroller::-webkit-scrollbar) {
+  width: 0.3125rem;
+  background: var(--bg);
+}
+
+:deep(.fc-daygrid-day-number) {
+  color: var(--text-color);
+  font-weight: 600;
+}
+
+:deep(.fc-daygrid-day.selectedDate) {
+  background: var(--shell-accent-sky-bg);
+}
+
+:deep(.selectedDate .fc-event) {
+  background: var(--bg);
+}
+
+@keyframes calendar-shimmer {
+  to {
+    background-position: -200% 0;
   }
-  .fc-daygrid-day-events {
-    &::-webkit-scrollbar {
-      width: 0.3125rem; /* 滚动条宽度 */
-      background-color: var(--info-bg); /* 滚动条背景色 */
-    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-skeleton__week > span::before,
+  .calendar-skeleton__week > span i {
+    animation: none;
   }
-}</style>
+}
+
+@media (max-width: 60rem) {
+  .calendar-skeleton__week > span {
+    padding: var(--space-1);
+  }
+}
+</style>

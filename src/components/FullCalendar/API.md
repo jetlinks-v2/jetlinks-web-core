@@ -17,8 +17,8 @@
 - Emits　`selectDate(range: { start: string; end: string; days: number; })`、`resetRapid()`
 - Slots　—
 - Expose　`refresh`、`rapidAction`、`reselection`
-- 使用注意　读取系统标签颜色，保存空日清除原标签，preview 仅预览。涉及请求/订阅、路由、共享状态、DOM/监听、计时。
-- 引用　[modules/authentication-manager-ui/views/system/Calendar/CalendarRight/index.vue L23](../../../../modules/authentication-manager-ui/views/system/Calendar/CalendarRight/index.vue#L23)（模块）
+- 使用注意　读取系统标签颜色，保存空日清除原标签，preview 仅预览。涉及请求/订阅、路由、共享状态、DOM/监听。
+- 引用　[modules/authentication-manager-ui/views/system/Calendar/FullCalendar/index.vue L2](../../../../modules/authentication-manager-ui/views/system/Calendar/FullCalendar/index.vue#L2)（模块）
 
 ```ts
 import { FullCalendar } from '@jetlinks-web-core/components'

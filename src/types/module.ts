@@ -87,6 +87,8 @@ export interface SubscribedAppMeta {
   descKey?: string
   /** 翻译缺失时的兜底显示名称。 */
   fallbackName?: string
+  /** 模块导入的本地 Logo URL，供工作台订阅卡和应用页头共用。 */
+  logoUrl?: string
   /** AIcon 图标名（当未提供 iconSvg 时使用）。 */
   icon?: string
   /** 结构化安全 SVG 路径定义（无 v-html 注入风险）。 */

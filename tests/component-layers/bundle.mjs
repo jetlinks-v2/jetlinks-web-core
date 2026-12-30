@@ -25,7 +25,8 @@ const mocks = {
 }
 
 /** 使用真实 Vue、Ant、表单、筛选条和日历。只替换宿主启动、网络以及日历存储。 */
-export async function bundle() {
+export async function bundle(entry = 'fixture.ts', overrides = {}) {
+  const dependencies = { ...mocks, ...overrides }
   const output = await build({
     root,
     configFile: false,
@@ -44,10 +45,10 @@ export async function bundle() {
         enforce: 'pre',
         resolveId(id) {
           if (id.replaceAll('\\', '/').endsWith('/services/file-address')) return '\0../../services/file-address'
-          if (Object.hasOwn(mocks, id)) return '\0' + id
+          if (Object.hasOwn(dependencies, id)) return '\0' + id
         },
         load(id) {
-          if (id.startsWith('\0')) return mocks[id.slice(1)]
+          if (id.startsWith('\0')) return dependencies[id.slice(1)]
         }
       },
       vue(),
@@ -57,7 +58,7 @@ export async function bundle() {
     build: {
       write: false,
       cssCodeSplit: false,
-      lib: { entry: resolve(import.meta.dirname, 'fixture.ts'), formats: ['iife'], name: 'ComponentLayers' },
+      lib: { entry: resolve(import.meta.dirname, entry), formats: ['iife'], name: 'ComponentLayers' },
       rollupOptions: { output: { inlineDynamicImports: true } }
     }
   })

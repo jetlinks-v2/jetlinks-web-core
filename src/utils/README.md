@@ -97,6 +97,7 @@
 | 文件/能力 | 根入口 | 主要用途 |
 | --- | --- | --- |
 | `validate.ts` / `regular.ts` | 是 | 手机号、密码、IP、URL、Cron 等校验 |
+| `uuid.ts`：`createUuid` | 是（也支持 `@jetlinks-web-core/utils/uuid` 叶子入口） | 无副作用纯函数，生成标准 RFC 4122 UUID v4；优先 `crypto.randomUUID()`，HTTP 非安全上下文自动回退 `crypto.getRandomValues` / `Math.random` |
 | `document.ts` | 是 | 动态脚本加载 |
 | `utils.ts` | 是 | Tab 回传、批量行处理和通用运行时辅助 |
 | `theme-color.ts` / `theme-style.ts` | 是 | 主题色、主题风格 token 和持久化 |
@@ -120,3 +121,43 @@
 任务结果的可选字段 `visionInputPaths` 只列出当前响应中经视觉工具成功分析的输入文件相对路径。需要确认读图的调用方应核对目标路径。该字段缺失表示无法核实，不影响其他任务。工具正文不随该字段传递。
 
 上传请求、进度空闲超时及取消统一从 `utils/upload-request` 复用，接口及历史兼容路径见 [上传传输请求](upload-request.md)。
+
+## HTTP 兼容 UUID 工具收口计划
+
+1. **目标**：在 `jetlinks-web-core` 提供 HTTP（非安全上下文）兼容的公共 UUID v4 生成函数 `createUuid()`，修复局域网/内网 HTTP 访问时裸调 `crypto.randomUUID()` 抛出 `TypeError: crypto.randomUUID is not a function` 的问题。
+2. **影响范围与 owning module（全量收口 8 个子模块、18 个生产文件、29 处替换）**：
+   - 主 owning module：`runtime-ui/jetlinks-web-core`
+     - 新增零依赖叶子入口 `src/utils/uuid.ts`（导出 `createUuid(): string`，优先 `globalThis.crypto.randomUUID()` 并容错异常，回退 `globalThis.crypto.getRandomValues` 生成标准 RFC 4122 UUID v4，极端缺失/异常环境降级到 `Math.random()` 生成同格式 UUID v4），经 `src/utils/index.ts` 转出并在本索引登记。
+     - 替换 core 内 5 个文件（9 处）裸调：`src/entity-extension/useExtensionSchemaEditor.ts`（4）、`src/object-capability/dashboard.ts`（2）、`src/object-capability/provider.ts`（1）、`src/object-capability/useObjectCapabilities.ts`（1）、`src/components/ObjectPage/ObjectPageHeader.vue`（1）。
+   - 当前报错消费者：`runtime-ui/modules/jetlinks-ontology-ui`
+     - 替换 3 个文件（7 处）裸调：`views/settings/ResourcePages.vue`（5）、`hooks/useTypeBindingEditor.ts`（1）、`views/objects/browse/project/projectInstanceStore.ts`（1）（通过 `@jetlinks-web-core/utils/uuid` 引入）。
+   - 其余 6 个 `runtime-ui` 业务模块（10 个文件、13 处裸调，均通过 `@jetlinks-web-core/utils/uuid` 引入）：
+     - `modules/fire-control-saas-ui`：`hooks/useOwnershipMigration.ts`（1）
+     - `modules/rule-engine-manager-ui`：`components/Metric/configuration/useConfigurationWorkbench.ts`（1）、`components/Metric/batch/useMetricBatch.ts`（3）
+     - `modules/jetlinks-media-ui`：`views/video/diagnostics/useFullPlaybackDiagnostic.ts`（1）
+     - `modules/visualization-manager-ui`：`components/Designer/dataBinding/dashboard/useDashboardDataInspector.ts`（1）
+     - `modules/facility-energy-ui`：`hooks/useCheckItems.ts`（1）、`hooks/useTask.ts`（1）
+     - `modules/jetlinks-knowledge-ui`：`api/index.ts`（1）、`views/feedback/useFeedback.ts`（2）、`views/feedback/useFeedbackQuestions.ts`（1）
+3. **明确不做什么**：
+   - 不修改 `ui/` 运营端工作区；不改动后端接口、数据结构及已有 ID 前缀/长度契约；不 monkey-patch 原生 `window.crypto.randomUUID`；不改已有 HTTP 兼容逻辑的工具（含 `rule-engine-manager-ui/utils/uuid.ts` 等）及纯 Node 脚本/测试。
+4. **实施步骤**：
+   - 在 `jetlinks-web-core` 新增 `src/utils/uuid.ts`、导出至 `src/utils/index.ts`、更新本索引并补齐 `tests/uuid.test.mjs`。
+   - 替换 `jetlinks-web-core`、`jetlinks-ontology-ui` 及上述 6 个业务模块共 18 个生产文件中的 29 处裸调，并补齐无 `crypto.randomUUID` 场景回归测试。
+   - 收口执行定向单测、工作区 `vue-tsc`、仓外生产构建及独立只读 Full 审查，并将结论回填至本节。
+5. **风险与未验证边界**：
+   - `fire-control-saas-ui/hooks/useOwnershipMigration.ts`、`visualization-manager-ui/.../useDashboardDataInspector.ts` 与 `jetlinks-knowledge-ui` 3 个文件无直接覆盖该调用路径的自动化单测，已通过静态审查、TS 语义校验与全量生产构建核验。
+   - 未在真实局域网 HTTP 浏览器（`window.isSecureContext === false`）点击实测，行为回归基于 Node 22 覆盖 `globalThis.crypto` 环境验证。
+6. **验证与交付回填**：
+   - 裸调清零扫描：`runtime-ui/jetlinks-web-core/src` 与 `runtime-ui/modules` 生产代码中无未门控的 `crypto.randomUUID(` 残留（仅保留已有兼容守卫或前置 `crypto.subtle` 校验的调用）。
+   - 单测结果：
+     - `jetlinks-web-core`：`tests/uuid.test.mjs`（6/6 通过，覆盖 `randomUUID` 优先、缺失回退 `getRandomValues`、RFC 4122 极值字节位掩码、`randomUUID`/`getRandomValues` 抛错与无 `crypto` 降级）、`objectOverview` / `objectPageHeader` / `objectBusinessProfileHost` / `entityForm`（116/116 通过，1 skipped）、`pnpm test:shared-ui`（16/16 通过）、`objectSections` 与 `test-data-capability` 通过；`componentLayers.test.mjs` 的 1 项失败为基线存量（`useFileReadImage.ts` / `CardSelect.vue → services/file-address.ts`）。
+     - `jetlinks-ontology-ui`：全量 `tests/*.test.mjs` 420/420 通过（含新增 `ResourcePages.vue` 与 `projectInstanceStore.ts` 无 `crypto.randomUUID` 回归）。
+     - `facility-energy-ui`：全量 `pnpm test` 214/214 通过。
+     - `rule-engine-manager-ui`：`metricBatch.test.mjs` + `metricConfigurationWorkbench.test.mjs` 17/17 通过（`pnpm test:metric` 中 `metricStatisticSemantics.test.mjs` 为无关存量失败）。
+     - `jetlinks-media-ui`：`fullPlaybackDiagnostic.test.mjs` 3/3 通过。
+     - `visualization-manager-ui`：`dataBinding/*.test.mjs` 等 45/45 通过（`dashboardDataInspector.test.mjs` 因存量 mock 缺 `getExternalFileFallbackUrl`/`getFileReadUrl` 失败，与本次改动无关）。
+     - `fire-control-saas-ui`：`pnpm test` 中无关基线失败（`fire-websocket`、`project-manager-tenant-context` 等）与本次改动无关。
+   - 类型检查：`runtime-ui` 根执行 `pnpm exec vue-tsc --noEmit -p tsconfig.json` 对本次 18 个改动文件零诊断；8 个子模块 `git diff --check` 全部通过。
+   - 仓外构建：`runtime-ui/jetlinks-web-core` 执行 `pnpm build --outDir /tmp/jetlinks-uuid-build.Vsg5aW/dist` 成功（31.97s），构建产物 `ResourceSettings*.js` 中确认无 `crypto.randomUUID` 残留，未污染仓库 `dist/`。
+   - 独立只读 Full 审查：无 P0/P1 阻塞项，已采纳全部 P2 文档计数修正与 `uuid.test.mjs` 边界用例补强。
+   - Commit / PR：已提交至本地 `2.21` 分支（远端推送 / PR：pending）。

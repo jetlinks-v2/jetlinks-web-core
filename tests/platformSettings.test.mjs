@@ -741,7 +741,10 @@ test('logo upload restricts file picker accept and image types to legacy jpg/png
     './CropperModal': { __esModule: true, default: vue.defineComponent({ render: () => null }) },
     '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key } } },
     '../utils': { uploadByRequest: () => {} },
-    '@jetlinks-web-core/services/file-address': { getFileReadUrl: value => value },
+    '@jetlinks-web-core/hooks/useFileReadImage': {
+      useFileReadImage: source => ({ src: vue.computed(source), failed: vue.ref(false) }),
+    },
+    '../../Image/fallback': { DEFAULT_IMAGE_FALLBACK: '' },
     '@jetlinks-web-core/utils/public-asset': { resolvePublicAssetUrl: value => value || '' },
   })
   const capturedFileUploads = {}
@@ -1026,8 +1029,12 @@ test('PlatformAddressSection switches between readonly detail and section edit m
   assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://saved.example/api' })
   assert.equal(detail.current().paths['base-path'], 'https://saved.example/api')
 
-  await mountAddress('detail', { editable: false })
-  assert.equal(actionProps, null)
+  const locked = await mountAddress('detail', { editable: false })
+  assert.deepEqual(actionProps, { editing: false, disabled: true, saving: false })
+  actionListeners.edit()
+  await tick()
+  assert.equal(actionProps.editing, false)
+  assert.equal(locked.writes.length, 0)
   assert.deepEqual(textProps, { mode: 'detail', readonly: true, disabled: true, fieldKey: 'base-path', value: 'https://test.example/api' })
 
   await mountAddress('form')

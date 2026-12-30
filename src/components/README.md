@@ -95,6 +95,16 @@ const { tableRef, fields, draft, query, fixedScope, submittedTerms, apply, colum
 
 在模块 hook 中用 `ConditionFilterChangePayload` 约束 apply。仅将 `payload.filter.terms` 作为已提交查询，页码复位到 0。URL 用 `encodeConditionFilterQuery` 和 `decodeConditionFilterQuery` 保存与恢复可编辑条件。固定条件放 `defaultParams`，不要计入搜索空态。让 `ProTableRequest` 第二参数中的 `{ signal }` 传至模块 API。结果容器设置 `flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden;` 将滚动收敛在表体内部；表格已监听参数变化并管理 loading，避免 watch 再请求一次。`#emptyText` 外包一层 `<div>` 防止加载或失败时回退默认空态；失败时只展示一次错误，retry 清理错误后区分当前页刷新（调用 `tableRef.value?.reload()`）与新筛选首页失败重试（重新触发首页查询，避免 `reload()` 沿用上次成功页码）。有勾选与外部批量条时补充 `:row-selection` 与 `:alert-show="false"`；新增入口需要同时出现在空态时用可复用模板共享按钮和权限。
 
+## 公共组件首屏加载
+
+- [ProTable](base/ProTable/ProTable.vue) 合并请求和外部加载态。无数据时默认显示 6 行或 6 张卡片骨架，跳过 `#emptyText`。用 `skeletonRows` 调整数量。已有行或设置 `:skeleton="false"` 时使用单层 Spin。外部传入 Spin 配置时尊重 `spinning: false`。
+- [FullCalendar](FullCalendar/useCalendarEvents.ts) 首次加载显示工具栏和七列网格骨架，失败时可重试当前月份。
+- [PlatformSettings](PlatformSettings/PlatformSettingsLayout.vue) 的详情与初始化表单共用骨架，地址区跟随 `base-path` 显隐。无编辑权限时，详情页保留禁用的编辑按钮并提示原因。
+
+在 core 运行 `node --test tests/componentLoading.test.mjs tests/platformSettings.test.mjs`，47 项通过。Chromium 配合模拟接口覆盖加载、刷新、空态、重试、权限和项目壳样式，并检查 960px 浅色与 3840px 暗色下的中英日工具栏布局和减少动态效果设置。`pnpm typecheck:shared-ui` 通过，`pnpm test:shared-ui` 的 16 项通过。
+
+`pnpm test:components` 通过 299/300 项，已有文件地址服务跨层依赖导致分层断言失败。`pnpm check:components` 和 `pnpm docs:components` 还受其他组件缺少职责及调用说明影响，以上三个组件的 API 文档已按生成器单独核对。`pnpm exec vue-tsc --noEmit -p tsconfig.json --pretty false` 报告 173 条诊断，未涉及本次改动。core 无独立 lint 脚本。集成构建由协调者统一执行，真实登录及后端联调待验收。
+
 ## 文件、依赖和注册边界
 
 | 层 | 当前位置和新代码落点 | 约束 |

@@ -10,7 +10,7 @@
 defineProps<{ src: string; label: string; loading?: boolean; disabled?: boolean }>()
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .platform-image-trigger {
   display: flex;
   align-items: center;
@@ -18,6 +18,7 @@ defineProps<{ src: string; label: string; loading?: boolean; disabled?: boolean 
   padding: 0;
   overflow: hidden;
 }
+
 .platform-image-trigger img {
   display: block;
   width: 100%;

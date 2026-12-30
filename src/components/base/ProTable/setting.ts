@@ -106,6 +106,14 @@ export const _paginationProps = {
 export const proTableProps = {
   ..._contentProps,
   ..._alertProps,
+  skeleton: {
+    type: Boolean,
+    default: true
+  },
+  skeletonRows: {
+    type: Number,
+    default: 6
+  },
   bodyStyle: {
     type: Object,
     default: () => ({

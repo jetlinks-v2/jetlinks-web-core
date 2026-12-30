@@ -6,7 +6,9 @@ Logo 图片格式限制：`PlatformImageSetting.vue` 的 `logo` 分支在调用 
 
 设置页与初始化页共用的 `PlatformSettingsLayout.vue` 通过 `PlatformAddressSection.vue` 承载接口基础地址，沿用旧表单的字段名 `base-path` 和两行填写提示，地址格式为 `{http/https}://{前端所在服务器IP地址}:{前端暴露的服务端口}/api`。设置页按区块编辑：非编辑态及无编辑权限时只展示已保存文案，点击标题右侧“编辑”后进入编辑态并切换为“取消 / 保存”；校验或保存失败时保留草稿，支持重试或点击“取消”恢复已保存值并退出编辑态，提交仅写入 `paths` 作用域；初始化 `mode="form"` 仍直接展示输入框并随统一提交保存，SaaS 隐藏及 `PlatformSettingsFields` 扩展位不变。验证：`node --test runtime-ui/jetlinks-web-core/tests/platformSettings.test.mjs runtime-ui/jetlinks-web-core/tests/inlineEditForm.test.mjs` 49 项通过（新增 `paths` 区块编辑状态流转与 `PlatformAddressSection.vue` SFC 行为测试，覆盖默认只读、点击编辑、校验/保存失败保留草稿与取消回退、重试保存、跨区块隔离、无权限只读及初始化表单模式）；`node ui/scripts/check-ui-style.mjs --files jetlinks-web-core/src/components/PlatformSettings/PlatformAddressSection.vue jetlinks-web-core/src/components/PlatformSettings/PlatformSettingsLayout.vue` 通过；`authentication-manager-ui` 定向 Vite 生产构建通过（30.73 秒）；`vue-tsc --noEmit -p runtime-ui/jetlinks-web-core/tsconfig.json` 报告 509 条既有诊断，改动文件无诊断；`git diff --check` 通过；工作区无独立 lint 脚本，真实登录环境浏览器交互与后端持久化待验收（commit/PR: pending）。
 
-基础配置详情页首次加载及读取失败重试时，`PlatformSettingsLayout.vue` 先显示平台外观和高德地图卡片，按可见字段及预览区布局展示骨架，配置就绪后再显示真实值和编辑操作。Chromium 组件验收使用模拟配置，覆盖加载、回显与失败重试；1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本；core 全量类型检查（在 runtime-ui 执行 `pnpm exec vue-tsc --noEmit -p jetlinks-web-core/tsconfig.json`）报告 511 条错误，均在改动文件之外。
+基础配置详情与初始化表单在首次加载、读取失败重试时共用 `PlatformSettingsSkeleton.vue`。外观和地图按可见字段展示占位，隐藏 `base-path` 时同步隐藏地址区。项目壳下，骨架与已加载内容使用相同的浅底和细边框。详情页无编辑权限时，三个区块保留禁用的编辑按钮并提示原因。初始化表单继续统一提交。
+
+旧版详情页骨架验收使用模拟配置，覆盖加载、回显与失败重试。1440px 和 390px 宽度下，两种字段可见范围的地图标题切换前后位移均在 16px 以内。46 项配置与行内编辑测试、样式检查及 authentication-manager-ui 模块构建通过。工作区无独立 lint 脚本，core 全量类型检查报告 511 条错误，均在当时的改动文件之外。
 
 登录背景免裁剪：`PlatformImageSetting.vue` 的背景分支复用 `FileUpload` 与 `uploadByRequest` 直接上传原文件，保留 JPG / PNG、4 MB 限制、宽幅缩略图、上传忙碌状态与 `front.background` 草稿保存链路；Logo 仍使用裁剪，ICO 沿用原文件上传。范围为本组件的基础配置与初始化入口，不改运营端或后端接口。
 

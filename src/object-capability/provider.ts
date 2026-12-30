@@ -7,6 +7,7 @@ import { objectDataAccess } from './dataAccess'
 import { objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
 import type { ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
 import type { AggregationQueryParam } from '../types/aggregation'
+import { createUuid } from '../utils/uuid'
 
 const owner = { moduleId: 'jetlinks-web-core', providerId: 'object-capabilities' }
 const actionPolicy: OperationDefinition['policy'] = {
@@ -123,7 +124,7 @@ function operation(member: ObjectMember): OperationDefinition {
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
         if (object.type !== member.ref.type) throw new Error('所选操作不适用于当前对象')
-        return { id: crypto.randomUUID(), capabilityId: id, request: { ...request, config: { target: object } },
+        return { id: createUuid(), capabilityId: id, request: { ...request, config: { target: object } },
           policy: actionPolicy, summary: member.name, impacts: [object] }
       },
       execute(prepared, context) {

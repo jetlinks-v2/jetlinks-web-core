@@ -4,8 +4,9 @@
     v-if="shellComponent"
     class="jl-app-scope"
     :data-jl-app="applicationId"
+    :app-logo="moduleMeta?.logoUrl"
   />
-  <ApplicationLayoutPage v-else />
+  <ApplicationLayoutPage v-else :app-logo="moduleMeta?.logoUrl" />
 </template>
 
 <script setup lang="ts">
@@ -50,6 +51,9 @@ const resolvedShell = computed<ResolvedApplicationShell | undefined>(() => {
 })
 
 const applicationId = computed(() => runtimeEntry.value.applicationId)
+const moduleMeta = computed(() => runtimeEntry.value.kind === 'module'
+  ? getSubscribedAppMeta(applicationId.value)?.meta
+  : undefined)
 
 // 固定模块应用态统一同步浏览器标签页标题为「{模块名} - {项目名}」并更新默认应用壳品牌名。
 // 同时监听 front 配置、layout.title 与菜单缓存，防止子壳层二次拉取 front 配置覆盖，并兼容动态新增 appId 的菜单名兜底。
@@ -65,10 +69,10 @@ watch(
   ],
   ([appId, kind, _front, frontTitle, _layoutTitle, menuCache]) => {
     if (kind !== 'module' || !appId) return
-    const resolvedMeta = getSubscribedAppMeta(appId)
+    const resolvedMeta = moduleMeta.value
     const fallbackName = collectModuleFallbackNames(Array.isArray(menuCache) ? menuCache : []).get(appId)
     const moduleName = resolvedMeta
-      ? resolveSubscribedAppName(resolvedMeta.meta, t, te)
+      ? resolveSubscribedAppName(resolvedMeta, t, te)
       : (fallbackName || appId)
     const projectName = resolveProjectDisplayName(frontTitle)
     if (moduleName && systemStore.layout.title !== moduleName) {

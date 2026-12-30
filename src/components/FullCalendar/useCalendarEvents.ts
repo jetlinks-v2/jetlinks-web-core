@@ -1,4 +1,4 @@
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import type { CalendarApi, CalendarOptions, EventApi, EventInput } from '@fullcalendar/core'
 import interactionPlugin from '@fullcalendar/interaction'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -34,9 +34,12 @@ export function useCalendarEvents(
   const tags = inject<Ref<CalendarTag[]>>('tagsMap', ref([]))
   const current = ref(dayjs().format('YYYY-MM'))
   const showCalendar = ref(false)
+  const eventsLoading = ref(true)
+  const loadError = ref(false)
   const calendarEl = shallowRef<{ getApi: () => CalendarApi; $el: HTMLElement }>()
   const calendar = () => calendarEl.value?.getApi()
-  const dates = new Set<string>()
+  const loadedRanges = new Set<string>()
+  let pendingRange: string | undefined
   const original = ref<CalendarDay[]>([])
   const initial = ref<CalendarEntry[]>([])
   const entries = ref<CalendarEntry[]>([])
@@ -65,7 +68,7 @@ export function useCalendarEvents(
       id,
       start: date,
       title: updated?.get(id)?.name ?? name,
-      backgroundColor: (updated ? updated.get(id)?.color : system.calendarTagColor.get(id)) || '#000000'
+      extendedProps: { tagColor: updated ? updated.get(id)?.color : system.calendarTagColor.get(id) }
     }))
     calendar()?.removeAllEvents()
     calendar()?.addEventSource(source)
@@ -91,32 +94,54 @@ export function useCalendarEvents(
   async function loadView(view: { activeStart: Date; activeEnd: Date }) {
     const from = dayjs(view.activeStart).format('YYYY-MM-DD')
     const to = dayjs(view.activeEnd).subtract(1, 'day').format('YYYY-MM-DD')
-    if (dates.has(to)) return
-    const request = version
-    dates.add(to)
+    const range = from + '/' + to
+    if (pendingRange === range) return
+    // 切回缓存月份也要让在途请求失效，避免迟到的错误覆盖当前视图。
+    const request = ++version
+    pendingRange = undefined
+    loadError.value = false
+    eventsLoading.value = !loadedRanges.has(range)
+    if (!eventsLoading.value) return
+    pendingRange = range
     try {
       if (!system.calendarTagColor.size) await system.queryTagsColor()
-      if (request !== version || scope.signal.aborted) return
-      if (await load(from, to)) redraw()
-      else if (request === version) dates.delete(to)
-    } catch (error) {
-      if (request === version) dates.delete(to)
-      throw error
+      if (request !== version) return
+      const success = await load(from, to)
+      if (request !== version) return
+      if (success) {
+        redraw()
+        loadedRanges.add(range)
+      } else {
+        loadError.value = true
+      }
+    } catch {
+      if (request === version) loadError.value = true
+    } finally {
+      if (request === version) {
+        pendingRange = undefined
+        eventsLoading.value = false
+        showCalendar.value = true
+      }
     }
   }
 
-  function refresh() {
-    version++
-    dates.clear()
-    initial.value = []
-    entries.value = []
-    original.value = []
+  function retryLoad() {
     const view = calendar()?.view
     if (view) return loadView(view)
   }
 
+  function refresh() {
+    version++
+    pendingRange = undefined
+    loadedRanges.clear()
+    initial.value = []
+    entries.value = []
+    original.value = []
+    return retryLoad()
+  }
+
   async function saveCalendar() {
-    if (saving.value) return
+    if (saving.value || eventsLoading.value || loadError.value) return
     saving.value = true
     try {
       const result = await saveEvents(groupCalendarEvents(entries.value, original.value))
@@ -162,13 +187,14 @@ export function useCalendarEvents(
   const calendarOptions: CalendarOptions = {
     plugins: [interactionPlugin, dayGridPlugin],
     initialView: 'dayGridMonth',
-    headerToolbar: { start: '', center: '', end: '' },
+    headerToolbar: false,
     events: [],
     unselectAuto: false,
     locale: language.value.fc,
     droppable: !props.selectable,
-    height: props.preview ? '37.5rem' : '38.75rem',
+    height: props.preview ? '37.5rem' : 'auto',
     eventReceive({ event }) {
+      if (eventsLoading.value || loadError.value) return event.remove()
       const day = entries.value.filter((row) => row.date === event.startStr)
       if (day.length >= 5 || day.some((item) => item.id === event.id)) {
         event.remove()
@@ -222,8 +248,7 @@ export function useCalendarEvents(
     { deep: true }
   )
 
-  const timer = setTimeout(async () => {
-    showCalendar.value = true
+  onMounted(async () => {
     await nextTick()
     const body = calendarEl.value?.$el.querySelector<HTMLElement>('.fc-view-harness')
     body?.addEventListener(
@@ -244,9 +269,8 @@ export function useCalendarEvents(
       },
       { signal: scope.signal }
     )
-  }, 300)
+  })
   onBeforeUnmount(() => {
-    clearTimeout(timer)
     scope.abort()
     version++
   })
@@ -258,6 +282,9 @@ export function useCalendarEvents(
   return {
     current,
     showCalendar,
+    eventsLoading,
+    loadError,
+    retryLoad,
     calendarEl,
     calendarOptions,
     choiceStart,

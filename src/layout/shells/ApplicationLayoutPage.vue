@@ -24,7 +24,7 @@
       <template #menuHeaderRender>
         <div ref="headerBrand" class="project-layout__brand" :style="logoWidth">
           <div class="project-layout__brand-main">
-            <img class="project-layout__brand-logo" :src="layout.logo" alt="" width="28" height="28" />
+            <img v-if="applicationConfig.logo" class="project-layout__brand-logo" :src="applicationConfig.logo" alt="" width="28" height="28" />
             <span class="project-layout__brand-title" translate="no" data-no-translate>{{ layout.title }}</span>
           </div>
           <a-button
@@ -76,17 +76,16 @@
         </div>
       </template>
       <div id="layout-main-content" tabindex="-1" class="project-layout__content">
-        <ContentPanel>
-	        <ProjectSecondaryMenu
-		        v-if="secondaryMenuItems.length"
-		        :items="secondaryMenuItems"
-		        :selectedKey="secondaryMenuSelectedKey"
-		        tabPosition="top"
-		        @select="handleSecondaryMenuSelect"
-	        />
-	        <div class="project-layout__route-content">
-		        <PageRouteView :key="organizationScope.revision" transition />
-	        </div>
+        <header v-if="secondaryMenuItems.length" class="application-layout__secondary-header">
+          <HeaderContextTabs
+            :context="secondaryHeaderContext"
+            @select="handleSecondaryTabSelect"
+          />
+        </header>
+        <ContentPanel fill :padding="0">
+          <div class="project-layout__route-content">
+            <PageRouteView :key="organizationScope.revision" transition />
+          </div>
         </ContentPanel>
       </div>
     </j-pro-layout>
@@ -97,6 +96,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 import { useElementSize } from '@vueuse/core'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useMenuStore, useOrganizationScopeStore } from '@jetlinks-web-core/store'
 import {
@@ -108,9 +108,10 @@ import {
   Org,
   Resource,
 } from '../components'
-import ProjectSecondaryMenu from '../components/ProjectSecondaryMenu.vue'
+import HeaderContextTabs from '../components/project-shell/HeaderContextTabs.vue'
 import { useBasicLayoutControllerContext } from '../hooks/basicLayoutContext'
-import { useRouteContentPanel } from '../hooks/useRouteContentPanel'
+import type { ProjectTopbarTab } from '../hooks/useProjectShellNavigation'
+import { buildHeaderContextFromNavigationItems } from '../utils/headerContextTabs'
 import { createLayoutMenuItemRenderer } from '../utils/projectMenuRender'
 import {
   containsNavigationKey,
@@ -124,6 +125,7 @@ import {
 
 defineOptions({ name: 'ApplicationLayoutPage' })
 
+const props = defineProps<{ appLogo?: string }>()
 const headerBrand = ref<HTMLElement>()
 const { width: headerBrandWidth } = useElementSize(headerBrand, { width: 0, height: 0 }, { box: 'border-box' })
 
@@ -134,8 +136,7 @@ type LayoutMenuRouteRecord = RouteRecordRaw & {
 // 应用端壳层通过 props 语义声明导航模式为 side，优先级高于 system.layout.layout。
 const controller = useBasicLayoutControllerContext('side')
 
-// 仅用于在面板开启时把内容区切成 flex 列，未开启时保持改造前的块级布局。
-const routeContentPanel = useRouteContentPanel()
+const { t: $t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const menuStore = useMenuStore()
@@ -148,76 +149,39 @@ watchEffect(() => {
 const getLayoutMenuKey = (menu: LayoutMenuRouteRecord | ProjectNavigationRoute) => (
   normalizeMenuKey(menu.path || ('key' in menu && menu.key ? String(menu.key) : ''))
 )
-
 const renderMenuItem = createLayoutMenuItemRenderer(path => controller.handlePrimaryMenuClick({ key: path }))
 
-const containsRouteContext = (
-  menu: ProjectNavigationRoute,
-  routeKeys: string[],
-  currentPath: string,
-): boolean => {
+const containsRouteContext = (menu: ProjectNavigationRoute, routeKeys: string[], currentPath: string): boolean => {
   const menuKey = getLayoutMenuKey(menu)
-  const currentRouteMatched = !!menuKey && (
+  const matched = !!menuKey && (
     routeKeys.includes(menuKey)
     || currentPath === menuKey
     || (menuKey !== '/' && currentPath.startsWith(`${menuKey}/`))
   )
-
-  return currentRouteMatched || (menu.children || [])
-    .some(child => containsRouteContext(child, routeKeys, currentPath))
+  return matched || (menu.children || []).some(child => containsRouteContext(child, routeKeys, currentPath))
 }
 
-const findMenuByKey = (
-  menus: RouteRecordRaw[],
-  targetKey: string,
-): RouteRecordRaw | undefined => {
+const findMenuByKey = (menus: RouteRecordRaw[], targetKey: string): RouteRecordRaw | undefined => {
   for (const menu of menus) {
-    if (getLayoutMenuKey(menu as ProjectNavigationRoute) === targetKey) {
-      return menu
-    }
-
+    if (getLayoutMenuKey(menu as ProjectNavigationRoute) === targetKey) return menu
     const child = findMenuByKey((menu.children || []) as RouteRecordRaw[], targetKey)
     if (child) return child
   }
-
   return undefined
 }
 
-const isNavigationItemActive = (
-  item: ProjectNavigationItem,
-  routeKeys: string[],
-  currentPath: string,
-) => (
+const isNavigationItemActive = (item: ProjectNavigationItem, routeKeys: string[], currentPath: string) => (
   routeKeys.some(key => item.key === key || containsNavigationKey(item.children || [], key))
   || (item.key !== '/' && currentPath.startsWith(`${item.key}/`))
 )
 
 const {
-  applicationSidebarActive,
-  applicationSidebarMenus,
-  applicationSidebarSelectedKeys,
-  config,
-  goBack,
-  handleOpenKeysChange,
-  headerScrolled,
-  hideHeaderRight,
-  layout,
-  layoutOpenKeys,
-  layoutType,
-  logoWidth,
-  narrow,
-  onClick,
-  routeLayoutClassName,
-  selectVisibleSecondaryItem,
-  showMenuSearch,
-  state,
-  systemInfo,
-  visibleSecondaryItems,
-  visibleSecondarySelectedKey,
+  applicationSidebarActive, applicationSidebarMenus, applicationSidebarSelectedKeys,
+  config, goBack, handleOpenKeysChange, headerScrolled, hideHeaderRight, layout,
+  layoutOpenKeys, layoutType, logoWidth, narrow, onClick, routeLayoutClassName,
+  selectVisibleSecondaryItem, showMenuSearch, state, systemInfo,
+  visibleSecondaryItems, visibleSecondarySelectedKey,
 } = controller
-
-// 应用端默认收起一级菜单，项目/租户布局继续使用各自的 shell 状态。
-// state.collapsed = true
 
 // 应用端默认由内容区承载二级导航。显式声明的菜单组在左侧显示完整层级。
 const applicationPrimarySourceMenus = computed(() => (
@@ -225,6 +189,7 @@ const applicationPrimarySourceMenus = computed(() => (
 ))
 const applicationConfig = computed(() => ({
   ...config.value,
+  logo: props.appLogo || layout.value.logo,
   menuData: applicationSidebarMenus.value,
 }))
 const routeContextKeys = computed(() => getBreadcrumbPaths(route))
@@ -271,23 +236,27 @@ const secondaryMenuItems = computed(() => {
 const secondaryMenuSelectedKey = computed(() => (
   applicationSecondaryItems.value.length ? applicationSecondarySelectedKey.value : visibleSecondarySelectedKey.value
 ))
+const activePrimaryLabel = computed(() => String(
+  activePrimaryMenu.value?.meta?.title || activePrimaryMenu.value?.name || '',
+))
+const secondaryHeaderContext = computed(() => buildHeaderContextFromNavigationItems(
+  secondaryMenuItems.value,
+  secondaryMenuSelectedKey.value,
+  $t,
+  activePrimaryLabel.value,
+))
 
-const navigateApplicationSecondary = (key: string) => {
-  const targetMenu = findMenuByKey(menuStore.siderMenus, key)
-  const targetPath = targetMenu ? findFirstLeafKey(targetMenu as ProjectNavigationRoute) : key
-
-  if (targetPath && targetPath !== currentRoutePath.value) {
-    void router.push(targetPath).catch(() => undefined)
-  }
-}
-
-const handleSecondaryMenuSelect = (key: string) => {
+const handleSecondaryTabSelect = (tab: ProjectTopbarTab) => {
+  if (tab.disabled) return
   if (applicationSecondaryItems.value.length) {
-    navigateApplicationSecondary(key)
+    const targetMenu = findMenuByKey(menuStore.siderMenus, tab.key)
+    const targetPath = targetMenu ? findFirstLeafKey(targetMenu as ProjectNavigationRoute) : tab.key
+    if (targetPath && targetPath !== currentRoutePath.value) {
+      void router.push(targetPath).catch(() => undefined)
+    }
     return
   }
-
-  selectVisibleSecondaryItem(key)
+  selectVisibleSecondaryItem(tab.key)
 }
 </script>
 
