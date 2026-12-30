@@ -73,7 +73,7 @@ const showHeader = computed(() => (
   gap: var(--panel-gap, var(--space-4));
   padding: var(--content-panel-padding);
   border-radius: var(--panel-radius, var(--r-6));
-  background: rgba(255, 255, 255, 0.8);
+  background: var(--panel-background, var(--bg));
   overflow: auto;
 	backdrop-filter: blur(10px);
   box-shadow: 0px 0px 50px 0px #7794CB1A;

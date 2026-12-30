@@ -66,16 +66,21 @@ defineExpose(exposed)
   width: 100%;
   position: relative;
   overflow-y: auto;
+  overscroll-behavior: contain;
   &:not(:last-child) {
     border-bottom: 1px solid var(--bg-hover);
   }
 }
 .phantom {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
 }
 .list {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
 }
 .list-item {
@@ -84,6 +89,7 @@ defineExpose(exposed)
 }
 .list-footer {
   position: absolute;
+  left: 0;
   width: 100%;
 }
 </style>
