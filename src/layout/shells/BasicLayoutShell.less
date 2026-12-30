@@ -139,22 +139,22 @@
   }
   :deep(.project-secondary-menu .ant-tabs-tab:hover) { color: var(--shell-ink-1); background: var(--shell-surface-hover); }
   :deep(.project-secondary-menu .ant-tabs-tab-active) {
-    color: var(--shell-active-ink);
-    background: var(--shell-active-bg);
-    box-shadow:var(--shadow-shell-active);
+    color: var(--shell-sider-active-ink);
+    background: var(--shell-sider-active-bg);
+    box-shadow: var(--shadow-shell-sider-active);
   }
   :deep(.project-secondary-menu .ant-tabs-tab-btn) {
     display: flex; width: 100%; min-width: 0; align-items: center;
     gap: var(--space-2); color: inherit;
   }
   :deep(.project-secondary-menu .ant-tabs-tab-active .ant-tabs-tab-btn) {
-    color: var(--shell-active-ink);
+    color: var(--shell-sider-active-ink);
     font-weight: 600;
   }
   :deep(.project-secondary-menu .ant-tabs-tab .anticon) {
     margin: 0; color: var(--shell-ink-muted); font-size: var(--layout-menu-item-icon-size);
   }
-  :deep(.project-secondary-menu .ant-tabs-tab-active .anticon) { color: var(--shell-active-ink); }
+  :deep(.project-secondary-menu .ant-tabs-tab-active .anticon) { color: var(--shell-sider-active-ink); }
 
   // 租户个人中心的面板由业务路由提供，跨过组件 scoped 边界，仅拉平贴合头部下的直属面板。
   > .project-layout__route-content:has(> .route-content-surface__chrome > .page-chrome--flush) > :deep(.content-panel) {

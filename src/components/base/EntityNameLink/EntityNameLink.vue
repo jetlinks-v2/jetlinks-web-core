@@ -243,7 +243,7 @@ function handleClick(event: MouseEvent) {
 .jl-entity-name-link:focus-visible {
   outline: 2px solid var(--shell-input-focus-border, var(--primary-color, #111113));
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--r-1);
 }
 
 .jl-entity-name-link__label {

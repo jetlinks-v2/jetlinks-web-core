@@ -16,7 +16,8 @@
 </template>
 <script setup lang="ts">
 import { ConfigProvider } from './components/base'
-import { paginationThemeComponents, runtimeTableConfig } from './components/CorePagination/defaults'
+import { runtimeTableConfig } from './components/CorePagination/defaults'
+import { buildSharedAntdComponents } from './utils/theme-config/antd-theme'
 import PageRouteView from '@jetlinks-web-core/components/PageRouteView/index.vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import enUs from 'ant-design-vue/es/locale/en_US'
@@ -129,7 +130,10 @@ const activeTheme = computed(() => resolveActiveTheme({
 }))
 
 const themeConfig = computed(() => ({
-  components: paginationThemeComponents(responsiveAntdToken.token.value.controlHeight ?? antdTheme.defaultSeed.controlHeight),
+  components: buildSharedAntdComponents({
+    isDark: activeTheme.value.style === 'dark',
+    controlHeight: responsiveAntdToken.token.value.controlHeight ?? antdTheme.defaultSeed.controlHeight,
+  }),
   algorithm: activeTheme.value.style === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
   token: {
     ...theme,

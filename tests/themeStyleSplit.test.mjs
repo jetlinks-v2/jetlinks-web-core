@@ -148,23 +148,29 @@ test('theme-style and theme-config splits preserve exports, tokens, and runtime 
   }
 })
 
-test('style.css imports split token sheets before :root legacy compat variables without Tailwind', () => {
+test('style.css imports three-layer token sheets (core, layout, compat) without Tailwind or inline compat dump', () => {
   const styleCss = readFileSync(resolve(src, 'style.css'), 'utf8')
   const coreTokensCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
   const layoutTokensCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+  const compatTokensCss = readFileSync(resolve(src, 'styles/tokens-compat.css'), 'utf8')
 
   const coreImportIdx = styleCss.indexOf('@import "./styles/tokens-core.css";')
   const layoutImportIdx = styleCss.indexOf('@import "./styles/tokens-layout.css";')
-  const compatRootIdx = styleCss.indexOf(':root {')
+  const compatImportIdx = styleCss.indexOf('@import "./styles/tokens-compat.css";')
 
   assert.ok(coreImportIdx >= 0, 'tokens-core.css import missing')
   assert.ok(layoutImportIdx > coreImportIdx, 'tokens-layout.css import ordering invalid')
-  assert.ok(compatRootIdx > layoutImportIdx, '@import must precede :root compatibility block')
+  assert.ok(compatImportIdx > layoutImportIdx, 'tokens-compat.css import ordering invalid')
   assert.doesNotMatch(styleCss, /tailwindcss|@theme\b/, 'Tailwind directives must not remain in style.css')
-  assert.match(styleCss, /:root\s*\{[\s\S]*--color-jet-primary:\s*var\(--jet-theme-primary\);[\s\S]*--radius-jet:\s*var\(--jet-theme-radius\);/)
+  assert.doesNotMatch(styleCss, /--color-jet-primary/, 'legacy compat aliases should live in tokens-compat.css')
 
-  assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#111113;[\s\S]*--r-pill:\s*999px;/)
+  assert.match(coreTokensCss, /:root\s*\{[\s\S]*--primary-color:\s*#111113;[\s\S]*--color-link:\s*#2563EB;[\s\S]*--r-pill:\s*999px;/)
+  assert.match(coreTokensCss, /:root\[data-theme-style="dark"\]\s*\{[\s\S]*--canvas:\s*#0B0F14;[\s\S]*--primary-color:\s*#38BDF8;/)
   assert.match(layoutTokensCss, /:root\s*\{[\s\S]*--shadow-1:[\s\S]*--code-dark-hover:/)
+  assert.match(compatTokensCss, /@deprecated/)
+  assert.match(compatTokensCss, /--color-jet-primary:\s*var\(--primary-color\);/)
+  assert.match(compatTokensCss, /--radius-jet:\s*var\(--jet-theme-radius\);/)
+  assert.doesNotMatch(compatTokensCss, /#[0-9a-fA-F]{3,8}\b/, 'tokens-compat.css must not hardcode raw hex colors')
 })
 
 test('login theme isolation locks login routes and previews to default light theme regardless of in-app theme changes', () => {
@@ -224,7 +230,7 @@ test('login theme isolation locks login routes and previews to default light the
   const previewVars = loginTheme.getFixedLoginPreviewCssVars()
   assert.equal(previewVars['--jet-theme-primary'], '#111113')
   assert.equal(previewVars['--primary-color'], '#111113')
-  assert.equal(previewVars['--shell-surface-solid'], '#ffffff')
+  assert.equal(previewVars['--shell-surface-solid'].toLowerCase(), '#ffffff')
 
   const appSource = readFileSync(resolve(src, 'App.vue'), 'utf8')
   assert.match(appSource, /isLoginThemeRoute/)
@@ -232,13 +238,16 @@ test('login theme isolation locks login routes and previews to default light the
   assert.match(appSource, /systemStore\.themeSyncRevision/)
 })
 
-test('applyThemeColor injects compatible primary bg/border aliases and core token sheets omit legacy blue defaults', () => {
+test('applyThemeColor writes minimal core runtime vars, tokens-compat maps all legacy aliases, and project shell has no blue primary hijack', () => {
   const props = new Map()
+  const dataset = {}
   const prevDocument = globalThis.document
   globalThis.document = {
     documentElement: {
+      dataset,
       style: {
         setProperty: (k, v) => props.set(k, v),
+        removeProperty: (k) => props.delete(k),
       },
     },
   }
@@ -257,16 +266,38 @@ test('applyThemeColor injects compatible primary bg/border aliases and core toke
       linkActive: '#1E40AF',
     })
 
-    assert.equal(props.get('--jet-theme-primary-bg'), '#F2F2F2')
-    assert.equal(props.get('--jet-theme-primary-border'), '#E5E5E5')
-    assert.equal(props.get('--jet-theme-color-primary-bg'), '#F2F2F2')
-    assert.equal(props.get('--ant-color-primary-bg'), '#F2F2F2')
-    assert.equal(props.get('--ant-color-primary-border'), '#E5E5E5')
-    assert.equal(props.get('--ant-primary-1'), '#F2F2F2')
-    assert.equal(props.get('--ant-primary-5'), '#27272A')
-    assert.equal(props.get('--ant-color-link'), '#2563EB')
-    assert.equal(props.get('--ant-color-link-hover'), '#1D4ED8')
-    assert.equal(props.get('--ant-color-link-active'), '#1E40AF')
+    // 仅写入最小核心主色与链接变量集（不污染 20+ 兼容别名）
+    assert.deepEqual([...props.keys()].sort(), [
+      '--color-link',
+      '--color-link-active',
+      '--color-link-hover',
+      '--primary-color',
+      '--primary-color-2',
+      '--primary-color-active',
+      '--primary-color-hover',
+      '--primary-color-soft',
+    ])
+    assert.equal(props.get('--primary-color'), '#111113')
+    assert.equal(props.get('--primary-color-hover'), '#27272A')
+    assert.equal(props.get('--primary-color-active'), '#09090B')
+    assert.equal(props.get('--primary-color-soft'), '#F2F2F2')
+    assert.equal(props.get('--primary-color-2'), '#E5E5E5')
+    assert.equal(props.get('--color-link'), '#2563EB')
+    assert.equal(props.get('--color-link-hover'), '#1D4ED8')
+    assert.equal(props.get('--color-link-active'), '#1E40AF')
+
+    // 默认 light / dark 切换不残留任何行内样式覆盖；仅自定义主色才写入最小覆盖
+    const themeStyle = load(resolve(src, 'utils/theme-style.ts'))
+    themeStyle.applyThemeStyle('light', '#111113')
+    assert.equal(dataset.themeStyle, 'light')
+    assert.equal(props.size, 0, 'default light theme should leave <html> inline style empty')
+
+    themeStyle.applyThemeStyle('light', '#059669')
+    assert.equal(props.get('--primary-color'), '#059669')
+
+    themeStyle.applyThemeStyle('dark')
+    assert.equal(dataset.themeStyle, 'dark')
+    assert.equal(props.size, 0, 'switching back to default dark theme should clear custom inline vars')
   } finally {
     if (prevDocument === undefined) {
       delete globalThis.document
@@ -277,19 +308,127 @@ test('applyThemeColor injects compatible primary bg/border aliases and core toke
 
   const coreTokensCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
   const layoutTokensCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+  const compatTokensCss = readFileSync(resolve(src, 'styles/tokens-compat.css'), 'utf8')
   const defaultVarsTs = readFileSync(resolve(src, 'utils/theme-style/default-css-vars.ts'), 'utf8')
 
-  assert.match(coreTokensCss, /--ant-color-primary-bg:\s*var\(--primary-color-1\);/)
-  assert.match(layoutTokensCss, /--ant-color-primary-bg:\s*#eff6ff;/)
-  assert.doesNotMatch(layoutTokensCss, /#1E72F0/i)
-  assert.doesNotMatch(defaultVarsTs, /#1E72F0|#4096FF/i)
+  // tokens-compat.css 完整映射所有主色与链接兼容别名
+  for (const [legacy, target] of [
+    ['--primary-color-1', 'var(--primary-color-soft)'],
+    ['--jet-theme-primary', 'var(--primary-color)'],
+    ['--jet-theme-primary-hover', 'var(--primary-color-hover)'],
+    ['--jet-theme-primary-active', 'var(--primary-color-active)'],
+    ['--jet-theme-primary-bg', 'var(--primary-color-soft)'],
+    ['--jet-theme-primary-border', 'var(--primary-color-2)'],
+    ['--jet-theme-color-primary-bg', 'var(--primary-color-soft)'],
+    ['--ant-primary-color', 'var(--primary-color)'],
+    ['--ant-primary-1', 'var(--primary-color-soft)'],
+    ['--ant-primary-5', 'var(--primary-color-hover)'],
+    ['--ant-color-primary', 'var(--primary-color)'],
+    ['--ant-color-primary-bg', 'var(--primary-color-soft)'],
+    ['--ant-color-primary-border', 'var(--primary-color-2)'],
+    ['--ant-color-link', 'var(--color-link)'],
+    ['--ant-color-link-hover', 'var(--color-link-hover)'],
+    ['--ant-color-link-active', 'var(--color-link-active)'],
+    ['--accent', 'var(--primary-color)'],
+    ['--shell-btn-primary-bg', 'var(--primary-color)'],
+    ['--shell-sider-active-bg', 'var(--bg-selected)'],
+    ['--shell-sider-active-ink', 'var(--text-color)'],
+    ['--shell-input-focus-border', 'var(--primary-color)'],
+  ]) {
+    assert.ok(compatTokensCss.includes(`${legacy}: ${target};`), `missing compat mapping: ${legacy} -> ${target}`)
+  }
+
+  // 取消项目壳蓝色劫持与旧蓝/旧天青残留
+  assert.doesNotMatch(layoutTokensCss, /\.project-layout-page/, 'tokens-layout.css must not override tokens inside .project-layout-page')
+  assert.doesNotMatch(layoutTokensCss, /--primary-color:\s*#2563eb/i)
+  assert.doesNotMatch(layoutTokensCss, /#1E72F0|#0274b3|#035f94|#edf8fe/i)
+  assert.doesNotMatch(coreTokensCss, /#0274b3|#035f94|#edf8fe|#161c24/i)
+  assert.doesNotMatch(defaultVarsTs, /#1E72F0|#4096FF|#0274b3/i)
 
   const [lightSection, darkSection = ''] = layoutTokensCss.split(':root[data-theme-style="dark"]')
-  assert.match(lightSection, /--shell-input-focus-border:\s*#111113;/)
   assert.match(lightSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(17 17 19 \/ 0\.08\);/)
-  assert.match(lightSection, /--shell-sider-active-bg:\s*#ebebeb;/)
-  assert.match(lightSection, /--shell-sider-active-ink:\s*#0d0d0d;/)
-  assert.match(darkSection, /--shell-input-focus-border:\s*#9baac0;/)
+  assert.match(darkSection, /--shell-input-focus-border:\s*#9BAAC0;/i)
   assert.match(darkSection, /--shell-input-focus-ring:\s*0 0 0 0\.125rem rgb\(237 243 248 \/ 0\.14\);/)
-  assert.match(darkSection, /--shell-sider-active-ink:\s*#7dd3fc;/)
+  assert.match(darkSection, /--shell-sider-active-ink:\s*#7DD3FC;/i)
+})
+
+test('single source of truth: palette.ts stays 1:1 synchronized with tokens-core.css and antd-theme.ts in both light and dark modes', () => {
+  const load = createLoader({
+    '@theme-config': { default: { colorPrimary: '#111113', borderRadius: 6 }, __esModule: true },
+  })
+  const { CORE_SEMANTIC_CSS_VARS_LIGHT, CORE_SEMANTIC_CSS_VARS_DARK } = load(resolve(src, 'utils/theme-config/palette.ts'))
+  const { buildSharedAntdLightToken, buildSharedAntdComponents } = load(resolve(src, 'utils/theme-config/antd-theme.ts'))
+  const coreCss = readFileSync(resolve(src, 'styles/tokens-core.css'), 'utf8')
+  const layoutCss = readFileSync(resolve(src, 'styles/tokens-layout.css'), 'utf8')
+  const compatCss = readFileSync(resolve(src, 'styles/tokens-compat.css'), 'utf8')
+
+  const parseBlockVars = (css, selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`))
+    assert.ok(match, `missing CSS block ${selector}`)
+    return Object.fromEntries(
+      [...match[1].matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()])
+    )
+  }
+
+  const resolveVar = (map, key, seen = new Set()) => {
+    if (seen.has(key)) throw new Error(`Circular CSS variable: ${key}`)
+    seen.add(key)
+    const raw = map[key]
+    assert.ok(raw !== undefined, `Unresolved CSS variable: ${key}`)
+    const ref = raw.match(/^var\((--[a-zA-Z0-9_-]+)\)$/)
+    return ref ? resolveVar(map, ref[1], seen) : raw
+  }
+
+  const lightCore = parseBlockVars(coreCss, ':root')
+  const darkCore = { ...lightCore, ...parseBlockVars(coreCss, ':root[data-theme-style="dark"]') }
+
+  for (const [k, expected] of Object.entries(CORE_SEMANTIC_CSS_VARS_LIGHT)) {
+    assert.equal(resolveVar(lightCore, k).toUpperCase(), expected.toUpperCase(), `light mismatch on ${k}`)
+  }
+  for (const [k, expected] of Object.entries(CORE_SEMANTIC_CSS_VARS_DARK)) {
+    assert.equal(resolveVar(darkCore, k).toUpperCase(), expected.toUpperCase(), `dark mismatch on ${k}`)
+  }
+
+  // 所有兼容别名都能在浅色与暗色下无循环完整解析
+  const lightAll = { ...lightCore, ...parseBlockVars(layoutCss, ':root'), ...parseBlockVars(compatCss, ':root') }
+  const darkAll = { ...lightAll, ...parseBlockVars(coreCss, ':root[data-theme-style="dark"]'), ...parseBlockVars(layoutCss, ':root[data-theme-style="dark"]') }
+  const compatVars = parseBlockVars(compatCss, ':root')
+  for (const key of Object.keys(compatVars)) {
+    for (const [mode, map] of [['light', lightAll], ['dark', darkAll]]) {
+      const value = map[key]
+      for (const [, ref] of value.matchAll(/var\((--[a-zA-Z0-9_-]+)/g)) {
+        assert.ok(ref in map, `${mode} compat var ${key} references undefined ${ref}`)
+      }
+      if (/^var\(--[a-zA-Z0-9_-]+\)$/.test(value)) {
+        assert.ok(resolveVar(map, key).length > 0, `${mode} compat var ${key} did not resolve`)
+      }
+    }
+  }
+
+  // AntD 全局与组件主题契约（主锚点炭黑 + Switch 炭黑 + Checkbox/Link 钴蓝 + Menu/Tree 轻灰）
+  const antdLight = buildSharedAntdLightToken()
+  assert.equal(antdLight.colorPrimary, '#111113')
+  assert.equal(antdLight.colorLink, '#2563EB')
+  assert.equal(antdLight.colorInfo, '#2563EB')
+  assert.equal(antdLight.controlItemBgActive, '#EBEBEB')
+
+  const antdComponents = buildSharedAntdComponents({ isDark: false, controlHeight: 32, pillButtons: true })
+  assert.equal(antdComponents.Button.colorPrimary, '#111113')
+  assert.equal(antdComponents.Button.colorLink, '#2563EB')
+  assert.equal(antdComponents.Button.borderRadius, 999)
+  assert.equal(antdComponents.Tabs.colorPrimary, '#0D0D0D')
+  assert.equal(antdComponents.Radio.colorPrimary, '#111113')
+  assert.equal(antdComponents.Segmented.colorBgLayout, '#F2F2F2')
+  assert.equal(antdComponents.Segmented.colorBgElevated, '#FFFFFF')
+  assert.equal(antdComponents.Checkbox.colorPrimary, '#2563EB')
+  assert.equal(antdComponents.Switch.colorPrimary, '#111113')
+  assert.equal(antdComponents.Table.controlItemBgActive, '#EFF6FF')
+  assert.equal(antdComponents.Tree.controlItemBgActive, '#EBEBEB')
+  assert.equal(antdComponents.Tree.colorPrimary, '#2563EB')
+  assert.equal(antdComponents.Menu.colorItemBgSelected, '#EBEBEB')
+  assert.equal(antdComponents.Menu.colorItemTextSelected, '#0D0D0D')
+  assert.equal(antdComponents.Pagination.colorPrimary, '#111113')
+  assert.equal(antdComponents.Pagination.controlHeightSM, 32)
+  assert.deepEqual(buildSharedAntdComponents({ isDark: true, controlHeight: 36 }), { Pagination: { controlHeightSM: 36 } })
 })

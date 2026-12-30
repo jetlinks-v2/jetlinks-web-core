@@ -6,21 +6,26 @@
 
 编写或审查样式前，按以下文件核对真实 Token 与全局基准：
 
-- 主题与基础 Token：[tokens-core.css](../src/styles/tokens-core.css)
-- 壳层、阴影、动效与层级 Token：[tokens-layout.css](../src/styles/tokens-layout.css)
-- 全局入口、根字号缩放与历史兼容变量：[style.css](../src/style.css)
+- 单一色板真源与 AntD 主题工厂：[palette.ts](../src/utils/theme-config/palette.ts) · [antd-theme.ts](../src/utils/theme-config/antd-theme.ts)
+- 核心语义层与原子标尺：[tokens-core.css](../src/styles/tokens-core.css)
+- 结构、阴影、动效、头像与壳层几何：[tokens-layout.css](../src/styles/tokens-layout.css)
+- 废弃兼容别名隔离层（`@deprecated`）：[tokens-compat.css](../src/styles/tokens-compat.css)
+- 全局入口与根字号缩放：[style.css](../src/style.css)
 - 新旧变量迁移说明：[style-token-migration.md](../src/style-token-migration.md)
 
 ## 一、Token 单一真源（禁裸色、禁未定义变量）
 
-1. **严禁使用未定义 CSS 变量**：所有 `var(--*)` 必须能追溯到上述 Token 文件或本组件/模块的明确声明，不得凭记忆拼写不存在的变量（如 `--color-success`、`--bg-base`、`--bg-selected`、`--ant-error-color` 等）。
-2. **新代码优先使用当前语义 Token**：
-   - 主题主色：`--primary-color`、`--primary-color-1`、`--primary-color-2`、`--primary-color-active`
-   - 三级文字色：`--text-color`、`--text-color-secondary`、`--text-color-disabled`
-   - 表面、边框与状态：`--canvas`、`--bg`、`--bg-elev`、`--bg-hover`、`--line`、`--line-strong`、`--success` / `--warning` / `--danger`（及对应 `*-bg`）或壳层 `--shell-*`
+1. **严禁使用未定义 CSS 变量**：所有 `var(--*)` 必须能追溯到上述 Token 文件或本组件/模块的明确声明，不得凭记忆拼写不存在的变量（如 `--color-success`、`--bg-base`、`--bg-selected` 外的伪名、`--ant-error-color` 等）。
+2. **新代码唯一推荐使用核心语义层（29 个核心色板变量 + 原子标尺）**：
+   - 表面：`--canvas`、`--bg`、`--bg-subtle`、`--bg-control`、`--bg-hover`、`--bg-selected`
+   - 文字：`--text-color`、`--text-color-secondary`、`--text-color-muted`、`--text-color-placeholder`、`--text-color-disabled`
+   - 边框：`--line`、`--line-strong`
+   - 交互主锚点（炭黑权威）：`--primary-color`、`--primary-color-hover`、`--primary-color-active`、`--primary-color-ink`、`--primary-color-soft`
+   - 交互链接与信息反馈（纯净钴蓝）：`--color-link`、`--color-link-hover`、`--color-link-active`、`--color-link-soft`、`--color-link-border`（与 `--info` / `--info-bg` / `--info-border` 同源）
+   - 状态色（4 组 WCAG AA）：`--success` / `--success-bg` / `--success-border`、`--warning` / `--warning-bg` / `--warning-border`、`--error` / `--error-bg` / `--error-border`、`--info` / `--info-bg` / `--info-border`
    - 圆角、字号、间距与动效：`--r-1` ~ `--r-6`、`--r-pill`、`--fs-12` ~ `--fs-24`、`--space-1` ~ `--space-12`、`--ease-out`、`--ease-drawer`、`--duration-press` / `--duration-fast` / `--duration-base`
-3. **新代码禁增废弃旧别名**：不再新增 `--accent`、`--accent-soft`、`--ink-1..4`、`--jet-theme-*`、`--color-jet-*`、`--radius-jet*`、`--shadow-jet*` 等历史兼容别名（`:root` 中保留仅用于兼容存量，按迁移说明逐步消化）。
-4. **禁止硬编码主题色与中性色**：颜色优先走语义 Token，确保浅色、深色、AI 及项目壳主题切换正常；仅数据可视化色板或设计文档明确允许的局部装饰色除外。
+3. **新代码禁增废弃兼容别名（见 [tokens-compat.css](../src/styles/tokens-compat.css)）**：不再新增 `--jet-theme-*`、`--color-jet-*`、`--radius-jet*`、`--shadow-jet*`、`--ant-*`、`--chrome-*`、`--layout-*` 颜色别名、冗余 `--shell-*` 颜色别名，以及 `--accent*`、`--ink-*`、`--ok*`、`--warn*`、`--err*`、`--danger*`、`--primary-color-1/2`、`--bg-elev` / `--bg-sunken` / `--bg-2` 等历史兼容名。
+4. **禁止硬编码主题色与中性色**：颜色优先走核心语义 Token，确保浅色与暗色主题切换一致；仅数据可视化色板或设计文档明确允许的局部装饰色除外。
 
 ## 二、语法、格式与工具边界
 
@@ -63,7 +68,7 @@
 
 ## 六、提交与走查自检清单
 
-- [ ] 无未定义 `var(--*)`，无新增废弃旧别名（`--accent*` / `--ink-*` / `--jet-theme-*` / `--color-jet-*`）与硬编码主题色
+- [ ] 无未定义 `var(--*)`，无新增废弃兼容别名（`--jet-theme-*` / `--color-jet-*` / `--ant-*` / `--chrome-*` / `--accent*` / `--ink-*` / 冗余 `--shell-*`）与硬编码主题色
 - [ ] SFC 均为 `<style scoped lang="less">`，无单行压缩样式、无 Tailwind 工具类、无死样式
 - [ ] 无大范围 `:deep()` 侵入公共组件内部结构，无无依据 `!important`
 - [ ] 可见文字 `≥ 12px`（`--fs-12`），`960px` 无横向溢出，`2K / 4K` 缩放协调

@@ -750,6 +750,41 @@ textarea.ant-input,
 }
 
 .ant-radio-group {
+  > .ant-radio-button-wrapper {
+    color: var(--shell-ink-2);
+
+    &:hover:not(.ant-radio-button-wrapper-disabled) {
+      color: var(--shell-ink-1);
+    }
+  }
+
+  &:not(.ant-radio-group-solid) > .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+    color: var(--shell-ink-1);
+    border-color: var(--shell-ink-1);
+    font-weight: 500;
+
+    &::before {
+      background-color: var(--shell-ink-1);
+    }
+  }
+
+  &.ant-radio-group-solid > .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+    background: var(--shell-btn-primary-bg);
+    border-color: var(--shell-btn-primary-bg);
+    color: var(--shell-btn-primary-ink);
+    font-weight: 500;
+
+    &:hover {
+      background: var(--shell-btn-primary-hover);
+      border-color: var(--shell-btn-primary-hover);
+      color: var(--shell-btn-primary-ink);
+    }
+
+    &::before {
+      background-color: var(--shell-btn-primary-bg);
+    }
+  }
+
   > .ant-radio-button-wrapper:first-child {
     border-start-start-radius: var(--shell-radius-control);
     border-end-start-radius: var(--shell-radius-control);
@@ -771,10 +806,18 @@ textarea.ant-input,
     border-radius: var(--r-pill);
     height: calc(var(--space-8) - var(--space-2));
     line-height: calc(var(--space-8) - var(--space-2));
+    color: var(--shell-ink-2);
+
+    &:hover {
+      color: var(--shell-ink-1);
+    }
   }
 
   .ant-radio-button-wrapper-checked {
-    box-shadow:var(--shadow-shell-tab-active);
+    background: var(--shell-surface-solid);
+    border-color: transparent;
+    color: var(--shell-ink-1);
+    box-shadow: var(--shadow-shell-tab-active);
   }
 }
 

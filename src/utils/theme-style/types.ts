@@ -24,16 +24,35 @@ export const REQUIRED_ANTD_TOKEN_KEYS = [
 
 export const OPTIONAL_ANTD_TOKEN_KEYS = [
   'fontFamily',
+  'colorPrimaryBg',
   'colorPrimaryBgHover',
+  'colorPrimaryBorder',
   'colorPrimaryBorderHover',
   'colorPrimaryHover',
   'colorPrimaryActive',
   'colorPrimaryTextHover',
   'colorPrimaryText',
   'colorPrimaryTextActive',
+  'colorInfoBg',
+  'colorInfoBorder',
   'colorLink',
   'colorLinkHover',
   'colorLinkActive',
+  'colorSuccessBg',
+  'colorSuccessBorder',
+  'colorWarningBg',
+  'colorWarningBgHover',
+  'colorWarningBorder',
+  'colorWarningBorderHover',
+  'colorWarningText',
+  'colorErrorBg',
+  'colorErrorBorder',
+  'colorTextTertiary',
+  'colorTextQuaternary',
+  'colorTextDisabled',
+  'controlItemBgHover',
+  'controlItemBgActive',
+  'controlItemBgActiveHover',
   'wireframe'
 ] as const satisfies readonly (keyof AliasToken)[]
 
@@ -53,6 +72,8 @@ export type ThemeStyleCssVarName =
   | `--brand-${string}`
   | `--accent-${string}`
   | `--macaron-${string}`
+  | `--color-link${string}`
+  | `--shell-${string}`
   | `--gap-${string}`
   | `--padding-${string}`
   | `--ind-${string}`
@@ -71,15 +92,23 @@ export type ThemeStyleCssVarName =
   | '--primary-color'
   | '--primary-color-1'
   | '--primary-color-2'
+  | '--primary-color-hover'
   | '--primary-color-active'
+  | '--primary-color-ink'
+  | '--primary-color-soft'
   | '--text-color'
   | '--text-color-secondary'
+  | '--text-color-muted'
+  | '--text-color-placeholder'
   | '--text-color-disabled'
   | '--canvas'
   | '--bg'
+  | '--bg-subtle'
+  | '--bg-control'
   | '--bg-elev'
   | '--bg-sunken'
   | '--bg-hover'
+  | '--bg-selected'
   | '--bg-2'
   | '--line'
   | '--line-2'
@@ -94,10 +123,15 @@ export type ThemeStyleCssVarName =
   | '--accent-soft'
   | '--danger'
   | '--danger-bg'
+  | '--error'
+  | '--error-bg'
+  | '--error-border'
   | '--warning'
   | '--warning-bg'
+  | '--warning-border'
   | '--success'
   | '--success-bg'
+  | '--success-border'
   | '--ok'
   | '--ok-bg'
   | '--ok-line'
@@ -109,6 +143,7 @@ export type ThemeStyleCssVarName =
   | '--err-line'
   | '--info'
   | '--info-bg'
+  | '--info-border'
   | '--info-line'
   | '--topbar-h'
   | '--sidebar-w'

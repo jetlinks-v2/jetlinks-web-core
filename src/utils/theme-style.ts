@@ -1,7 +1,9 @@
 import {
   applyThemeColor,
+  clearThemeColorOverrides,
   normalizeThemeColor,
-  persistThemeColor
+  persistThemeColor,
+  PRIMARY_RUNTIME_CSS_VAR_NAMES,
 } from './theme-color'
 import type { AliasToken } from 'ant-design-vue/es/theme/interface'
 import { styleTokens } from '@/utils/theme-config'
@@ -83,7 +85,8 @@ export const getThemeStylePrimaryStateColors = (style?: unknown, color?: string)
   const primaryColor = normalizeThemeColor(effectiveColor) || normalizeThemeColor(token.colorPrimary)
   const primaryHover = normalizeThemeColor(token.colorPrimaryHover)
   const primaryActive = normalizeThemeColor(token.colorPrimaryActive)
-  const primarySoft = normalizeThemeColor(token.cssVars?.['--primary-color-1'])
+  const primarySoft = normalizeThemeColor(token.cssVars?.['--primary-color-soft'])
+    || normalizeThemeColor(token.cssVars?.['--primary-color-1'])
     || normalizeThemeColor(token.cssVars?.['--jet-theme-primary-soft'])
     || normalizeThemeColor(token.cssVars?.['--accent-soft'])
   const result: Partial<AliasToken> = {
@@ -145,7 +148,10 @@ export const isAntdThemeTokenKey = (key: string): key is keyof AliasToken => {
   return antdTokenKeySet.has(key as keyof AliasToken)
 }
 
-const themeCssVarNames = new Set<ThemeStyleCssVarName>(Object.keys(defaultThemeCssVars) as ThemeStyleCssVarName[])
+const themeCssVarNames = new Set<ThemeStyleCssVarName>([
+  ...(Object.keys(defaultThemeCssVars) as ThemeStyleCssVarName[]),
+  ...((PRIMARY_RUNTIME_CSS_VAR_NAMES || []) as readonly ThemeStyleCssVarName[]),
+])
 
 Object.values(themeStyleTokens).forEach((token) => {
   Object.keys(token.cssVars || {}).forEach((name) => {
@@ -160,8 +166,6 @@ const getInitialThemeStyle = () => {
     return DEFAULT_THEME_STYLE
   }
 }
-
-const pxToRem = (px: number) => `${px / 16}rem`
 
 export const getInitialThemeStyleConfig = () => {
   const style = getInitialThemeStyle()
@@ -178,11 +182,11 @@ const resolveThemeColorStateOptions = (
   token: ThemeStyleToken,
   primaryStateColors: Partial<AliasToken>
 ) => {
-  const primaryScale1 = normalizeThemeColor(token.cssVars?.['--primary-color-1'])
-    || normalizeThemeColor(token.cssVars?.['--jet-theme-primary-soft'])
-    || normalizeThemeColor(token.cssVars?.['--accent-soft'])
+  const primaryScale1 = normalizeThemeColor(token.cssVars?.['--primary-color-soft'])
+    || normalizeThemeColor(token.cssVars?.['--primary-color-1'])
+    || normalizeThemeColor(token.colorPrimaryBg)
   const primaryScale2 = normalizeThemeColor(token.cssVars?.['--primary-color-2'])
-    || normalizeThemeColor(token.cssVars?.['--jet-theme-primary-2'])
+    || normalizeThemeColor(token.colorPrimaryBorder)
 
   return {
     hover: primaryStateColors.colorPrimaryHover,
@@ -196,67 +200,39 @@ const resolveThemeColorStateOptions = (
   }
 }
 
+/**
+ * 切换全局主题样式：
+ * - 默认 light / dark 仅写入 data-theme-style 并清理残留行内变量，由 CSS 样式表驱动全量 Token（0 行内污染）；
+ * - 仅当传入不同于当前主题默认主色的自定义颜色时，才向 :root 行内写入最小核心主色变量集。
+ */
 export const applyThemeStyle = (style?: unknown, color?: string) => {
   const themeStyle = normalizeThemeStyle(style)
   const token = getThemeStyleToken(themeStyle)
+  const defaultPrimary = normalizeThemeColor(token.colorPrimary)
   const effectiveColor = isDeprecatedThemeStyle(style) ? undefined : color
-  const primaryColor = normalizeThemeColor(effectiveColor) || normalizeThemeColor(token.colorPrimary)
-  let themeColor = ''
+  const primaryColor = normalizeThemeColor(effectiveColor) || defaultPrimary
+  const isCustomPrimary = Boolean(primaryColor && defaultPrimary && primaryColor !== defaultPrimary)
   const primaryStateColors = getThemeStylePrimaryStateColors(themeStyle, primaryColor)
   const colorStateOptions = resolveThemeColorStateOptions(token, primaryStateColors)
-  const textColor = token.colorText
-  const textColorSecondary = token.colorTextSecondary
-  const textColorDisabled = token.cssVars?.['--text-color-disabled']
-    || token.cssVars?.['--jet-theme-text-disabled']
-    || token.colorTextSecondary
-    || '#9CA3AF'
+
+  let themeColor = primaryColor
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement
     root.dataset.themeStyle = themeStyle
     const rootStyle = root.style
-    rootStyle.setProperty('--jet-theme-bg-base', token.colorBgBase)
-    rootStyle.setProperty('--jet-theme-bg-layout', token.colorBgLayout)
-    rootStyle.setProperty('--jet-theme-bg-container', token.colorBgContainer)
-    rootStyle.setProperty('--jet-theme-bg-base', token.colorBgElevated)
-    rootStyle.setProperty('--jet-theme-success', token.colorSuccess || '#52C41A')
-    rootStyle.setProperty('--jet-theme-warning', token.colorWarning || '#FAAD14')
-    rootStyle.setProperty('--jet-theme-error', token.colorError || '#FF4D4F')
-    rootStyle.setProperty('--jet-theme-border', token.colorBorder)
-    rootStyle.setProperty('--jet-theme-border-secondary', token.colorBorderSecondary)
-    // rootStyle.setProperty('--jet-theme-radius', pxToRem(token.borderRadius))
-    // rootStyle.setProperty('--jet-theme-radius-lg', pxToRem(token.borderRadiusLG || token.borderRadius))
-    // rootStyle.setProperty('--jet-theme-radius-sm', pxToRem(token.borderRadiusSM || token.borderRadius))
-    rootStyle.setProperty('--jet-theme-shadow', token.boxShadow || 'none')
-    rootStyle.setProperty('--jet-theme-shadow-secondary', token.boxShadowSecondary || 'none')
-    rootStyle.setProperty('--jet-theme-font-family', token.fontFamily || 'AliRegular, sans-serif')
 
+    if (typeof clearThemeColorOverrides === 'function') {
+      clearThemeColorOverrides()
+    }
     themeCssVarNames.forEach((name) => {
-      const value = defaultThemeCssVars[name]
-      if (value === undefined) {
-        rootStyle.removeProperty(name)
-      } else {
-        rootStyle.setProperty(name, value)
-      }
+      rootStyle.removeProperty?.(name)
     })
 
-    rootStyle.setProperty('--text-color', textColor)
-    rootStyle.setProperty('--text-color-secondary', textColorSecondary)
-    rootStyle.setProperty('--text-color-disabled', textColorDisabled)
-    rootStyle.setProperty('--jet-theme-text-title', 'var(--text-color)')
-    rootStyle.setProperty('--jet-theme-text', 'var(--text-color)')
-    rootStyle.setProperty('--jet-theme-text-secondary', 'var(--text-color-secondary)')
-    rootStyle.setProperty('--jet-theme-text-description', 'var(--text-color-secondary)')
-    rootStyle.setProperty('--jet-theme-text-disabled', 'var(--text-color-disabled)')
-
-    themeColor = applyThemeColor(primaryColor, colorStateOptions)
-
-    Object.entries(token.cssVars || {}).forEach(([name, value]) => {
-      if (value !== undefined) {
-        rootStyle.setProperty(name, value)
-      }
-    })
-  } else {
+    if (isCustomPrimary) {
+      themeColor = applyThemeColor(primaryColor, colorStateOptions)
+    }
+  } else if (isCustomPrimary) {
     themeColor = applyThemeColor(primaryColor, colorStateOptions)
   }
 
@@ -279,6 +255,10 @@ export const persistThemeStyle = (style: string, color?: string) => {
   if (color || isDeprecatedThemeStyle(style)) {
     const primaryStateColors = getThemeStylePrimaryStateColors(result.style, result.color)
     persistThemeColor(result.color, resolveThemeColorStateOptions(result.token, primaryStateColors))
+    const defaultPrimary = normalizeThemeColor(result.token.colorPrimary)
+    if (result.color === defaultPrimary && typeof clearThemeColorOverrides === 'function') {
+      clearThemeColorOverrides()
+    }
   }
 
   if (typeof window !== 'undefined') {
