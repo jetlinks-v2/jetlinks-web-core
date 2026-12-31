@@ -45,6 +45,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import i18n from '@jetlinks-web-core/locales'
+import { frontLanguageLabels, frontLanguageOptions } from '@jetlinks-web-core/locales/languageOptions'
 import { useSystemStore } from '@jetlinks-web-core/store/system'
 
 const props = defineProps<{ saas?: boolean }>()
@@ -57,10 +58,10 @@ const currentLanguage = computed(() => legacySaas.value && systemStore.language 
 const languageOptions = computed(() => legacySaas.value ? [
   { value: 'zh', label: t('Login.languageZh') },
   { value: 'en', label: t('Login.languageEn') },
-] : systemStore.languageOptions)
+] : systemStore.languageOptions?.length ? systemStore.languageOptions : frontLanguageOptions)
 const currentLanguageLabel = computed(() => legacySaas.value
   ? t(currentLanguage.value === 'en' ? 'Login.languageEn' : 'Login.languageZh')
-  : systemStore.languageLabel)
+  : systemStore.languageLabel || frontLanguageLabels[currentLanguage.value] || frontLanguageLabels.zh)
 
 const changeLanguage = (language: string) => {
   languageOpen.value = false

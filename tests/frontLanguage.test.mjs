@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { test } from 'node:test'
@@ -14,6 +14,8 @@ import { createI18n, useI18n } from 'vue-i18n'
 
 const core = resolve(import.meta.dirname, '../src')
 const saas = resolve(core, '../../modules/saas-manager-ui')
+const saasLogin = resolve(saas, 'views/login/index.vue')
+const skipSaas = !existsSync(saas) && 'saas-manager-ui is not installed in this workspace'
 const langKey = 'Accept-Language'
 const ruleEditorKey = 'editor-language'
 const defaults = ['中文', 'English', '日本語']
@@ -27,7 +29,9 @@ const renderer = vue.createRenderer({
   createComment: () => element('#comment'),
   setText: (node, text) => { node.text = text },
   setElementText: (node, text) => { node.text = text; node.children = [] },
-  patchProp() {},
+  patchProp(node, key, previous, value) {
+    if (key === 'onClick') node.click = value
+  },
   insert(node, parent, anchor) {
     const previous = node.parent?.children
     if (previous) previous.splice(previous.indexOf(node), 1)
@@ -51,7 +55,7 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
   }
   let reloads = 0
   const window = { localStorage: storage, location: { reload: () => { reloads++ } } }
-  const document = { querySelector: () => null }
+  const document = { documentElement: { lang: '' }, querySelector: () => null }
   const i18n = createI18n({
     legacy: false,
     locale: storage.getItem(langKey) || browser.split('-')[0],
@@ -126,7 +130,8 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
     return module.exports
   }
   const store = load(resolve(core, 'store/system')).useSystemStore()
-  const mount = (t, filename) => {
+  const mount = (t, filename, overrides) => {
+    if (overrides) dependencies['@jetlinks-web-core/store/system'] = { useSystemStore: () => ({ ...store, ...overrides }) }
     const root = element('root')
     const Component = load(filename).default
     const app = renderer.createApp(Component)
@@ -141,10 +146,12 @@ function fixture({ browser = 'zh-CN', cache = new Map(), project = false, applic
     t.after(() => app.unmount())
     return {
       hasForm: () => flatten(root).some(node => node.tag === 'login-form'),
+      label: () => text(flatten(root).find(node => node.tag === 'a-button')),
+      select: label => flatten(root).find(node => node.tag === 'button' && text(node) === label).click({ stopPropagation() {} }),
       options: () => flatten(root).filter(node => node.tag === 'button' || node.tag === 'a-menu-item').map(text),
     }
   }
-  return { store, storage, i18n, requests, mount, themeCalls, reloads: () => reloads, respond: handler => { loadFront = handler }, load }
+  return { store, storage, document, i18n, request, requests, mount, themeCalls, reloads: () => reloads, respond: handler => { loadFront = handler }, load }
 }
 
 test('public settings use current file routes for logo and favicon while keeping the source config', async () => {
@@ -178,11 +185,11 @@ test('shared configuration preserves account preferences while account mode stil
   assert.equal(f.store.systemInfo.front.title, 'Existing title')
 })
 
-for (const [label, filename] of [
+for (const [label, filename, skip] of [
   ['core', resolve(core, 'views/login/index.vue')],
-  ['SaaS', resolve(saas, 'views/login/index.vue')],
+  ['SaaS', saasLogin, skipSaas],
 ]) {
-  test(`${label} login applies the public front config before displaying language options`, async t => {
+  test(`${label} login applies the public front config before displaying language options`, { skip }, async t => {
     const f = fixture()
     let complete
     f.respond(() => new Promise(resolve => { complete = resolve }))
@@ -197,7 +204,23 @@ for (const [label, filename] of [
     assert.equal(f.store.languageLabel, '日本語')
   })
 
-  test(`${label} login remains usable if the public front request rejects`, async t => {
+  test(`${label} login offers all built-in languages and switches when languages is empty`, { skip }, async t => {
+    const f = fixture({ browser: 'en-US' })
+    f.respond(async () => ({ languages: [] }))
+    const page = f.mount(t, filename)
+    await flush()
+    assert.deepEqual(f.requests, ['/system/config/front'])
+    assert.deepEqual(page.options(), defaults)
+    assert.equal(page.label(), 'English')
+    page.select('日本語')
+    await vue.nextTick()
+    assert.equal(page.label(), '日本語')
+    assert.equal(f.i18n.global.locale.value, 'ja')
+    assert.equal(f.storage.getItem(langKey), 'ja')
+    assert.equal(f.reloads(), 1)
+  })
+
+  test(`${label} login remains usable if the public front request rejects`, { skip }, async t => {
     const f = fixture()
     f.respond(async () => { throw new Error('front unavailable') })
     const page = f.mount(t, filename)
@@ -207,7 +230,7 @@ for (const [label, filename] of [
     assert.equal(f.reloads(), 0)
   })
 
-  test(`${label} login loads public front branding without applying or persisting in-app theme preferences`, async t => {
+  test(`${label} login loads public front branding without applying or persisting in-app theme preferences`, { skip }, async t => {
     const f = fixture({ token: 'existing-session' })
     const appliedBefore = f.themeCalls.applied.length
     f.respond(async () => ({ ...configured, headerTheme: 'ai' }))
@@ -217,6 +240,68 @@ for (const [label, filename] of [
     assert.equal(f.themeCalls.user, 0)
     assert.equal(f.themeCalls.applied.length, appliedBefore)
     assert.deepEqual(f.themeCalls.persisted, [])
+  })
+}
+
+test('login shows built-in options for missing, invalid or unsuccessful public settings', async t => {
+  for (const result of [undefined, null, {}, [], { languages: ['invalid'] }, { languages: null }]) {
+    const f = fixture()
+    f.respond(async () => result)
+    const page = f.mount(t, resolve(core, 'views/login/index.vue'))
+    await flush()
+    assert.deepEqual(page.options(), defaults)
+  }
+  const f = fixture()
+  f.request.get = async () => ({ success: false, status: 500 })
+  const page = f.mount(t, resolve(core, 'views/login/index.vue'))
+  await flush()
+  assert.deepEqual(page.options(), defaults)
+})
+
+test('a failed initial scopes request leaves all built-in languages selectable', async () => {
+  const f = fixture()
+  f.respond(async () => { throw new Error('scopes unavailable') })
+  await assert.rejects(f.store.queryInfo(), /scopes unavailable/)
+  assert.deepEqual(f.store.languageOptions.map(option => option.label), defaults)
+  f.store.selectLanguage('ja')
+  assert.equal(f.store.language, 'ja')
+  assert.equal(f.reloads(), 1)
+})
+
+for (const [browser, language, label] of [
+  ['en-US', 'en', 'English'], ['ja-JP', 'ja', '日本語'], ['ja_JP', 'ja', '日本語'], ['de-DE', 'zh', '中文'],
+]) {
+  test(`clearing restricted languages restores a consistent built-in locale for ${browser}`, async () => {
+    const f = fixture({ browser })
+    // 模拟 main.ts 的默认日期语言监听，验证英文不会在下一轮更新时被改回中文。
+    vue.watch(f.i18n.global.locale, locale => dayjs.locale(locale === 'ja' ? 'ja' : 'zh-cn'))
+    f.respond(async () => ({ languages: [language === 'zh' ? 'ja' : 'zh'] }))
+    await f.store.queryInfo()
+    assert.notEqual(f.store.language, language)
+    f.respond(async () => ({ languages: [] }))
+    await f.store.querySingleInfo('front')
+    assert.deepEqual(f.store.languageOptions.map(option => option.label), defaults)
+    assert.equal(f.store.language, language)
+    assert.equal(f.store.languageLabel, label)
+    assert.equal(f.i18n.global.locale.value, language)
+    assert.equal(f.document.documentElement.lang, language === 'zh' ? 'zh-CN' : language)
+    assert.equal(dayjs.locale(), language === 'zh' ? 'zh-cn' : language)
+    assert.equal(f.storage.getItem(langKey), null)
+    assert.equal(f.storage.getItem(ruleEditorKey), null)
+  })
+}
+
+for (const component of ['views/login/components/LoginHeaderActions.vue', 'layout/components/Language.vue']) {
+  test(`${component} can switch built-in languages with empty or missing store options`, async t => {
+    for (const languageOptions of [[], undefined]) {
+      const f = fixture({ cache: new Map([[langKey, 'ja']]) })
+      const page = f.mount(t, resolve(core, component), { languageOptions, languageLabel: '' })
+      assert.deepEqual(page.options(), defaults)
+      assert.equal(page.label(), '日本語')
+      await page.select('中文')
+      assert.equal(f.store.language, 'zh')
+      assert.equal(f.reloads(), 1)
+    }
   })
 }
 
@@ -278,7 +363,7 @@ test('manual selection survives reloads and remains eligible when a language is 
 
 test('missing or invalid config restores defaults; legacy untouched cache is retained', async () => {
   const f = fixture({ cache: new Map([[langKey, 'zh']]) })
-  for (const languages of [undefined, 'ja,en', ['invalid']]) {
+  for (const languages of [undefined, null, [], 'ja,en', ['invalid']]) {
     f.respond(async () => ({ languages }))
     await f.store.queryInfo()
     assert.deepEqual(f.store.languageOptions.map(option => option.label), defaults)
@@ -419,9 +504,9 @@ test('application runtime keeps cached application name over project front.title
   assert.equal(f.store.layout.title, 'Cached App Name')
 })
 
-test('SaaS project login keeps its earlier two-language selector outside the policy', async t => {
+test('SaaS project login keeps its earlier two-language selector outside the policy', { skip: skipSaas }, async t => {
   const f = fixture({ project: true })
-  const page = f.mount(t, resolve(saas, 'views/login/index.vue'))
+  const page = f.mount(t, saasLogin)
   await flush()
   assert.deepEqual(page.options(), ['中文', 'English'])
   assert.equal(f.storage.getItem(langKey), null)

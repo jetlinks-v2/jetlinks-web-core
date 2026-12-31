@@ -360,7 +360,9 @@ export function useThingModelEditor(props: EditorSource, emit: EditorEvents) {
       inherited: false,
       items: [],
     }
-    groups.value.push(group)
+    const implicitIndex = groups.value.findIndex((entry) => entry.implicit)
+    if (implicitIndex === -1) groups.value.push(group)
+    else groups.value.splice(implicitIndex, 0, group)
     expanded.value = groups.value.map((group) => group.id)
     return group
   }

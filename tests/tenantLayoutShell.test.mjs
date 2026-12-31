@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { createI18n } from 'vue-i18n'
+import { createComponentLoader, createComponentRenderer, passthrough, walk } from './helpers/componentRuntime.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -94,6 +96,56 @@ test('TenantLayoutPage uses mix mode, BasicLayoutShell links brand to the curren
   assert.equal(store.siderMenus[0].path, '/operation')
   override.value = undefined
   assert.equal(controller.config.value.menuData[0].path, '/operation')
+})
+
+test('LayoutMenuSearch shows only the localized label and keeps keyboard focus and trimmed searches', async (t) => {
+  const { renderer, root } = createComponentRenderer()
+  const LayoutMenuSearch = createComponentLoader()('layout/components/LayoutMenuSearch.vue').default
+  const focus = t.mock.fn()
+  const searches = []
+  const app = renderer.createApp(LayoutMenuSearch, { onSearch: value => searches.push(value) })
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'zh',
+    messages: {
+      zh: { projectShell: require('../src/locales/lang/zh.json').projectShell },
+      en: { projectShell: require('../src/locales/lang/en.json').projectShell },
+    },
+  })
+  app.use(i18n)
+  app.component('AIcon', passthrough('icon'))
+  app.component('AInput', {
+    setup(_, { expose, slots }) {
+      expose({ focus })
+      assert.equal(slots.suffix, undefined)
+      return () => vue.h('input', slots.prefix())
+    },
+  })
+  globalThis.window = new EventTarget()
+  t.after(() => { app.unmount(); delete globalThis.window })
+  app.mount(root)
+
+  const [input] = walk(root, node => node.type === 'input')
+  assert.equal(input.props.placeholder, '搜索菜单')
+  assert.equal(input.props['aria-label'], '搜索菜单')
+  i18n.global.locale.value = 'en'
+  await vue.nextTick()
+  assert.equal(input.props.placeholder, 'Search menu')
+  assert.equal(input.props['aria-label'], 'Search menu')
+  assert.equal(walk(input, node => node.type === 'kbd').length, 0)
+  assert.equal(walk(input, node => node.props.type === 'SearchOutlined')[0].props['aria-hidden'], 'true')
+
+  for (const shortcut of [{ metaKey: true, key: 'k' }, { ctrlKey: true, key: 'K' }]) {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), shortcut)
+    window.dispatchEvent(event)
+    assert.equal(event.defaultPrevented, true)
+  }
+  assert.equal(focus.mock.callCount(), 2)
+  input.props['onUpdate:value']('  Park  ')
+  await vue.nextTick()
+  input.props['onUpdate:value']('')
+  await vue.nextTick()
+  assert.deepEqual(searches, ['Park', ''])
 })
 
 test('search follows the layout grants and excludes disabled or revoked entries', async () => {

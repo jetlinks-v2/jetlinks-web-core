@@ -49,6 +49,47 @@ test('generic metadata has no implicit device inheritance, source or event-level
   assert.equal(getMetadataItemByType('events').expands.level,undefined)
 })
 
+function mountPropertyEditor(t, dataSource = []) {
+  const loader = createComponentLoader({ 'vue-i18n': { useI18n: () => ({ t: key => key }) } })
+  const { useThingModelEditor } = loader('components/Metadata/SectionEditor/useThingModelEditor.ts')
+  const context = { scope: 'model', kind: 'properties', readonly: false, canAdd: true, canEditExisting: true, immutableIds: [] }
+  const { renderer, root } = createComponentRenderer()
+  let editor
+  const app = renderer.createApp({
+    setup() {
+      editor = useThingModelEditor({ dataSource, context }, { update() {}, change() {} })
+      return () => null
+    },
+  })
+  app.mount(root)
+  t.after(() => app.unmount())
+  return editor
+}
+
+test('the first group added after a property is editable and keeps the property ungrouped', t => {
+  const editor = mountPropertyEditor(t)
+  const property = editor.add()
+  assert.equal(editor.grouped.value, false)
+  const created = editor.addGroup('New group')
+  const [first, ungrouped] = editor.groups.value
+  assert.equal(editor.grouped.value, true)
+  assert.equal(first.id, created.id)
+  assert.equal(ungrouped.implicit, true)
+  assert.equal(ungrouped.items[0], property)
+
+  const messages = { groupName: { 'en-US': 'Environment' } }
+  editor.renameGroup(first, '环境', messages)
+  assert.equal(first.name, '环境')
+  assert.deepEqual(first.messages, messages)
+})
+
+test('adding a group keeps existing groups in order before the ungrouped properties', t => {
+  const existing = { ...field('temperature'), expands: { groupId: 'environment' } }
+  const editor = mountPropertyEditor(t, [existing, field('power')])
+  const created = editor.addGroup('Energy')
+  assert.deepEqual(editor.groups.value.map(group => group.id), ['environment', created.id, ''])
+})
+
 test('unmounted section validation covers deep arrays, empty objects, duplicates and false enum values',async()=>{
   const row={...field('payload'),valueType:{type:'array',elementType:{type:'object',properties:[{...field('flag'),valueType:{type:'enum',elements:[{value:false,text:'Off'},{value:true,text:'On'}]}}]}}}
   await validateMetadataSection([row],'properties',key=>key)
