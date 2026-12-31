@@ -37,7 +37,7 @@ import { FormDesigner } from '@jetlinks-web-core/components'
 - 类型　`InstanceType<typeof FormRenderer>['$props']`
 - Props　`readonly?: boolean`、`hideSingleSectionTitle?: boolean`、`fieldLayout?: "stack" | "inline"`、`showActions?: boolean`、`submission?: FormSubmission`、`submit?: FormSubmit`、`values: FormValues`、`layout: FormLayout`、`validate?: FormValidate`、`fields: FormField[]`、`access?: Partial<Record<string, "hidden" | "write" | "read" | "masked" | "denied" | { display: "value" | "masked"; writable: boolean; filled?: boolean | undefined; }>>`
 - Emits　`change(values: FormValues)`、`dirty-change(dirty: boolean)`、`saved(values: FormValues)`、`external-change(keys: string[])`
-- Slots　`header`、`actions`
+- Slots　`header`、`actions`、`value-${renderer || key}`。值插槽仅在字段可编辑时提供 `edit()`，自定义空值按钮可以调用它进入同一编辑流程。
 - Expose　`collect`、`collectChanges`、`save`、`restore`、`saving`
 - 使用注意　涉及DOM/监听、交互回调。
 - 引用　[modules/jetlinks-ontology-ui/views/objects/ResourceInformation.vue L133](../../../../modules/jetlinks-ontology-ui/views/objects/ResourceInformation.vue#L133)（模块）

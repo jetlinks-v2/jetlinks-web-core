@@ -1261,7 +1261,7 @@ test('operation hosts see drafts, accepted input, failure and completion before 
     '../Form/FormRenderer.vue': { __esModule: true, default: vue.defineComponent({
       setup(_, { expose, emit }) {
         editor = emit
-        expose({ restore() {}, collect: () => ({ note: 'changed' }) })
+        expose({ restore() {}, collectChanges: () => ({ note: 'changed' }) })
         return () => null
       }
     }) },

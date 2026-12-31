@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 
 const result = await build({
   stdin: { resolveDir: resolve(import.meta.dirname, '../src/object-capability'),
-    contents: "export * from './modelMapping'; export * from './useObjectModelMapping'" },
+    contents: "export * from './modelMapping'; export * from './useObjectModelMapping'; export * from './useSourceMapping'; export * from './sourceMapping'" },
   write: false, bundle: true, platform: 'node', format: 'esm',
   plugins: [{ name: 'platform', setup(loader) {
     loader.onResolve({ filter: /^vue$/ }, () => ({
@@ -24,7 +24,8 @@ const result = await build({
   }}],
 })
 
-const { mappingDraft, mappedMember, matchesMember, sameMapping, saveMapping, readMapping, useObjectModelMapping } = await import(
+const { mappingDraft, mappedMember, matchesMember, sameMapping, saveMapping, readMapping, useObjectModelMapping, useSourceMapping,
+  templateChoices, templateTargets, compatible, linksFor, inheritedRows, versionKey, fixedInputFields, completeFixedInputs } = await import(
   'data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'))
 const gateway = { type: 'device', id: 'gateway' }
 const reading = { ref: { kind: 'property', id: 'volume' } }
@@ -172,6 +173,7 @@ test('an empty historical model previews new members and only an explicit save a
 test('current members, mappings, inheritance, templates and custom fields keep the applied revision', async () => {
   const subject = { type: 'facility', id: 'a' }
   for (const extra of [{ inherited: true }, { productBindingId: 'product' }, { members: [old] },
+    { sourceLinks: linksFor(gateway, waterTemplate, sourceRelations) },
     { effectiveMembers: [old] }, { customFields: { note: 'keep' } }, { existing: true }]) {
     const request = {
       get: async (path, params) => {
@@ -816,4 +818,959 @@ test('one device can supply readings and actions through distinct declared relat
     assert.equal(row.changed, false)
     assert.ok(row.current)
   }
+})
+
+const waterSource = (id, unit) => ({
+  id, name: id, valueType: { type: 'double', unit },
+  expands: { templateMemberSource: { objectType: 'device', providerId: 'device-data', kind: 'property', memberId: id } },
+})
+const meterProduct = {
+  properties: [waterSource('instantaneous_traffic', 'm³/h'), waterSource('instantaneous_flow_rate', 'm/s'),
+    waterSource('positive_cumulative_traffic', 'm³'), waterSource('difference', 'm³')],
+  functions: [{ id: 'openDoor', inputs: [], expands: { templateMemberSource: {
+    objectType: 'device', providerId: 'device-native', kind: 'action', memberId: 'openDoor',
+  } } }],
+}
+const model = { properties: [
+  { id: 'flowRate', valueType: { type: 'double', unit: 'm³/h' } },
+  { id: 'totalVolume', valueType: { type: 'double', unit: 'm³' } },
+] }
+const waterType = 'space-facility-water-meter'
+const product = { type: 'product', id: 'meter' }
+const sourceRelations = [{ relationId: 'observes', mappingKinds: ['property', 'event'] }, { relationId: 'controls', mappingKinds: ['action'] }]
+const ok = result => ({ status: 200, result })
+
+async function openSources(t, template, saved, templates = [], configure) {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const posts = [], writes = []
+  const subject = template ? product : { type: 'facility', id: 'F1' }
+  const initial = saved ?? (template ? undefined : {
+    objectType: subject.type, objectId: subject.id, businessTypeId: waterType,
+    revision: 1, modelRevision: 4, members: [], enabled: true,
+  })
+  const props = shallowReactive({ template, subject, modelRevision: 4, model, businessTypeId: waterType, relations: sourceRelations,
+    request: {
+      get: async path => {
+        if (path.endsWith('/values/_model')) return ok(model)
+        if (path.endsWith('/_templates')) return ok(path.includes('/C/') ? [] : templates)
+        if (path.includes('/revisions/')) return ok(saved?.preset)
+        return ok(initial)
+      },
+      models: async type => [{ providerId: type === 'product' ? 'product' : 'device-data', name: 'model', metadata:
+        type === 'product' ? meterProduct : { properties: meterProduct.properties.map(entry => ({
+          ...entry, expands: { objectSampleAccess: true },
+        })) },
+      }],
+      objects: async (type, ids) => ids.map(id => ({ type, id, name: id })),
+      post: async (path, draft) => { posts.push(path); return ok(draft) },
+      put: async (path, body) => { writes.push(body); return ok({ ...body.binding, id: template ? 'T' : 'F', revision: body.revision + 1 }) },
+    },
+  })
+  configure?.(props)
+  const state = scope.run(() => useSourceMapping(props))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.error.value, '')
+  return { state, writes, posts, props }
+}
+
+test('template setup uses the declared instance providers and leaves concrete sources empty', async t => {
+  const { state, writes, posts } = await openSources(t, true)
+  const [flow, total] = state.rows.value
+  assert.deepEqual(flow.options.map(item => item.entry.ref.id), ['instantaneous_traffic'])
+  assert.deepEqual(total.options.map(item => item.entry.ref.id), ['positive_cumulative_traffic', 'difference'])
+  state.change(flow, flow.options[0].value)
+  state.change(total, total.options[0].value)
+  const saved = await state.submit()
+  assert.equal(saved.templateOnly, true)
+  assert.deepEqual(saved.members, [])
+  assert.deepEqual(saved.productMappings[0].source, meterProduct.properties[0].expands.templateMemberSource)
+  assert.equal(writes[0].bindSources, false)
+  assert.deepEqual(posts, [])
+  assert.equal(writes.length, 1)
+  assert.equal(state.dirty.value, false)
+  const declared = templateChoices([{ name: 'product', providerId: 'product', metadata: meterProduct }])
+  assert.equal(declared.at(-1).ref.kind, 'action')
+  const links = linksFor({ type: 'device', id: 'A' }, {
+    ...saved, productMappings: [...saved.productMappings, { memberId: 'openDoor', source: meterProduct.functions[0].expands.templateMemberSource }],
+  }, sourceRelations)
+  assert.deepEqual(links.map(item => item.relationId), ['observes', 'controls'])
+})
+
+const waterTemplate = { id: 'T', objectId: 'meter', enabled: true, businessTypeId: waterType, modelRevision: 4, revision: 1,
+  productMappings: [{ id: 'r', memberId: 'totalVolume', source: meterProduct.properties[2].expands.templateMemberSource }] }
+const deviceA = { type: 'device', id: 'A' }
+test('template choices require a matching metadata group and an instance action or a legacy action declaration', () => {
+  const item = (id, kind, expands = {}) => ({ id, expands: { ...expands,
+    templateMemberSource: { objectType: 'device', providerId: 'native', memberId: id, kind },
+  } })
+  const choices = templateChoices([{ metadata: {
+    properties: [item('level', 'property'), item('notAction', 'action')],
+    functions: [item('legacy', 'deviceFunction'), item('run', 'action', { functionKind: 'action' }),
+      item('query', 'action', { functionKind: 'query' }), item('create', 'action', { functionKind: 'action', objectCreate: {} }),
+      item('legacyCreate', 'action', { objectCreate: {} }), item('notEvent', 'event')],
+    events: [item('alarm', 'event'), item('notProperty', 'property')],
+  } }])
+  assert.deepEqual(choices.map(item => [item.ref.id, item.ref.kind]), [
+    ['level', 'property'], ['legacy', 'action'], ['run', 'action'], ['alarm', 'event'],
+  ])
+})
+
+test('an existing product preset opens and saves its applied model without taking the current directory revision', async t => {
+  const saved = { ...waterTemplate, objectType: 'product', templateOnly: true, members: [], modelRevision: 3, revision: 9 }
+  const queries = []
+  const { state, writes, props } = await openSources(t, true, saved, [], props => {
+    props.model = undefined
+    const read = props.request.get
+    props.request.get = (path, params, config) => {
+      if (!path.endsWith('/values/_model')) return read(path)
+      queries.push([path, params, config.signal.aborted])
+      return ok({ properties: [model.properties[1]] })
+    }
+  })
+  assert.deepEqual(queries, [['/relation/type-bindings/product/meter/' + waterType + '/values/_model', { modelRevision: 3 }, false]])
+  assert.equal(state.rows.value.length, 1)
+  const [row] = state.rows.value
+  assert.equal(row.chosen.entry.ref.id, 'positive_cumulative_traffic')
+  state.change(row, row.options[1].value)
+  await state.submit()
+  assert.equal(writes[0].revision, 9)
+  assert.equal(writes[0].binding.modelRevision, 3)
+  assert.equal(writes[0].binding.productMappings[0].source.memberId, 'difference')
+  props.request.get = async path => path.endsWith('/values/_model') ? { status: 403 } : ok(saved)
+  state.refresh.value++
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.error.value, 'readError')
+  assert.equal(state.rows.value.length, 0)
+  await state.submit()
+  assert.equal(writes.length, 1)
+})
+
+test('legacy source kinds select the same relations on inheritance and pinned template readback', () => {
+  const row = (kind, objectType = 'device') => ({ id: kind, memberId: kind, source: { objectType, kind, memberId: kind } })
+  const preset = { ...waterTemplate, productMappings: [
+    row('deviceProperty'), row('deviceEvent'), row('deviceFunction'), row('metricOutput'), row('unknown'), row('property', 'other'),
+  ] }
+  const links = linksFor(deviceA, preset, sourceRelations)
+  assert.deepEqual(links.map(item => item.relationId), ['observes', 'controls'])
+  const presets = new Map([[versionKey(preset.id, preset.revision), preset]])
+  const rows = inheritedRows(links, presets, sourceRelations)
+  assert.deepEqual(rows.map(item => [item.relationId, item.source.kind]), [
+    ['observes', 'deviceProperty'], ['observes', 'deviceEvent'], ['observes', 'metricOutput'], ['controls', 'deviceFunction'],
+  ])
+  assert.deepEqual(inheritedRows(links, presets, []), [])
+})
+
+test('an inherited preset stores only the source link; a manual source is an explicit override', async t => {
+  const { state, writes, posts } = await openSources(t, false, undefined, [waterTemplate])
+  await state.add(deviceA)
+  assert.equal(state.rows.value[1].inherited, true)
+  assert.equal(posts.length + writes.length, 0)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members, [])
+  assert.equal(writes[0].bindSources, false)
+  assert.deepEqual(writes[0].binding.sourceLinks, [{ objectType: 'device', objectId: 'A', relationId: 'observes', mappingOnly: true, templateBindingId: 'T', templateRevision: 1 }])
+  assert.equal('effectiveMembers' in writes[0].binding, false)
+  await state.add({ type: 'device', id: 'C' })
+  let total = state.rows.value[1]
+  state.change(total, total.options.find(item => item.source.id === 'C' && item.entry.ref.id === 'difference').value)
+  assert.equal(state.rows.value[1].restore, true)
+  await state.submit()
+  assert.equal(writes[1].binding.members[0].source.objectId, 'C')
+  assert.equal(writes[1].binding.members[0].mappingOnly, true)
+  assert.equal(writes[1].binding.sourceLinks[0].mappingOnly, true)
+  assert.equal(writes[1].bindSources, false)
+  assert.equal(writes[1].binding.sourceLinks.length, 1)
+  state.change(state.rows.value[1])
+  assert.equal(state.rows.value[1].chosen.source.id, 'A')
+  state.apply(deviceA, 'observes')
+  await state.submit()
+  assert.deepEqual(writes[2].binding.sourceLinks, [])
+  assert.deepEqual(writes[2].binding.members, [])
+})
+
+test('a preset preserves explicit choices and previews the actual restore source and unit', async t => {
+  const preset = { ...waterTemplate, productMappings: [
+    ...waterTemplate.productMappings,
+    { id: 'instant', memberId: 'flowRate', source: meterProduct.properties[0].expands.templateMemberSource },
+  ] }
+  const { state } = await openSources(t, false, undefined, [preset])
+  state.focused.value = state.rows.value[0].key
+  await state.add(deviceA)
+  const [flow, total] = state.rows.value
+  state.change(flow, flow.options[0].value)
+  state.change(total, total.options.find(option => option.entry.ref.id === 'difference').value)
+  state.apply(deviceA, 'observes', preset)
+  const retained = () => state.presetsFor(state.rows.value[0], state.sources.value[0].key)[0].retained
+  assert.equal(retained(), 2)
+  assert.equal(state.rows.value[1].chosen.entry.ref.id, 'difference')
+  assert.equal(state.rows.value[1].restoreLabel, 'A / positive_cumulative_traffic')
+  assert.equal(state.rows.value[1].restoreUnit, 'm³')
+  state.change(state.rows.value[0])
+  assert.equal(retained(), 1)
+  state.change(state.rows.value[1])
+  assert.equal(retained(), 0)
+  assert.ok(state.rows.value.every(row => row.inherited))
+})
+
+test('all facility targets remain editable after an incompatible device or a missing source', async t => {
+  const { state } = await openSources(t, false, {
+    objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, members: [], revision: 2,
+    sourceLinks: linksFor(deviceA, waterTemplate, sourceRelations), modelRevision: 4,
+  }, [waterTemplate], props => {
+    props.request.models = async () => [{ providerId: 'device-data', metadata: { properties: [] } }]
+  })
+  assert.equal(state.groups.value.primary.length, 2)
+  assert.deepEqual(state.groups.value.other, [])
+  assert.equal(state.groups.value.primary[1].missing, true)
+  assert.equal(await state.pick(state.rows.value[0].key, deviceA), 'empty')
+  const other = { type: 'device', id: 'B' }
+  await state.add(other)
+  state.apply(other, 'observes', waterTemplate)
+  assert.equal(state.groups.value.primary[1].conflict, true)
+  assert.equal(state.groups.value.primary[1].presetKeys.length, 2)
+  assert.equal(state.canSave.value, false)
+})
+
+const bothReadings = { ...waterTemplate, productMappings: [
+  { id: 'instant', memberId: 'flowRate', source: meterProduct.properties[0].expands.templateMemberSource },
+  ...waterTemplate.productMappings,
+] }
+const deviceC = { type: 'device', id: 'C' }
+
+const mixedPreset = { ...bothReadings, productMappings: [...bothReadings.productMappings,
+  { id: 'action', memberId: 'open', source: meterProduct.functions[0].expands.templateMemberSource }] }
+function withControl(props) {
+  const action = { id: 'open', inputs: [], expands: { functionKind: 'action' } }
+  const get = props.request.get, models = props.request.models
+  props.request.get = path => path.endsWith('/values/_model') ? ok({ ...model, functions: [action] }) : get(path)
+  props.request.models = async type => [...await models(type), {
+    providerId: 'device-native', metadata: { functions: [{ ...action, id: 'openDoor' }] },
+  }]
+}
+
+const channel = { id: 'channel', valueType: { type: 'int' } }
+const delay = { id: 'delay', valueType: { type: 'int' } }
+const relay = { id: 'relay', memberId: 'open', source: meterProduct.functions[0].expands.templateMemberSource }
+function withChannel(props) {
+  const target = { id: 'open', inputs: [delay], expands: { functionKind: 'action' } }
+  const concrete = { ...target, id: 'openDoor', inputs: [channel, delay] }
+  const get = props.request.get, models = props.request.models
+  props.model = { ...model, functions: [target] }
+  props.request.get = path => path.endsWith('/values/_model') ? ok(props.model) : get(path)
+  props.providers = [{ providerId: 'product', metadata: { ...meterProduct, functions: [
+    { ...concrete, expands: { templateMemberSource: relay.source } },
+  ] } }]
+  props.request.models = async type => [...await models(type), {
+    providerId: 'device-native', metadata: { functions: [concrete, { ...target, id: 'direct' }] },
+  }]
+}
+
+test('only extra action inputs can be fixed, leaving the original input contract intact', () => {
+  const command = (...inputs) => ({ ref: { kind: 'action' }, metadata: { inputs } })
+  const mode = { id: 'mode', valueType: { type: 'boolean' } }
+  const tags = { id: 'tags', valueType: { type: 'array', elementType: { type: 'string' } } }
+  const target = command(delay, mode)
+  const source = command(channel, delay, tags, mode)
+  assert.equal(matchesMember(target, source), false)
+  assert.equal(compatible(target, source), true)
+  assert.deepEqual(fixedInputFields(target, source), [channel, tags])
+  assert.equal(compatible(target, target), true)
+  assert.deepEqual(fixedInputFields(target, target), [])
+  for (const invalid of [command(mode, delay), command(channel, mode), command(mode, mode, delay),
+    command({ ...delay, valueType: { type: 'double' } }, mode), command(channel, channel, delay, mode)]) {
+    assert.equal(compatible(target, invalid), false)
+  }
+  for (const valueType of [{ type: 'object' }, { type: 'password' }, { type: 'enum', elements: [] },
+    { type: 'enum', multi: true, elements: [{ value: 'a' }] }, { type: 'array', elementType: tags.valueType }]) {
+    assert.equal(compatible(target, command(delay, { id: 'config', valueType }, mode)), false)
+  }
+  const fields = [channel, mode, tags]
+  const valid = { channel: 0, mode: false, tags: ['a'] }
+  assert.equal(completeFixedInputs(fields, valid), true)
+  for (const values of [{ ...valid, channel: null }, { ...valid, delay: 1 }, { ...valid, tags: [] },
+    { ...valid, tags: ['  '] }, { channel: 0, delay: 1, tags: ['a'] }]) assert.equal(completeFixedInputs(fields, values), false)
+})
+
+test('template fixed inputs require an explicit value and are inherited without copying to the instance', async t => {
+  const { state, writes } = await openSources(t, true, undefined, [], withChannel)
+  const row = state.rows.value[2]
+  const value = row.options[0].value
+  for (const input of [undefined, {}, { channel: null }, { channel: 1, delay: 3 }, { delay: 1 }]) {
+    state.change(row, value, input)
+    assert.equal(state.dirty.value, false)
+  }
+  state.change(row, value, { channel: 0 })
+  const saved = await state.submit()
+  const id = writes[0].binding.productMappings[0].id
+  assert.ok(id)
+  assert.deepEqual(writes[0].binding.productMappings[0], { ...relay, id, fixedInputs: { channel: 0 } })
+  assert.deepEqual(state.rows.value[2].fixedInputs, { channel: 0 })
+  state.change(state.rows.value[2], value, { channel: 3 })
+  await state.submit()
+  assert.deepEqual(writes[1].binding.productMappings[0], { ...relay, id, fixedInputs: { channel: 3 } })
+  const instance = await openSources(t, false, undefined, [saved], withChannel)
+  const editor = instance.state
+  assert.equal(await editor.pick(editor.rows.value[2].key, deviceA), 'applied')
+  assert.deepEqual(editor.rows.value[2].fixedInputs, { channel: 0 })
+  assert.equal(editor.rows.value[2].changedControl, true)
+  await editor.submit()
+  assert.deepEqual(instance.writes[0].binding.members, [])
+  assert.equal(instance.writes[0].binding.sourceLinks[0].relationId, 'controls')
+  assert.equal('fixedInputs' in instance.writes[0].binding.sourceLinks[0], false)
+})
+
+test('changing only a fixed input requires review, undo and restore retain the original preset', async t => {
+  const preset = { ...waterTemplate, productMappings: [{ ...relay, fixedInputs: { channel: 2 } }] }
+  const control = { ...preset.productMappings[0], relationId: 'controls', source: { ...relay.source, objectId: 'A' } }
+  const reading = { ...waterTemplate.productMappings[0], relationId: 'observes', mappingOnly: true,
+    source: { ...waterTemplate.productMappings[0].source, objectId: 'A' } }
+  const { state, writes } = await openSources(t, false, {
+    objectType: 'facility', objectId: 'F1', businessTypeId: waterType, enabled: true, modelRevision: 4, revision: 7,
+    sourceLinks: linksFor(deviceA, preset, sourceRelations), members: [reading], effectiveMembers: [reading, control],
+  }, [preset], withChannel)
+  const row = () => state.rows.value[2]
+  const edit = channel => state.change(row(), row().chosen.value, { channel })
+  assert.equal(row().changedControl, false)
+  edit(3)
+  assert.equal(row().inherited, false)
+  assert.equal(row().changedControl, true)
+  assert.equal(row().restore, true)
+  state.undo()
+  assert.equal(state.dirty.value, false)
+  assert.deepEqual(row().fixedInputs, { channel: 2 })
+  edit(3)
+  edit(2)
+  assert.equal(row().inherited, true)
+  assert.equal(row().changedControl, false)
+  edit(3)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.members[0], reading)
+  assert.deepEqual(writes[0].binding.members[1].fixedInputs, { channel: 3 })
+  assert.equal('mappingOnly' in writes[0].binding.members[1], false)
+  edit(3)
+  assert.equal(state.dirty.value, false)
+  state.change(row())
+  assert.deepEqual(row().fixedInputs, { channel: 2 })
+  assert.equal(row().changedControl, true)
+  await state.submit()
+  assert.deepEqual(writes[1].binding.members, [reading])
+  assert.deepEqual(preset.productMappings[0].fixedInputs, { channel: 2 })
+})
+
+test('an existing usage keeps its original dependence on relations until the user chooses a new source', async t => {
+  const links = linksFor(deviceA, waterTemplate, sourceRelations)
+  const control = { ...relay, relationId: 'controls', source: { ...relay.source, objectId: 'A' },
+    fixedInputs: { channel: 1 }, mappingOnly: false }
+  const { state, writes } = await openSources(t, false, {
+    objectType: 'facility', objectId: 'F1', businessTypeId: waterType, enabled: true, modelRevision: 4, revision: 7,
+    sourceLinks: links, members: [control], effectiveMembers: [],
+  }, [waterTemplate], withChannel)
+  const flow = state.rows.value[0]
+  state.change(flow, flow.options[0].value)
+  await state.submit()
+  assert.equal(writes[0].bindSources, false)
+  assert.deepEqual(writes[0].binding.sourceLinks, links)
+  assert.deepEqual(writes[0].binding.members[0], control)
+  assert.equal(writes[0].binding.members[1].mappingOnly, true)
+  const action = () => state.rows.value[2]
+  state.change(action(), action().chosen.value, { channel: 3 })
+  await state.submit()
+  assert.equal(writes[1].binding.members[0].mappingOnly, false)
+  await state.pick(action().key, deviceC)
+  const alternate = action().options.find(item => item.source.id === deviceC.id && item.entry.ref.id === 'openDoor')
+  state.change(action(), alternate.value, { channel: 4 })
+  await state.submit()
+  assert.equal(writes[2].binding.members[0].mappingOnly, true)
+  assert.equal(writes[2].binding.members[0].source.objectId, deviceC.id)
+  assert.deepEqual(writes[2].binding.sourceLinks, links)
+})
+
+test('known actions without fixed inputs must be completed or removed, including explicitly applied presets', async t => {
+  const legacy = { ...waterTemplate, objectType: 'product', templateOnly: true, members: [],
+    productMappings: [...waterTemplate.productMappings, relay] }
+  const { state, writes } = await openSources(t, true, legacy, [], withChannel)
+  const flow = state.rows.value[0]
+  state.change(flow, flow.options[0].value)
+  const old = state.rows.value[2]
+  assert.equal(old.missingInputs, true)
+  assert.equal(state.canSave.value, false)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  state.change(old, old.chosen.value, { channel: 0 })
+  assert.equal(state.rows.value[2].missingInputs, false)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.productMappings[1], { ...relay, fixedInputs: { channel: 0 } })
+  assert.equal(state.rows.value[2].remove, true)
+  state.change(state.rows.value[2])
+  await state.submit()
+  assert.ok(writes[1].binding.productMappings.every(item => item.id !== relay.id))
+  const instance = await openSources(t, false, undefined, [legacy], withChannel)
+  const editor = instance.state
+  assert.equal(await editor.pick(editor.rows.value[2].key, deviceA), 'choose')
+  assert.equal(editor.dirty.value, false)
+  editor.apply(deviceA, 'controls', legacy)
+  assert.equal(editor.rows.value[2].missingInputs, true)
+  await editor.submit()
+  assert.equal(instance.writes.length, 0)
+  editor.undo()
+  const action = editor.rows.value[2]
+  editor.change(action, action.options[0].value, { channel: 4 })
+  editor.change(editor.rows.value[2], action.options[1].value, {})
+  await editor.submit()
+  assert.equal('fixedInputs' in instance.writes[0].binding.members[0], false)
+  assert.deepEqual(instance.writes[0].binding.sourceLinks, [])
+})
+
+test('unreadable action metadata cannot be treated as a known missing parameter or erase an old mapping', async t => {
+  const legacy = { ...waterTemplate, objectType: 'product', templateOnly: true, members: [], productMappings: [relay] }
+  const { state, writes } = await openSources(t, true, legacy, [], props => {
+    withChannel(props)
+    props.providers = [{ providerId: 'product', metadata: { properties: meterProduct.properties } }, { status: 'unavailable' }]
+  })
+  const [flow, , action] = state.rows.value
+  assert.equal(action.missing, true)
+  assert.equal(action.missingInputs, false)
+  state.change(flow, flow.options[0].value)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.productMappings[0], relay)
+})
+
+test('picking any row inherits complete purposes together and undo restores the whole draft', async t => {
+  for (const index of [0, 1, 2]) {
+    const { state, writes, posts } = await openSources(t, false, undefined, [mixedPreset], withControl)
+    const key = state.rows.value[index].key
+    assert.equal(await state.pick(key, deviceA), 'applied')
+    assert.ok(state.rows.value.every(row => row.inherited && row.chosen))
+    assert.equal(state.rows.value[2].changedControl, true)
+    assert.equal(state.carried.value, 3)
+    state.undo()
+    assert.ok(state.rows.value.every(row => !row.chosen && !row.hint))
+    assert.equal(state.dirty.value, false)
+    assert.equal(await state.pick(key, deviceA), 'applied')
+    await state.submit()
+    assert.deepEqual(posts, [])
+    assert.deepEqual(writes[0].binding.members, [])
+    assert.deepEqual(writes[0].binding.sourceLinks.map(link => link.relationId), ['observes', 'controls'])
+  }
+})
+
+test('a conflicting or restricted secondary purpose cannot block a complete primary purpose', async t => {
+  const controls = { ...mixedPreset, id: 'other', productMappings: mixedPreset.productMappings.slice(2) }
+  for (const [templates, source] of [[[mixedPreset, controls], deviceA], [[mixedPreset], { ...deviceA, mappingKinds: ['property'] }]]) {
+    const { state } = await openSources(t, false, undefined, templates, withControl)
+    assert.equal(await state.pick(state.rows.value[1].key, source), 'applied')
+    assert.equal(state.carried.value, 2)
+    assert.equal(state.rows.value[2].changedControl, false)
+  }
+})
+
+test('one device can supply separate monitoring and control presets without replacing either purpose', async t => {
+  const { state, writes, posts } = await openSources(t, false, undefined, [mixedPreset], withControl)
+  const [flow, , action] = state.rows.value
+  assert.equal(await state.pick(flow.key, { ...deviceA, relationId: 'observes' }), 'applied')
+  const key = state.sources.value[0].key
+  const [candidate] = state.presetsFor(state.rows.value[2], key)
+  assert.equal(candidate.relationId, 'controls')
+  assert.equal(candidate.pinned, undefined)
+  assert.equal(state.rows.value[2].changedControl, false)
+  assert.equal(await state.pick(action.key, deviceA), 'applied')
+  assert.equal(state.rows.value[2].changedControl, true)
+  assert.ok(state.rows.value.every(row => row.inherited))
+  state.undo()
+  assert.equal(state.rows.value[2].chosen, undefined)
+  assert.ok(state.rows.value[0].inherited)
+  state.apply(deviceA, candidate.relationId, candidate.defaults[0])
+  state.apply(deviceA, 'observes')
+  assert.equal(state.rows.value[0].chosen, undefined)
+  assert.ok(state.rows.value[2].inherited)
+  state.undo()
+  await state.submit()
+  assert.deepEqual(posts, [])
+  assert.equal(writes.length, 1)
+  assert.deepEqual(writes[0].binding.sourceLinks.map(link => link.relationId), ['observes', 'controls'])
+  assert.ok(writes[0].binding.sourceLinks.every(link => link.mappingOnly))
+})
+
+test('preview and remove affect only the selected purpose and keep the other revision intact', async t => {
+  const newer = { ...mixedPreset, revision: 2 }
+  const initial = linksFor(deviceA, mixedPreset, sourceRelations)
+  for (const links of [initial.slice(0, 1), initial]) {
+    const { state, writes } = await openSources(t, false, {
+      objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, members: [], revision: 7,
+      sourceLinks: links, modelRevision: 4, preset: mixedPreset,
+    }, [newer], withControl)
+    const key = state.sources.value[0].key
+    const [current] = state.presetsFor(state.rows.value[0], key)
+    assert.equal(current.update.revision, 2)
+    state.apply(deviceA, current.relationId, current.update)
+    const [control] = state.presetsFor(state.rows.value[2], key)
+    assert.equal(control.pinned?.templateRevision, links.length === 1 ? undefined : 1)
+    await state.submit()
+    assert.deepEqual(writes[0].binding.sourceLinks.map(link => [link.relationId, link.templateRevision]),
+      links.map(link => [link.relationId, link.relationId === 'observes' ? 2 : 1]))
+    state.apply(deviceA, current.relationId)
+    await state.submit()
+    assert.deepEqual(writes[1].binding.sourceLinks.filter(link => link.relationId === 'controls'),
+      writes[0].binding.sourceLinks.filter(link => link.relationId === 'controls'))
+  }
+})
+
+test('row selection inherits the matching relation only and can undo the whole fill before saving', async t => {
+  const preset = { ...bothReadings, productMappings: [...bothReadings.productMappings,
+    { id: 'action', memberId: 'open', source: meterProduct.functions[0].expands.templateMemberSource }] }
+  const { state, writes } = await openSources(t, false, undefined, [preset])
+  const key = state.rows.value[0].key
+  assert.equal(await state.pick(key, { ...deviceA, relationId: 'controls' }), 'empty')
+  assert.equal(await state.pick(key, deviceA), 'applied')
+  assert.equal(state.carried.value, 2)
+  assert.ok(state.rows.value.every(row => row.inherited && row.selectedKey === row.chosen.sourceKey))
+  state.undo()
+  assert.equal(state.dirty.value, false)
+  assert.equal(state.carried.value, 0)
+  assert.ok(state.rows.value.every(row => !row.chosen && !row.hint))
+  await state.pick(key, deviceA)
+  await state.submit()
+  assert.equal(state.canUndo.value, false)
+  assert.deepEqual(writes[0].binding.members, [])
+  assert.deepEqual(writes[0].binding.sourceLinks.map(link => link.relationId), ['observes'])
+})
+
+test('a device without a preset is only a hint until a member is chosen; lower rows can use independent devices', async t => {
+  const { state, writes } = await openSources(t, false, undefined, [bothReadings])
+  const [flow, total] = state.rows.value
+  assert.equal(await state.pick(flow.key, deviceC), 'choose')
+  assert.ok(state.rows.value.every(row => row.hint.label === 'C' && !row.chosen))
+  assert.equal(state.canSave.value, false)
+  assert.equal(state.dirty.value, false)
+  const first = state.rows.value[0]
+  state.change(first, first.options[0].value)
+  const partial = await state.submit()
+  assert.equal(partial.members.length, 1)
+  assert.equal(partial.members[0].source.objectId, 'C')
+  assert.deepEqual(partial.sourceLinks, [])
+  const { state: reopened, writes: mixed } = await openSources(t, false, partial, [bothReadings])
+  assert.equal(reopened.rows.value[1].hint.label, 'C')
+  assert.equal(await reopened.pick(total.key, deviceA), 'choose')
+  assert.equal(reopened.rows.value[1].hint.label, 'A')
+  assert.equal(reopened.dirty.value, false)
+  const second = reopened.rows.value[1]
+  reopened.change(second, second.options.find(x => x.source.id === 'A' && x.title === 'difference').value)
+  await reopened.submit()
+  assert.deepEqual(mixed[0].binding.members.map(row => row.source.objectId), ['C', 'A'])
+  assert.deepEqual(mixed[0].binding.sourceLinks, [])
+  assert.equal(mixed[0].bindSources, false)
+  assert.ok(mixed[0].binding.members.every(member => member.mappingOnly))
+  assert.equal(writes.length, 1)
+})
+
+test('overriding an inherited reading on another device preserves the pinned reference and other rows', async t => {
+  const { state } = await openSources(t, false, undefined, [bothReadings])
+  await state.pick(state.rows.value[0].key, deviceA)
+  await state.submit()
+  const key = state.rows.value[1].key
+  assert.equal(await state.pick(key, { type: 'device', id: 'B' }), 'choose')
+  const row = state.rows.value[1]
+  assert.equal(row.chosen.source.id, 'A')
+  assert.equal(state.dirty.value, false)
+  assert.equal(row.hint, undefined)
+  const picked = row.options.find(x => x.source.id === 'B' && x.title === 'difference')
+  state.change(row, picked.value)
+  assert.equal(state.rows.value[1].chosen.source.id, 'B')
+  assert.deepEqual(state.rows.value[1].presetKeys, state.rows.value[0].presetKeys)
+  assert.equal(state.rows.value[1].restore, true)
+  state.change(state.rows.value[1])
+  assert.equal(state.rows.value[1].chosen.source.id, 'A')
+  state.undo()
+  assert.equal(state.rows.value[1].chosen.source.id, 'B')
+  state.apply(deviceA, 'observes')
+  assert.equal(state.rows.value[0].chosen, undefined)
+  state.undo()
+  const saved = await state.submit()
+  assert.deepEqual(saved.sourceLinks.map(item => item.objectId), ['A'])
+  assert.deepEqual(saved.members.map(item => item.source.objectId), ['B'])
+})
+
+test('partial, ambiguous and invalid preset matches never silently change other rows', async t => {
+  const stale = { ...bothReadings, productMappings: [bothReadings.productMappings[0],
+    { ...waterTemplate.productMappings[0], source: { ...waterTemplate.productMappings[0].source, memberId: 'lost' } }] }
+  for (const [templates, index] of [[[waterTemplate], 0], [[bothReadings, { ...bothReadings, id: 'T2' }], 0],
+    [[stale], 0]]) {
+    const { state } = await openSources(t, false, undefined, templates)
+    assert.equal(await state.pick(state.rows.value[index].key, deviceA), 'choose')
+    assert.ok(state.rows.value.every(row => !row.chosen))
+    assert.equal(state.canSave.value, false)
+  }
+})
+
+test('entering from a linked device suggests only the selected relation and never adds a control implicitly', async t => {
+  const action = { id: 'open', inputs: [], expands: { functionKind: 'action' } }
+  const configure = props => {
+    props.selectedSource = { ...deviceC, relationId: 'observes', mappingKinds: ['property'] }
+    const get = props.request.get, models = props.request.models
+    props.request.get = path => path.endsWith('/values/_model') ? ok({ ...model, functions: [action] }) : get(path)
+    props.request.models = async type => [...await models(type), { providerId: 'native', metadata: { functions: [action] } }]
+  }
+  const { state } = await openSources(t, false, undefined, [bothReadings], configure)
+  const [first, second, command] = state.rows.value
+  assert.equal(first.hint.label, 'C')
+  assert.equal(second.hint.label, 'C')
+  assert.equal(command.hint, undefined)
+  assert.equal(state.dirty.value, false)
+  state.change(first, first.options[0].value)
+  assert.equal(state.rows.value[2].hint, undefined)
+  assert.equal(state.rows.value[2].changedControl, false)
+  const saved = await state.submit()
+  assert.equal(saved.members.length, 1)
+  assert.equal(saved.members[0].relationId, 'observes')
+  assert.deepEqual(saved.sourceLinks, [])
+})
+
+test('failed inline selection can retry and ignores a late response after the facility changes', async t => {
+  const { state, props } = await openSources(t, false, undefined, [bothReadings])
+  const original = props.request.models
+  const key = state.rows.value[0].key
+  props.request.models = async () => { throw Error('offline') }
+  assert.equal(await state.pick(key, deviceA), 'unavailable')
+  assert.equal(state.dirty.value, false)
+  let finish
+  props.request.models = () => new Promise(resolve => { finish = resolve })
+  const pending = state.pick(key, deviceA)
+  props.subject = { type: 'facility', id: 'F2' }
+  await new Promise(resolve => setImmediate(resolve))
+  finish(await original('device'))
+  assert.equal(await pending, 'aborted')
+  assert.equal(state.sources.value.length, 0)
+  assert.equal(state.canUndo.value, false)
+})
+
+test('two possible sources require an explicit decision, save failures keep the draft and never retry', async t => {
+  const { state, posts, props } = await openSources(t, false, undefined, [waterTemplate])
+  await state.add(deviceA)
+  const other = { type: 'device', id: 'B' }
+  await state.add(other)
+  state.apply(other, 'observes', waterTemplate)
+  const row = state.rows.value[1]
+  assert.equal(row.conflict, true)
+  assert.equal(state.canSave.value, false)
+  state.change(row, row.options.find(option => option.source.id === 'B').value)
+  assert.equal(state.canSave.value, true)
+  let calls = 0
+  for (const [status, error] of [[403, 'saveError'], [409, 'stale'], [200, 'saveError']]) {
+    props.request.put = async (path, draft) => {
+      calls++
+      assert.equal(path, '/relation/type-bindings')
+      assert.equal(draft.bindSources, false)
+      return { status, result: { revision: draft.revision } }
+    }
+    const before = calls
+    assert.equal(await state.submit(), undefined)
+    assert.equal(calls, before + 1)
+    assert.deepEqual(posts, [])
+    assert.equal(state.error.value, error)
+    assert.equal(state.dirty.value, true)
+  }
+})
+
+test('an unreadable pinned preset keeps other authorized mappings visible and the entire draft read-only until retry', async t => {
+  const deviceB = { type: 'device', id: 'B' }
+  const visible = { ...bothReadings, id: 'visible', productMappings: [bothReadings.productMappings[0]] }
+  const links = [...linksFor(deviceA, waterTemplate, sourceRelations), ...linksFor(deviceB, visible, sourceRelations)]
+  const control = { ...relay, relationId: 'controls', source: { ...relay.source, objectId: deviceB.id } }
+  const saved = { objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, modelRevision: 4, revision: 7,
+    sourceLinks: links, members: [control], effectiveMembers: [control, ...inheritedRows(links,
+      new Map([waterTemplate, visible].map(item => [versionKey(item.id, item.revision), item])), sourceRelations)] }
+  let denied = true
+  const { state, writes } = await openSources(t, false, saved, [], props => {
+    withControl(props)
+    const get = props.request.get
+    props.request.get = async path => {
+      if (path.endsWith('/_templates')) return ok(path.includes('/B/') ? [visible] : [])
+      if (path.includes('/revisions/')) return denied ? { status: 403 } : ok(waterTemplate)
+      return get(path)
+    }
+  })
+  const [flow, total, command] = state.rows.value
+  assert.equal(state.presetBlocked.value, true)
+  assert.equal(flow.chosen.source.id, 'B')
+  assert.equal(command.chosen.source.id, 'B')
+  assert.equal(command.changedControl, false)
+  assert.equal(total.missing, true)
+  assert.equal(total.chosen, undefined)
+  assert.deepEqual(state.orphanSources.value, [])
+  state.change(command)
+  state.apply(deviceA, 'observes')
+  assert.equal(await state.pick(total.key, deviceC), 'aborted')
+  assert.equal(state.dirty.value, false)
+  assert.equal(state.canSave.value, false)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  denied = false
+  state.refresh.value++
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.presetBlocked.value, false)
+  assert.equal(state.rows.value[1].chosen.source.id, 'A')
+  assert.equal(state.dirty.value, false)
+  state.change(state.rows.value[2])
+  await state.submit()
+  assert.deepEqual(writes[0].binding.sourceLinks, links)
+})
+
+test('a different binding, model or revision cannot substitute for an unavailable pinned preset', async t => {
+  const original = { objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, modelRevision: 4,
+    revision: 7, members: [], sourceLinks: linksFor(deviceA, waterTemplate, sourceRelations) }
+  for (const mismatch of [{ id: 'other' }, { businessTypeId: 'other' }, { revision: 2 }, { modelRevision: 3 },
+    { enabled: false }, { detached: true }, { templateOnly: false }]) {
+    const wrong = { ...waterTemplate, ...mismatch }
+    const { state } = await openSources(t, false, { ...original, preset: wrong }, [wrong])
+    assert.equal(state.presetBlocked.value, true)
+    assert.equal(state.rows.value[1].chosen, undefined)
+    assert.deepEqual(state.orphanSources.value, [])
+  }
+})
+
+test('a shared template never reveals an unlisted source or its control through the other source', async t => {
+  const deviceB = { type: 'device', id: 'B' }
+  const links = [linksFor(deviceA, mixedPreset, sourceRelations)[1], linksFor(deviceB, mixedPreset, sourceRelations)[0]]
+  const saved = { objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, modelRevision: 4, revision: 7,
+    sourceLinks: links, members: [], effectiveMembers: inheritedRows(links,
+      new Map([[versionKey(mixedPreset.id, mixedPreset.revision), mixedPreset]]), sourceRelations) }
+  const queried = []
+  const { state } = await openSources(t, false, saved, [mixedPreset], props => {
+    withControl(props)
+    props.request.objects = async () => [deviceB]
+    const models = props.request.models
+    props.request.models = async (type, id) => { queried.push(id); return models(type, id) }
+  })
+  assert.deepEqual(queried, ['B'])
+  assert.equal(state.presetBlocked.value, true)
+  assert.deepEqual(state.sources.value.map(item => item.source.id), ['B'])
+  assert.equal(state.rows.value[0].chosen.source.id, 'B')
+  const action = state.rows.value[2]
+  assert.equal(action.chosen, undefined)
+  assert.equal(action.missing, true)
+  assert.equal(action.changedControl, false)
+  assert.equal(action.fixedInputs, undefined)
+  assert.deepEqual(state.orphanSources.value, [])
+})
+
+test('an existing pinned source keeps its old selection until the user previews and saves the latest revision', async t => {
+  const newer = { ...waterTemplate, revision: 2, productMappings: [
+    { id: 'r', memberId: 'totalVolume', source: meterProduct.properties[3].expands.templateMemberSource },
+  ] }
+  const { state, writes } = await openSources(t, false, {
+    objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, members: [], revision: 7,
+    sourceLinks: linksFor(deviceA, waterTemplate, sourceRelations), modelRevision: 4, preset: waterTemplate,
+  }, [newer])
+  assert.equal(state.rows.value[1].chosen.entry.ref.id, 'positive_cumulative_traffic')
+  assert.equal(state.dirty.value, false)
+  const [pinned] = state.presetsFor(state.rows.value[1], state.sources.value[0].key)
+  state.apply(deviceA, pinned.relationId, pinned.update)
+  assert.equal(state.rows.value[1].chosen.entry.ref.id, 'difference')
+  assert.equal(writes.length, 0)
+  await state.submit()
+  assert.equal(writes[0].revision, 7)
+  assert.equal(writes[0].binding.sourceLinks[0].templateRevision, 2)
+  assert.equal('mappingOnly' in writes[0].binding.sourceLinks[0], false)
+  assert.deepEqual(writes[0].binding.members, [])
+})
+
+test('removing the last template member requires a replacement before submission', async t => {
+  const { state, posts, writes } = await openSources(t, true, {
+    ...waterTemplate, objectType: 'product', templateOnly: true, members: [],
+  })
+  state.change(state.rows.value[1])
+  assert.equal(state.dirty.value, true)
+  assert.equal(state.emptyTemplate.value, true)
+  assert.equal(state.canSave.value, false)
+  await state.submit()
+  assert.deepEqual([posts, writes], [[], []])
+  state.change(state.rows.value[0], state.rows.value[0].options[0].value)
+  assert.equal(state.canSave.value, true)
+})
+
+test('product and selector reuse providers and count compatible targets rather than candidates', async t => {
+  const providers = [{ name: 'meter', providerId: 'product', metadata: {
+    properties: meterProduct.properties.slice(2).map((entry, i) => ({
+      ...entry, name: '累计流量', description: i ? '正向减反向' : '正向读数',
+    })),
+  } }]
+  let requests = 0
+  const { state } = await openSources(t, true, undefined, [], props => {
+    props.providers = providers
+    props.request.models = async () => { requests++; return [] }
+  })
+  assert.equal(requests, 0)
+  const choices = templateChoices(providers)
+  const matches = templateTargets(model, 'product', waterType).filter(target => choices.some(choice => compatible(target, choice)))
+  assert.deepEqual(state.groups.value.primary.map(row => row.target), matches)
+  assert.deepEqual(state.groups.value.other.map(row => row.target.ref.id), ['flowRate'])
+  const [total] = state.groups.value.primary
+  assert.equal(total.chosen, undefined)
+  assert.deepEqual(total.options.map(option => option.label), ['累计流量 (positive_cumulative_traffic)', '累计流量 (difference)'])
+  assert.deepEqual(total.options.map(option => option.description), ['m³ · 正向读数', 'm³ · 正向减反向'])
+  assert.equal(state.dirty.value, false)
+})
+
+test('empty, unreadable and incompatible product sources differ and old mappings remain visible', async t => {
+  const noSources = await openSources(t, true, undefined, [], props => { props.providers = [] })
+  assert.equal(noSources.state.templateEmpty.value, 'noSources')
+  const failed = await openSources(t, true, undefined, [], props => { props.providers = [{ status: 'unavailable' }] })
+  assert.equal(failed.state.loaded.value.incomplete, true)
+  assert.equal(failed.state.templateEmpty.value, undefined)
+  const unsupported = props => { props.providers = [{ metadata: { properties: [waterSource('speed', 'm/s')] } }] }
+  const other = await openSources(t, true, undefined, [], unsupported)
+  assert.equal(other.state.templateEmpty.value, 'noCompatible')
+  const previous = await openSources(t, true, { ...waterTemplate, objectType: 'product', templateOnly: true, members: [] }, [], unsupported)
+  assert.equal(previous.state.templateEmpty.value, undefined)
+  assert.equal(previous.state.groups.value.primary[0].missing, true)
+  assert.equal(previous.state.groups.value.primary[0].remove, true)
+  const facility = await openSources(t, false)
+  assert.equal(facility.state.groups.value.primary.length, model.properties.length)
+  assert.equal(facility.state.groups.value.other.length, 0)
+})
+
+test('retry loads a failed saved source without replacing the mapping or starting inheritance', async t => {
+  const original = { objectType: 'facility', objectId: 'F1', enabled: true, businessTypeId: waterType, revision: 7, modelRevision: 4,
+    members: [{ ...waterTemplate.productMappings[0], relationId: 'observes', source: { ...waterTemplate.productMappings[0].source, objectId: 'A' } }] }
+  let attempts = 0
+  const { state, writes } = await openSources(t, false, original, [waterTemplate], props => {
+    const read = props.request.models
+    props.request.models = async (...args) => {
+      if (!attempts++) throw new Error('Offline')
+      return read(...args)
+    }
+  })
+  assert.equal(state.sources.value[0].incomplete, true)
+  assert.equal(state.rows.value[1].missing, true)
+  await state.add(deviceA, true)
+  assert.equal(attempts, 2)
+  assert.equal(state.sources.value[0].incomplete, false)
+  assert.equal(state.rows.value[1].chosen.source.id, 'A')
+  assert.deepEqual(state.sources.value[0].links, [])
+  assert.equal(state.dirty.value, false)
+  assert.equal(writes.length, 0)
+})
+
+test('reselecting an unavailable source fetches its providers again and respects the explicit selection', async t => {
+  const { state, props } = await openSources(t, false, undefined, [waterTemplate])
+  const read = props.request.models
+  props.request.models = async () => [{ providerId: 'device-data', status: 'unavailable' }]
+  await state.add(deviceA)
+  assert.equal(state.sources.value[0].incomplete, true)
+  assert.equal(state.dirty.value, false)
+  props.request.models = read
+  await state.add(deviceA)
+  assert.equal(state.sources.value[0].incomplete, false)
+  assert.equal(state.rows.value[1].inherited, true)
+})
+
+test('control confirmation distinguishes same-name devices and commands', async t => {
+  const action = id => ({ id, name: '开门', inputs: [], expands: { functionKind: 'action' } })
+  const { state } = await openSources(t, false, undefined, [], props => {
+    const get = props.request.get
+    props.request.get = async path => path.endsWith('/values/_model') ? ok({ functions: [action('open')] }) : get(path)
+    props.request.models = async () => [{ providerId: 'native', metadata: { functions: [action('open1'), action('open2')] } }]
+  })
+  for (const id of ['A', 'B']) await state.add({ type: 'device', id, name: '控制器' })
+  const [row] = state.rows.value
+  assert.equal(new Set(row.options.map(option => option.label)).size, 4)
+  state.change(row, row.options[3].value)
+  assert.equal(state.rows.value[0].changedControl, true)
+  assert.equal(state.rows.value[0].chosen.label, '控制器 (B) / 开门 (open2)')
+  assert.deepEqual(state.sources.value.map(item => item.label), ['控制器 (A)', '控制器 (B)'])
+})
+
+test('only explicitly read-only property candidates admit directionally lossless numeric types', () => {
+  const field = (type, extras = {}, expands = { accessMode: 'read' }, kind = 'property') => ({
+    ref: { id: 'value', kind }, metadata: { valueType: { type, unit: 'V', ...extras }, expands },
+  })
+  const source = field('int', {}, { accessMode: ['report'] })
+  for (const mode of [{ accessMode: 'read' }, { accessMode: 'r' }, { accessMode: ['u'] }, { readOnly: true },
+    { accessMode: ['report', 'read'] }, { accessMode: 'ru' }, { accessMode: 'report' }]) {
+    assert.ok(matchesMember(field('double', { round: 'HALF_UP' }, mode), source))
+    assert.ok(matchesMember(field('long', { scale: 0 }, mode), source))
+  }
+  assert.ok(compatible(field('double'), field('float')))
+  assert.ok(compatible(field('double', { scale: 3 }), field('float', { scale: 2 })))
+  assert.ok(compatible(field('double', { scale: 2 }), field('float', { scale: 2 })))
+  assert.ok(compatible(field('double'), field('double', { scale: 2 })))
+  assert.ok(compatible(field('double', { scale: 3 }), field('double', { scale: 2 })))
+  assert.ok(compatible(field('double', { min: -5, max: 10 }), field('int', { min: -5, max: 10 })))
+  assert.ok(matchesMember(field('double'), field('int', {}, {})))
+  for (const mode of [{}, { accessMode: 'write' }, { accessMode: 'rw' }, { accessMode: 'readwrite' },
+    { accessMode: ['read', 'write'] }, { accessMode: 'write', readOnly: true }, { accessMode: 'read', writable: true }]) {
+    assert.equal(matchesMember(field('double', {}, mode), source), false, JSON.stringify(mode))
+  }
+  for (const [to, from] of [[field('double'), field('long')], [field('int'), field('double')],
+    [field('int'), field('float')], [field('float'), field('int')], [field('double'), field('string')],
+    [field('double', { unit: 'A' }), source], [field('double', { round: 'DOWN' }), source],
+    [field('double', { min: 0 }), source], [field('double'), field('int', { max: 90 })],
+    [field('double'), field('int', {}, { accessMode: 'write' })],
+    [field('double'), field('int', {}, { accessMode: 'rw' })],
+    [field('double'), field('int', {}, { accessMode: ['report', 'w'] })],
+    [field('double'), field('int', {}, { numericRepresentation: 'decimal' })],
+    [field('double', { scale: -1 }), source], [field('double', { scale: 2.5 }), source],
+    [field('double'), field('float', { scale: -1 })], [field('double'), field('float', { scale: 0.5 })],
+    [field('double', { scale: 1 }), field('float', { scale: 2 })], [field('double', { scale: 2 }), field('float')],
+    [field('double', {}, {}, 'event'), field('int', {}, {}, 'event')]]) {
+    assert.equal(matchesMember(to, from), false, JSON.stringify([to, from]))
+  }
+  const command = type => ({ ref: { id: 'set', kind: 'action' }, metadata: { inputs: [{ id: 'n', valueType: { type } }] } })
+  assert.equal(compatible(command('double'), command('int')), false)
+  assert.ok(compatible(command('int'), command('int')))
+})
+
+test('different floating point scales require read-only access and no loss of fractional digits', () => {
+  const field = (scale, type = 'double', expands = { accessMode: 'read' }) =>
+    ({ ref: { kind: 'property' }, metadata: { valueType: { type, scale }, expands } })
+  assert.ok(matchesMember(field(3), field(2)))
+  assert.ok(matchesMember(field(), field(2)))
+  assert.ok(matchesMember(field(3, 'float'), field(2, 'float')))
+  for (const mode of [{}, { accessMode: 'rw' }, { writable: true }]) {
+    assert.ok(matchesMember(field(2, 'double', mode), field(2)))
+    assert.ok(matchesMember(field(0, 'int', mode), field(undefined, 'int')))
+    assert.ok(matchesMember(field(0, 'long', mode), field(undefined, 'long')))
+    assert.equal(matchesMember(field(undefined, 'double', mode), field(2)), false)
+    assert.equal(matchesMember(field(3, 'float', mode), field(2, 'float')), false)
+  }
+  assert.equal(matchesMember(field(3), field(2, 'double', { accessMode: 'w' })), false)
+  assert.equal(matchesMember(field(3), field(2, 'double', { numericRepresentation: 'decimal' })), false)
+  assert.equal(matchesMember(field(2), field(3)), false)
+  assert.equal(matchesMember(field(2), field()), false)
+  assert.equal(matchesMember(field(0, 'float'), field(1, 'float')), false)
+})
+
+test('product and instance share read-only numeric candidates without converting the source', async t => {
+  const target = { properties: model.properties.map(item => ({ ...item, expands: { accessMode: 'read' } })) }
+  const configure = props => {
+    const { get, models } = props.request
+    props.model = target
+    props.request.get = path => path.endsWith('/values/_model') ? ok(target) : get(path)
+    props.request.models = async type => {
+      const [provider] = await models(type)
+      const [flow, , total] = provider.metadata.properties
+      const properties = [flow, total].map((item, index) => ({
+        ...item, expands: { ...item.expands, accessMode: ['report'] },
+        valueType: { ...item.valueType, ...(index ? { scale: 2 } : { type: 'int' }) },
+      }))
+      return [{ ...provider, metadata: { properties } }]
+    }
+  }
+  const template = await openSources(t, true, undefined, [], configure)
+  for (const row of template.state.rows.value) {
+    assert.equal(row.options.length, 1)
+    template.state.change(row, row.options[0].value)
+  }
+  const preset = await template.state.submit()
+  const instance = await openSources(t, false, undefined, [preset], configure)
+  assert.equal(await instance.state.pick(instance.state.rows.value[0].key, deviceA), 'applied')
+  const [flow, total] = instance.state.rows.value
+  assert.equal(flow.chosen.entry.metadata.valueType.type, 'int')
+  assert.equal(total.chosen.entry.metadata.valueType.scale, 2)
+  assert.ok(flow.inherited && total.inherited)
+  const saved = await instance.state.submit()
+  assert.deepEqual(saved.members, [])
+  assert.equal(saved.sourceLinks.length, 1)
+  assert.equal(saved.sourceLinks[0].mappingOnly, true)
 })

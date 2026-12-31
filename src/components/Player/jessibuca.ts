@@ -61,6 +61,7 @@ export declare class Jessibuca {
   pause(): Promise<void>;
   destroy(): Promise<void> | void;
   resize(): void;
+  setScaleMode?(mode: number): void;
   screenshot(
     filename?: string,
     format?: string,

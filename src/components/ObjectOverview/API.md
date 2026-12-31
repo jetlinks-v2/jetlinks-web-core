@@ -300,8 +300,8 @@ import { ObjectOperationDialog } from '@jetlinks-web-core/components'
 - 通用业务组件 · 保留 · [源码和类型](ObjectOperationPanel.vue) · 全局 —
 - 类型　`InstanceType<typeof ObjectOperationPanel>['$props']`
 - Props　`member: ObjectMember`、`object?: ObjectReference`、`binding?: PersistedOperationBinding`、`runtime: () => DataCapabilityRuntime`
-- Emits　`close()`、`operation(event: OperationEvent)`
-- Slots　—
+- Emits　`close()`、`operation(event: OperationEvent)`、`busy(value: boolean)`（准备或执行中）
+- Slots　`outcome({ completed, failed, failureKind, warning })` 可选。嵌入式宿主可用自己的反馈代替原始回执，保留关闭入口。失败分类来自 `objectAccessFailure`。未传时沿用默认结果和再次操作流程。
 - Expose　—
 - 使用注意　未检测到内置请求、存储或订阅。
 - 引用　[modules/jetlinks-ontology-ui/visDashboard/ObjectOverview/ObjectContents.vue L147](../../../../modules/jetlinks-ontology-ui/visDashboard/ObjectOverview/ObjectContents.vue#L147)（模块）

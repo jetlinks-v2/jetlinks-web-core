@@ -1,12 +1,10 @@
-import { eventProperties, fieldRequirement, type EventFields, type MappingMember } from './modelMapping'
+import { eventProperties, fieldRequirement, widensNumber, type EventFields, type MappingMember } from './modelMapping'
 import type { ObjectPropertyMetadata, ObjectValueType } from './types'
 import { valueFieldName } from './valueDisplay'
 
 /** 只在来源和目标的单位一致时允许同类型或无损数值拓宽。其余约束交给保存接口。 */
 function compatible(target: ObjectValueType, source: ObjectValueType) {
-  return (target.unit ?? '') === (source.unit ?? '') && (target.type === source.type
-    || (target.type === 'long' && source.type === 'int')
-    || (target.type === 'double' && (source.type === 'int' || source.type === 'float')))
+  return (target.unit ?? '') === (source.unit ?? '') && (target.type === source.type || widensNumber(target.type, source.type))
 }
 
 type SourceField = { path: string[]; value: string; label: string; type: ObjectValueType }

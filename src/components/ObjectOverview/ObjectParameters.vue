@@ -17,9 +17,10 @@ import { objectOverviewMessages } from './messages'
 import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 import { useObjectPresentationRegistry } from '../../object-capability/useObjectPresentationRegistry'
 import { objectValuePresentation } from '../../object-capability/presentations'
-import { valueSemantics } from '../../object-capability/valueDisplay'
+import { numericValueTypes, valueSemantics } from '../../object-capability/valueDisplay'
+import { useObjectInputValidation } from '../../object-capability/useObjectInputValidation'
 
-const props = defineProps<{ fields: ObjectPropertyMetadata[]; modelValue: Record<string, unknown>; object?: ObjectReference; member?: ObjectMember; readonly?: boolean; disabled?: boolean; options?: Record<string, Array<{ value: string; label: string }>>; optionsLoading?: boolean }>()
+const props = defineProps<{ fields: ObjectPropertyMetadata[]; modelValue: Record<string, unknown>; object?: ObjectReference; member?: ObjectMember; readonly?: boolean; disabled?: boolean; inlineArrays?: boolean; options?: Record<string, Array<{ value: string; label: string }>>; optionsLoading?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Record<string, unknown>]; 'dirty-change': [dirty: boolean] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { t: formText } = useFormLocale()
@@ -47,6 +48,7 @@ const form = computed(() => {
     message: (issue, params) => params ? formText(issue, params) : formText(issue),
   })
   return { ...model, fields: model.fields.map(field => ({ ...field,
+    inlineElement: props.inlineArrays && !field.renderer ? arrayElement(field.key) : undefined,
     renderContext: field.renderContext && { ...context.value, ...field.renderContext, subject: props.object },
     type: props.options && field.key in props.options ? 'enum' as const : field.type,
     renderer: field.type === 'custom' ? field.key : field.renderer,
@@ -59,12 +61,41 @@ const customFields = computed(() => form.value.fields.filter(field => field.type
 const field = (id: string) => props.fields.find(item => item.id === id)!
 const reference = (id: string) => field(id).valueType.type === 'string' ? field(id).expands?.reference : undefined
 const referenceValue = (value: unknown) => typeof value === 'string' ? value : undefined
+const arrayError = ref<string>()
+const { validation } = useObjectInputValidation(error => { arrayError.value = error })
+function arrayElement(id: string) {
+  const { type, elementType } = field(id).valueType
+  if (type !== 'array' || !elementType || elementType.type === 'array' || elementType.type === 'object') return
+  return { id, valueType: elementType }
+}
+// The initial blank input is a placeholder, never a value in the submitted array.
+function rows(value: unknown): unknown[] {
+  return Array.isArray(value) && value.length ? value : [undefined]
+}
+function setItem(key: string, index: number, value: unknown) {
+  const next = [...rows(props.modelValue[key])]
+  next[index] = value
+  change({ [key]: next })
+}
+// InputNumber can restore its last accepted value on blur, without emitting an update for invalid text.
+function checkNumber(item: ObjectPropertyMetadata, index: number, event: Event) {
+  if (!numericValueTypes.includes(item.valueType.type) || !(event.target instanceof HTMLInputElement)) return
+  const text = event.target.value.trim()
+  const invalid = text && !Number.isFinite(Number(text))
+  if (invalid) setItem(item.id, index, undefined)
+  validation(item.id + ':' + index, invalid ? formText('invalidNumber') : undefined)
+}
+function removeItem(key: string, index: number) {
+  validation(key + ':' + index)
+  change({ [key]: rows(props.modelValue[key]).filter((_, position) => position !== index) })
+}
 let emitted: Record<string, unknown> | undefined
 function publish(value: Record<string, unknown>) { emitted = value; emit('update:modelValue', value) }
 function change(changes: FormValues) {
   if (locked.value) return
   const value = { ...props.modelValue, ...form.value.toPatch(changes) }
   if (!isEqual(value, props.modelValue)) publish(value)
+  return value
 }
 watch(() => props.modelValue, value => {
   if (toRaw(value) === emitted) return
@@ -73,19 +104,37 @@ watch(() => props.modelValue, value => {
 })
 /** The shared renderer accepts the active editor and validates the group; the host owns dispatch. */
 function accept() {
-  if (locked.value) return
-  const values = renderer.value?.collect()
-  if (!values) return
-  const value = { ...props.modelValue, ...form.value.toPatch(values) }
-  publish(value)
-  return value
+  if (locked.value || arrayError.value) return
+  // Validate the whole form, but keep untouched wire values when their editor uses a different representation.
+  const changes = renderer.value?.collectChanges()
+  if (changes) return change(changes)
 }
 defineExpose({ accept })
 </script>
 <template>
   <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="form.validate" :readonly="locked" :show-actions="false" @change="change" @dirty-change="emit('dirty-change', $event)">
     <template v-for="item in customFields" :key="item.key" #[`value-${item.renderer}`]="scope">
-      <span v-if="scope.value == null">{{ t(readonly || disabled ? 'parameterOmitted' : field(item.key).expands?.required ? 'parameterRequired' : 'parameterUnset') }}</span>
+      <div v-if="item.inlineElement && scope.edit && !locked" class="object-parameters__list">
+        <div v-for="(value, index) in rows(scope.value)" :key="index" class="object-parameters__item">
+          <label :aria-label="item.label" @input="checkNumber(item.inlineElement, index, $event)">
+            <ObjectInputValue :field="item.inlineElement" :model-value="value" :context="{ object, member, path: [item.key, index] }"
+              @update:model-value="setItem(item.key, index, $event)" @validation="validation(item.key + ':' + index, $event)" />
+          </label>
+          <a-button v-if="rows(scope.value).length > 1" type="text" size="small" shape="circle"
+            :aria-label="t('removeRow', { index: index + 1 })"
+            @click="removeItem(item.key, index)">
+            <AIcon type="MinusOutlined" />
+          </a-button>
+          <a-button v-if="index === rows(scope.value).length - 1" type="text" size="small" shape="circle"
+            :aria-label="t('addRow')" @click="setItem(item.key, index + 1, undefined)">
+            <AIcon type="PlusOutlined" />
+          </a-button>
+        </div>
+      </div>
+      <button v-else-if="scope.value == null && scope.edit && !locked" type="button" class="object-parameters__empty" @click="scope.edit">
+        {{ t(field(item.key).expands?.required ? 'parameterRequired' : 'parameterUnset') }}
+      </button>
+      <span v-else-if="scope.value == null">{{ t('parameterOmitted') }}</span>
       <ObjectReferenceDisplay v-else-if="reference(item.key) && references[item.key]?.items[0]?.id === scope.value" :value="references[item.key]" :interactive="false" />
       <ObjectMemberValue v-else :value="scope.value" :metadata="field(item.key)" :object="object" compact />
     </template>
@@ -97,8 +146,20 @@ defineExpose({ accept })
       </template>
     </template>
   </FormRenderer>
+  <small v-if="arrayError" role="alert" class="object-parameters__error">{{ arrayError }}</small>
 </template>
 <style scoped>
 .object-parameters { min-width:0; }
+.object-parameters:has(.object-parameters__list) { --fw-field-row-gap: var(--space-3); }
+.object-parameters__error { color: var(--ant-color-error); }
+.object-parameters :deep(.fw-value-target:has(.object-parameters__list)),
+.object-parameters :deep(.fw-value-target:has(.object-parameters__list) > div) { width: 100%; }
+.object-parameters :deep(.fw-value-target:has(.object-parameters__list) > .fw-edit-icon) { display: none; }
+.object-parameters__list { display: grid; gap: var(--space-2); }
+.object-parameters__item { display: flex; gap: var(--space-1); align-items: center; }
+.object-parameters__item label { flex: 1; min-width: 0; }
+.object-parameters__item :deep(.ant-select) { width: 100%; }
+.object-parameters__item > .ant-btn { flex: none; color: var(--text-color-secondary); }
+.object-parameters__empty { padding:0; border:0; background:transparent; color:var(--ant-color-link); font:inherit; cursor:pointer; }
 .object-parameters__editing-actions { display:flex; justify-content:flex-end; gap:var(--space-2); margin-top:var(--space-2); }
 </style>

@@ -8,8 +8,8 @@ export function objectAccessFailure(cause: unknown): { kind: ObjectAccessFailure
   let kind: ObjectAccessFailureKind = 'failed'
   if (status === 401 || status === 403) kind = 'forbidden'
   else if (code === 'error.relation.definition_missing') kind = 'missing'
-  else if (code === 'error.relation.definition_conflict') kind = 'conflict'
-  else if (status === 504 || ['ECONNABORTED', 'ETIMEDOUT', 'error.ontology.query_timeout'].includes(code || '')) kind = 'timeout'
+  else if (code === 'error.relation.definition_conflict' || code === 'error.ontology.binding_conflict') kind = 'conflict'
+  else if (status === 504 || ['ECONNABORTED', 'ETIMEDOUT', 'time_out', 'error.ontology.query_timeout'].includes(code || '')) kind = 'timeout'
   else if (status === 503 || ['ERR_NETWORK', 'error.relation.source_unavailable', 'error.ontology.source_unavailable'].includes(code || '')) kind = 'unavailable'
   return { kind, retryable: ['unavailable', 'timeout', 'failed'].includes(kind) }
 }

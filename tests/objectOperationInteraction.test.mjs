@@ -19,6 +19,44 @@ function operation(t, session) {
   return { state, binding, events, unmount: () => app.unmount() }
 }
 
+test('a changed binding invalidates preparation even when the action and object stay the same', async t => {
+  const h = operation(t, {
+    async prepareOperation(request) { return { id: 'request', request } },
+    confirmOperation() { assert.fail('stale preparation was confirmed') },
+  })
+  h.binding.value.operation.config = { expectedBinding: { objectType: 'sample', objectId: 'A', bindingId: 'one', bindingRevision: 7 } }
+  await flush()
+  for (const changed of [{ bindingRevision: 8 }, { bindingId: 'two' }, { objectId: 'B' }]) {
+    await h.state.prepare()
+    assert.ok(h.state.prepared.value)
+    Object.assign(h.binding.value.operation.config.expectedBinding, changed)
+    await flush()
+    assert.equal(h.state.prepared.value, undefined)
+    assert.equal(h.state.execute(), false)
+  }
+})
+
+test('denial, timeout and binding conflict close the prepared request and never publish completion', async t => {
+  for (const [status, kind, code] of [[403, 'forbidden'], [504, 'timeout'], [409, 'conflict', 'error.ontology.binding_conflict']]) {
+    const stream = new Subject()
+    const h = operation(t, {
+      async prepareOperation(request) { return { id: 'request', request } },
+      confirmOperation() { return {} },
+      executeOperation() { return { events$: stream } },
+    })
+    await h.state.prepare()
+    assert.equal(h.state.execute(), true)
+    stream.error({ status, code })
+    assert.equal(h.state.failureKind.value, kind)
+    assert.equal(h.state.busy.value, false)
+    assert.equal(h.state.completed.value, false)
+    assert.equal(h.state.execute(), false)
+    assert.deepEqual(h.events, [])
+    h.state.reset()
+    assert.equal(h.state.failureKind.value, undefined)
+  }
+})
+
 test('review snapshots inputs and actual targets, preserves bindings and re-prepares after adjusting', async t => {
   let calls = 0, dispatches = 0
   const requests = []

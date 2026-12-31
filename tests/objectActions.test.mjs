@@ -6,9 +6,9 @@ import { createComponentRenderer, flush, textContent, walk } from './helpers/com
 
 function entry(id, name, provider = 'device') {
   const member = { type: 'device', providerId: provider, kind: 'action', id }
-  return { selection: { member }, member: { ref: member, name, sourceName: provider }, state: { status: 'ready' } }
+  return { selection: { member, binding: { operation: { config: { member } } } }, member: { ref: member, name, sourceName: provider }, state: { status: 'ready' } }
 }
-function mount(t, initial) {
+function mount(t, initial, panel) {
   const props = ref(initial), events = []; let popup, list, search
   const shell = name => defineComponent({ inheritAttrs: false, setup: (_props, { attrs, slots }) => () => h(name, attrs, slots.default?.()) })
   const Popover = defineComponent({ props: ['open'], emits: ['update:open'], setup(props, { emit, slots }) {
@@ -28,7 +28,7 @@ function mount(t, initial) {
   })
   const Actions = load('components/ObjectOverview/ObjectActions.vue').default
   const { renderer, root } = createComponentRenderer()
-  const app = renderer.createApp({ setup: () => () => h(Actions, { ...props.value, onChoose: item => events.push(item) }) })
+  const app = renderer.createApp({ setup: () => () => h(Actions, { ...props.value, onChoose: item => events.push(item), onDismiss: () => events.push(null) }, panel && { panel }) })
   app.mount(root); t.after(() => app.unmount())
   return { props, root, events, popup: () => popup, list: () => list, search: value => search(value) }
 }
@@ -67,4 +67,26 @@ test('disabled previews and failed members cannot select actions; equal labels r
   f.popup().open(true); await flush()
   f.props.value = { entries, disabled: true }; await flush()
   assert.equal(f.popup().props.open, false)
+})
+
+test('a controlled action stays anchored during review and only its trigger indicates progress', async t => {
+  const entries = [entry('start', '启动'), entry('stop', '停止')]
+  const f = mount(t, { entries }, () => h('aside', '核对动作'))
+  const buttons = () => walk(f.root, node => node.type === 'button')
+  const original = buttons()
+  original[1].props.onClick()
+  f.props.value = { entries, active: entries[1] }
+  await flush()
+  assert.match(textContent(f.root), /核对动作/)
+  f.popup().open(false)
+  assert.equal(f.events.at(-1), null)
+  f.props.value = { ...f.props.value, loading: true, disabled: true }
+  await flush()
+  assert.doesNotMatch(textContent(f.root), /核对动作/)
+  assert.equal(buttons().length, 2)
+  assert.equal(buttons()[0], original[0])
+  assert.equal(buttons()[1], original[1])
+  assert.deepEqual(buttons().map(node => node.props['aria-busy']), [false, true])
+  assert(buttons().every(node => node.props.disabled))
+  assert.equal(f.events.length, 2)
 })
