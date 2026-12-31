@@ -53,15 +53,16 @@ function setup(extraModules = {}, includeBusiness = true) {
       if (id === 'vue-i18n') return { useI18n: () => ({ t: key => messages[language][key] ?? key }) }
       if (id === '@jetlinks-web-core/locales') return { __esModule: true, default: { global: { t: key => messages[language][key] ?? key } } }
       if (id === '@jetlinks-web/core') return { request }
-      if (id === '@jetlinks-web/utils') return { getModuleRoutesMap: () => ({}), getToken: () => undefined }
+      if (id === '@jetlinks-web/utils' || id === '@jetlinks-web-core/utils/shared') {
+        return { getModuleRoutesMap: () => ({}), getToken: () => undefined }
+      }
       if (id === '@jetlinks-web/constants') return {}
-      if (id === '@jetlinks-web-core/store') return {}
       if (id === '@jetlinks-web-core/utils/module-registry') return { moduleRegistry: { register() {} } }
       if (id === '@jetlinks-web-core/utils/file-url') return { resolveFileUrl: () => undefined }
       if (id === '@jetlinks-web-core/utils/request-context') return { getBaseApi: () => '/api' }
       if (id === './share-authorization') return {}
       if (id === './register' && filename === resolve(inspection, 'index.ts')) return { __esModule: true, default: {} }
-      if (id === './package.json') return require(resolve(dirname(filename), id))
+      if (id.startsWith('.') && id.endsWith('.json')) return require(resolve(dirname(filename), id))
       if (filename.startsWith(space + '/') && ['./documentHelpPoints', './views/shared/spaceMenu', './dataCapabilities', './metricDimensions'].includes(id)) return {}
       if (id.endsWith('.less')) return {}
       if (id === '@jetlinks-ai-agent-ui/api/agent') return {
@@ -74,6 +75,7 @@ function setup(extraModules = {}, includeBusiness = true) {
       const base = id.startsWith('@jetlinks-web-core/')
         ? resolve(core, id.slice('@jetlinks-web-core/'.length))
         : id.startsWith('.') ? resolve(dirname(filename), id) : undefined
+      if (base === resolve(core, 'store')) return {}
       return base ? load(`${base}.ts`) : require(id)
     }, exports, () => filename === resolve(core, 'utils/modules.ts') ? {
       ...(includeBusiness ? {

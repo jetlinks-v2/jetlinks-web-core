@@ -403,7 +403,10 @@ test('old session support and 403 responses cannot overwrite the next session', 
   assert.equal(h.store.activeClientId, 'iotHome')
 })
 
-function globalHarness(t, { project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {}, hasConversationProvider = true } = {}) {
+function globalHarness(t, {
+  project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {}, bindings = () => [],
+  hasConversationProvider = true,
+} = {}) {
   const h = storeHarness(t, queryAgentList)
   const listeners = new Set()
   const modules = new Map()
@@ -421,17 +424,20 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
   let refreshes = 0
   const createRuntime = () => {
     creations += 1
-    return {
+    const runtime = {
       parameters: {}, clientTools: [], clientToolsVersion: 0, skillBindings: [],
       subscribeClientTools: () => () => {},
       refreshContext() {
         refreshes += 1
         this.parameters = { ...runtimeParameters, subjectId: project ? 'project' : 'iotHome', currentView: route.name }
         this.clientTools = [{ name: route.name }]
+        this.skillBindings = bindings(route.name)
         this.clientToolsVersion += 1
       },
       dispose() { disposals += 1 },
     }
+    runtime.refreshContext()
+    return runtime
   }
   const load = createLoader({
     'vue-router': { useRouter: () => ({}) },
@@ -451,6 +457,7 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
       normalizeProjectRuntimePath: value => value,
     },
     './homeAgentCapabilities': {
+      collectHomeAgentVisibleMenus: () => menu.siderMenus,
       createHomeAgentRuntime: createRuntime, HOME_AGENT_CLIENT_ID: 'iotHome',
       HOME_AGENT_CAPABILITY_CHANGE_EVENT: 'capability-change',
     },
@@ -487,6 +494,26 @@ test('iotHome waits for menu initialization before loading capabilities or query
   await h.flush()
   assert.equal(h.store.activeClientId, 'iotHome')
   assert.equal(h.queries(), 1)
+})
+
+test('home replaces menu bindings synchronously before deferred provider loading', async t => {
+  const h = globalHarness(t, { project: false, bindings: () => h.menu.siderMenus.map(m => ({ bindingId: m.name })) })
+  await h.flush()
+  const previous = h.store.parameters.clientToolsVersion
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'a' }])
+
+  h.menu.siderMenus = [{ name: 'b' }]
+  assert.ok(h.store.parameters.clientToolsVersion > previous)
+  assert.deepEqual(h.store.parameters.skillBindings, [{ bindingId: 'b' }])
+  h.menu.siderMenus = []
+  assert.deepEqual(h.store.parameters.skillBindings, [])
+  await h.flush()
+  assert.equal(h.queries(), 1)
+  assert.equal(h.counts().creations, 1)
+  h.unmount()
+  const after = h.counts()
+  h.menu.siderMenus = [{ name: 'a' }]
+  assert.deepEqual(h.counts(), after)
 })
 
 for (const project of [true, false]) {
@@ -553,20 +580,47 @@ for (const project of [true, false]) {
   })
 }
 
+for (const project of [false, true]) {
+  test(`${project ? 'project' : 'home'} bubble replaces and clears explicit skill bindings on context change`, async t => {
+    const h = globalHarness(t, { project, bindings: page => page === 'b' ? [{ bindingId: 'selected' }] : [] })
+    await h.flush()
+    assert.equal(Object.hasOwn(h.store.parameters, 'builtinToolGroup.dataset.enabled'), false)
+    assert.equal(h.store.parameters['builtinToolGroup.dataset.recordsOnly'], true)
+    assert.equal(Object.hasOwn(h.store.parameters, 'builtinToolGroup.skill.enabled'), false)
+    assert.deepEqual(h.store.parameters.skillBindings, [])
+    for (const page of ['b', 'c']) {
+      Object.assign(h.route, { name: page, path: '/' + page, fullPath: '/' + page })
+      await h.flush()
+      assert.deepEqual(h.store.parameters.skillBindings, page === 'b' ? [{ bindingId: 'selected' }] : [])
+    }
+    assert.equal(h.counts().creations, 1)
+  })
+}
+
 test('home limits processing tools while preserving charts, reports, file access and deployment restrictions', async t => {
-  const disabled = ['dataset', 'json', 'media', 'validate', 'script', 'skill', 'memory']
-  const runtimeParameters = Object.fromEntries([...disabled, 'fs', 'chart', 'document', 'tools', 'session'].map(group => [`builtinToolGroup.${group}.enabled`, true]))
+  const disabled = ['json', 'media', 'validate', 'script', 'memory']
+  const inherited = ['dataset', 'fs', 'chart', 'document', 'tools', 'session', 'skill']
+  const runtimeParameters = Object.fromEntries([...disabled, ...inherited].map(group => [`builtinToolGroup.${group}.enabled`, true]))
   for (const project of [false, true]) {
     const h = globalHarness(t, { project, runtimeParameters })
     await h.flush()
     for (const group of disabled) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], project)
-    for (const group of ['fs', 'chart', 'document', 'tools', 'session']) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], true)
+    for (const group of inherited) assert.equal(h.store.parameters[`builtinToolGroup.${group}.enabled`], true)
+    assert.equal(h.store.parameters['builtinToolGroup.dataset.recordsOnly'], true)
     assert.equal(h.store.parameters.sessionFilesEnabled, undefined)
     h.unmount()
+
+    const restricted = globalHarness(t, { project, runtimeParameters: {
+      'builtinToolGroup.dataset.enabled': false,
+      'builtinToolGroup.document.enabled': false,
+      'builtinToolGroup.skill.enabled': false,
+    } })
+    await restricted.flush()
+    for (const group of ['dataset', 'document', 'skill']) {
+      assert.equal(restricted.store.parameters[`builtinToolGroup.${group}.enabled`], false)
+    }
+    restricted.unmount()
   }
-  const h = globalHarness(t, { project: false, runtimeParameters: { 'builtinToolGroup.document.enabled': false } })
-  await h.flush()
-  assert.equal(h.store.parameters['builtinToolGroup.document.enabled'], false)
 })
 
 test('page-specific ownership and returning to the global assistant reuse the same runtime', async t => {

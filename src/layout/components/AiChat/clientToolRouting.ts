@@ -2427,9 +2427,16 @@ export const toAiClientToolBusinessArguments = (
   )
 }
 
+// A translated display name never replaces the stable command id.
+export const sessionToolDisplayName = (tool: AiClientToolRoutingSource) => {
+  if (typeof tool.displayName !== 'string') return undefined
+  const name = tool.displayName.trim()
+  return name && name.length <= 64 && !/[\r\n]/.test(name) ? name : undefined
+}
+
 /**
  * Creates the WebSocket-facing descriptor. Browser-only metadata never crosses this boundary,
- * and the stable id always owns the model-facing tool name.
+ * and only the stable id identifies the command.
  */
 export const toAiClientToolSessionDefinition = <T extends AiClientToolRoutingSource>(tool: T) => {
   const id = normalizeText(tool.id, 128)
@@ -2466,7 +2473,7 @@ export const toAiClientToolSessionDefinition = <T extends AiClientToolRoutingSou
   const annotations = isRecord(tool.annotations) ? tool.annotations : undefined
   return {
     id,
-    name: id,
+    name: sessionToolDisplayName(tool) || id,
     ...(description ? { description } : {}),
     ...(inputs ? {
       inputs: inputs.map(input => toSessionInput(

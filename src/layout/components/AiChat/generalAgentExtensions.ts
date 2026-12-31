@@ -7,9 +7,7 @@ import {
 import {
   homeAgentCapabilityRegistry,
 } from './homeAgentRegistry';
-import type {
-  GeneralAgentCapabilityProvider,
-} from './generalAgentRuntime';
+import type { HomeAgentCapabilityProvider } from './homeAgentContracts';
 import { normalizeText, toArray } from './homeAgentShared';
 
 export interface GeneralAgentConversationMessage {
@@ -42,6 +40,20 @@ export type GeneralAgentConversationBeforeSend = (
 export const GENERAL_AGENT_COMPOSER_INTENT_EVENT = 'ai-capability:composer-intent';
 export const GENERAL_AGENT_COMPOSER_SURFACE_SELECTOR = '[data-ai-composer-surface]';
 
+/** A renderer can quote one still-mounted result, never infer a target from message text. */
+export interface GeneralAgentResultReference {
+  messageId: string;
+  blockId: string;
+  recordId: string;
+  label: string;
+  current: () => boolean;
+}
+
+export const GENERAL_AGENT_RESULT_REFERENCE_KEY: InjectionKey<{
+  canReference(messageId: string, blockId: string): boolean;
+  select(item: GeneralAgentResultReference): void;
+}> = Symbol('generalAgentResultReference');
+
 /** Re-execute a real saved call with user-confirmed values; the server owns tool/permission/provenance lookup. */
 export interface GeneralAgentToolAction {
   sourceResponseId: string;
@@ -52,6 +64,20 @@ export interface GeneralAgentToolAction {
 export const GENERAL_AGENT_TOOL_ACTION_KEY: InjectionKey<
   (action: GeneralAgentToolAction, content: string) => Promise<void>
 > = Symbol('generalAgentToolAction');
+
+/** A mounted renderer supplies its own reauthorized, read-only detail action. */
+export interface PresentedItemHandler {
+  messageId: string;
+  renderer: string;
+  source: string;
+  /** Only the owning renderer can verify a reference against its delivered record at this position. */
+  matches?: (position: number, reference: Readonly<Record<string, string>>) => boolean;
+  open: (position: number, current: () => boolean) => Promise<boolean>;
+}
+
+export const GENERAL_AGENT_PRESENTED_ITEM_KEY: InjectionKey<
+  (handler: PresentedItemHandler) => () => void
+> = Symbol('generalAgentPresentedItem');
 
 export interface GeneralAgentConversationDisplayContext {
   capabilityKey: string;
@@ -375,7 +401,7 @@ export interface GeneralAgentConversationExtension {
 export interface GeneralAgentExtension {
   id: string;
   order?: number;
-  provider?: GeneralAgentCapabilityProvider;
+  provider?: HomeAgentCapabilityProvider;
   conversation?: GeneralAgentConversationExtension;
 }
 
@@ -389,7 +415,8 @@ class GeneralAgentExtensionRegistry {
     this.versionState.value += 1;
   }
 
-  register(extension: GeneralAgentExtension, scope = 'general') {
+  // Conversation renderers share one protocol. Executable tools belong to the loading host.
+  register(extension: GeneralAgentExtension, scope = 'general', providerScope?: string) {
     const id = normalizeText(extension?.id);
     if (!id) return () => undefined;
 
@@ -402,7 +429,7 @@ class GeneralAgentExtensionRegistry {
       token,
     }]);
     const unregisterProvider = extension.provider
-      ? homeAgentCapabilityRegistry.register(extension.provider, normalizedScope)
+      ? homeAgentCapabilityRegistry.register(extension.provider, normalizeText(providerScope) || normalizedScope)
       : undefined;
     this.emitChange();
 

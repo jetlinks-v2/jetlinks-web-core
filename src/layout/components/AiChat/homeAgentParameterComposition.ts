@@ -15,7 +15,7 @@ import {
   type HomeAgentCapabilityProvider,
   type HomeAgentRuntimeOptions,
 } from './homeAgentContracts'
-import { HOME_AGENT_PROMPT_EXAMPLE_LIMIT } from './homeAgentShared'
+
 import {
   readHomeAgentProviderContribution,
   resolveOptionText,
@@ -41,13 +41,15 @@ const getProviderWorkflowGuides = (context: HomeAgentCapabilityContext, provider
   ))
 )
 
-const getProviderPromptExamples = (context: HomeAgentCapabilityContext, providers: () => HomeAgentCapabilityProvider[]) => (
-  interleavePromptGroups(providers().map(provider => readHomeAgentProviderContribution(
-    provider.id,
-    'promptExamples',
-    () => provider.getPromptExamples?.(context),
-  )))
-)
+// Only decorate suggestions contributed by an available provider. Custom prompts keep their own presentation.
+const promptIcons: Record<string, string> = {
+  'device-domain': 'DesktopOutlined',
+  'device-instance': 'DesktopOutlined',
+  'device-dashboard': 'DashboardOutlined',
+  'work-items': 'ProfileOutlined',
+  'vision:ai-search': 'CameraOutlined',
+  'flow:passenger-analysis': 'TeamOutlined',
+}
 
 const getProviderSystemPromptLines = (context: HomeAgentCapabilityContext, providers: () => HomeAgentCapabilityProvider[]) => (
   providers().flatMap(provider => readHomeAgentProviderContribution(
@@ -94,13 +96,24 @@ export const composeHomeAgentParameters = ({
     ...toArray(options.systemPromptLines),
     ...getProviderSystemPromptLines(context, providers),
   ].filter(Boolean).join('\n')
+  const icons = new Map<string, string>()
+  const groups = providers().map(provider => {
+    const examples = readHomeAgentProviderContribution(provider.id, 'promptExamples', () => provider.getPromptExamples?.(context))
+    const icon = promptIcons[provider.id]
+    if (icon) uniqueStrings(examples).forEach(value => {
+      if (!icons.has(value)) icons.set(value, icon)
+    })
+    return examples
+  })
   const promptExamples = uniqueStrings([
     ...(options.promptExamples || []),
-    ...getProviderPromptExamples(context, providers),
+    ...interleavePromptGroups(groups),
     ...buildHomeAgentCapabilityPromptExamples(context),
   ])
   const subjectType = resolveOptionText(options.subjectType) || HOME_AGENT_SUBJECT_TYPE
   const subjectId = resolveOptionText(options.subjectId) || HOME_AGENT_CLIENT_ID
+  // Home suggestions are fallbacks. An explicit scene keeps its examples ahead of deployment defaults.
+  const suggestOnly = subjectType === HOME_AGENT_SUBJECT_TYPE && !options.promptExamples?.some(item => item.trim())
   const subjectName = resolveOptionText(options.subjectName) || translate('components.AiChat.homeAgent.subjectName')
   const conversationTitle = resolveOptionText(options.conversationTitle) || translate('components.AiChat.homeAgent.conversationTitle')
 
@@ -129,8 +142,11 @@ export const composeHomeAgentParameters = ({
       markdownLinkHandler,
       ...(options.onConversationMessage ? { onConversationMessage: options.onConversationMessage } : {}),
       systemPrompt,
-      openingStatement: options.openingStatement || translate('components.AiChat.homeAgent.opening'),
-      promptExamples: promptExamples.slice(0, HOME_AGENT_PROMPT_EXAMPLE_LIMIT),
+      openingStatement: options.openingStatement?.trim() || '',
+      promptExamples: suggestOnly ? [] : promptExamples,
+      suggestedPrompts: suggestOnly
+        ? promptExamples.map(value => icons.has(value) ? { value, icon: icons.get(value) } : value)
+        : [],
     },
   }
 }

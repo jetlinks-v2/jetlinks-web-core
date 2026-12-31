@@ -17,6 +17,7 @@ import {
   type AiClientToolCanonicalOutputField,
   type AiClientToolClaim,
   type AiClientToolFailureOptions,
+  type AiClientToolMetricDescriptor,
   type AiClientToolOutputBinding,
   type AiClientToolOutputField,
   type AiClientToolOrdering,
@@ -570,6 +571,7 @@ interface ClientToolOutputBase<TResult> {
   /**
    * Resolves execution-specific field semantics when a producer's columns are selected at runtime.
    * The logical output name and shape remain static; only renderer-neutral field metadata may vary.
+   * Ordinary inline records may select declared canonical fields and fill previously unspecified units.
    */
   resolveFields?: (result: TResult, selectedValue: unknown) => readonly AiClientToolOutputField[]
   /**
@@ -582,6 +584,8 @@ interface ClientToolOutputBase<TResult> {
     fields: readonly AiClientToolOutputField[],
     locale?: string,
   ) => string | undefined
+  /** Metric from this producer read, attached only to the selected output. */
+  resolveMetric?: (result: TResult) => AiClientToolMetricDescriptor | undefined
   optional?: boolean
   /** Reuses the runtime's schema-bounded export/intermediate contract without changing evidence retention. */
   defaultPurpose?: AiClientToolOutputContract['defaultPurpose']
@@ -877,11 +881,8 @@ const resolveRoutingKind = <TResult>(
   effect: ClientToolEffect,
   outputs: readonly ClientToolOutput<TResult>[],
 ) => {
-  if (effect.kind !== 'READ') {
-    return outputs.some(output => output.kind === 'stateChange' && output.transition === 'NAVIGATION')
-      ? 'navigation' as const
-      : 'action' as const
-  }
+  // Navigation that changes page state is an action. The navigation stage is for discovery.
+  if (effect.kind !== 'READ') return 'action' as const
   if (outputs.some(output => output.kind === 'artifact')) return 'artifact' as const
   if (outputs.some(output => output.kind === 'recordSet')) return 'records' as const
   if (outputs.some(output => output.kind === 'aggregateSeries')) return 'aggregate' as const
@@ -2355,6 +2356,22 @@ const resolveClosedEnumExecutionOrdering = <TResult>(
   }
 }
 
+const resolveInlineRecordFields = (
+  declared: readonly AiClientToolOutputField[] | undefined,
+  selected: readonly AiClientToolOutputField[],
+) => {
+  const fields = normalizeAiClientToolOutputFields(selected)
+  if (!fields?.length || !declared?.length) return undefined
+  for (const field of fields) {
+    const source = declared.find(item => item.name === field.name)
+    if (!source || !isCanonicalAiClientToolOutputField(source)) return undefined
+    const keys = Object.keys({ ...source, ...field }) as (keyof AiClientToolOutputField)[]
+    if (keys.some(key => source[key] !== field[key]
+      && !((key === 'unit' || key === 'unitLabel') && source[key] === undefined))) return undefined
+  }
+  return fields
+}
+
 const adaptExecutionResult = async <TResult>(
   toolId: string,
   args: Record<string, unknown>,
@@ -2477,30 +2494,47 @@ const adaptExecutionResult = async <TResult>(
   const analyticalResolution = resolveAnalyticalExecution(execution, args, selected, analytical)
   execution = analyticalResolution.execution
   const boundedOutput = analyticalResolution.boundedOutput
+  const pages = selected.filter(({ output }) => output.kind === 'recordSet')
+  const counts = execution.cardinality
+  // A page total belongs to the one matching record set, never to lookup arrays or sibling outputs.
+  const page = pages.length === 1 && execution.requestSatisfied === true
+    && typeof execution.facts?.hasMore === 'boolean' && counts?.kind === 'record-set'
+    && Array.isArray(pages[0].value) && pages[0].value.length === counts.returnedCount
+    && Number.isSafeInteger(counts.totalCount) && counts.totalCount >= counts.returnedCount
+    && counts.recordCount === counts.totalCount
+    ? { output: pages[0].output, totalCount: counts.totalCount } : undefined
 
   const inlineValues: Record<string, unknown> = {}
   let materialized: unknown
   const inlineStates: AiClientToolContractOutputState[] = []
+  const inlineRecordFields = new Map<string, readonly AiClientToolOutputField[]>()
   selected.forEach(({ output, index, value, fields, label, ordering }) => {
     const resolvedFields = boundedOutput?.name === output.name ? boundedOutput.fields : fields
     const resolvedOrdering = output.resolveOrdering ? ordering : ordering || output.ordering
     const prepared = prepareMaterializedValue(value, output, resolvedFields, label, resolvedOrdering)
+    const metric = output.resolveMetric?.(execution.data)
     if (prepared) {
       if (materialized) throw createSelectionError(toolId, output.name)
-      materialized = prepared
+      materialized = metric ? { ...prepared, metric } : prepared
       return
     }
     if (output.kind === 'artifact') {
       throw createSelectionError(toolId, output.name)
     }
+    if (!analytical && output.kind === 'recordSet' && output.resolveFields
+      && (!output.fields || output.fields.every(isCanonicalAiClientToolOutputField))) {
+      inlineRecordFields.set(normalizedText(output.name), resolvedFields || [])
+    }
     const slot = `output${index}`
     inlineValues[slot] = value
     const state: AiClientToolContractOutputState = {
       name: output.name,
+      ...(metric ? { metric } : {}),
       ...(label ? { label } : {}),
       path: outputSlotPath(index),
       ...(Array.isArray(value) ? { recordCount: value.length } : {}),
-      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount } : {}),
+      ...(boundedOutput?.name === output.name ? { totalCount: boundedOutput.recordCount }
+        : page?.output === output ? { totalCount: page.totalCount } : {}),
       complete: execution.complete,
       truncated: execution.truncated,
       ...(execution.requestSatisfied !== undefined ? { requestSatisfied: execution.requestSatisfied } : {}),
@@ -2521,7 +2555,6 @@ const adaptExecutionResult = async <TResult>(
   // Only remove the identical inline page, never separately authored candidates or previews.
   let summary = execution.summary
   if (summary && !execution.complete && !materialized && selected.every(({ output }) => output.audience === 'model-evidence')) {
-    const pages = selected.filter(({ output }) => output.kind === 'recordSet')
     summary = Object.fromEntries(Object.entries(summary).filter(([, item]) =>
       !Array.isArray(item) || !item.length || !pages.some(({ value }) => value === item)))
   }
@@ -2567,11 +2600,18 @@ const adaptExecutionResult = async <TResult>(
   const dynamic = analytical?.status === 'bounded'
     || analytical?.status === 'standard' && analytical.validationMode === 'execution-authored' ? analytical : undefined
   const executionOutput = dynamic && selected.find(({ output }) => output.name === dynamic.output)
-  if (!resultWithEvidence.outputBindings || (!executionOutput && !(locale && outputs.some(output => output.fieldLabels)))) {
+  if (!resultWithEvidence.outputBindings || (!executionOutput && !inlineRecordFields.size
+    && !(locale && outputs.some(output => output.fieldLabels)))) {
     return resultWithEvidence
   }
   const outputBindings = normalizeAiClientToolOutputBindings(resultWithEvidence.outputBindings.map(binding => {
     let resolved: AiClientToolOutputBinding = binding
+    const recordFields = inlineRecordFields.get(binding.name)
+    if (recordFields) {
+      const fields = resolveInlineRecordFields(binding.fields, recordFields)
+      if (!fields) throw createSelectionError(toolId, binding.name)
+      resolved = { ...binding, fields }
+    }
     if (executionOutput && binding.name === executionOutput.output.name) {
       const { fields: _fields, ordering: _ordering, ...base } = binding
       const fields = dynamic?.status === 'bounded' ? boundedOutput?.fields : executionOutput.fields
@@ -2592,7 +2632,14 @@ const adaptExecutionResult = async <TResult>(
       }),
     }
   }), { maxFields: dynamic?.capability.output.fieldSet?.maxFields })
-  if (outputBindings.length !== resultWithEvidence.outputBindings.length) return resultWithEvidence
+  if (outputBindings.length !== resultWithEvidence.outputBindings.length) {
+    // Returning the original bindings here would silently restore unselected columns.
+    if (inlineRecordFields.size) {
+      const dropped = resultWithEvidence.outputBindings.find(item => !outputBindings.some(bound => bound.name === item.name))
+      if (dropped) throw createSelectionError(toolId, dropped.name)
+    }
+    return resultWithEvidence
+  }
   return {
     ...resultWithEvidence,
     outputBindings,

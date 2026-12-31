@@ -298,9 +298,14 @@ export interface AgentConversationUserInputResolution extends AiClientToolUserIn
 
 export interface AgentConversationClientToolExecutionContext extends AiClientToolExecutionContext {}
 
+/** Older hosts reject the object form instead of silently dropping its identity check. */
+export type PresentedItemSelection = number | { position: number; reference: Readonly<Record<string, string>> };
+
 /** Session-scoped browser facts available to client tools, never model-supplied arguments. */
 export interface AgentConversationClientToolEnvironment {
   timeZone?: string;
+  /** Without an exact renderer-verified reference, positions apply only to the previous answer. */
+  openPresentedItem?: (renderer: string, selection: PresentedItemSelection) => Promise<boolean>;
   /** Stable clock for relative ranges in one user turn, supplied by the conversation host. */
   turnStartedAt?: number;
 }
@@ -438,6 +443,8 @@ export interface AssistantArtifactContentBlock {
   blockId: string;
   index: number;
   source: string;
+  /** 服务端写入回执中的原件标识，供会话文件条件读取使用。 */
+  contentDigest?: string;
   sourceKind: 'session-file';
   mediaType?: string;
   label?: string;
