@@ -16,6 +16,9 @@ export interface AiAgentHandoffPayload extends AiAgentHandoffTarget {
   label?: unknown;
   context?: unknown;
   source?: unknown;
+  preserveDraft?: boolean;
+  /** Whether the global launcher may open the drawer when this handoff is detected. */
+  autoOpen?: boolean;
 }
 
 export interface AiAgentHandoffRouteSource {
@@ -43,9 +46,13 @@ export interface AiAgentHandoffRecord {
   label?: string;
   context?: Record<string, any>;
   source?: string;
+  preserveDraft?: boolean;
+  autoOpen?: boolean;
   createdAt: number;
   expiresAt: number;
 }
+
+export const AI_AGENT_HANDOFF_CHANGED = 'jetlinks:ai-agent-handoff-changed';
 
 const HANDOFF_PREFIX = 'jetlinks:ai-agent-handoff:';
 const HANDOFF_POINTER_PREFIX = 'jetlinks:ai-agent-handoff-pointer:';
@@ -296,9 +303,14 @@ export const saveAiAgentHandoff = (payload: AiAgentHandoffPayload) => {
       label: normalizeText(payload.label) || undefined,
       context: normalizeContext(payload.context),
       source: normalizeText(payload.source) || undefined,
+      ...(payload.preserveDraft ? { preserveDraft: true } : {}),
+      ...(payload.autoOpen === false ? { autoOpen: false } : {}),
       createdAt: now,
       expiresAt: now + DEFAULT_TTL_MS,
     }));
+    if (payload.preserveDraft && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(AI_AGENT_HANDOFF_CHANGED));
+    }
     return true;
   } catch {
     return false;
@@ -321,6 +333,12 @@ export const readAiAgentHandoff = (target: AiAgentHandoffTarget) => {
       clearHandoffPointer(storageTarget, storageTarget.handoffKey);
       return undefined;
     }
+    if (record.preserveDraft && (
+      !target.scopeKey || record.target.scopeKey !== normalizeText(target.scopeKey)
+      || record.target.clientId !== normalizeText(target.clientId)
+      || record.target.subjectType !== normalizeText(target.subjectType)
+      || record.target.subjectId !== normalizeText(target.subjectId)
+    )) return undefined;
     return record;
   } catch {
     storage.removeItem(key);

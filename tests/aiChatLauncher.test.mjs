@@ -31,7 +31,7 @@ async function renderLauncher(overrides) {
     pinia:{storeToRefs:store=>toRefs(store)},
     './useFloatingBubble':{useFloatingBubble:()=>({bubbleRef:ref(),bubbleStyle:{},isBubbleReady:true})},
     './agentHandoff':{
-      hasPendingAiAgentHandoff:()=>false,
+      readAiAgentHandoff:()=>undefined,
       resolveAiAgentConversationHandoffKey:()=>'',
       resolveAiAgentHandoffTarget:()=>({}),
     },

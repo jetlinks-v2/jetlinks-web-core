@@ -7,7 +7,7 @@ import { storeToRefs } from 'pinia'
 import { useFloatingBubble } from './useFloatingBubble'
 import { useLocalAgentChatStore } from './useLocalAgentChat'
 import {
-  hasPendingAiAgentHandoff,
+  readAiAgentHandoff,
   resolveAiAgentConversationHandoffKey,
   resolveAiAgentHandoffTarget,
 } from './agentHandoff'
@@ -195,9 +195,11 @@ export function useAiChatLauncher(props: {
     ],
     () => {
       const target = pendingHandoffTarget.value
-      if (!hasStableTargetAgent.value || !hasPendingAiAgentHandoff(target)) {
-        return
-      }
+      if (!hasStableTargetAgent.value) return
+      const handoff = readAiAgentHandoff(target)
+      // Some page actions open the drawer explicitly after preparing a draft. Their handoff
+      // must remain available for prefill, but must not reopen the drawer on later route changes.
+      if (!handoff || handoff.autoOpen === false) return
       aiStore.setDrawer(true)
     },
     { immediate: true },

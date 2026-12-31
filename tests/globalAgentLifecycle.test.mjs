@@ -634,7 +634,7 @@ test('unmount during capability loading cannot create a late runtime or deployme
   assert.equal(h.counts().creations, 0)
 })
 
-function launcherHarness(t, { queryAgentList, pendingHandoff = false } = {}) {
+function launcherHarness(t, { queryAgentList, pendingHandoff } = {}) {
   const h = storeHarness(t, queryAgentList)
   let bubbleMounts = 0
   let drawerMounts = 0
@@ -646,7 +646,7 @@ function launcherHarness(t, { queryAgentList, pendingHandoff = false } = {}) {
     '@jetlinks-web-core/store': { useAIStore: () => h.store },
     '@ant-design/icons-vue': { RobotOutlined: () => null },
     './agentHandoff': {
-      hasPendingAiAgentHandoff: () => pendingHandoff,
+      readAiAgentHandoff: () => pendingHandoff,
       resolveAiAgentHandoffTarget: value => value,
       resolveAiAgentConversationHandoffKey: () => 'stable',
     },
@@ -775,7 +775,7 @@ test('a rejected deployment cannot reuse the previous drawer and regranting wait
 test('pending page handoff waits for a non-empty deployment and stops on release', async t => {
   let deployments = []
   const h = launcherHarness(t, {
-    pendingHandoff: true,
+    pendingHandoff: { prompt: 'Open manually or automatically' },
     queryAgentList: async () => ({ success: true, result: deployments }),
   })
   await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
@@ -792,6 +792,17 @@ test('pending page handoff waits for a non-empty deployment and stops on release
   await vue.nextTick()
   assert.equal(h.store.showAiDrawer, false)
   assert.equal(h.counts().drawerUnmounts, 1)
+})
+
+test('an explicit-open handoff stays pending without opening the launcher', async t => {
+  const h = launcherHarness(t, {
+    pendingHandoff: { prompt: 'Check the alarm', autoOpen: false },
+    queryAgentList: async () => ({ success: true, result: [{ agentId: 'page' }] }),
+  })
+  await h.store.queryAgent('page', { subjectId: 'device', handoffKey: 'stable' })
+  await vue.nextTick()
+  assert.equal(h.store.showAiDrawer, false)
+  assert.equal(h.counts().drawerMounts, 0)
 })
 
 for (const projectId of [undefined, 'project']) {
