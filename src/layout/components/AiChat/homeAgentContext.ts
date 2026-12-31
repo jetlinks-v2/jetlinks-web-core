@@ -19,6 +19,7 @@ import { homeAgentCapabilityRegistry } from './homeAgentRegistry'
 import {
   isPlainRecord,
   normalizeKeyword,
+  normalizeRouteKey,
   normalizeText,
   readHomeAgentProviderContribution,
   resolveMaybeArray,
@@ -181,12 +182,18 @@ const findMenuFromStore = (value: string) => {
 const createFindMenu = (menus: HomeAgentMenuEntry[]) => (value: string) => {
   const normalized = normalizeKeyword(value)
   if (!normalized) return undefined
-  return menus.find(menu => (
+  const path = normalized.includes('/') ? normalizeRouteKey(normalized) : undefined
+  const exact = menus.find(menu => (
     normalizeKeyword(menu.code) === normalized
     || normalizeKeyword(menu.routeName) === normalized
-    || normalizeKeyword(menu.path) === normalized
-    || normalizeKeyword(menu.title) === normalized
+    || (path === undefined && (
+      normalizeKeyword(menu.path) === normalized || normalizeKeyword(menu.title) === normalized
+    ))
   ))
+  if (exact || !path) return exact
+  // Match the activation path only when it identifies one currently visible destination.
+  const matches = menus.filter(menu => normalizeRouteKey(menu.path) === path)
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 const normalizeNavigationOptions = (

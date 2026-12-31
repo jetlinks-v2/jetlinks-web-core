@@ -41,6 +41,9 @@ export const resolveMaybeArray = <T>(
 
 export const normalizeText = (value: unknown) => String(value || '').trim()
 export const normalizeKeyword = (value: unknown) => normalizeText(value).toLowerCase()
+export const normalizeRouteKey = (value: unknown) => normalizeKeyword(value)
+  .replace(/^#/, '')
+  .replace(/^\/+|\/+$/g, '')
 
 export const resolveOptionText = (
   value?: string | (() => string | undefined),
