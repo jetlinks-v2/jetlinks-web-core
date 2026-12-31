@@ -1,5 +1,5 @@
 <template>
-  <Editable v-if="inline" mode="form" ref="select" :value="myValue" type="select" :component-props="{...attrs,...omit(props,['value','onUpdate:value','inline','allowUnset','trueLabel','falseLabel','trueValue','falseValue']),options,defaultOpen:props.defaultOpen??true}" @change="pick"><template v-if="$slots.option" #option="option"><slot name="option" v-bind="option" /></template></Editable>
+  <Editable v-if="inline" mode="form" ref="select" :value="myValue" type="select" style="width:100%" :component-props="{...attrs,...omit(props,['value','onUpdate:value','inline','allowUnset','trueLabel','falseLabel','trueValue','falseValue','bordered']),options,defaultOpen:props.defaultOpen??true}" @change="pick"><template v-if="$slots.option" #option="option"><slot name="option" v-bind="option" /></template></Editable>
   <a-select v-else
     ref="select"
     v-bind="omit(props,['onUpdate:value','onChange','inline','allowUnset','trueLabel','falseLabel','trueValue','falseValue'])"

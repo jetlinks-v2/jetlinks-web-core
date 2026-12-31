@@ -1,7 +1,7 @@
 .table-actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3, 12px);
+  gap: var(--space-2, 8px);
   white-space: nowrap;
 }
 
@@ -10,34 +10,70 @@
   align-items: center;
 }
 
-.table-actions__item--inline .ant-btn-link {
-  padding-inline: 0;
+.table-actions__item--inline .ant-btn-link,
+.table-actions__item--inline .ant-btn-text {
+  padding-inline: var(--space-2, 8px);
+  border-radius: var(--r-pill, 999px);
   transition:
     color var(--duration-fast, 150ms) var(--ease-out, ease),
     background-color var(--duration-fast, 150ms) var(--ease-out, ease);
 }
 
-/* Color on Intent：行内操作常态退为克制中性灰，行悬停/勾选或按钮聚焦时唤醒光学天青。 */
-.table-actions__item--inline .ant-btn-link:not(.ant-btn-dangerous):not(:disabled) {
-  color: var(--shell-ink-2, var(--text-color-secondary));
+/* 纯图标行内操作统一为 28×28 圆形热区，与右侧“更多”触发器等径对齐。 */
+.table-actions__item--inline .ant-btn-link:is(.ant-btn-icon-only, :has(> .anticon:only-child)),
+.table-actions__item--inline .ant-btn-text:is(.ant-btn-icon-only, :has(> .anticon:only-child)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--r-pill, 999px);
 }
 
-:where(.ant-table-row:hover, .ant-table-row.ant-table-row-selected, .ant-table-cell-row-hover)
-  .table-actions__item--inline
-  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled) {
-  color: var(--shell-accent-sky-ink, var(--primary-color));
+/* 行内操作统一中性灰收敛：常态透明底 + 次墨图标，仅自身悬停/聚焦显现中性灰圆形底 + 主墨图标。 */
+.table-actions__item--inline .ant-btn-link:not(.ant-btn-dangerous):not(:disabled),
+.table-actions__item--inline .ant-btn-text:not(.ant-btn-dangerous):not(:disabled),
+.table-actions .table-actions__trigger.ant-btn-text:not(:disabled) {
+  color: var(--shell-ink-2, var(--text-color-secondary));
+  background: transparent;
 }
 
 .table-actions__item--inline
-  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible) {
-  color: var(--shell-accent-sky-ink-hover, var(--primary-color-hover));
-  background: var(--shell-accent-sky-bg, var(--primary-color-1));
+  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible),
+.table-actions__item--inline
+  .ant-btn-text:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible),
+.table-actions .table-actions__trigger.ant-btn-text:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--shell-ink-1, var(--text-color));
+  background: var(--shell-control-hover, var(--bg-hover));
+}
+
+.table-actions__item--inline
+  .ant-btn-link:not(.ant-btn-dangerous):not(:disabled):active,
+.table-actions__item--inline
+  .ant-btn-text:not(.ant-btn-dangerous):not(:disabled):active,
+.table-actions .table-actions__trigger.ant-btn-text:not(:disabled):active {
+  color: var(--shell-ink-1, var(--text-color));
+  background: var(--shell-control-active, var(--bg-selected));
+}
+
+.table-actions__item--inline
+  .ant-btn-link.ant-btn-dangerous:not(:disabled):is(:hover, :focus-visible),
+.table-actions__item--inline
+  .ant-btn-text.ant-btn-dangerous:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--shell-btn-danger-bg, var(--error-bg, #fef2f2));
 }
 
 .table-actions__trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.table-actions .table-actions__trigger.ant-btn-icon-only {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill, 999px);
 }
 
 .table-actions__panel {

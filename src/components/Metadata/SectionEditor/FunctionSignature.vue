@@ -30,22 +30,160 @@ const returnType=computed(()=>props.record.output?.type?getTypeLabel(props.recor
 const parameterName=(parameter:ThingModelItem,index:number)=>i18nText(parameter?.name,parameter?.expands?.i18nMessages?.name,locale.value)||parameter?.id||t('ThingModelEditor.signatureParameter',{index:index+1})
 watch([()=>props.editing.active,()=>props.editing.focus,()=>props.editing.request],async([active,focus])=>{if(active&&focus==='id'&&props.editable){await nextTick();await identifier.value?.edit()}})
 </script>
-<style scoped>
-.function-signature {display:block;min-width:0;padding:4px 0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:clamp(12px,calc(4px + 2.5cqi),14px);line-height:28px;white-space:normal;overflow-wrap:anywhere}
-.signature-call {display:inline-flex;align-items:center;max-width:100%;vertical-align:top}
-.signature-call > .function-signature-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.signature-call > .signature-punctuation {flex:none}
-.signature-token {display:inline;max-width:100%;padding:0 1px;border:0;border-radius:2px;background:none;color:inherit;font:inherit;line-height:28px;text-align:start;cursor:pointer;overflow-wrap:anywhere}
-.signature-token:hover,.signature-token.is-selected {background:var(--jet-theme-primary-1,#e6f4ff);color:var(--jet-theme-primary,#1677ff)}
-.is-editing .signature-token:not(.function-signature-name) {box-shadow:inset 0 -1px var(--line-strong,#bfbfbf)}
-.signature-chevron {margin-inline-start:5px;font-size:10px;color:var(--ink-3,#8c8c8c)}
-.signature-token:focus-visible,.signature-add:focus-visible {outline:2px solid var(--jet-theme-primary,#1677ff);outline-offset:2px}
-.function-signature-name {color:var(--jet-theme-primary,#1677ff);font-weight:500}
-.signature-argument {display:inline-flex;align-items:center;max-width:100%;vertical-align:top;white-space:nowrap}
-.signature-argument > .signature-token,.signature-argument > span:not(.signature-punctuation) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.signature-argument > .signature-punctuation {flex:none}
-.signature-tail {display:inline-flex;align-items:center;max-width:100%;white-space:nowrap;vertical-align:top}
-.signature-punctuation {color:var(--ink-2,#595959)}
-.signature-return {color:var(--ink-1,#262626);font-weight:500}
-.signature-add {display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:28px;padding:0 4px;border:0;background:none;color:var(--ink-2,#595959);vertical-align:middle;cursor:pointer;font-size:12px}
+<style scoped lang="less">
+.function-signature {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 2px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  line-height: 24px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.signature-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.signature-call > .function-signature-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signature-call > .signature-punctuation {
+  flex: none;
+}
+
+.signature-token {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 22px;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.signature-token:hover,
+.signature-token.is-selected {
+  background: var(--color-link-soft);
+  color: var(--color-link);
+}
+
+.is-editing .signature-token:not(.function-signature-name) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.is-editing .signature-token:not(.function-signature-name):hover,
+.is-editing .signature-token:not(.function-signature-name).is-selected {
+  background: var(--color-link-soft);
+  box-shadow: inset 0 0 0 1px var(--color-link-border);
+  color: var(--color-link);
+}
+
+.signature-chevron {
+  margin-inline-start: 4px;
+  font-size: 10px;
+  color: var(--text-color-muted);
+}
+
+.signature-token:focus-visible,
+.signature-add:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.function-signature-name {
+  color: var(--text-color);
+  font-weight: 600;
+}
+
+.signature-argument {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.signature-argument > .signature-token,
+.signature-argument > span:not(.signature-punctuation) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signature-argument > .signature-punctuation {
+  flex: none;
+}
+
+.signature-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.signature-punctuation {
+  color: var(--text-color-muted);
+}
+
+.signature-return {
+  color: var(--text-color);
+  font-weight: 500;
+}
+
+.signature-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-2);
+  background: var(--bg);
+  color: var(--text-color-secondary);
+  vertical-align: middle;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.signature-add:hover {
+  border-color: var(--color-link-border);
+  background: var(--color-link-soft);
+  color: var(--color-link);
+}
 </style>

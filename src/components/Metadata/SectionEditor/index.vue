@@ -29,7 +29,7 @@
       </div>
     </div>
     <a-alert v-if="incoming" type="warning" show-icon :message="t('ThingModelEditor.externalChange')" data-editor-dismiss-ignore="true"><template #action><a-button size="small" @click="discard">{{ t('ThingModelEditor.reload') }}</a-button></template></a-alert>
-    <CloudEmpty v-if="!rows.length && !groups.length" :heading="t(`ThingModelEditor.empty.${context.kind}.title`)" :description="t(`ThingModelEditor.empty.${context.kind}.body`)">
+    <CloudEmpty v-if="!rows.length && !groups.length" class="model-empty" :heading="t(`ThingModelEditor.empty.${context.kind}.title`)" :description="t(`ThingModelEditor.empty.${context.kind}.body`)">
       <a-button v-if="context.canAdd && !context.readonly" type="primary" :disabled="saving" @click="add()">{{ t(`ThingModelEditor.add.${context.kind}`) }}</a-button>
     </CloudEmpty>
     <div v-if="rows.length || groups.length" class="model-list">
@@ -260,11 +260,39 @@ defineExpose({
 .model-validation-banner__actions {display:flex;align-items:center;gap:4px;margin-inline-start:auto}
 .model-validation-next {height:26px;padding:0 8px;border:0;border-radius:var(--r-pill,999px);background:transparent;color:var(--color-link,#2563eb);font-size:12px;font-weight:500;cursor:pointer;transition:background-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1)}
 .model-validation-next:hover {background:var(--color-link-soft,#eff6ff);color:var(--color-link-hover,#1d4ed8)}
-.model-list {min-width:0}
-.model-no-results {padding:32px 16px;text-align:center;color:var(--text-color-muted,#8f8f8f)}
-.model-group { min-width:0; }
-.model-group + .model-group {margin-top:6px}
-.model-rows {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:stretch;gap:8px;min-height:8px}
+.model-list {
+  min-width: 0;
+}
+
+.model-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22rem;
+  padding: var(--space-8) var(--space-4) var(--space-10);
+}
+
+.model-no-results {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-color-muted);
+}
+
+.model-group {
+  min-width: 0;
+}
+
+.model-group + .model-group {
+  margin-top: 8px;
+}
+
+.model-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 352px), 1fr));
+  align-items: stretch;
+  gap: var(--space-3);
+  min-height: 8px;
+}
 .model-row-shell {position:relative;min-width:0}
 .model-row-shell > :deep(.model-item:not(.is-active)) {height:100%}
 .model-row-shell.is-editing {z-index:10}
