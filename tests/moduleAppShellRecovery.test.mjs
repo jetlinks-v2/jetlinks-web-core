@@ -398,6 +398,7 @@ test('403.vue module app mode keeps role button hidden when unauthorized or erro
 
 const switcherCode = await compileSfcToCjs('src/layout/components/AppProjectSwitcher.vue', 'app-project-switcher', {
   external: [
+    '@jetlinks-web-core/utils/consts',
     'vue',
     'vue-i18n',
     'pinia',
@@ -423,6 +424,7 @@ test('AppProjectSwitcher renders only in module mode, lazy-loads authorized modu
   }))
 
   const Switcher = evaluateCjs(switcherCode, {
+    '@jetlinks-web-core/utils/consts': { OWNER_KEY: 'iot' },
     '@jetlinks-web-core/components': {
       AIcon: defineComponent({ props: ['type'], setup: p => () => h('i', { 'data-icon': p.type }) }),
     },
@@ -508,7 +510,7 @@ test('AppProjectSwitcher renders only in module mode, lazy-loads authorized modu
     await flushPromises()
 
     assert.equal(menuApiCalls.length, 1)
-    assert.deepEqual(menuApiCalls[0].params.terms, [{ column: 'owner', value: 'app' }])
+    assert.deepEqual(menuApiCalls[0].params.terms, [{ column: 'owner', value: 'iot' }])
     assert.equal(menuApiCalls[0].scope, false)
 
     const links = collectNodes(host, n => n.tag === 'a')
@@ -530,7 +532,8 @@ test('AppProjectSwitcher renders only in module mode, lazy-loads authorized modu
     app.unmount()
   }
 
-  // 4) Error then retry -> 2 authorized modules -> native target="_blank" link for smart-park + current badge for fire-control
+  // 4) Retry from smart-park exposes the standalone fire-control link in the same project.
+  runtimeEntry = { type: 'application', applicationId: 'smart-park', kind: 'module' }
   {
     let attempt = 0
     menuApiBehavior = async () => {
@@ -556,7 +559,7 @@ test('AppProjectSwitcher renders only in module mode, lazy-loads authorized modu
 
     const extLinks = collectNodes(host, n => n.tag === 'a' && n.props.target === '_blank')
     assert.equal(extLinks.length, 1)
-    assert.equal(extLinks[0].props.href, '/app/p_east/smart-park/#/')
+    assert.equal(extLinks[0].props.href, '/app/p_east/fire-control/#/')
     assert.equal(extLinks[0].props.rel, 'noopener noreferrer')
     const currentBadges = collectNodes(host, n => n.props?.class === 'app-project-switcher__badge')
     assert.equal(currentBadges.length, 1)

@@ -98,6 +98,7 @@ const fixtures = {
     export const setToken = token => localStorage.setItem('X-Access-Token', token)
     export const removeToken = () => {}
     export const encrypt = value => value
+    export const getImage = value => value
     export const getModuleRoutesMap = () => ({})
     export const onlyMessage = (...args) => globalThis.__applicationRuntimeTest.messages.push(args)
     export const LocalStore = {

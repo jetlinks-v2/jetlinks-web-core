@@ -66,15 +66,8 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
     `,
     '@jetlinks-web/constants': `export const BASE_API = '/api'; export const TOKEN_KEY = 'X-Access-Token'; export const TOKEN_KEY_URL = 'token';`,
     '@jetlinks-web/utils': `
-      export const getToken = () => localStorage.getItem('X-Access-Token')
-      export const setToken = token => localStorage.setItem('X-Access-Token', token)
-      export const removeToken = () => localStorage.removeItem('X-Access-Token')
+      export { getToken, setToken, removeToken, LocalStore } from '${source('utils/shared/storage.ts')}'
       export const onlyMessage = (...args) => globalThis.__moduleAppTest.messages.push(args)
-      export const LocalStore = {
-        get: key => localStorage.getItem(key),
-        set: (key, value) => localStorage.setItem(key, value),
-        remove: key => localStorage.removeItem(key),
-      }
     `,
     '@jetlinks-web/hooks': `export const setParamsValue = () => {}`,
     '@micro-zoe/micro-app': `export default { router: { setBaseAppRouter() {} }, setGlobalData() {} }`,
@@ -233,7 +226,7 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
       globalThis.sessionStorage = window.sessionStorage
       globalThis.location = window.location
       localStorage.clear()
-      localStorage.setItem('X-Access-Token', 'token-1')
+      api.storage.setToken('token-1')
       globalThis.__moduleAppTest = {
         menus: [],
         requests: [],
@@ -254,6 +247,53 @@ const createHarness = async ({ environment = 'saas', runtimeScope = 'project', b
     },
   }
 }
+
+test('SaaS root opens fire-control with the root session and no tenant domain', async t => {
+  const { api, reset, cleanup } = await createHarness()
+  t.after(cleanup)
+  reset('http://localhost:9200/#/workbench', {
+    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } } }],
+  })
+  const href = api.runtime.createModuleAppRuntimeHref('fire-control')
+  assert.equal(href, '/app/default/fire-control/#/')
+  window.location = browserLocation(new URL(href, window.location).href)
+  globalThis.location = window.location
+  window.sessionStorage.clear()
+  assert.equal(api.storage.getToken(), 'token-1')
+  assert.equal(api.runtime.getProjectIdFromLocation(), '')
+  assert.equal(api.runtime.getProjectCodeFromLocation(), '')
+  assert.equal(api.runtime.isModuleApplicationRuntime(), true)
+  assert.equal(api.runtime.createCurrentRuntimeHref('/controlRoom'), '/app/default/fire-control/#/controlRoom')
+
+  const stale = JSON.stringify({ domain: 'default', token: 'unrelated', apiUrl: '/other-api' })
+  localStorage.setItem('project_default', stale)
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.path, '/controlRoom')
+  const menu = globalThis.__moduleAppTest.requests.find(item => item.url === '/menu/user-own/tree')
+  assert.equal(menu.headers['X-Access-Token'], 'token-1')
+  assert.equal(menu.headers['X-Tenant-Domain'], undefined)
+  assert.equal(menu.headers['X-Asset-Scope'], undefined)
+  assert.equal(api.context.getRequestBaseApi(), '/api')
+  assert.equal(api.context.getRequestHeaders()['X-Tenant-Domain'], undefined)
+
+  api.storage.setToken('renewed')
+  assert.equal(localStorage.getItem('X-Access-Token'), 'renewed')
+  api.storage.removeToken()
+  assert.equal(localStorage.getItem('X-Access-Token'), null)
+  assert.equal(localStorage.getItem('project_default'), stale)
+})
+
+test('SaaS project modules without a project token cannot use the root session', async t => {
+  const { api, reset, cleanup } = await createHarness()
+  t.after(cleanup)
+  reset('http://localhost:9200/app/p_demo/fire-control/#/')
+  api.storage.removeToken()
+  localStorage.setItem('X-Access-Token', 'root-only')
+  await api.router.push('/')
+  assert.equal(api.router.currentRoute.value.name, 'Login')
+  assert.equal(globalThis.__moduleAppTest.requests.length, 0)
+  assert.equal(localStorage.getItem('X-Access-Token'), 'root-only')
+})
 
 test('SaaS module app /app/{projectCode}/{appId} shares project token, resists query overwrite, echoes on F5 refresh, and omits business_application header', async t => {
   const harness = await createHarness({ environment: 'saas', runtimeScope: 'project' })
@@ -442,7 +482,7 @@ test('the SaaS project account center rechecks menus on direct entry and still r
   assert.equal(api.useMenuStore().isProjectAccountHome, true)
   assert.equal(globalThis.__moduleAppTest.requests.filter(req => req.url === '/menu/user-own/tree').length, 1)
 
-  localStorage.removeItem('X-Access-Token')
+  api.storage.removeToken()
   await api.router.push('/account/center')
   assert.equal(api.router.currentRoute.value.name, 'Login')
   assert.equal(globalThis.__moduleAppTest.requests.filter(req => req.url === '/menu/user-own/tree').length, 1)

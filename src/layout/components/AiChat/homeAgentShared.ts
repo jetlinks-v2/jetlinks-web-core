@@ -9,7 +9,6 @@ export type HomeAgentProviderContribution =
   | 'systemPromptLines'
 
 export const DEFAULT_HOME_AGENT_LIMIT = 20
-export const HOME_AGENT_PROMPT_EXAMPLE_LIMIT = 3
 
 export const toArray = <T>(value: MaybeArray<T>): T[] => {
   if (value === undefined || value === null) return []

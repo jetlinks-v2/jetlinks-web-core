@@ -6,7 +6,8 @@
 :where(.ant-modal:not(.ant-modal-confirm)) .ant-modal-content {
   padding: 0 !important;
   .ant-modal-header {
-    padding: var(--space-6) var(--space-6) 0 var(--space-6);
+    margin-bottom: 0;
+    padding: var(--space-5) var(--space-6) 0 var(--space-6);
     border-radius: var(--jet-theme-radius) var(--jet-theme-radius) 0 0 !important;
     .ant-modal-title {
       border-bottom: 1px solid var(--jet-theme-border-secondary);
@@ -15,12 +16,13 @@
   }
 
   .ant-modal-body {
-    padding: var(--space-2) var(--space-6) !important;
+    padding: var(--space-4) var(--space-6) !important;
   }
 
   .ant-modal-footer {
     box-shadow: none;
-    padding: var(--space-2) var(--space-5);
+    margin-top: 0;
+    padding: var(--space-4) var(--space-6);
   }
 }
 
@@ -168,6 +170,7 @@
   }
 
   .ant-modal-header {
+    margin-bottom: 0;
     background: var(--shell-surface-solid);
     border-radius: var(--modal-radius) var(--modal-radius) 0 0 !important;
     border-bottom: 1px solid var(--shell-border);
@@ -177,10 +180,14 @@
 
   .ant-modal-footer {
     box-shadow: none;
+    margin-top: 0;
+    padding: var(--space-4) var(--space-6) var(--space-5);
     border-top: 1px solid var(--shell-border);
   }
 
   .ant-modal-close {
+    top: 1.125rem;
+    inset-inline-end: var(--space-6);
     width: 2rem;
     height: 2rem;
     border-radius: 50%;

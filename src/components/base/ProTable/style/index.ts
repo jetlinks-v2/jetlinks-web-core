@@ -28,6 +28,34 @@ const genProTableStyle = (config: any): CSSObject => {
         height: '100%',
         display: 'flex',
         flexDirection: 'column'
+      },
+      '&.jtable-body-spin--flush': {
+        '--jtable-selection-width': 'calc(var(--jtable-flush-inset, var(--space-6, 24px)) + 24px)',
+        paddingInline: '0 !important',
+        '.jtable-body-header': {
+          paddingInline: 'var(--jtable-flush-inset, var(--space-6, 24px))',
+          boxSizing: 'border-box'
+        },
+        '.jtable-alert': {
+          marginInline: 'var(--jtable-flush-inset, var(--space-6, 24px))'
+        },
+        '.jtable-card': {
+          paddingInline: 'var(--jtable-flush-inset, var(--space-6, 24px))',
+          boxSizing: 'border-box'
+        },
+        '.ant-table-selection-col': {
+          width: 'var(--jtable-selection-width)'
+        },
+        '.ant-table-thead > tr > th:first-child, .ant-table-tbody > tr:not(.ant-table-measure-row) > td:first-child, .jtable-skeleton-table th:first-child, .jtable-skeleton-table td:first-child': {
+          paddingInlineStart: 'var(--jtable-flush-inset, var(--space-6, 24px))'
+        },
+        '.ant-table-thead > tr > th:last-child:not(.ant-table-cell-scrollbar), .ant-table-thead > tr > th:has(+ .ant-table-cell-scrollbar), .ant-table-tbody > tr:not(.ant-table-measure-row) > td:last-child, .jtable-skeleton-table th:last-child, .jtable-skeleton-table td:last-child': {
+          paddingInlineEnd: 'var(--jtable-flush-inset, var(--space-6, 24px))'
+        },
+        '.jtable-pagination': {
+          paddingInline: 'var(--jtable-flush-inset, var(--space-6, 24px))',
+          boxSizing: 'border-box'
+        }
       }
     },
     '.jtable-body-header': {

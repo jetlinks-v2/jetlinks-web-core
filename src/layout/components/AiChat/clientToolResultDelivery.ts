@@ -166,6 +166,7 @@ export interface AiClientToolArtifactOptions<TPreview = unknown> {
   exhaustive?: boolean
   displayTruncated?: boolean
   requestedRange?: JsonRecord
+  metric?: AiClientToolOutputBinding['metric']
   observedRange?: JsonRecord
   facts?: JsonRecord
   /** Structured field semantics copied from the producer output contract. */
@@ -1355,6 +1356,7 @@ const mergeArtifactResult = <TPreview>(
         exhaustive,
         displayTruncated,
         ...(artifact.requestedRange ? { requestedRange: artifact.requestedRange } : {}),
+        ...(artifact.metric ? { metric: artifact.metric } : {}),
         ...(artifact.fields?.length ? { fields: artifact.fields.map(field => ({ ...field })) } : {}),
         ...(artifact.ordering ? { ordering: artifact.ordering } : {}),
       }]
@@ -1422,7 +1424,7 @@ const mergeArtifactResult = <TPreview>(
     ...(delivery.path ? { path: delivery.path } : {}),
     ...(delivery.fileRef ? { fileRef: delivery.fileRef, contentRef: delivery.fileRef } : {}),
     mimeType: artifact.mimeType,
-    size: delivery.size,
+    ...(delivery.producedFile ? { size: delivery.size } : {}),
   }
   // Producer-authored coverage axes must survive materialization; legacy complete/truncated are compatibility mirrors.
   return withAiClientToolEvidence(result, {

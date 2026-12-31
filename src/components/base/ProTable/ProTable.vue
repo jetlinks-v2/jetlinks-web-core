@@ -1,6 +1,6 @@
 <template>
   <div
-    :class="['jtable-body-spin', hashId]"
+    :class="['jtable-body-spin', { 'jtable-body-spin--flush': props.flush }, hashId]"
     :style="bodyStyle"
     :aria-busy="effectiveLoading"
     ref="container"
@@ -36,7 +36,7 @@
         wrapperClassName="jtable-content-spin"
       >
         <Content
-          v-bind="props"
+          v-bind="contentProps"
           :mode="_mode"
           :dataSource="_dataSource"
           :column="column"
@@ -85,11 +85,13 @@ import Header from './Header.vue'
 import Alert from './Alert.vue'
 import Content from './Content.vue'
 import Pagination from './Pagination.vue'
-import { useSlots } from 'vue'
+import { computed, useSlots } from 'vue'
+import { omit } from 'lodash-es'
 import { useProTable } from './hooks/useProTable'
 
 defineOptions({ name: 'JProTable' })
 const props = defineProps(proTableProps)
+const contentProps = computed(() => omit(props, ['flush']))
 const slots = useSlots()
 const emit = defineEmits<{ (event: 'requestError', error: unknown): void }>()
 const {

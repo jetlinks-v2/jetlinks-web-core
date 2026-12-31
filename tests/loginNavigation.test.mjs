@@ -1184,6 +1184,19 @@ for (const [path, legacy] of [['/platform/sso/authorize'], ['/team/invite'], ['/
   })
 }
 
+test('logout from a projectless module clears only the root session and returns to root login', async t => {
+  const f = fixture(t, { environment: 'saas', scope: 'project', href: 'http://localhost:9100/app/default/fire-control/#/overview' })
+  const project = JSON.stringify({ domain: 'default', token: 'independent-session' })
+  f.storage.setItem('project_default', project)
+  f.storage.setItem(tokenKey, 'root-session')
+  await f.router.push('/overview')
+  f.navigation.jumpLogin({ reason: 'logout' })
+  await delay(5)
+  assert.deepEqual(f.navigations, ['http://localhost:9100/#/login?reason=logout'])
+  assert.equal(f.storage.getItem(tokenKey), null)
+  assert.equal(f.storage.getItem('project_default'), project)
+})
+
 test('a platform logout still clears its own root token and persisted verification before Pinia installation', t => {
   const f = fixture(t, { href: 'http://localhost:9100/#/login?reason=logout&token=old-entry' })
   f.storage.setItem(tokenKey, 'platform-session')
@@ -1861,6 +1874,8 @@ test('SSO login popup correlates per-attempt handoff, ignores blocked popups and
   for (const [envOptions, loginHref, expectedHref] of [
     [{ environment: '', scope: 'auto', base: '/iot/' }, 'http://localhost:9201/iot/#/login', '/iot/#/'],
     [{ environment: 'cloud', scope: 'auto', base: '/' }, 'http://localhost:9201/#/login', '/#/'],
+    [{ environment: 'saas', scope: 'project', base: '/' }, 'http://localhost:9201/app/default/fire-control/#/login', '/app/default/fire-control/#/'],
+    [{ environment: 'saas', scope: 'project', base: '/' }, 'http://localhost:9201/app/abc/fire-control/#/login', '/app/abc/fire-control/#/'],
     [{ environment: 'saas', scope: 'project', base: '/' }, 'http://localhost:9201/abc/#/login', '/abc/#/'],
   ]) {
     const f = fixture(t, { ...envOptions, href: loginHref })
@@ -1881,6 +1896,7 @@ test('SSO login popup correlates per-attempt handoff, ignores blocked popups and
     const storageKey = f.load('utils/application-sso').getSsoPopupHandoffStorageKey(attemptId)
     emit('storage', { key: storageKey, newValue: JSON.stringify({ attemptId, token: 'gateway-sso-token', gatewayToken: 'gateway-sso-token' }) })
     assert.equal(f.utils.getToken(), 'gateway-sso-token', loginHref)
+    assert.equal(f.storage.getItem('project_fire-control'), null)
     assert.deepEqual(f.navigations, [expectedHref], loginHref)
   }
 

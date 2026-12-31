@@ -19,6 +19,8 @@ export const isRuntimeRootPath = (pathname = window.location.pathname) => (
   pathname === '/' || pathname === '/index.html'
 )
 
+const MODULE_APP_NO_PROJECT = 'default'
+
 // 与共享工具包的非项目入口一致，另保留两段式应用入口。
 const reservedPaths = new Set([
   'index.html', 'api', 'assets', 'static', 'public', 'dist', 'login', 'console',
@@ -46,7 +48,7 @@ const stripBasePrefix = (pathname: string, basePath?: string) => {
 /**
  * 入口类型由路径确定：
  * - `/{projectCode}/` → 项目运行态（storageKey = projectCode）
- * - `/app/{projectCode}/{appId}/` → 独立模块应用运行态（与项目共享 storageKey = projectCode）
+ * - `/app/{projectCode}/{appId}/` → 独立模块应用与项目共享会话；仅此处 default 表示无项目，共用根会话。
  * - `/app/{applicationId}/` → 历史两段式业务应用入口（独立 storageKey = applicationId）
  * 缺少应用 ID 时也不能把 `app` 当作项目编码。
  */
@@ -65,11 +67,12 @@ export const parseRuntimePathEntry = (
     const secondSegment = normalizeSegment(second)
     const thirdSegment = normalizeSegment(third)
     if (secondSegment && thirdSegment) {
+      const projectCode = secondSegment === MODULE_APP_NO_PROJECT ? '' : secondSegment
       return {
         type: 'module-app',
-        projectCode: secondSegment,
+        projectCode,
         appId: thirdSegment,
-        storageKey: secondSegment,
+        storageKey: projectCode,
       }
     }
     return secondSegment ? { type: 'app', id: secondSegment, storageKey: secondSegment } : { type: 'root' }
@@ -118,7 +121,7 @@ export const createModuleAppPathRuntimeHref = (
 ) => {
   const normalizedAppId = normalizeSegment(appId)
   if (!normalizedAppId) return ''
-  const normalizedProjectCode = normalizeSegment(projectCode) || 'default'
+  const normalizedProjectCode = normalizeSegment(projectCode) || MODULE_APP_NO_PROJECT
   const base = normalizeBasePath(basePath)
   return `${base}app/${encodeURIComponent(normalizedProjectCode)}/${encodeURIComponent(normalizedAppId)}/#${normalizeProjectHashPath(path)}`
 }

@@ -51,7 +51,7 @@ const props = defineProps({
 
 const fullPage = ref<HTMLElement | null>(null)
 const chromeTarget = usePageChromeTarget()
-const MinHeight = ref(`0`)
+const MinHeight = ref('')
 
 const styles = computed(() => {
 	let sizeStyle
@@ -61,7 +61,7 @@ const styles = computed(() => {
 		}
 	} else {
 		sizeStyle = {
-			minHeight: MinHeight.value,
+			minHeight: MinHeight.value || '100%',
 			margin: props.margin || '0 0 1.5rem 0'
 		}
 	}
@@ -76,26 +76,44 @@ let mountTimer = 0
 let layoutFrame = 0
 let resizeFrame = 0
 
+const getTransformTranslateY = (transform: string | undefined): number => {
+	if (!transform || transform === 'none') return 0
+	const matrix3d = transform.match(/^matrix3d\((.+)\)$/)
+	if (matrix3d) {
+		const values = matrix3d[1].split(',')
+		return parseFloat(values[13] || '0') || 0
+	}
+	const matrix = transform.match(/^matrix\((.+)\)$/)
+	if (matrix) {
+		const values = matrix[1].split(',')
+		return parseFloat(values[5] || '0') || 0
+	}
+	return 0
+}
+
 const updateHeight = () => {
 	if (!fullPage.value) return
 	
-	const top = fullPage.value.getBoundingClientRect().top
-	const _y = top < 0 ? 0 : top
+	let translateY = getTransformTranslateY(window.getComputedStyle(fullPage.value).transform)
 	let bottomInset = Math.max(0, parseFloat(window.getComputedStyle(fullPage.value).marginBottom) || 0)
 
-	// 元素 top 不包含自身外边距和祖先的底部间距；按真实留白预留高度，避免多层容器撑出整页滚动条。
+	// 元素 top 不包含自身外边距和祖先的底部间距；同时扣除路由入场等祖先位移，避免过渡期算错高度或撑出整页滚动条。
 	for (let ancestor = fullPage.value.parentElement; ancestor; ancestor = ancestor.parentElement) {
 		const style = window.getComputedStyle(ancestor)
+		translateY += getTransformTranslateY(style.transform)
 		bottomInset += parseFloat(style.paddingBottom) || 0
 		bottomInset += parseFloat(style.borderBottomWidth) || 0
 		bottomInset += Math.max(0, parseFloat(style.marginBottom) || 0)
 	}
 
+	const top = fullPage.value.getBoundingClientRect().top - translateY
+	const _y = top < 0 ? 0 : top
 	const height = Math.ceil(_y + props.extraHeight + Math.max(props.padding, bottomInset))
 	
 	MinHeight.value = `calc(100vh - ${height}px)`
 	
 	if (props.flex && props.fixed !== false) {
+		window.cancelAnimationFrame(layoutFrame)
 		layoutFrame = window.requestAnimationFrame(() => {
 			const documentElement = document.documentElement
 			const overflowHeight = Math.max(documentElement.scrollHeight - documentElement.clientHeight, 0)
@@ -117,6 +135,7 @@ const handleResize = () => {
 if (chromeTarget) useResizeObserver(chromeTarget, handleResize)
 
 onMounted(() => {
+	updateHeight()
 	mountTimer = window.setTimeout(updateHeight, 10)
 	window.addEventListener('resize', handleResize)
 })

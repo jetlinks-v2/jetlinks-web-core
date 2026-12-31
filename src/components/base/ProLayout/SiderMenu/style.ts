@@ -157,19 +157,21 @@ export const genSiderMenuStyle = (config: any): Array<CSSObject | string> => {
           flexDirection: 'column',
           height: '100%',
           '::-webkit-scrollbar': {
-            width: '6px',
-            height: '6px'
+            width: 'var(--jet-scrollbar-size, 6px)',
+            height: 'var(--jet-scrollbar-size, 6px)'
           },
-          '::-webkit-scrollbar-track': {
-            background: 'rgba(255, 255, 255, 0.15)',
-            borderRadius: '3px',
-            boxShadow: 'inset 0 0 5px rgba(37, 37, 37, 0.05)'
+          '::-webkit-scrollbar-track, ::-webkit-scrollbar-corner': {
+            background: 'transparent'
           },
           /* 滚动条滑块 */
           '::-webkit-scrollbar-thumb': {
-            background: 'rgba(255, 255, 255, 0.2)',
-            borderRadius: '3px',
-            boxShadow: 'inset 0 0 5px rgba(255, 255, 255, 0.05)'
+            backgroundColor: 'rgba(255, 255, 255, 0.16)',
+            backgroundClip: 'padding-box',
+            border: '1px solid transparent',
+            borderRadius: '999px'
+          },
+          '::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: 'rgba(255, 255, 255, 0.32)'
           },
           [`${proLayoutSiderMenuCls}-logo`]: {
             h1: {
@@ -178,19 +180,25 @@ export const genSiderMenuStyle = (config: any): Array<CSSObject | string> => {
           }
         },
         [`${proLayoutSiderMenuCls}-body`]: {
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.15)',
-          '::-webkit-scrollbar': {
-            width: '6px',
-            height: '6px'
+          '@supports not selector(::-webkit-scrollbar)': {
+            scrollbarWidth: 'thin',
+            scrollbarColor: 'rgba(255, 255, 255, 0.18) transparent'
           },
-          '::-webkit-scrollbar-track': {
-            background: 'rgba(255, 255, 255, 0.15)',
-            borderRadius: '3px'
+          '::-webkit-scrollbar': {
+            width: 'var(--jet-scrollbar-size, 6px)',
+            height: 'var(--jet-scrollbar-size, 6px)'
+          },
+          '::-webkit-scrollbar-track, ::-webkit-scrollbar-corner': {
+            background: 'transparent'
           },
           '::-webkit-scrollbar-thumb': {
-            background: 'rgba(255, 255, 255, 0.2)',
-            borderRadius: '3px'
+            backgroundColor: 'rgba(255, 255, 255, 0.16)',
+            backgroundClip: 'padding-box',
+            border: '1px solid transparent',
+            borderRadius: '999px'
+          },
+          '::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: 'rgba(255, 255, 255, 0.32)'
           }
         },
         [`&${token.antCls}-layout-sider-collapsed`]: {
@@ -223,24 +231,31 @@ export const genSiderMenuStyle = (config: any): Array<CSSObject | string> => {
           backgroundColor: token.colorBgContainer,
           boxShadow: '2px 0 8px 0 rgba(29, 35, 41, 0.05)',
           [`${token.antCls}-layout-sider-children`]: {
-            '::-webkit-scrollbar-track': {
-              background: 'rgba(0, 0, 0, 0.06)',
-              borderRadius: '3px',
-              boxShadow: 'inset 0 0 5px rgba(0, 21, 41, 0.05)'
+            '::-webkit-scrollbar-track, ::-webkit-scrollbar-corner': {
+              background: 'transparent'
             },
             '::-webkit-scrollbar-thumb': {
-              background: 'rgba(0, 0, 0, 0.12)',
-              borderRadius: '3px',
-              boxShadow: 'inset 0 0 5px rgba(0, 21, 41, 0.05)'
+              backgroundColor: 'var(--jet-scrollbar-thumb, rgb(15 23 42 / 0.14))',
+              backgroundClip: 'padding-box',
+              border: '1px solid transparent',
+              borderRadius: '999px'
+            },
+            '::-webkit-scrollbar-thumb:hover': {
+              backgroundColor: 'var(--jet-scrollbar-thumb-hover, rgb(15 23 42 / 0.38))'
             }
           },
           [`${proLayoutSiderMenuCls}-body`]: {
-            scrollbarColor: 'rgba(0, 0, 0, 0.12) rgba(0, 0, 0, 0.06)',
-            '::-webkit-scrollbar-track': {
-              background: 'rgba(0, 0, 0, 0.06)'
+            '@supports not selector(::-webkit-scrollbar)': {
+              scrollbarColor: 'var(--jet-scrollbar-thumb, rgb(15 23 42 / 0.14)) transparent'
+            },
+            '::-webkit-scrollbar-track, ::-webkit-scrollbar-corner': {
+              background: 'transparent'
             },
             '::-webkit-scrollbar-thumb': {
-              background: 'rgba(0, 0, 0, 0.12)'
+              backgroundColor: 'var(--jet-scrollbar-thumb, rgb(15 23 42 / 0.14))'
+            },
+            '::-webkit-scrollbar-thumb:hover': {
+              backgroundColor: 'var(--jet-scrollbar-thumb-hover, rgb(15 23 42 / 0.38))'
             }
           },
           [`${proLayoutSiderMenuCls}-logo`]: {

@@ -84,7 +84,10 @@ export const useSsoLogin = () => {
     const projectId = storageEnabled && typeof getProjectIdFromPathname === 'function'
       ? getProjectIdFromPathname()
       : ''
-    const targetAppId = writeTargets.entry.type === 'application' ? writeTargets.entry.applicationId : ''
+    // 独立模块沿用项目或根会话，仅业务应用按应用 ID 单独存储。
+    const targetAppId = writeTargets.entry.type === 'application' && writeTargets.entry.kind !== 'module'
+      ? writeTargets.entry.applicationId
+      : ''
     const entryStorageKey = storageEnabled
       ? (targetAppId
           ? getProjectStorageKey(targetAppId)

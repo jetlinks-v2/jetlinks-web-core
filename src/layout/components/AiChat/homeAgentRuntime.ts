@@ -9,23 +9,20 @@ import type {
   HomeAgentRuntimeOptions,
 } from './homeAgentContracts'
 import { HOME_AGENT_CAPABILITY_CHANGE_EVENT, HOME_AGENT_TOOL_SCOPE } from './homeAgentContracts'
-import { createHomeAgentContext } from './homeAgentContext'
+import { createHomeAgentAssembly, createHomeAgentContext } from './homeAgentContext'
 import { createHomeAgentMarkdownLinkHandler } from './homeAgentHandoff'
-import { homeAgentCapabilityRegistry } from './homeAgentRegistry'
 import { readHomeAgentProviderContribution, resolveMaybeArray, toArray, uniqueStrings } from './homeAgentShared'
 
-const getProviders = (options: HomeAgentRuntimeOptions) => (
-  homeAgentCapabilityRegistry.getProviders(options.providerScopes || 'home')
+const buildProviderTools = ({ context, providers }: ReturnType<typeof createHomeAgentAssembly>) => (
+  providers.flatMap(provider => readHomeAgentProviderContribution(
+    provider.id,
+    'clientTools',
+    () => provider.getClientTools?.(context),
+  ).map(source => ({
+    ...source,
+    executionBinding: source.executionBinding || provider,
+  })))
 )
-
-const buildProviderTools = (
-  context: HomeAgentCapabilityContext,
-  options: HomeAgentRuntimeOptions,
-) => getProviders(options).flatMap(provider => readHomeAgentProviderContribution(
-  provider.id,
-  'clientTools',
-  () => provider.getClientTools?.(context),
-).map(tool => ({ ...tool, executionBinding: tool.executionBinding || provider })))
 
 const buildHomeAgentToolsDescription = (
   context: HomeAgentCapabilityContext,
@@ -42,16 +39,19 @@ export const createHomeAgentRuntime = (
   options: HomeAgentRuntimeOptions = {},
 ): HomeAgentRuntime => {
   const getContext = () => createHomeAgentContext(options)
-  const context = getContext()
+  let assembly = createHomeAgentAssembly(options)
+  let initialBuild = true
   // Rebuild localized declarations while retaining the runtime-owned execution lifetime.
   const baseOwner = {}
   const runtime = createAiClientToolRuntime<HomeAgentCapabilityContext>(
     () => {
-      const currentContext = getContext()
+      // Use one authorized provider snapshot for tools, workflow hints and explicit bindings.
+      if (!initialBuild) assembly = createHomeAgentAssembly(options)
+      initialBuild = false
       return [
-        ...(options.capabilityDiscovery === false ? [] : createHomeAgentBaseTools())
+        ...(options.capabilityDiscovery === false ? [] : createHomeAgentBaseTools(options.contextAdapter))
           .map(tool => ({ ...tool, executionBinding: baseOwner })),
-        ...buildProviderTools(currentContext, options),
+        ...buildProviderTools(assembly),
         ...resolveMaybeArray(options.extraTools).map(tool => ({
           ...tool,
           ...(typeof options.extraTools === 'function'
@@ -61,7 +61,7 @@ export const createHomeAgentRuntime = (
     },
     {
       toolsName: options.toolsName || i18n.global.t('components.AiChat.homeAgent.toolsName'),
-      toolsDescription: buildHomeAgentToolsDescription(context, options),
+      toolsDescription: buildHomeAgentToolsDescription(assembly.context, options),
       registeredToolScopes: uniqueStrings([
         HOME_AGENT_TOOL_SCOPE,
         ...toArray(options.registeredToolScopes),
@@ -89,9 +89,9 @@ export const createHomeAgentRuntime = (
     runtime.refreshClientTools()
   }
   const composeParameters = () => composeHomeAgentParameters({
-    context: getContext(),
+    context: assembly.context,
     options,
-    providers: () => getProviders(options),
+    providers: () => assembly.providers,
     runtime,
     capabilityLoaderToolId,
     markdownLinkHandler: createHomeAgentMarkdownLinkHandler(options),

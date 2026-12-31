@@ -166,3 +166,24 @@ test('计入祖先底部外边距并对小数像素向上取整，避免项目�
   await settleFrames()
   assert.equal(routeContent.children[0].props.style.height, 'calc(100vh - 129px)')
 })
+
+test('挂载后立即计算高度并扣除路由过渡的祖先 translateY 位移', async t => {
+  environment = { top: 126, timers: new Map(), frames: new Map(), listeners: new Map(), observers: [] }
+  const stage = node('route-stage')
+  const originalGetComputedStyle = window.getComputedStyle
+  window.getComputedStyle = el => ({
+    marginBottom: '0px',
+    paddingBottom: '0px',
+    borderBottomWidth: '0px',
+    transform: el?.type === 'route-stage' ? 'matrix(1, 0, 0, 1, 0, 6)' : 'none',
+  })
+  t.after(() => { window.getComputedStyle = originalGetComputedStyle })
+  const app = renderer.createApp({
+    setup: () => () => h(FullPage, { transparentBackground: true, padding: 0 }),
+  })
+  app.mount(stage)
+  t.after(() => app.unmount())
+  await nextTick()
+  // 未触发 10ms 兜底定时器前即已得到扣除 6px 入场位移后的高度，不出现 height: 0 塌陷。
+  assert.equal(stage.children[0].props.style.height, 'calc(100vh - 120px)')
+})

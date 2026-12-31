@@ -124,11 +124,10 @@ const resolveStageKey = (matchedRoute: RouteLocationNormalizedLoaded): string =>
   min-height: 0;
 }
 
+/* 仅使用透明度过渡，避免向下位移在 overflow: auto 的 ContentPanel 内临时撑出纵向滚动条导致整页横向抖动。 */
 .page-route-transition-enter-active {
-  transition:
-    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
-    transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
-  will-change: opacity, transform;
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  will-change: opacity;
 }
 
 .page-route-transition-leave-active {
@@ -136,11 +135,7 @@ const resolveStageKey = (matchedRoute: RouteLocationNormalizedLoaded): string =>
   will-change: opacity;
 }
 
-.page-route-transition-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
+.page-route-transition-enter-from,
 .page-route-transition-leave-to {
   opacity: 0;
 }
@@ -150,11 +145,6 @@ const resolveStageKey = (matchedRoute: RouteLocationNormalizedLoaded): string =>
   .page-route-transition-leave-active {
     transition: opacity 120ms ease;
     will-change: opacity;
-  }
-
-  .page-route-transition-enter-from,
-  .page-route-transition-leave-to {
-    transform: none;
   }
 }
 </style>

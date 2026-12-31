@@ -24,9 +24,44 @@ const { width } = useElementSize(root)
 const { width: referenceWidth } = useElementSize(toRef(props, 'referenceElement'))
 const { width: leadingWidth } = useElementSize(leading), { width: actionsWidth } = useElementSize(actions), { width: contextWidth } = useElementSize(context)
 const { width: utilitiesWidth } = useElementSize(utilities)
+
+function measureContentWidth(element: HTMLElement | undefined): number {
+  if (!element || typeof element.getBoundingClientRect !== 'function') return 0
+  const rectWidth = element.getBoundingClientRect().width
+  if (!(rectWidth > 0)) return 0
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return rectWidth
+  const style = window.getComputedStyle(element)
+  const horizontalInset = (parseFloat(style.paddingLeft) || 0)
+    + (parseFloat(style.paddingRight) || 0)
+    + (parseFloat(style.borderLeftWidth) || 0)
+    + (parseFloat(style.borderRightWidth) || 0)
+  return Math.max(0, rectWidth - horizontalInset)
+}
+
+// 首次挂载在浏览器绘制前同步读取内容宽度，避免等待 ResizeObserver 下一帧导致停靠或换行闪跳。
+watch(
+  [root, () => props.referenceElement, leading, actions, context, utilities],
+  () => {
+    const targets: Array<[typeof width, HTMLElement | undefined]> = [
+      [width, root.value],
+      [referenceWidth, props.referenceElement],
+      [leadingWidth, leading.value],
+      [actionsWidth, actions.value],
+      [contextWidth, context.value],
+      [utilitiesWidth, utilities.value],
+    ]
+    for (const [size, element] of targets) {
+      if (size.value > 0 || !element) continue
+      const measured = measureContentWidth(element)
+      if (measured > 0) size.value = measured
+    }
+  },
+  { flush: 'post', immediate: true },
+)
+
 const minimumWidth = computed(() => leadingWidth.value + actionsWidth.value + (slots.search ? 200 : 0) + 12 * Math.max(0, Number(!!slots.leading) + Number(!!slots.search) + Number(!!slots.actions) - 1))
 const docked = computed(() => !!props.dockTarget && referenceWidth.value >= Math.max(props.stackBelow, minimumWidth.value + (slots.context ? contextWidth.value + 12 : 0) + (slots.utilities ? utilitiesWidth.value + 12 : 0)))
-const stacked = computed(() => !docked.value && width.value < Math.max(props.stackBelow, minimumWidth.value))
+const stacked = computed(() => !docked.value && width.value > 0 && width.value < Math.max(props.stackBelow, minimumWidth.value))
 watch(docked, value => emit('docked-change', value), { immediate: true })
 </script>
 <style scoped>
