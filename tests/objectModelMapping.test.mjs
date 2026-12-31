@@ -35,6 +35,21 @@ const old = { id: 'original', memberId: 'volume', source: { kind: 'devicePropert
 const binding = { members: [old, action], effectiveMembers: [old, action], modelRevision: 3, revision: 6,
   productBindingId: 'product', productRevision: 4, customFields: { note: 'keep' } }
 
+test('changing a field on the same device keeps its relation dependency, replacing it uses the new purpose', () => {
+  const picked = { ...gateway, relationId: 'observes', mappingOnly: true }
+  const change = (row, source) => mappingDraft({ ...binding, members: [row] }, reading, source, sensor).members[0]
+  const linked = { ...old, relationId: 'observes', source: { ...old.source, objectType: 'device', objectId: gateway.id } }
+  assert.equal(change(linked, picked).mappingOnly, undefined)
+  assert.equal(change({ ...linked, mappingOnly: false }, picked).mappingOnly, false)
+  assert.equal(change({ ...linked, mappingOnly: true }, { ...gateway, relationId: 'observes' }).mappingOnly, true)
+  const replaced = change(linked, { ...picked, id: 'another' })
+  assert.equal(replaced.relationId, 'observes')
+  assert.equal(replaced.mappingOnly, true)
+  const self = change(replaced, { type: 'device', id: 'self' })
+  assert.equal(self.relationId, undefined)
+  assert.equal(self.mappingOnly, undefined)
+})
+
 test('editing one property retains a same-name action, the old identity and confirmed template', () => {
   const draft = mappingDraft(binding, reading, gateway, sensor)
   assert.equal(draft.members.length, 2)
@@ -900,6 +915,80 @@ test('template setup uses the declared instance providers and leaves concrete so
 const waterTemplate = { id: 'T', objectId: 'meter', enabled: true, businessTypeId: waterType, modelRevision: 4, revision: 1,
   productMappings: [{ id: 'r', memberId: 'totalVolume', source: meterProduct.properties[2].expands.templateMemberSource }] }
 const deviceA = { type: 'device', id: 'A' }
+
+function eventSources(props) {
+  const event = (id, properties) => ({ id, valueType: { type: 'object', properties } })
+  const code = { id: 'code', expands: { required: true }, valueType: { type: 'string' } }
+  const count = { id: 'count', valueType: { type: 'long' } }
+  const target = event('alarm', [code, count])
+  const events = [
+    event('reordered', [count, code]),
+    event('nested', [count, { id: 'raw/data', valueType: { type: 'object', properties: [{ ...code, id: 'code.1' }] } }]),
+    event('missing', [count]),
+    event('direct', [code, count]),
+  ]
+  const { get } = props.request
+  props.model = { events: [target] }
+  props.request.get = path => path.endsWith('/values/_model') ? ok(props.model) : get(path)
+  props.request.models = async () => [{ providerId: 'native', metadata: { events: events.map(item => ({
+    ...item, expands: { templateMemberSource: { objectType: 'device', providerId: 'native', memberId: item.id, kind: 'event' } },
+  })) } }]
+}
+
+test('instance events reuse field mapping and never carry an incompatible product preset', async t => {
+  const preset = { ...waterTemplate, productMappings: [{ id: 'alarm', memberId: 'alarm',
+    source: { objectType: 'device', providerId: 'native', memberId: 'reordered', kind: 'event' } }] }
+  const product = await openSources(t, true, undefined, [], eventSources)
+  assert.deepEqual(product.state.rows.value[0].options.map(item => item.entry.ref.id), ['direct'])
+  const { state, writes } = await openSources(t, false, undefined, [preset], eventSources)
+  const row = () => state.rows.value[0]
+  assert.equal(await state.pick(row().key, deviceA), 'choose')
+  assert.equal(state.dirty.value, false)
+  assert.deepEqual(row().options.map(item => item.entry.ref.id), ['reordered', 'nested', 'direct'])
+  state.apply(deviceA, 'observes', preset)
+  assert.equal(state.canSave.value, false)
+  state.undo()
+  const [reordered, nested, direct] = row().options
+  state.change(row(), reordered.value)
+  assert.deepEqual(row().fieldRows.map(field => field.path), [['code'], ['count']])
+  assert.equal(state.canSave.value, true)
+  state.change(row(), nested.value)
+  assert.equal(row().missingFields, true)
+  await state.submit()
+  assert.equal(writes.length, 0)
+  state.chooseField(row(), 'code', row().fieldRows[0].options[0].value)
+  state.chooseField(row(), 'count', undefined)
+  await state.submit()
+  assert.deepEqual(writes[0].binding.sourceLinks, [])
+  assert.deepEqual(writes[0].binding.members[0].fields, { code: ['raw/data', 'code.1'] })
+  state.change(row(), nested.value)
+  assert.equal(state.dirty.value, false)
+  state.change(row(), direct.value)
+  assert.deepEqual(row().fieldRows, [])
+  state.undo()
+  assert.deepEqual(row().fieldRows[0].path, ['raw/data', 'code.1'])
+  state.change(row(), direct.value)
+  await state.submit()
+  assert.equal('fields' in writes[1].binding.members[0], false)
+})
+
+test('editing a saved projected event keeps the original member identity and relation policy', async t => {
+  const original = { id: 'saved', memberId: 'alarm', fields: { code: ['raw/data', 'code.1'] }, relationId: 'observes',
+    source: { objectType: 'device', objectId: 'A', kind: 'deviceEvent', memberId: 'nested', providerId: 'native' } }
+  const saved = { objectType: 'facility', objectId: 'F1', businessTypeId: waterType,
+    revision: 1, modelRevision: 4, enabled: true, members: [original] }
+  const { state, writes } = await openSources(t, false, saved, [], eventSources)
+  const row = () => state.rows.value[0]
+  assert.deepEqual(row().fieldRows[0].path, ['raw/data', 'code.1'])
+  assert.equal(state.dirty.value, false)
+  state.chooseField(row(), 'count', row().fieldRows[1].options[0].value)
+  await state.submit()
+  const [member] = writes[0].binding.members
+  assert.equal(member.id, original.id)
+  assert.equal(member.mappingOnly, undefined)
+  assert.deepEqual(member.fields, { ...original.fields, count: ['count'] })
+})
+
 test('template choices require a matching metadata group and an instance action or a legacy action declaration', () => {
   const item = (id, kind, expands = {}) => ({ id, expands: { ...expands,
     templateMemberSource: { objectType: 'device', providerId: 'native', memberId: id, kind },

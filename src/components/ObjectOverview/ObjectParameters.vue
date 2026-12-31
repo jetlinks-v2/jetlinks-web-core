@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, toRaw, watch } from 'vue'
 import { isEqual } from 'lodash-es'
+import { compareNumber, isInteger, isNumber, isSafeNumber, splitNumber } from 'lossless-json'
+import { isSourceNumber } from '../../data-capability/sourceSchema'
 import { useI18n } from 'vue-i18n'
 import FormRenderer from '../Form/FormRenderer.vue'
 import { createMetadataForm } from '../Form/metadata'
@@ -11,7 +13,7 @@ import ObjectMemberValue from './ObjectMemberValue.vue'
 import ObjectInputValue from './ObjectInputValue.vue'
 import ObjectReferenceSelect from './ObjectReferenceSelect.vue'
 import ObjectReferenceDisplay from './ObjectReferenceDisplay.vue'
-import type { FormLayout, FormValues } from '../Form/types'
+import type { FormLayout, FormValidate, FormValues } from '../Form/types'
 import type { ObjectMember, ObjectPropertyMetadata, ObjectReference } from '../../object-capability/types'
 import { objectOverviewMessages } from './messages'
 import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
@@ -74,16 +76,42 @@ function rows(value: unknown): unknown[] {
 }
 function setItem(key: string, index: number, value: unknown) {
   const next = [...rows(props.modelValue[key])]
-  next[index] = value
+  const { valueType, expands } = field(key)
+  const type = valueType.elementType?.type
+  // 数值编辑器保留原文。仅在可无损还原时转回普通数值，长整数和高精度文本沿用原协议。
+  next[index] = type && numericValueTypes.includes(type) && type !== 'long' && expands?.numericRepresentation !== 'decimal'
+    && typeof value === 'string' && isNumber(value) && isSafeNumber(value) ? Number(value) : value
   change({ [key]: next })
 }
 // InputNumber can restore its last accepted value on blur, without emitting an update for invalid text.
 function checkNumber(item: ObjectPropertyMetadata, index: number, event: Event) {
   if (!numericValueTypes.includes(item.valueType.type) || !(event.target instanceof HTMLInputElement)) return
   const text = event.target.value.trim()
-  const invalid = text && !Number.isFinite(Number(text))
-  if (invalid) setItem(item.id, index, undefined)
-  validation(item.id + ':' + index, invalid ? formText('invalidNumber') : undefined)
+  if (text && !Number.isFinite(Number(text))) setItem(item.id, index, undefined)
+}
+const validate: FormValidate = (value, current, values) => {
+  const error = form.value.validate(value, current, values)
+  if (error || !props.inlineArrays || !Array.isArray(value)) return error
+  const element = form.value.fields.find(item => item.key === current.key)?.inlineElement?.valueType
+  if (!element || !numericValueTypes.includes(element.type)) return
+  const { type, min, max, scale } = element
+  const decimal = field(current.key).expands?.numericRepresentation === 'decimal'
+  for (const [index, item] of value.entries()) {
+    const text = String(item)
+    const invalid = (reason = formText('invalidNumber')) => t('rowNumber', { index: index + 1 }) + ' · ' + reason
+    if (type === 'long' && typeof item === 'string') {
+      if (!isInteger(item) || compareNumber(item, '-9223372036854775808') < 0 || compareNumber(item, '9223372036854775807') > 0) return invalid()
+    } else if (decimal && typeof item === 'string') {
+      if (!/^-?\d+(?:\.\d+)?$/.test(item)) return invalid()
+      if (type !== 'double' && type !== 'float' && (!isSafeNumber(item) || !isSourceNumber(Number(item), type))) return invalid()
+    } else if (typeof item !== 'number' || !isSourceNumber(item, type)) return invalid()
+    if (min != null && compareNumber(text, String(min)) < 0) return invalid(formText('minimum', { value: String(min) }))
+    if (max != null && compareNumber(text, String(max)) > 0) return invalid(formText('maximum', { value: String(max) }))
+    if (typeof scale === 'number') {
+      const { digits, exponent } = splitNumber(text)
+      if (digits.length - 1 - exponent > scale) return invalid()
+    }
+  }
 }
 function removeItem(key: string, index: number) {
   validation(key + ':' + index)
@@ -112,12 +140,12 @@ function accept() {
 defineExpose({ accept })
 </script>
 <template>
-  <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="form.validate" :readonly="locked" :show-actions="false" @change="change" @dirty-change="emit('dirty-change', $event)">
+  <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="validate" :readonly="locked" :show-actions="false" @change="change" @dirty-change="emit('dirty-change', $event)">
     <template v-for="item in customFields" :key="item.key" #[`value-${item.renderer}`]="scope">
       <div v-if="item.inlineElement && scope.edit && !locked" class="object-parameters__list">
         <div v-for="(value, index) in rows(scope.value)" :key="index" class="object-parameters__item">
           <label :aria-label="item.label" @input="checkNumber(item.inlineElement, index, $event)">
-            <ObjectInputValue :field="item.inlineElement" :model-value="value" :context="{ object, member, path: [item.key, index] }"
+            <ObjectInputValue preserve-number :field="item.inlineElement" :model-value="value" :context="{ object, member, path: [item.key, index] }"
               @update:model-value="setItem(item.key, index, $event)" @validation="validation(item.key + ':' + index, $event)" />
           </label>
           <a-button v-if="rows(scope.value).length > 1" type="text" size="small" shape="circle"

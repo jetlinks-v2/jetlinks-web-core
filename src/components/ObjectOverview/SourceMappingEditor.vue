@@ -8,6 +8,7 @@ import ObjectTypeIcon from '../IconValue/ObjectTypeIcon.vue'
 import { getObjectMemberIcon } from '../IconValue/objectMemberIcons'
 import ObjectParameters from './ObjectParameters.vue'
 import ObjectDataView from './ObjectDataView.vue'
+import EventMappingFields from './EventMappingFields.vue'
 import SelectOption from '../SelectOption/index.vue'
 import { useSourceMapping } from '../../object-capability/useSourceMapping'
 import type { ObjectMember, ObjectReference, ObjectPropertyMetadata } from '../../object-capability/types'
@@ -38,7 +39,7 @@ function registerField(key: string, element: unknown) {
   else fields.delete(key)
 }
 const { loaded, busy, saving, emptyTemplate, error, refresh, dirty, rows, groups, templateEmpty, canSave,
-  sources, focused, add, pick, apply, change, submit, undo, canUndo, carried, orphanSources, presetBlocked, presetsFor } =
+  sources, focused, add, pick, apply, change, chooseField, submit, undo, canUndo, carried, orphanSources, presetBlocked, presetsFor } =
   useSourceMapping(props, key => nextTick(() => {
     fields.get(key)?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus()
   }))
@@ -327,6 +328,9 @@ defineExpose({ save })
                   {{ t('remove') }}
                 </a-button>
               </div>
+              <EventMappingFields v-if="row.fieldRows.length" :fields="row.fieldRows" :label="row.label"
+                :readonly="presetBlocked" :disabled="busy" :incomplete="row.missingFields"
+                @change="(id, value) => chooseField(row, id, value)" />
             </div>
           </template>
         </div>

@@ -115,8 +115,8 @@ function mountParameters(t, fields, initial = {}, { asPanel = false, store, inli
     stubs['./' + name + '.vue'] = module
     stubs['../Form/' + name + '.vue'] = module
   }
-  stubs['./ObjectInputValue.vue'] = { __esModule: true, default: { props: ['field', 'modelValue'], emits: ['update:modelValue'],
-    setup: (props, { emit }) => () => vue.h('input', { 'data-field': props.field.id, value: props.modelValue, onInput: value => emit('update:modelValue', value) }) } }
+  stubs['./ObjectInputValue.vue'] = { __esModule: true, default: { props: { field: Object, modelValue: null, preserveNumber: Boolean }, emits: ['update:modelValue'],
+    setup: (props, { emit }) => () => vue.h('input', { 'data-field': props.field.id, value: props.modelValue, preserveNumber: props.preserveNumber, onInput: value => emit('update:modelValue', value) }) } }
   stubs['./ObjectMemberValue.vue'] = { __esModule: true, default: { props: ['value'], setup: props => () => vue.h('span', String(props.value ?? '')) } }
   const Parameters = load('components/ObjectOverview/ObjectParameters.vue').default
   stubs['./ObjectParameters.vue'] = { __esModule: true, default: Parameters }
@@ -216,6 +216,38 @@ test('inline array inputs preserve typed single values and reject an unfilled re
   assert.deepEqual(empty.model.value.channels, [])
   empty.input('channels').props.onInput(0); await flush()
   assert.deepEqual(empty.api().accept(), { channels: [0] })
+})
+
+test('inline numeric arrays reject invalid entries without clamping, rounding or losing precision', async t => {
+  const list = (id, elementType, expands) => ({ id, valueType: { type: 'array', elementType }, expands })
+  const integers = mountParameters(t, [list('index', { type: 'int' }, { numericRepresentation: 'decimal' })],
+    { index: ['0'] }, { inlineArrays: true })
+  assert.deepEqual(integers.api().accept(), { index: ['0'] })
+  integers.input('index').props.onInput('1.25'); await flush()
+  assert.equal(integers.api().accept(), undefined)
+  const fields = [list('channels', { type: 'int', min: 1, max: 4 }), list('offset', { type: 'double', scale: 2 }),
+    list('counter', { type: 'long' }), list('exact', { type: 'double' }, { numericRepresentation: 'decimal' })]
+  const h = mountParameters(t, fields, { channels: [2, 9], offset: [0], counter: ['1'], exact: ['0'] }, { inlineArrays: true })
+  assert.equal(h.input('channels').props.preserveNumber, true)
+  assert.equal(h.api().accept(), undefined)
+  h.all(n => n.type === 'button' && n.props['aria-label']?.startsWith('removeRow'))[0].props.onClick()
+  await flush()
+  assert.deepEqual(h.model.value.channels, [9])
+  assert.equal(h.api().accept(), undefined)
+  for (const [key, invalid, valid] of [
+    ['channels', ['0', '9', '1.25', '2a', '1.0000000000000001'], '3'],
+    ['offset', ['1.001', '1e-3'], '0.75'],
+    ['counter', ['9.5', '9223372036854775808', 9007199254740992], '9223372036854775807'],
+    ['exact', ['1a'], '0.1234567890123456789'],
+  ]) {
+    for (const value of invalid) {
+      h.input(key).props.onInput(value); await flush()
+      assert.equal(h.api().accept(), undefined, key + ' ' + value)
+    }
+    h.input(key).props.onInput(valid); await flush()
+    assert.ok(h.api().accept())
+  }
+  assert.deepEqual(h.api().accept(), { channels: [3], offset: [0.75], counter: ['9223372036854775807'], exact: ['0.1234567890123456789'] })
 })
 
 test('accept keeps defaults, omitted fields and explicit clears distinct', async t => {

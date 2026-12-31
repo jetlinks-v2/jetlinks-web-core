@@ -22,7 +22,7 @@ type MappingChoice = {
   fields?: EventFields; fixedInputs?: Record<string, unknown>
 }
 export type Mapping = MappingChoice & { id: string; memberId: string }
-export type MappingSourceReference = ObjectReference & { relationId?: string; mappingKinds?: readonly string[] }
+export type MappingSourceReference = ObjectReference & { relationId?: string; mappingKinds?: readonly string[]; mappingOnly?: boolean }
 export type TemplateMapping = { id: string; memberId: string; source: Omit<MappingSource, 'objectId'>; fixedInputs?: Record<string, unknown> }
 export type SourceLink = { objectType: string; objectId: string; relationId: string; mappingOnly?: boolean; templateBindingId: string; templateRevision: number }
 export type Binding = {
@@ -88,10 +88,15 @@ export function mappingDraft(
     if (!source?.id) throw new Error('invalidMapping')
     const { ref } = selected
     if (ref.type !== source.type || ref.kind !== member.ref.kind || ref.kind === 'query') throw new Error('invalidMapping')
+    // 同一对象、同一用途下改选字段，沿用原有的关系依赖。
+    const mappingOnly = previous && previous.relationId === source.relationId &&
+      previous.source.objectType === source.type && previous.source.objectId === source.id
+      ? previous.mappingOnly : source.mappingOnly
     members[index] = {
       id: previous?.id ?? randomString(),
       memberId: member.ref.id,
       ...mappingChoice(source, selected, fields),
+      ...(source.relationId && mappingOnly !== undefined ? { mappingOnly } : {}),
       ...(fixedInputs && Object.keys(fixedInputs).length ? { fixedInputs } : {}),
     }
   } else {
@@ -194,7 +199,7 @@ export function savedMappingCatalogs(
     const key = objectUsageKey({ type, id })
     const name = (await names).get(key)
     if (!name || signal.aborted) return
-    const source = { type, id, name, relationId }
+    const source = { type, id, name, relationId, ...(rows.some(row => row.mappingOnly) && { mappingOnly: true }) }
     const model = models.get(key) ?? readMappingSources(http, source, signal)
     models.set(key, model)
     return { source, members: await model }

@@ -2,6 +2,7 @@ import { randomString } from '../utils/shared/util'
 import { objectCapabilitiesApi } from './api'
 import { instanceFunctionKind, mappingMemberKind } from './metadata'
 import { objectUsageKey } from './usages'
+import { canMapEventFields, type createEventFieldRows } from './eventFieldMapping'
 import {
   readMapping, readMappingCatalog, readMappingModel, matchesMember, needsEventFields, sameFields, sameMappingSource, saveMapping, targetMatch, templateTargets,
   type Binding, type Mapping, type MappingMember, type MappingRequest, type MappingSourceReference, type SourceLink, type TemplateMapping,
@@ -57,9 +58,10 @@ export function fixedInputFields(target: MappingMember, source: MappingMember): 
   return extraInputs(target, source) ?? []
 }
 
-export function compatible(target: MappingMember, candidate: MappingMember) {
+export function compatible(target: MappingMember, candidate: MappingMember, fields?: ReturnType<typeof createEventFieldRows>) {
   if (target.ref.kind === 'action') return extraInputs(target, candidate) !== undefined
-  return matchesMember(target, candidate) && !needsEventFields(target, candidate)
+  return matchesMember(target, candidate) && (!needsEventFields(target, candidate) ||
+    (!!fields && canMapEventFields(fields(target, candidate))))
 }
 
 export function completeFixedInputs(fields: ObjectPropertyMetadata[], values: Record<string, unknown> = {}) {

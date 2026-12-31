@@ -6,8 +6,9 @@ import { valueFieldName } from './valueDisplay'
 import { resolveReferenceNames } from './references'
 import { objectUsageKey } from './usages'
 import { mappingMemberKind } from './metadata'
+import { createEventFieldRows, incompleteEventFields, initialEventFields, selectedEventFields, updateEventFields } from './eventFieldMapping'
 import {
-  mappingChoice, mappingDraft, memberKey, sameMapping, sameMappingSource, type Binding, type MappingMember,
+  mappingChoice, mappingDraft, memberKey, needsEventFields, sameMapping, sameMappingSource, type Binding, type EventFields, type MappingMember,
   type Mapping, type MappingKind, type MappingSourceReference, type SourceLink, type TemplateMapping,
 } from './modelMapping'
 import {
@@ -33,7 +34,8 @@ function duplicates(values: string[]) {
 }
 
 export function useSourceMapping(props: EditorProps, onManualSource?: (row: string) => void) {
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
+  const eventFields = computed(() => props.template ? undefined : createEventFieldRows(locale.value))
   const loaded = shallowRef<Awaited<ReturnType<typeof loadEditor>>>()
   const links = shallowRef<SourceLink[]>([])
   const members = shallowRef<Mapping[]>([])
@@ -234,7 +236,7 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
     const relation = relations.value.find(item => item.mappingKinds.includes(kind))
     const options = choices.flatMap(({ source, choices }) => {
       if (!props.template && !relation) return []
-      const available = choices.filter(entry => compatible(target, entry))
+      const available = choices.filter(entry => compatible(target, entry, eventFields.value))
       const repeatedNames = duplicates(available.map(name))
       const repeatedIds = duplicates(available.map(item => item.ref.id))
       return available.map(entry => {
@@ -244,7 +246,8 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
         const suffix = repeatedNames.has(title) && id !== title ? ' (' + id + ')' : ''
         const label = (props.template ? '' : sourceLabel(source) + ' / ') + title + suffix
         const detail = entry.metadata.description || (!suffix && available.length > 1 && title !== id ? id : '')
-        const description = [memberUnit(entry), detail].filter(Boolean).join(' · ')
+        const project = needsEventFields(target, entry)
+        const description = [memberUnit(entry), detail, project && t('components.ObjectModelMapping.mapFields')].filter(Boolean).join(' · ')
         const matches = (item?: Mapping | TemplateMapping) => !!item
           && (props.template || ('objectId' in item.source && item.source.objectId === source.id))
           && item.source.objectType === ref.type && item.source.providerId === ref.providerId
@@ -252,7 +255,7 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
         return {
           title: title + suffix, sourceKey: objectUsageKey(source), label, description, entry, source: { ...source, relationId: relation?.relationId },
           value: JSON.stringify([source.type, source.id, memberKey(entry)]),
-          chosen: !active?.inactive && matches(selected),
+          project, chosen: !active?.inactive && matches(selected),
           preset: matches(fallback),
         }
       })
@@ -261,13 +264,17 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
     const preset = options.find(item => item.preset)
     const fixedFields = chosen ? fixedInputFields(target, chosen.entry) : []
     const missingInputs = fixedFields.length > 0 && !completeFixedInputs(fixedFields, selected?.fixedInputs)
-    const changedControl = !presetBlocked.value && !props.template && kind === 'action' && !sameMapping(
+    const fieldRows = chosen && eventFields.value && (chosen.project || Object.keys(active?.fields ?? {}).length)
+      ? selectedEventFields(eventFields.value(target, chosen.entry), active?.fields ?? {}) : []
+    const changed = !presetBlocked.value && !props.template && (kind === 'action' || fieldRows.length > 0) && !sameMapping(
       (current.value?.effectiveMembers ?? current.value?.members)?.find(item => !item.inactive && targetMatch(item, target)),
       active?.inactive ? undefined : active,
     )
+    const changedControl = changed && kind === 'action'
+    const missingFields = changed && fieldRows.length > 0 && incompleteEventFields(fieldRows)
     return {
       key, target, kind, label: name(target), unit: memberUnit(target), options, chosen, changedControl, conflict, inactive: !!active?.inactive,
-      fixedFields, missingInputs, fixedInputs: selected?.fixedInputs,
+      fixedFields, missingInputs, fixedInputs: selected?.fixedInputs, fieldRows, missingFields,
       missing: !chosen && !active?.inactive && (!!selected || (presetBlocked.value &&
         !!current.value?.effectiveMembers?.some(item => !item.inactive && targetMatch(item, target)))),
       inherited: !custom && defaults.length === 1,
@@ -355,7 +362,7 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
         const target = rows.value.find(entry => targetMatch(mapping, entry.target))
         if (!target || target.selectedKey || target.conflict || keys.has(target.key) ||
           matchingPresets(item, target.target).length !== 1 || allows(target, source) !== link.relationId ||
-          !target.options.some(entry => entry.sourceKey === item.key &&
+          !target.options.some(entry => !entry.project && entry.sourceKey === item.key &&
             sameMappingSource(mappingChoice(entry.source, entry.entry), mapping) &&
             completeFixedInputs(fixedInputFields(target.target, entry.entry), mapping.fixedInputs))) return false
         keys.add(target.key)
@@ -384,18 +391,20 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
     return loaded.value.choices.length ? 'noCompatible' : 'noSources'
   })
 
-  function change(row: typeof rows.value[number], value?: unknown, fixedInputs?: Record<string, unknown>) {
+  function change(row: typeof rows.value[number], value?: unknown, fixedInputs?: Record<string, unknown>, fields?: EventFields) {
     if (presetBlocked.value) return
     const option = row.options.find(item => item.value === value)
     if (value && !option) return
     if (option && !completeFixedInputs(fixedInputFields(row.target, option.entry), fixedInputs)) return
     if (option?.chosen && row.kind === 'action' && isEqual(row.fixedInputs ?? {}, fixedInputs ?? {})) return
+    if (option?.chosen && row.kind === 'event' && (!fields || isEqual(fields, members.value.find(item => targetMatch(item, row.target))?.fields))) return
     error.value = ''
     if (props.template) {
       rules.value = editTemplate(rules.value, row.target, option?.entry, fixedInputs)
     } else if (current.value) {
       const binding = { ...current.value, members: members.value }
-      const draft = mappingDraft(binding, row.target, option?.source, option?.entry, undefined, fixedInputs)
+      if (option?.project && eventFields.value && !fields) fields = initialEventFields(eventFields.value(row.target, option.entry))
+      const draft = mappingDraft(binding, row.target, option?.source, option?.entry, fields, fixedInputs)
       const defaults = inherited.value.filter(item => targetMatch(item, row.target))
       // 选回唯一的预设来源时删除覆盖。同项多来源需要保留显式选择。
       const next = defaults.length === 1 && option && sameMapping(
@@ -408,9 +417,14 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
     }
   }
 
+  function chooseField(row: typeof rows.value[number], id: string, value?: unknown) {
+    if (!row.chosen || !row.fieldRows.length || busy.value) return
+    change(row, row.chosen.value, undefined, updateEventFields(row.fieldRows, id, value))
+  }
+
   const emptyTemplate = computed(() => !!props.template && !rules.value.length)
   const canSave = computed(() => dirty.value && !busy.value && !presetBlocked.value && !emptyTemplate.value &&
-    !rows.value.some(row => row.conflict || row.missingInputs))
+    !rows.value.some(row => row.conflict || row.missingInputs || row.missingFields))
   async function submit() {
     if (!canSave.value || !current.value) return
     const signal = scope
@@ -441,5 +455,5 @@ export function useSourceMapping(props: EditorProps, onManualSource?: (row: stri
     }
   }
   return { loaded, busy, saving, emptyTemplate, error, refresh, dirty, rows, groups, templateEmpty, canSave,
-    sources, orphanSources, presetBlocked, presetsFor, focused, add, pick, apply, change, submit, undo, canUndo, carried }
+    sources, orphanSources, presetBlocked, presetsFor, focused, add, pick, apply, change, chooseField, submit, undo, canUndo, carried }
 }

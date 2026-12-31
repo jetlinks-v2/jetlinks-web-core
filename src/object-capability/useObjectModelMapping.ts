@@ -3,9 +3,9 @@ import { useI18n } from 'vue-i18n'
 import { mappingMemberKind } from './metadata'
 import { objectUsageKey } from './usages'
 import { valueFieldName } from './valueDisplay'
-import { createEventFieldRows, initialEventFields } from './eventFieldMapping'
+import { canMapEventFields, createEventFieldRows, incompleteEventFields, initialEventFields, selectedEventFields, updateEventFields } from './eventFieldMapping'
 import {
-  batchMappingDraft, eventProperties, fieldRequirement, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
+  batchMappingDraft, mappedMember, mappingChoice, mappingKinds, matchesMember, memberKey,
   needsEventFields, readMapping, readMappingSources, sameMapping, sameMappingSource, savedMappingCatalogs, saveMapping,
   type EventFields, type MappingEdit, type MappingKind, type MappingMember, type MappingRequest, type MappingSourceReference, type MappingTarget, type MappingType,
 } from './modelMapping'
@@ -160,7 +160,7 @@ export function useObjectModelMapping(
         const { item, detail } = candidate
         if (!matchesMember(member, item)) return []
         const fields = needsEventFields(member, item) ? eventFieldRows(member, item) : undefined
-        if (fields && (!fields.some(row => row.options.length) || fields.some(row => row.required && !row.options.length))) return []
+        if (fields && !canMapEventFields(fields)) return []
         return [{
           ...candidate, fields,
           description: [detail, fields && t('components.ObjectModelMapping.mapFields'),
@@ -191,13 +191,8 @@ export function useObjectModelMapping(
       const conflict = !!next && changed && !sameMapping(direct, previous) && !sameMapping(previous, selection)
       const fields = edit?.fields ?? (selection?.fields && Object.keys(selection.fields).length ? selection.fields : undefined)
       const fieldRows = chosen && fields
-        ? (chosen.fields ?? eventFieldRows(member, chosen.item)).map(row => {
-          const value = JSON.stringify(fields[row.id])
-          const selected = row.options.find(option => option.value === value)
-          return { ...row, value, selected: selected?.label, path: selected?.path }
-        }) : []
-      const incomplete = !!edit?.fields && (!Object.keys(edit.fields).length || eventProperties(member)
-        .some(field => fieldRequirement(field).required && !edit.fields?.[field.id]))
+        ? selectedEventFields(chosen.fields ?? eventFieldRows(member, chosen.item), fields) : []
+      const incomplete = !!edit?.fields && incompleteEventFields(fieldRows)
 
       function fieldSummary(item: MappingMember, values?: EventFields) {
         if (!conflict || !values) return
@@ -265,12 +260,7 @@ export function useObjectModelMapping(
 
   function chooseField(row: ReturnType<typeof group>['rows'][number], id: string, value?: unknown) {
     if (!row.chosen) return
-    // 只有编辑本事件时才移除来源模型中已失效的路径，其他映射仍原样保存。
-    const fields = Object.fromEntries(row.fieldRows.flatMap(field => {
-      const path = field.id === id ? field.options.find(option => option.value === value)?.path : field.path
-      return path ? [[field.id, path]] : []
-    }))
-    choose(row.member, row.chosen.item, fields)
+    choose(row.member, row.chosen.item, updateEventFields(row.fieldRows, id, value))
   }
 
   // 发生并发更新时重新拉取并保留草稿。新修订只在用户主动核对后用于下一次提交。
