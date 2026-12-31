@@ -108,3 +108,47 @@ test('small targets use content width and preserve the same controls while cross
   assert.deepEqual(changes, [true, false, true])
   assert.equal(mounts, 1)
 })
+
+test('unmeasured initial width does not flash stacked, and sync measurement docks before resize observer fires', async t => {
+  const sizes = Array.from({ length: 6 }, () => ref(0))
+  let index = 0
+  const load = createDashboardLoader({ '@vueuse/core': { useElementSize: () => ({ width: sizes[index++] }) } })
+  const Toolbar = load('components/ResponsiveToolbar/index.vue').default
+  const view = createComponentRenderer()
+  const standalone = view.renderer.createApp({
+    render: () => h(Toolbar, { stackBelow: 0 }, {
+      leading: () => h('span', 'status'),
+      search: ({ stacked }) => h('input', { 'data-stacked': stacked }),
+      actions: () => h('button', 'create'),
+    }),
+  })
+  standalone.mount(view.root)
+  t.after(() => standalone.unmount())
+  const searchInput = walk(view.root, node => node.type === 'input')[0]
+  assert.equal(searchInput.props['data-stacked'], false)
+
+  index = 0
+  const dockSizes = Array.from({ length: 6 }, () => ref(0))
+  const loadDock = createDashboardLoader({ '@vueuse/core': { useElementSize: () => ({ width: dockSizes[index++] }) } })
+  const DockToolbar = loadDock('components/ResponsiveToolbar/index.vue').default
+  const dockView = createComponentRenderer()
+  const target = createComponentRenderer().root
+  target.getBoundingClientRect = () => ({ width: 1120 })
+  const states = []
+  const dockedApp = dockView.renderer.createApp({
+    render: () => h(DockToolbar, {
+      dockTarget: target,
+      referenceElement: target,
+      onDockedChange: value => states.push(value),
+    }, {
+      leading: () => h('span', 'status'),
+      search: () => h('input'),
+      actions: () => h('button', 'create'),
+    }),
+  })
+  dockedApp.mount(dockView.root)
+  t.after(() => dockedApp.unmount())
+  await nextTick()
+  assert.equal(states.at(-1), true)
+  assert.ok(walk(target, node => node.type === 'input')[0])
+})
