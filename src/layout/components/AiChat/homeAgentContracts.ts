@@ -69,6 +69,8 @@ export interface HomeAgentCapability {
   entry?: HomeAgentNavigationOptions & { activate?: boolean }
   metadata?: Record<string, any> & {
     currentRoute?: boolean
+    /** Type discovery only. A menu grants neither member nor instance access. */
+    objectType?: string
     promptExamples?: string[]
     continuation?: HomeAgentContinuationMetadata
   }

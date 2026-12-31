@@ -70,7 +70,7 @@
             :suggested-prompts="conversationSuggestedPrompts"
             :prefill-input-key="conversationHandoffPrompt?.id || ''"
             :prefill-input-value="conversationHandoffPrompt?.value || ''"
-            :placeholder="composerPlaceholder"
+            :placeholder="composerPlaceholder || parameters?.placeholder"
             :before-send-chat="handleConversationBeforeSend"
             :visible="generalOpen"
             @message="handleConversationMessage"
@@ -195,6 +195,7 @@ const PANEL_TRANSIENT_OVERLAY_SELECTOR = [
 ].join(',');
 const MODAL_TRANSIENT_OVERLAY_SELECTOR = [
   '.container-file-preview-modal',
+  '.renderable-markdown-preview-modal',
   '.container-file-create-modal',
   '.ant-modal-confirm',
 ].join(',');
@@ -336,6 +337,7 @@ const conversationBaseParameters = computed(() => {
     clientToolsName,
     clientToolsDescription,
     skillBindings,
+    preferredCatalogSkillIds,
     clientToolCatalogDigest,
     markdownLinkHandler,
     onMarkdownLinkClick,
@@ -344,6 +346,7 @@ const conversationBaseParameters = computed(() => {
     sceneSystemPrompt,
     openingStatement,
     welcomeText,
+    placeholder,
     promptExamples,
     suggestedPrompts,
     workflowGuides,

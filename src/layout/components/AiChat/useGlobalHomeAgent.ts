@@ -9,6 +9,7 @@ import {
   normalizeProjectRuntimePath,
 } from '@jetlinks-web-core/utils/project-runtime';
 import {
+  collectHomeAgentVisibleMenus,
   createHomeAgentRuntime,
   HOME_AGENT_CAPABILITY_CHANGE_EVENT,
   HOME_AGENT_CLIENT_ID,
@@ -127,8 +128,10 @@ const useProjectGlobalAgent = (
 
   const createRuntimeParameters = (runtime: GeneralAgentRuntime) => ({
     ...createProjectBubbleParameters(runtime),
+    'builtinToolGroup.dataset.recordsOnly': true,
     clientTools: runtime.clientTools,
     clientToolsVersion: runtime.clientToolsVersion,
+    skillBindings: runtime.skillBindings,
     projectId,
     scopeType: PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
     scopeKey: projectId,
@@ -307,13 +310,11 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
 
   const createRuntimeParameters = (runtime: HomeAgentRuntime) => ({
     ...runtime.parameters,
-    // Home keeps business queries, charts, reports and file access; specialist assistants own dataset processing.
-    'builtinToolGroup.dataset.enabled': false,
+    'builtinToolGroup.dataset.recordsOnly': true,
     'builtinToolGroup.json.enabled': false,
     'builtinToolGroup.media.enabled': false,
     'builtinToolGroup.validate.enabled': false,
     'builtinToolGroup.script.enabled': false,
-    'builtinToolGroup.skill.enabled': false,
     'builtinToolGroup.memory.enabled': false,
     clientTools: runtime.clientTools,
     clientToolsVersion: runtime.clientToolsVersion,
@@ -328,8 +329,11 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     };
   };
 
-  const buildRuntime = () => {
-    if (activeRuntime) return activeRuntime;
+  const refreshHomeRuntime = () => {
+    if (activeRuntime) {
+      activeRuntime.refreshContext();
+      return activeRuntime;
+    }
     const runtime = createHomeAgentRuntime({
       currentView: () => String(route.name || route.path || ''),
       extraTools: () => [createHomeAgentCapabilityLoaderTool(refreshParameters)],
@@ -381,9 +385,7 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
   const refreshParameters = () => {
     if (!aiStore.agentList.length || !isHomeAgentActive()) return;
 
-    const runtime = buildRuntime();
-    runtime.refreshContext();
-    applyRuntimeParameters(runtime);
+    applyRuntimeParameters(refreshHomeRuntime());
   };
 
   const sync = async () => {
@@ -400,19 +402,18 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     }
     if (prepareRouteAgent()) return;
     if (syncing || hasOtherAgentActivity()) return;
-    if (isHomeAgentActive() && aiStore.agentList.length) {
-      refreshParameters();
-      return;
-    }
 
     syncing = true;
     try {
-      await loadHomeAgentCapabilityProviders({ loadAll: true });
+      await loadHomeAgentCapabilityProviders({ loadAll: true, visibleMenus: collectHomeAgentVisibleMenus() });
       if (disposed || !menuStore.initialized || isAiDialogueHubRoute(route) || !hasAgentConversationComponent('access')) return;
       // 异步加载期间页面助手可能已经接管，查询前必须重新确认所有权，避免全局助手覆盖新 owner。
       if (prepareRouteAgent() || hasOtherAgentActivity()) return;
-      const runtime = buildRuntime();
-      runtime.refreshContext();
+      if (isHomeAgentActive() && aiStore.agentList.length) {
+        refreshParameters();
+        return;
+      }
+      const runtime = refreshHomeRuntime();
       await aiStore.queryAgent(HOME_AGENT_CLIENT_ID, createRuntimeParameters(runtime));
       applyRuntimeParameters(runtime);
     } finally {
@@ -434,13 +435,18 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     scheduleSync();
   };
 
+  // Invalidate revoked bindings before another call can use the old menu snapshot.
   watch(
-    () => [
-      route.fullPath,
-      menuStore.initialized,
-      menuStore.siderMenus,
-      menuStore.siderMenus.length,
-    ],
+    [() => menuStore.siderMenus, () => menuStore.siderMenus.length],
+    () => {
+      if (activeRuntime) applyRuntimeParameters(refreshHomeRuntime());
+      scheduleSync();
+    },
+    { flush: 'sync' },
+  );
+
+  watch(
+    () => [route.fullPath, menuStore.initialized],
     scheduleSync,
     { immediate: true, flush: 'post' },
   );
