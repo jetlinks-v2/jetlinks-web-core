@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, toRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, toRef, watch } from 'vue'
+import { isEqual } from 'lodash-es'
 import { useI18n } from 'vue-i18n'
 import ObjectParameters from './ObjectParameters.vue'
 import ObjectMemberValue from './ObjectMemberValue.vue'
@@ -11,7 +12,7 @@ import { isValueBinding } from '../../data-capability/utils'
 import { operationInputMemory } from '../../object-capability/operationInputMemory'
 import { useObjectPresentationContext } from '../../object-capability/useObjectPresentationContext'
 
-const props = defineProps<ObjectOperationViewProps>()
+const props = defineProps<ObjectOperationViewProps & { lockCloseWhileBusy?: boolean }>()
 const context = useObjectPresentationContext(() => ({ ...props.context, ...(props.object ? { object: props.object } : {}), member: props.member }))
 const disabled = computed(() => context.value.preview || context.value.readonly || context.value.active === false)
 const emit = defineEmits<{ operation: [event: OperationEvent]; close: [] }>()
@@ -22,19 +23,30 @@ const metadata = computed(() => props.member.metadata as ObjectFunctionMetadata)
 const fields = computed(() => metadata.value.inputs || [])
 const memory = computed(() => operationInputMemory(props.object, props.member, props.binding))
 const restored = ref(false)
-watch(() => memory.value.key, () => {
+// 编辑器中的草稿和复核时已接收的值各自保留。恢复上次参数本身不算编辑。
+const editing = ref(false)
+const initial = shallowRef(input.value)
+const dirty = computed(() => !completed.value && (editing.value || !isEqual(input.value, initial.value)))
+const blocking = computed(() => busy.value && !completed.value)
+defineExpose({ dirty, busy: blocking })
+function resetInput() {
   reset()
+  editing.value = false
+  initial.value = input.value
+}
+watch(() => memory.value.key, () => {
+  resetInput()
   const previous = memory.value.read()
   restored.value = Object.keys(previous).length > 0
-  input.value = { ...previous, ...input.value }
+  initial.value = input.value = { ...previous, ...input.value }
 }, { immediate: true })
-function forgetInput() { memory.value.forget(); reset(); restored.value = false }
+function forgetInput() { memory.value.forget(); resetInput(); restored.value = false }
 function confirm() { if (disabled.value) return; const preference = memory.value, values = input.value; if (execute()) preference.remember(values) }
 const editableFields = computed(() => fields.value.filter(field => {
   const value = props.binding?.input?.[field.id]
   return !isValueBinding(value) || value.kind === 'literal'
 }))
-watch(() => JSON.stringify([props.object?.type, props.object?.id, context.value.businessTypeId]), (next, previous) => { if (previous && next !== previous) reset() })
+watch(() => JSON.stringify([props.object?.type, props.object?.id, context.value.businessTypeId]), (next, previous) => { if (previous && next !== previous) resetInput() })
 const requestInput = computed(() => resolvedInput.value || input.value)
 function impactLabel(value: unknown) {
   if (value && typeof value === 'object') {
@@ -63,7 +75,7 @@ onMounted(() => { if (!editableFields.value.length && !disabled.value) void prep
       </div>
       <p v-if="member.description" class="object-operation__description">{{ member.description }}</p>
       <p v-if="restored && !resolvedInput" class="object-operation__description">{{ t('restoredParameters') }} <a-button type="text" size="small" :disabled="busy" @click="forgetInput">{{ t('resetParameters') }}</a-button></p>
-      <ObjectParameters v-if="(resolvedInput ? fields : editableFields).length" ref="parameters" :fields="resolvedInput ? fields : editableFields" :model-value="requestInput" :object="object" :member="member" :readonly="!!resolvedInput || completed || result !== undefined || disabled" :disabled="busy" @update:model-value="input = $event" />
+      <ObjectParameters v-if="(resolvedInput ? fields : editableFields).length" ref="parameters" :fields="resolvedInput ? fields : editableFields" :model-value="requestInput" :object="object" :member="member" :readonly="!!resolvedInput || completed || result !== undefined || disabled" :disabled="busy" @dirty-change="editing = $event" @update:model-value="input = $event" />
       <p v-if="!resolvedInput && fields.length !== editableFields.length" class="object-operation__description">{{ t('boundParameters', { count: fields.length - editableFields.length }) }}</p>
       <p v-else-if="busy && !prepared" class="object-operation__description" role="status">{{ t('preparing') }}</p>
       <p v-if="prepared && !busy" class="object-operation__review">{{ t('operationReview') }}</p>
@@ -73,7 +85,7 @@ onMounted(() => { if (!editableFields.value.length && !disabled.value) void prep
       <div v-if="result !== undefined" class="object-operation__result"><h4>{{ t('operationResult') }}</h4><ObjectMemberValue :value="result" :member="member" :object="object" default-expanded /></div>
     </div>
     <footer class="object-operation__actions">
-      <a-button type="text" @click="emit('close')">{{ t('closeOperation') }}</a-button>
+      <a-button type="text" :disabled="lockCloseWhileBusy && blocking" @click="emit('close')">{{ t('closeOperation') }}</a-button>
       <a-button v-if="editableFields.length && (prepared && !busy || completed || result !== undefined || failed && resolvedInput)" type="text" :disabled="busy" @click="revise">{{ t('adjustParameters') }}</a-button>
       <a-button v-if="!prepared" type="primary" :loading="busy" :disabled="disabled" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
       <a-button v-else type="primary" :loading="busy" :disabled="disabled" @click="confirm">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>

@@ -101,6 +101,8 @@ import {
   getProjectIdFromLocation,
   navigateToProjectRuntime,
 } from '@jetlinks-web-core/utils/project-runtime'
+import { OWNER_KEY } from '@jetlinks-web-core/utils/consts'
+import { isNewTabBusinessApp } from '@jetlinks-web-core/utils/businessAppMenu'
 import {
   collectAuthorizedModuleAppIds,
   collectModuleFallbackNames,
@@ -164,7 +166,7 @@ const loadAuthorizedModules = async (force = false) => {
     const response = await getOwnMenuThree(
       {
         paging: false,
-        terms: [{ column: 'owner', value: 'app' }],
+        terms: [{ column: 'owner', value: OWNER_KEY }],
         sorts: [{ name: 'sortIndex', order: 'asc' }],
       },
       false,
@@ -173,6 +175,7 @@ const loadAuthorizedModules = async (force = false) => {
     if (generation !== requestGeneration) return
     const menus = readOwnMenuTree(response)
     authorizedAppIds.value = [...collectAuthorizedModuleAppIds(menus)]
+      .filter(appId => appId === currentAppId.value || isNewTabBusinessApp(appId))
     fallbackNames.value = collectModuleFallbackNames(menus)
     loaded.value = true
   } catch (error) {

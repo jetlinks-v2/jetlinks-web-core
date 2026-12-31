@@ -20,7 +20,7 @@ import { objectValuePresentation } from '../../object-capability/presentations'
 import { valueSemantics } from '../../object-capability/valueDisplay'
 
 const props = defineProps<{ fields: ObjectPropertyMetadata[]; modelValue: Record<string, unknown>; object?: ObjectReference; member?: ObjectMember; readonly?: boolean; disabled?: boolean; options?: Record<string, Array<{ value: string; label: string }>>; optionsLoading?: boolean }>()
-const emit = defineEmits<{ 'update:modelValue': [value: Record<string, unknown>] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: Record<string, unknown>]; 'dirty-change': [dirty: boolean] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const { t: formText } = useFormLocale()
 const renderer = ref<InstanceType<typeof FormRenderer>>()
@@ -83,7 +83,7 @@ function accept() {
 defineExpose({ accept })
 </script>
 <template>
-  <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="form.validate" :readonly="locked" :show-actions="false" @change="change">
+  <FormRenderer ref="renderer" class="object-parameters" :fields="form.fields" :layout="layout" :values="form.values" :access="form.access" :validate="form.validate" :readonly="locked" :show-actions="false" @change="change" @dirty-change="emit('dirty-change', $event)">
     <template v-for="item in customFields" :key="item.key" #[`value-${item.renderer}`]="scope">
       <span v-if="scope.value == null">{{ t(readonly || disabled ? 'parameterOmitted' : field(item.key).expands?.required ? 'parameterRequired' : 'parameterUnset') }}</span>
       <ObjectReferenceDisplay v-else-if="reference(item.key) && references[item.key]?.items[0]?.id === scope.value" :value="references[item.key]" :interactive="false" />

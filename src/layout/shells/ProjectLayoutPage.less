@@ -327,6 +327,49 @@
   margin: 0.5rem 0.375rem;
 }
 
+.project-shell :deep(.project-shell-sider__group-block) {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-shell :deep(.project-shell-sider__group-divider) {
+  height: 1px;
+  margin: 0.5rem 0.625rem 0.375rem;
+  background: var(--shell-border);
+}
+
+.project-shell :deep(.project-shell-sider.is-collapsed .project-shell-sider__group-divider) {
+  margin: 0.5rem 0.375rem;
+}
+
+.project-shell :deep(.project-shell-sider__group-heading) {
+  padding: 0.375rem 0.625rem 0.25rem;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--shell-ink-muted);
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-shell :deep(.project-sider-row__ext) {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-12);
+  line-height: 1;
+  color: var(--shell-ink-muted);
+  opacity: 0.65;
+  transition: opacity var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.project-shell :deep(.project-sider-row:hover .project-sider-row__ext) {
+  opacity: 1;
+  color: var(--shell-ink-1);
+}
+
 .project-shell :deep(.project-shell-sider__skeleton) {
   display: flex;
   flex-direction: column;

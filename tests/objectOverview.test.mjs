@@ -1252,6 +1252,58 @@ test('nested fact links forward original target identity through record and coll
   }
 })
 
+test('operation hosts see drafts, accepted input, failure and completion before the stream closes', async t => {
+  const streams = [new Subject(), new Subject()]
+  const panel = vue.ref()
+  let editor, calls = 0, receipt
+  const Panel = load(resolve(root, 'ObjectOperationPanel.vue'), {
+    '../../object-capability/operationInputMemory': { operationInputMemory: () => ({ key: 'task', read: () => ({ note: 'old' }), remember() {} }) },
+    '../Form/FormRenderer.vue': { __esModule: true, default: vue.defineComponent({
+      setup(_, { expose, emit }) {
+        editor = emit
+        expose({ restore() {}, collect: () => ({ note: 'changed' }) })
+        return () => null
+      }
+    }) },
+    '../../object-capability/useObjectParameterReferences': { useObjectParameterReferences: () => ({ references: vue.ref({}), refresh() {} }) }
+  }).default
+  const runtime = {
+    async prepareOperation(request) { return { id: 'prepared', request, impacts: [] } },
+    confirmOperation: id => ({ id }), executeOperation: () => ({ events$: streams[calls++] }),
+  }
+  const member = { ref: { type: 'task', providerId: 'tasks', kind: 'action', id: 'review' },
+    metadata: { id: 'review', inputs: [{ id: 'note', name: 'Note', valueType: { type: 'string' } }] } }
+  const h = render(t, () => () => vue.h(Panel, { ref: panel, member, lockCloseWhileBusy: true,
+    binding: { version: 1, operation: { capabilityId: 'sample.review', version: 1 } }, runtime: () => runtime,
+    onOperation(event) { if (event.type === 'completed') receipt = [panel.value.busy, panel.value.dirty] }
+  }))
+  assert.equal(panel.value.dirty, false)
+  editor('dirty-change', true)
+  assert.equal(panel.value.dirty, true)
+  editor('dirty-change', false)
+  assert.equal(panel.value.dirty, false)
+  for (const stream of streams) {
+    h.button('reviewOperation').props.onClick()
+    assert.equal(panel.value.busy, true)
+    await flush()
+    assert.equal(panel.value.dirty, true)
+    h.button('confirmOperation').props.onClick()
+    await flush()
+    assert.equal(panel.value.busy, true)
+    assert.equal(h.button('closeOperation').props.disabled, true)
+    if (calls === 1) {
+      stream.error(new Error('failed'))
+      await flush()
+      assert.equal(panel.value.busy, false)
+      assert.equal(panel.value.dirty, true)
+    } else {
+      stream.next({ type: 'completed' })
+      assert.deepEqual(receipt, [false, false])
+      stream.complete()
+    }
+  }
+})
+
 test('operation panels render the original command stream through the same masked member output and retain request acceptance wording', t => {
   const member = { ref: { type: 'facility', providerId: 'control', kind: 'action', id: 'inspect' }, metadata: { id: 'inspect', output: { type: 'object', properties: [{ id: 'credential', name: 'Credential', valueType: { type: 'password' } }] } } }
   const Panel = load(resolve(root, 'ObjectOperationPanel.vue'), {

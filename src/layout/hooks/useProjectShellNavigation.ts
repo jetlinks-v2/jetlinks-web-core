@@ -1,6 +1,12 @@
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import type { RouteLocationNormalizedLoaded, RouteMeta, RouteRecordRaw, Router } from 'vue-router'
 import i18n from '@jetlinks-web-core/locales'
+import type { MenuItem } from '@jetlinks-web-core/types/module'
+import {
+  KNOWN_BUSINESS_APP_ORDER,
+  getMenuBusinessAppCode,
+  hasVisibleAccessibleLeaf,
+} from '@jetlinks-web-core/utils/businessAppMenu'
 import {
   DEFAULT_COMING_SOON_MENU_BADGE_I18N_KEY,
   isComingSoonMenuMeta,
@@ -58,11 +64,23 @@ export interface ProjectSiderGroup {
   badgeText?: string
   external?: boolean
   target?: string
+  businessAppCode?: string
+  sortIndex?: number
   /** 工作台直达入口保留合成二级菜单的键，用于路由高亮。 */
   singleAreaKey?: string
   areas: ProjectSiderArea[]
   /** 工作台直达入口的三级页签，普通分组的页签由各功能区提供。 */
   tabs: ProjectTopbarTab[]
+}
+
+export interface ProjectSiderContentSection {
+  key: string
+  kind: 'business' | 'platform'
+  appCode?: string
+  label?: string
+  showHeading: boolean
+  dividerBefore?: boolean
+  groups: ProjectSiderGroup[]
 }
 
 export type ProjectTopbarBreadcrumb = { key: string; label: string } & (
@@ -89,6 +107,13 @@ export interface UseProjectShellNavigationOptions {
   router: Router
   workbenchPath?: string
   workbenchLabel?: ComputedRef<string>
+  standaloneBusinessAppMenus?: ComputedRef<Record<string, MenuItem[]>>
+  businessAppSectionLabel?: ComputedRef<string>
+  platformSectionLabel?: ComputedRef<string>
+  resolveAppLabel?: (appCode: string) => string
+  resolveAppIcon?: (appCode: string) => string | undefined
+  resolveAppSortIndex?: (appCode: string) => number | undefined
+  createStandaloneHref?: (appCode: string, path: string) => string
 }
 
 interface IndexedNode {
@@ -176,6 +201,68 @@ const toSiderArea = (menu: RouteRecordRaw): ProjectSiderArea => {
   }
 }
 
+const resolveRouteBusinessAppCode = (menu: RouteRecordRaw): string | undefined => {
+  const code = getMenuBusinessAppCode({ meta: menu.meta as Record<string, any> | undefined })
+  return code || undefined
+}
+
+const resolveRouteSortIndex = (menu: RouteRecordRaw): number | undefined => {
+  const value = (menu.meta as Record<string, any> | undefined)?.menuSortIndex
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+const sortGroupsStable = (groups: ProjectSiderGroup[]): ProjectSiderGroup[] => (
+  groups
+    .map((group, index) => ({ group, index }))
+    .sort((left, right) => {
+      const leftOrder = left.group.sortIndex ?? Number.MAX_SAFE_INTEGER
+      const rightOrder = right.group.sortIndex ?? Number.MAX_SAFE_INTEGER
+      if (leftOrder !== rightOrder) return leftOrder - rightOrder
+      return left.index - right.index
+    })
+    .map(entry => entry.group)
+)
+
+const DEFAULT_BUSINESS_APP_SORT = new Map<string, number>(
+  KNOWN_BUSINESS_APP_ORDER.map((code, index) => [code, (index + 1) * 10]),
+)
+
+const buildStandaloneSiderGroups = (
+  standaloneMap: Record<string, MenuItem[]> | undefined,
+  options: {
+    resolveAppLabel?: (appCode: string) => string
+    resolveAppIcon?: (appCode: string) => string | undefined
+    resolveAppSortIndex?: (appCode: string) => number | undefined
+    createStandaloneHref?: (appCode: string, path: string) => string
+  },
+): ProjectSiderGroup[] => {
+  if (!standaloneMap) return []
+  const result: ProjectSiderGroup[] = []
+  for (const [appCode, rawMenus] of Object.entries(standaloneMap)) {
+    if (!hasVisibleAccessibleLeaf(rawMenus)) continue
+    const href = options.createStandaloneHref ? options.createStandaloneHref(appCode, '/') : '/'
+    if (!href) continue
+    result.push({
+      kind: 'single',
+      key: `standalone:${appCode}`,
+      name: appCode,
+      label: options.resolveAppLabel?.(appCode) || appCode,
+      icon: options.resolveAppIcon?.(appCode) || 'AppstoreOutlined',
+      path: '/',
+      entryPath: href,
+      disabled: false,
+      comingSoon: false,
+      external: true,
+      target: '_blank',
+      businessAppCode: appCode,
+      sortIndex: options.resolveAppSortIndex?.(appCode) ?? DEFAULT_BUSINESS_APP_SORT.get(appCode),
+      areas: [],
+      tabs: [],
+    })
+  }
+  return result
+}
+
 const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
   menus
     .filter(menu => !isMenuHidden(menu))
@@ -183,6 +270,8 @@ const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
       const key = getMenuKey(menu as ProjectNavigationRoute)
       const visibleChildren = getVisibleChildren(menu)
       const comingSoon = isComingSoonMenuMeta(menu.meta)
+      const businessAppCode = resolveRouteBusinessAppCode(menu)
+      const sortIndex = resolveRouteSortIndex(menu)
       const areas = visibleChildren.flatMap(child => {
         const area = toSiderArea(child)
         const areas = [area]
@@ -214,6 +303,8 @@ const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
           badgeText: resolveBadgeText(menu.meta),
           external: isExternalPath(menu.path, menu.meta),
           target: typeof menu.meta?.target === 'string' ? menu.meta.target : undefined,
+          businessAppCode,
+          sortIndex,
           singleAreaKey: onlyArea?.key,
           areas,
           tabs: onlyArea ? onlyArea.tabs : [],
@@ -233,6 +324,8 @@ const buildSiderGroups = (menus: RouteRecordRaw[]): ProjectSiderGroup[] => (
         badgeText: resolveBadgeText(menu.meta),
         external: isExternalPath(menu.path, menu.meta),
         target: typeof menu.meta?.target === 'string' ? menu.meta.target : undefined,
+        businessAppCode,
+        sortIndex,
         areas,
         tabs: [],
       }
@@ -306,8 +399,25 @@ export const useProjectShellNavigation = ({
   router,
   workbenchPath = '/workbench',
   workbenchLabel,
+  standaloneBusinessAppMenus,
+  businessAppSectionLabel,
+  platformSectionLabel,
+  resolveAppLabel,
+  resolveAppIcon,
+  resolveAppSortIndex,
+  createStandaloneHref,
 }: UseProjectShellNavigationOptions) => {
-  const siderGroups = computed(() => buildSiderGroups(menus.value))
+  const inlineSiderGroups = computed(() => buildSiderGroups(menus.value))
+  const standaloneSiderGroups = computed(() => buildStandaloneSiderGroups(
+    standaloneBusinessAppMenus?.value,
+    {
+      resolveAppLabel,
+      resolveAppIcon,
+      resolveAppSortIndex,
+      createStandaloneHref,
+    },
+  ))
+  const siderGroups = computed(() => [...inlineSiderGroups.value, ...standaloneSiderGroups.value])
   const menuIndex = computed(() => buildNavigationIndex(menus.value))
   const activeNode = computed(() => resolveActiveNode(menuIndex.value, route))
 
@@ -315,28 +425,92 @@ export const useProjectShellNavigation = ({
   const normalizedWorkbenchPath = normalizeMenuKey(workbenchPath)
 
   const isWorkbenchGroup = (group: ProjectSiderGroup) => (
-    group.name === 'workbench-group' || group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath
+    !group.businessAppCode
+    && (group.name === 'workbench-group' || group.key === normalizedWorkbenchPath || group.entryPath === normalizedWorkbenchPath)
   )
-  const hasWorkbenchInMenus = computed(() => siderGroups.value.some(isWorkbenchGroup))
+  const hasWorkbenchInMenus = computed(() => inlineSiderGroups.value.some(isWorkbenchGroup))
 
-  // 仅对显示区域分区，共用完整菜单中的对象和顺序，路由匹配不受分区影响。
+  // S3 侧栏静态分区：顶部固定（工作台→AI助手）→ 业务应用分组（按应用权重与组内 sortIndex 置前）→ 物联网平台 → 底部管理。
   const sections = computed(() => {
     const top: ProjectSiderGroup[] = []
-    const main: ProjectSiderGroup[] = []
+    const platformMain: ProjectSiderGroup[] = []
     const bottom: ProjectSiderGroup[] = []
+    const businessBuckets = new Map<string, ProjectSiderGroup[]>()
+
     for (const group of siderGroups.value) {
+      if (group.businessAppCode) {
+        const list = businessBuckets.get(group.businessAppCode) || []
+        list.push(group)
+        businessBuckets.set(group.businessAppCode, list)
+        continue
+      }
       if (isWorkbenchGroup(group) || group.key === '/ai-search-hub' || group.name === 'ai-search-hub') {
         top.push(group)
       } else if (bottomGroupKeys.has(group.key) || bottomGroupKeys.has(group.name ?? '')) {
         bottom.push(group)
       } else {
-        main.push(group)
+        platformMain.push(group)
       }
     }
-    return { top, main, bottom }
+
+    const sortedTop = sortGroupsStable(top)
+
+    const sortedBusinessEntries = [...businessBuckets.entries()]
+      .sort(([leftCode], [rightCode]) => {
+        const leftOrder = resolveAppSortIndex?.(leftCode)
+          ?? DEFAULT_BUSINESS_APP_SORT.get(leftCode)
+          ?? Number.MAX_SAFE_INTEGER
+        const rightOrder = resolveAppSortIndex?.(rightCode)
+          ?? DEFAULT_BUSINESS_APP_SORT.get(rightCode)
+          ?? Number.MAX_SAFE_INTEGER
+        if (leftOrder !== rightOrder) return leftOrder - rightOrder
+        return leftCode.localeCompare(rightCode)
+      })
+
+    const sortedPlatformMain = sortGroupsStable(platformMain)
+    const sortedBottom = sortGroupsStable(bottom)
+
+    const contentSections: ProjectSiderContentSection[] = []
+    const hasBusinessApps = sortedBusinessEntries.length > 0
+
+    sortedBusinessEntries.forEach(([appCode, groups], index) => {
+      const sortedGroups = sortGroupsStable(groups)
+      const isSingleStandaloneEntry = sortedGroups.length === 1 && sortedGroups[0].key === `standalone:${appCode}`
+      const sectionLabel = isSingleStandaloneEntry
+        ? (businessAppSectionLabel?.value || '')
+        : (resolveAppLabel?.(appCode) || appCode)
+      contentSections.push({
+        key: `business:${appCode}`,
+        kind: 'business',
+        appCode,
+        label: sectionLabel || undefined,
+        showHeading: Boolean(sectionLabel),
+        dividerBefore: index > 0,
+        groups: sortedGroups,
+      })
+    })
+
+    if (sortedPlatformMain.length > 0) {
+      contentSections.push({
+        key: 'platform',
+        kind: 'platform',
+        label: hasBusinessApps ? (platformSectionLabel?.value || '') : undefined,
+        showHeading: hasBusinessApps,
+        dividerBefore: hasBusinessApps,
+        groups: sortedPlatformMain,
+      })
+    }
+
+    return {
+      top: sortedTop,
+      main: contentSections.flatMap(section => section.groups),
+      mainSections: contentSections,
+      bottom: sortedBottom,
+    }
   })
   const pinnedTopGroups = computed(() => sections.value.top)
   const mainSiderGroups = computed(() => sections.value.main)
+  const mainSiderSections = computed(() => sections.value.mainSections)
   const pinnedBottomGroups = computed(() => sections.value.bottom)
 
   const isWorkbenchActive = computed(() => (
@@ -554,6 +728,7 @@ export const useProjectShellNavigation = ({
     siderGroups,
     pinnedTopGroups,
     mainSiderGroups,
+    mainSiderSections,
     pinnedBottomGroups,
     hasWorkbenchInMenus,
     isWorkbenchActive,

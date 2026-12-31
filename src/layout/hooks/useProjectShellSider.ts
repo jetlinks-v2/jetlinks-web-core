@@ -1,11 +1,16 @@
 import { computed, nextTick, ref } from 'vue'
 import type { ProjectSiderEmit, ProjectSiderProps } from '../components/project-shell/ProjectShellSider.vue'
 import type { ProjectSiderItemState } from '../components/project-shell/ProjectSiderMenuItem.vue'
-import type { ProjectSiderArea, ProjectSiderGroup } from './useProjectShellNavigation'
+import type {
+  ProjectSiderArea,
+  ProjectSiderContentSection,
+  ProjectSiderGroup,
+} from './useProjectShellNavigation'
 
 interface SiderSection {
   position: 'pinned' | 'scroll' | 'bottom'
   groups: ProjectSiderGroup[]
+  contentSections?: ProjectSiderContentSection[]
   showWorkbench?: boolean
   divider?: boolean
   loading?: boolean
@@ -54,17 +59,32 @@ export function useProjectShellSider(props: ProjectSiderProps, emit: ProjectSide
   }
 
   const sections = computed(() => {
-    const { pinnedTopGroups, mainSiderGroups, pinnedBottomGroups, showWorkbench, loading, error } = props.navigation
-    const hasMenus = pinnedTopGroups.length + mainSiderGroups.length + pinnedBottomGroups.length > 0
+    const {
+      pinnedTopGroups,
+      mainSiderGroups,
+      mainSiderSections,
+      pinnedBottomGroups,
+      showWorkbench,
+      loading,
+      error,
+    } = props.navigation
+    const resolvedContentSections: ProjectSiderContentSection[] = mainSiderSections
+      ?? (mainSiderGroups.length
+        ? [{ key: 'platform', kind: 'platform', showHeading: false, groups: mainSiderGroups }]
+        : [])
+    const mainCount = resolvedContentSections.reduce((sum, block) => sum + block.groups.length, 0)
+    const hasMenus = pinnedTopGroups.length + mainCount + pinnedBottomGroups.length > 0
     const result: SiderSection[] = []
     if (showWorkbench || pinnedTopGroups.length) {
       result.push({
         position: 'pinned', groups: pinnedTopGroups, showWorkbench,
-        divider: Boolean(mainSiderGroups.length || pinnedBottomGroups.length),
+        divider: Boolean(mainCount || pinnedBottomGroups.length),
       })
     }
     result.push({
-      position: 'scroll', groups: mainSiderGroups,
+      position: 'scroll',
+      groups: mainSiderGroups,
+      contentSections: resolvedContentSections,
       loading: loading && !hasMenus,
       error: error && !hasMenus,
       empty: !hasMenus && !showWorkbench && !isRailMode.value,

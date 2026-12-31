@@ -1,3 +1,5 @@
+import { getMenuBusinessAppCode, resolveRootMenuBusinessAppCode } from '@jetlinks-web-core/utils/businessAppMenu'
+
 export type LocaleMessages = Record<string, string>
 
 export type MenuI18nMessages = Record<string, string | LocaleMessages | undefined> & {
@@ -26,6 +28,8 @@ export type MenuItem = {
   options?: {
     hasProtocol?: boolean
     show?: boolean
+    meta?: Record<string, unknown>
+    [key: string]: unknown
   }
   owner?: string
   appId?: string | null
@@ -120,6 +124,9 @@ export const resolveActiveMenuOwner = (
 }
 
 const resolveRootMenuAppId = (menu: MenuItem): string => {
+  const byBusinessMeta = resolveRootMenuBusinessAppCode(menu, false)
+  if (byBusinessMeta) return byBusinessMeta
+  if (menu.owner !== APP_MENU_OWNER) return ''
   const direct = normalizeMenuAppId(menu.appId)
   if (direct) return direct
   const childAppIds = new Set<string>()
@@ -137,8 +144,8 @@ const resolveRootMenuAppId = (menu: MenuItem): string => {
 /**
  * 与角色「权限分配」一致的多 Tab 分组：
  * 1. 基础菜单（defaultOwner / iot）置顶；
- * 2. owner === 'app' 且携带 appId 的菜单按 appId 各自独立一个 Tab（按前端声明的 orderedAppIds 排序，其余按字典序）；
- * 3. 未携带 appId 的历史 owner === 'app' 菜单归入兜底「应用菜单（app）」Tab；
+ * 2. 携带 `options.meta.businessAppCode` 的业务应用菜单或历史 `owner === 'app'` 且携带 `appId` 的菜单，按应用标识各自独立一个 Tab（按 orderedAppIds 排序，其余按字典序）；
+ * 3. 未携带应用标识的历史 `owner === 'app'` 菜单归入兜底「应用菜单（app）」Tab；
  * 4. 其余自定义 owner 按出现顺序追加。
  */
 export const groupMenusForInitTabs = (
@@ -151,8 +158,8 @@ export const groupMenusForInitTabs = (
 
   for (const menu of menus) {
     const owner = normalizeMenuOwner(menu.owner, fallbackOwner)
-    const appId = owner === APP_MENU_OWNER ? resolveRootMenuAppId(menu) : ''
-    const key = owner === APP_MENU_OWNER && appId ? toAppMenuGroupKey(appId) : owner
+    const appId = resolveRootMenuAppId(menu)
+    const key = appId ? toAppMenuGroupKey(appId) : owner
     const bucket = buckets.get(key) || { owner, ...(appId ? { appId } : {}), menus: [] }
     bucket.menus.push(menu)
     buckets.set(key, bucket)
@@ -161,7 +168,7 @@ export const groupMenusForInitTabs = (
   const baseKeys = Array.from(new Set([fallbackOwner, BASE_MENU_OWNER])).filter(key => buckets.has(key))
   const orderedIndex = new Map(orderedAppIds.map((id, index) => [id, index]))
   const appIdKeys = [...buckets.entries()]
-    .filter(([, bucket]) => bucket.owner === APP_MENU_OWNER && Boolean(bucket.appId))
+    .filter(([, bucket]) => Boolean(bucket.appId))
     .sort(([, left], [, right]) => {
       const leftOrder = orderedIndex.get(left.appId!) ?? Number.MAX_SAFE_INTEGER
       const rightOrder = orderedIndex.get(right.appId!) ?? Number.MAX_SAFE_INTEGER
@@ -226,7 +233,8 @@ export const resolveMenuDisplayName = (menu: MenuItem, locale: string): string =
 export const getMenuRowKey = (record: MenuItem, defaultOwner = BASE_MENU_OWNER): string => {
   if (record.id) return record.id
   const owner = normalizeMenuOwner(record.owner, defaultOwner)
-  const appId = owner === APP_MENU_OWNER ? normalizeMenuAppId(record.appId) : ''
+  const appId = getMenuBusinessAppCode(record)
+    || (owner === APP_MENU_OWNER ? normalizeMenuAppId(record.appId) : '')
   return `${owner}:${appId}:${record.code || record.name || ''}`
 }
 

@@ -2,8 +2,15 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import {
+  createModuleAppRuntimeHref,
+  getProjectCodeFromLocation,
+} from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
+import {
+  getSubscribedAppMeta,
+  resolveModuleAppDisplayName,
+} from '../runtime/subscribedModules'
 import type { ProjectShellHeaderState } from '../components/project-shell/ProjectShellHeader.vue'
 import type {
   ProjectShellBrand,
@@ -32,7 +39,8 @@ export interface UseProjectLayoutPageOptions {
 export function useProjectLayoutPage(options: UseProjectLayoutPageOptions = {}) {
   const route = useRoute()
   const router = useRouter()
-  const { t: $t } = useI18n()
+  const { t: $t, te } = useI18n()
+  const translateExists = typeof te === 'function' ? te : undefined
   const menuStore = useMenuStore()
   const menuError = ref(false)
   // 失败时保留已有菜单，只有首次加载失败才在侧栏展示错误。
@@ -93,11 +101,17 @@ export function useProjectLayoutPage(options: UseProjectLayoutPageOptions = {}) 
   }, { flush: 'post' })
 
   const projectMenus = computed(() => menuStore.siderMenus as RouteRecordRaw[])
+  const standaloneBusinessAppMenus = computed(() => (
+    isApplication.value ? {} : menuStore.standaloneBusinessAppMenus
+  ))
   const workbenchLabel = computed(() => $t('projectHeader.nav.workbench'))
+  const businessAppSectionLabel = computed(() => $t('projectShell.businessAppSection'))
+  const platformSectionLabel = computed(() => $t('projectShell.platformSection'))
 
   const {
     pinnedTopGroups,
     mainSiderGroups,
+    mainSiderSections,
     pinnedBottomGroups,
     hasWorkbenchInMenus,
     isWorkbenchActive,
@@ -117,6 +131,13 @@ export function useProjectLayoutPage(options: UseProjectLayoutPageOptions = {}) 
     route,
     router,
     workbenchLabel,
+    standaloneBusinessAppMenus,
+    businessAppSectionLabel,
+    platformSectionLabel,
+    resolveAppLabel: (appCode) => resolveModuleAppDisplayName(appCode, $t, translateExists),
+    resolveAppIcon: (appCode) => getSubscribedAppMeta(appCode)?.meta.icon,
+    resolveAppSortIndex: (appCode) => getSubscribedAppMeta(appCode)?.meta.sortIndex,
+    createStandaloneHref: (appCode, path) => createModuleAppRuntimeHref(appCode, path, getProjectCodeFromLocation()),
   })
 
   // 应用端复用项目壳层时一、二级导航已由左侧手风琴承接，不再重复渲染 controller 返回的二级菜单。
@@ -210,6 +231,7 @@ export function useProjectLayoutPage(options: UseProjectLayoutPageOptions = {}) 
   const siderNavigation = computed<ProjectShellSiderNavigation>(() => ({
     pinnedTopGroups: pinnedTopGroups.value,
     mainSiderGroups: mainSiderGroups.value,
+    mainSiderSections: mainSiderSections.value,
     pinnedBottomGroups: pinnedBottomGroups.value,
     activeGroupKey: activeGroupKey.value,
     activeAreaKey: activeAreaKey.value,

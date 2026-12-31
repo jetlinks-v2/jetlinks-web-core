@@ -2,15 +2,24 @@ import type { RouteMeta } from 'vue-router'
 import type { MenuButton, MenuItem } from '@jetlinks-web-core/types/module'
 import { isComingSoonMenuMeta } from './menuBadge'
 import { getMenuLocaleText } from './menuLocale'
+import { getMenuBusinessAppCode } from './businessAppMenu'
 
 export const handleMeta = (item: MenuItem, isApp: boolean): RouteMeta => {
   const _meta = {
     ...(item.options?.meta || {}),
     ...(item.meta || {})
   } as RouteMeta & { options?: Record<string, any>; routeName?: string }
+  const businessAppCode = getMenuBusinessAppCode(item)
+  const sortIndex = typeof item.sortIndex === 'number' && Number.isFinite(item.sortIndex)
+    ? item.sortIndex
+    : undefined
 
   return {
     ..._meta,
+    ...(businessAppCode ? { businessAppCode } : {}),
+    ...(sortIndex !== undefined ? { menuSortIndex: sortIndex } : {}),
+    menuOwner: item.owner,
+    menuCode: item.code,
     routeTarget: item.options?.routeTarget,
     menuApp: item.options?.app,
     id: item.id,

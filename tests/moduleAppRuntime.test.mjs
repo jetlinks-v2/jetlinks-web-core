@@ -258,7 +258,7 @@ test('SaaS module app /app/{projectCode}/{appId} shares project token, resists q
   const { api, reset } = harness
 
   reset('http://localhost:9200/app/xinghe-park/fire-control/#/', {
-    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'app', appId: 'fire-control' }],
+    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } } }],
   })
   localStorage.setItem('project_xinghe-park', JSON.stringify({ token: 'project-token', domain: 'xinghe-park', projectName: '星河智联产业园' }))
 
@@ -322,12 +322,11 @@ test('SaaS module app /app/{projectCode}/{appId} shares project token, resists q
   // Must never call legacy /business-application/me
   assert.equal(globalThis.__moduleAppTest.businessApplicationCalls, 0)
 
-  // Menu query strictly filters owner='app' + appId='fire-control' and sends no X-Asset-Scope: business_application header
+  // Menu query strictly filters owner='iot' and extracts the fire-control subtree without X-Asset-Scope header
   const menuReq = globalThis.__moduleAppTest.requests.find(item => item.url === '/menu/user-own/tree')
   assert.ok(menuReq)
   assert.deepEqual(menuReq.data.terms, [
-    { column: 'owner', value: 'app' },
-    { column: 'appId', value: 'fire-control' },
+    { column: 'owner', value: 'iot' },
   ])
   assert.equal(menuReq.headers['X-Asset-Scope'], undefined)
   assert.equal(menuReq.headers['X-Tenant-Domain'], 'xinghe-park')
@@ -346,7 +345,7 @@ test('SaaS module app /app/{projectCode}/{appId} shares project token, resists q
 
   // F5 refresh echo on deep route /app/xinghe-park/fire-control/#/controlRoom?q=1 with fresh sessionStorage & Pinia
   reset('http://localhost:9200/app/xinghe-park/fire-control/#/controlRoom?q=1', {
-    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'app', appId: 'fire-control' }],
+    menus: [{ id: 'fire-1', code: 'controlRoom', name: '消控室', url: '/controlRoom', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } } }],
   })
   localStorage.setItem('project_xinghe-park', JSON.stringify({ token: 'refreshed-shared-token', domain: 'xinghe-park', projectName: '星河智联产业园' }))
   await api.router.push('/controlRoom?q=1')
@@ -544,8 +543,7 @@ test('private deployment uses /app/default/{appId}/#/ (with optional basePath) a
 
   const menuReq = globalThis.__moduleAppTest.requests.find(item => item.url === '/menu/user-own/tree')
   assert.deepEqual(menuReq.data.terms, [
-    { column: 'owner', value: 'app' },
-    { column: 'appId', value: 'unknown-module' },
+    { column: 'owner', value: 'iot' },
   ])
   assert.equal(menuReq.headers['X-Asset-Scope'], undefined)
 })
@@ -604,8 +602,8 @@ test('subscribedModules collects static metadata, filters authorized appIds by a
   assert.equal(api.subscribed.getSubscribedAppMeta('smart-park')?.meta.accent, 'info')
 
   const menuTree = [
-    { code: 'fire-root', name: '消防总览', owner: 'app', appId: 'fire-control', children: [{ code: 'controlRoom', url: '/controlRoom', owner: 'app', appId: 'fire-control' }] },
-    { code: 'empty-group', name: '空分组', owner: 'app', appId: 'smart-park', children: [{ code: 'hidden-leaf', url: '/hidden', owner: 'app', appId: 'smart-park', options: { show: false } }] },
+    { code: 'fire-root', name: '消防总览', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } }, children: [{ code: 'controlRoom', url: '/controlRoom', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } } }] },
+    { code: 'empty-group', name: '空分组', owner: 'iot', options: { meta: { businessAppCode: 'smart-park' } }, children: [{ code: 'hidden-leaf', url: '/hidden', owner: 'iot', options: { show: false, meta: { businessAppCode: 'smart-park' } } }] },
     { code: 'eldercare-iot', name: '算法映射', url: '/resources/eldercare', owner: 'iot' },
     { code: 'eldercare-leaf', name: '养老看板', url: '/eldercare/dashboard', owner: 'app', appId: 'eldercare' },
     { code: 'missing-appid', name: '孤立应用', url: '/orphan', owner: 'app' },
@@ -650,14 +648,13 @@ test('real hasProjectMenuAccess, cold-start SSO entry on /app/{projectCode}/{app
   assert.ok(iotProbe)
   assert.equal(iotProbe.headers['X-Asset-Scope'], undefined)
 
-  // 2) menu.requestMenus with moduleAppId sends owner='app' + appId and omits X-Asset-Scope
+  // 2) menu.requestMenus with moduleAppId sends owner='iot' and omits X-Asset-Scope
   globalThis.__moduleAppTest.requests = []
   await menuStore.requestMenus(true, false, undefined, 'fire-control')
   const notifMenuReq = globalThis.__moduleAppTest.requests.find(req => req.url === '/menu/user-own/tree')
   assert.ok(notifMenuReq)
   assert.deepEqual(notifMenuReq.data.terms, [
-    { column: 'owner', value: 'app' },
-    { column: 'appId', value: 'fire-control' },
+    { column: 'owner', value: 'iot' },
   ])
   assert.equal(notifMenuReq.headers['X-Asset-Scope'], undefined)
 
@@ -696,4 +693,116 @@ test('real hasProjectMenuAccess, cold-start SSO entry on /app/{projectCode}/{app
     origin: null,
   })
   assert.equal(expiredHref, 'http://localhost:9200/app/xinghe-park/fire-control/#/login?redirect=%2FcontrolRoom')
+})
+
+test('project runtime isolates fire-control menus into standaloneBusinessAppMenus without route or button collisions and supports fire-only accounts', async t => {
+  const harness = await createHarness({ environment: 'saas', runtimeScope: 'project', projectWorkbench: true })
+  t.after(() => harness.cleanup())
+  const { api, reset } = harness
+
+  // 1) Mixed project menus: IoT + smart-park (inline) + fire-control (standalone new-tab with colliding system/Role code)
+  reset('http://localhost:9200/xinghe-park/#/', {
+    menus: [
+      {
+        id: 'iot-sys',
+        code: 'system',
+        name: '系统设置',
+        url: '/system',
+        owner: 'iot',
+        sortIndex: 80,
+        children: [
+          { id: 'iot-role', code: 'system/Role', name: '角色管理', url: '/system/Role', owner: 'iot', buttons: [{ id: 'view' }, { id: 'update' }] },
+        ],
+      },
+      {
+        id: 'park-cockpit',
+        code: 'cockpit',
+        name: '综合驾驶舱',
+        url: '/cockpit',
+        owner: 'iot',
+        sortIndex: 10,
+        options: { meta: { businessAppCode: 'smart-park' } },
+      },
+      {
+        id: 'fire-room',
+        code: 'controlRoom',
+        name: '消控室',
+        url: '/controlRoom',
+        owner: 'iot',
+        sortIndex: 10,
+        options: { meta: { businessAppCode: 'fire-control' } },
+      },
+      {
+        id: 'fire-sys',
+        code: 'system',
+        name: '消防系统管理',
+        url: '/system',
+        owner: 'iot',
+        sortIndex: 240,
+        options: { meta: { businessAppCode: 'fire-control' } },
+        children: [
+          { id: 'fire-role', code: 'system/Role', name: '消防角色', url: '/system/ou/role', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } }, buttons: [{ id: 'fire-only' }] },
+        ],
+      },
+    ],
+  })
+
+  await api.router.push('/')
+  const menu = api.useMenuStore()
+  const auth = api.useAuthStore()
+  assert.deepEqual(menu.siderMenus.map(item => item.name), ['system', 'cockpit'])
+  assert.equal(menu.siderMenus.find(item => item.name === 'cockpit')?.meta?.businessAppCode, 'smart-park')
+  assert.deepEqual(
+    (menu.standaloneBusinessAppMenus['fire-control'] || []).map(item => item.code),
+    ['controlRoom', 'system'],
+  )
+  assert.deepEqual(auth.permissions['system/Role'], ['view', 'update'])
+  assert.equal(menu.hasNoAccessibleMenu, false)
+  assert.equal(menu.isProjectAccountHome, false)
+
+  // 2) Fire-control-only account lands on /workbench instead of empty account home or 403
+  reset('http://localhost:9200/xinghe-park/#/', {
+    menus: [
+      {
+        id: 'fire-room',
+        code: 'controlRoom',
+        name: '消控室',
+        url: '/controlRoom',
+        owner: 'iot',
+        sortIndex: 10,
+        options: { meta: { businessAppCode: 'fire-control' } },
+      },
+    ],
+  })
+
+  await api.router.push('/account/center')
+  await api.router.push('/')
+  const fireOnlyMenu = api.useMenuStore()
+  assert.equal(api.router.currentRoute.value.name, 'project/Workbench')
+  assert.equal(fireOnlyMenu.hasNoAccessibleMenu, false)
+  assert.equal(fireOnlyMenu.isProjectAccountHome, false)
+  assert.equal(fireOnlyMenu.firstMenuPath, '/workbench')
+  assert.deepEqual(
+    (fireOnlyMenu.standaloneBusinessAppMenus['fire-control'] || []).map(item => item.code),
+    ['controlRoom'],
+  )
+
+  // 3) hasProjectMenuAccess ignores fire-control's colliding system/Role menu when checking project platform access
+  reset('http://localhost:9200/app/xinghe-park/fire-control/#/403', {
+    menus: [
+      {
+        id: 'fire-sys',
+        code: 'system',
+        name: '消防系统管理',
+        url: '/system',
+        owner: 'iot',
+        options: { meta: { businessAppCode: 'fire-control' } },
+        children: [
+          { id: 'fire-role', code: 'system/Role', name: '消防角色', url: '/system/ou/role', owner: 'iot', options: { meta: { businessAppCode: 'fire-control' } } },
+        ],
+      },
+    ],
+  })
+  const isolatedMenu = api.useMenuStore()
+  assert.equal(await isolatedMenu.hasProjectMenuAccess('system/Role'), false)
 })

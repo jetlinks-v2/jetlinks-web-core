@@ -1,5 +1,6 @@
 import { modules } from '@jetlinks-web-core/utils/modules'
 import { normalizeModuleAppId } from '@jetlinks-web-core/utils/application-scope'
+import { getDisplayBusinessAppCode } from '@jetlinks-web-core/utils/businessAppMenu'
 import { getProjectCodeFromPathname, getProjectIdFromPathname } from '@jetlinks-web-core/utils/project-path'
 import { getProjectStorage, isProjectStorageEnabled } from '@jetlinks-web-core/utils/project-storage'
 import type {
@@ -135,9 +136,10 @@ export const hasAccessibleLeafMenu = (node: MenuTreeLike | undefined): boolean =
 }
 
 /**
- * 从 `/menu/user-own/tree` 返回的应用菜单树中，聚合至少存在 1 条可访问叶子菜单的固定 appId 集合。
+ * 从 `/menu/user-own/tree` 返回的授权菜单树中，聚合至少存在 1 条可访问叶子菜单的固定业务应用标识集合。
  *
- * 仅统计 `owner === 'app'`（或其子树继承该归属）的有效菜单；忽略无 `appId`、隐藏节点或空父分组。
+ * 识别 `owner === 'iot'` 且携带 `options.meta.businessAppCode` 的业务应用菜单，同时兼容历史 `owner === 'app'` 且携带 `appId` 的菜单；
+ * 忽略无应用标识、隐藏节点或空父分组。
  */
 export const collectAuthorizedModuleAppIds = (menus: MenuTreeLike[] = []): Set<string> => {
   const authorized = new Set<string>()
@@ -148,7 +150,7 @@ export const collectAuthorizedModuleAppIds = (menus: MenuTreeLike[] = []): Set<s
       const owner = typeof node.owner === 'string' && node.owner.trim()
         ? node.owner.trim()
         : inheritedOwner
-      const appId = normalizeModuleAppId(node.appId) || inheritedAppId
+      const appId = getDisplayBusinessAppCode({ ...node, owner }, inheritedAppId || '')
       const children = Array.isArray(node.children) ? node.children : []
 
       if (children.length > 0) {
@@ -156,7 +158,7 @@ export const collectAuthorizedModuleAppIds = (menus: MenuTreeLike[] = []): Set<s
         continue
       }
 
-      if (owner === 'app' && appId && isLeafMenuAccessible(node)) {
+      if (appId && isLeafMenuAccessible(node)) {
         authorized.add(appId)
       }
     }
@@ -166,7 +168,7 @@ export const collectAuthorizedModuleAppIds = (menus: MenuTreeLike[] = []): Set<s
   return authorized
 }
 
-/** 从应用菜单树中提取各 appId 的首个可见分组/菜单名作为动态新增服务的兜底展示名。 */
+/** 从授权菜单树中提取各业务应用的首个可见分组/菜单名作为动态新增服务的兜底展示名。 */
 export const collectModuleFallbackNames = (menus: MenuTreeLike[] = []): Map<string, string> => {
   const names = new Map<string, string>()
 
@@ -176,9 +178,9 @@ export const collectModuleFallbackNames = (menus: MenuTreeLike[] = []): Map<stri
       const owner = typeof node.owner === 'string' && node.owner.trim()
         ? node.owner.trim()
         : inheritedOwner
-      const appId = normalizeModuleAppId(node.appId) || inheritedAppId
+      const appId = getDisplayBusinessAppCode({ ...node, owner }, inheritedAppId || '')
       const label = typeof node.name === 'string' ? node.name.trim() : ''
-      if (owner === 'app' && appId && label && !names.has(appId)) {
+      if (appId && label && !names.has(appId)) {
         names.set(appId, label)
       }
       const children = Array.isArray(node.children) ? node.children : []

@@ -9,6 +9,12 @@ import { useSystemStore } from '@jetlinks-web-core/store'
 import { useNotificationConfigNavigation } from '@jetlinks-web-core/hooks/useNotificationConfigNavigation'
 import { getAllNotice } from '@jetlinks-web-core/api/account/center'
 import { readOwnMenuTree } from '@jetlinks-web-core/api/system/menu'
+import {
+  annotateBusinessAppCodeFromCatalog,
+  extractBusinessAppSubtree,
+  splitStandaloneBusinessAppMenus,
+} from '@jetlinks-web-core/utils/businessAppMenu'
+import { getModulesMenu } from '@jetlinks-web-core/utils/modules'
 import type { MenuPermissionNode } from '@jetlinks-web-core/hooks/menuAssetPermissionEditor.types'
 import { getApplicationRuntimeEntry, getProjectCodeFromLocation } from '@jetlinks-web-core/utils/project-runtime'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
@@ -484,7 +490,16 @@ export function useNotificationSettings() {
     try {
       if (configuration.status === 'rejected') throw configuration.reason
       const [channels, records, menus] = configuration.value
-      const nextMenuCodes = grantedMenuCodes(readOwnMenuTree(menus))
+      const rawTree = annotateBusinessAppCodeFromCatalog<MenuPermissionNode>(
+        readOwnMenuTree(menus) as MenuPermissionNode[],
+        getModulesMenu(),
+      )
+      const scopedTree = runtimeTarget.moduleAppId
+        ? extractBusinessAppSubtree<MenuPermissionNode>(rawTree, runtimeTarget.moduleAppId)
+        : !runtimeTarget.applicationScope
+          ? splitStandaloneBusinessAppMenus<MenuPermissionNode>(rawTree).inlineMenus
+          : rawTree
+      const nextMenuCodes = grantedMenuCodes(scopedTree)
       const nextProviders = readList<NotificationProvider>(channels).map(row => ({
         ...row,
         channels: (row.channels || []).map(channel => ({ ...channel, providerId: channel.providerId || row.id })),

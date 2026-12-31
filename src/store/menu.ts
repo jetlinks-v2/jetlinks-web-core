@@ -21,11 +21,18 @@ import {
   resolveMenuApplicationScope,
   type MenuApplicationScope,
 } from '@jetlinks-web-core/utils/application-scope'
-import type { MenuFilterConditions } from '@jetlinks-web-core/types/module'
+import type { MenuFilterConditions, MenuItem } from '@jetlinks-web-core/types/module'
 import { createMenuStoreRuntime } from './menuRuntime'
 import { applyModuleMenuFilters } from './menuFilters'
 import { reconcileAuthorizedMenuLayout } from '../utils/module-menu-layout'
 import { getModulesMenu } from '../utils/modules'
+import {
+  annotateBusinessAppCodeFromCatalog,
+  extractBusinessAppSubtree,
+  hasVisibleAccessibleLeaf,
+  splitStandaloneBusinessAppMenus,
+  type StandaloneBusinessAppMenuMap,
+} from '../utils/businessAppMenu'
 import {
   getCoreRouteOverrideMenus,
   getFirstMenuPath,
@@ -79,10 +86,8 @@ export const buildOwnMenuQueryTerms = (
 ): Array<{ column: string; value: string }> => {
   const normalizedModuleAppId = normalizeModuleAppId(moduleAppId)
   if (normalizedModuleAppId) {
-    return [
-      { column: 'owner', value: 'app' },
-      { column: 'appId', value: normalizedModuleAppId },
-    ]
+    // 四个固定行业业务应用模块已统一迁入 owner='iot'，由前端按 options.meta.businessAppCode 提取独立模块菜单树。
+    return [{ column: 'owner', value: OWNER_KEY }]
   }
   const termsItems = {
     column: 'owner',
@@ -209,8 +214,13 @@ export const useMenuStore = defineStore('menu', () => {
   const userStore = useUserStore()
   const rawMenus = ref<ProjectMenuItem[]>([])
   const projectId = ref()
+  const standaloneBusinessAppMenus = ref<StandaloneBusinessAppMenuMap>({})
+  let pendingStandaloneBusinessAppMenus: StandaloneBusinessAppMenuMap = {}
   const hasCloudTenantEntry = () => isCloudTenantRuntime() && router.hasRoute('saas-tenant-root')
   const hasProjectAccountEntry = () => isSaaSProjectRuntime() && router.hasRoute('account/center')
+  const hasStandaloneMenuEntries = (map: StandaloneBusinessAppMenuMap) => (
+    Object.values(map).some(items => hasVisibleAccessibleLeaf(items))
+  )
 
   const runtime = createMenuStoreRuntime({
     getAsyncRoutes: getGlobModules,
@@ -266,6 +276,7 @@ export const useMenuStore = defineStore('menu', () => {
 
         if (!router.hasRoute('saas-tenant-root')) {
           const firstPath = getFirstMenuPath(context.menuRoutes)
+          const hasStandalone = hasStandaloneMenuEntries(pendingStandaloneBusinessAppMenus)
           // 独立构建可能没有提供工作台的模块，此时仍落到首个可访问页面。
           const isProject = getApplicationRuntimeEntry().type === 'project'
           const workbench = context.menuRoutes.find(route => route.name === 'workbench-group')
@@ -273,10 +284,12 @@ export const useMenuStore = defineStore('menu', () => {
             : router.hasRoute('project/Workbench') ? '/workbench' : undefined
           const defaultRootRedirect: RouteRecordRedirectOption = firstPath
             ? (isProject && workbenchPath ? workbenchPath : firstPath)
-            // 空授权只改变登录落点，个人中心不计入业务菜单或按钮权限。
-            : hasProjectAccountEntry()
-              ? { name: 'account/center', query: { tab: 'BasicInfo' } }
-              : (to => forbiddenLocation(to.query, true))
+            : (isProject && hasStandalone && workbenchPath)
+              ? workbenchPath
+              // 空授权只改变登录落点，个人中心不计入业务菜单或按钮权限。
+              : hasProjectAccountEntry()
+                ? { name: 'account/center', query: { tab: 'BasicInfo' } }
+                : (to => forbiddenLocation(to.query, true))
           context.menuRoutes.push({
             path: '/',
             redirect: defaultRootRedirect,
@@ -296,12 +309,22 @@ export const useMenuStore = defineStore('menu', () => {
     },
   })
 
-  const firstMenuPath = computed(() => getFirstMenuPath(
-    runtime.menu.value,
-    hasCloudTenantEntry()
-      ? path => router.resolve(path).meta.runtimeScope === 'tenant'
-      : undefined,
-  ))
+  const firstMenuPath = computed(() => {
+    const resolvedFirst = getFirstMenuPath(
+      runtime.menu.value,
+      hasCloudTenantEntry()
+        ? path => router.resolve(path).meta.runtimeScope === 'tenant'
+        : undefined,
+    )
+    if (resolvedFirst) return resolvedFirst
+    if (!hasCloudTenantEntry()
+      && getApplicationRuntimeEntry().type === 'project'
+      && hasStandaloneMenuEntries(standaloneBusinessAppMenus.value)
+      && router.hasRoute('project/Workbench')) {
+      return '/workbench'
+    }
+    return undefined
+  })
   // 保持 firstMenuPath 只表示业务菜单，避免项目和应用切换误用租户默认入口。
   // 仅 SaaS 租户端在空响应时回退租户默认首页；私有化与运行时严格遵循服务端菜单树。
   const defaultEntryPath = computed(() => {
@@ -394,10 +417,21 @@ export const useMenuStore = defineStore('menu', () => {
         return { applied: false }
       }
 
-      const menuResult = readOwnMenuTree(resp)
-      const hasResponseMenu = menuResult.length > 0
+      const menuResult = readOwnMenuTree(resp) as MenuItem[]
+      const moduleCatalog = getModulesMenu()
+      const annotatedMenuResult = annotateBusinessAppCodeFromCatalog<MenuItem>(menuResult, moduleCatalog)
+      let scopedMenuResult: MenuItem[] = annotatedMenuResult
+      let nextStandaloneMenus: StandaloneBusinessAppMenuMap = {}
+      if (resolvedModuleAppId) {
+        scopedMenuResult = extractBusinessAppSubtree<MenuItem>(annotatedMenuResult, resolvedModuleAppId)
+      } else if (!resolvedApplicationScope) {
+        const split = splitStandaloneBusinessAppMenus<MenuItem>(annotatedMenuResult)
+        scopedMenuResult = split.inlineMenus
+        nextStandaloneMenus = split.standaloneMenusByApp
+      }
+      const hasResponseMenu = scopedMenuResult.length > 0 || hasStandaloneMenuEntries(nextStandaloneMenus)
       // Module filters run before route generation so filtered menus never enter routes or permissions.
-      const filteredMenuResult = await applyModuleMenuFilters(menuResult, {
+      const filteredMenuResult = await applyModuleMenuFilters(scopedMenuResult, {
         applicationScope: filterApplicationScope,
         conditions: queryOptions.conditions,
       })
@@ -406,7 +440,7 @@ export const useMenuStore = defineStore('menu', () => {
         return { applied: false }
       }
 
-      const targetedMenus = reconcileAuthorizedMenuLayout(filteredMenuResult, getModulesMenu())
+      const targetedMenus = reconcileAuthorizedMenuLayout(filteredMenuResult, moduleCatalog)
       targetedMenus.issues.forEach((issue) => {
         console.warn(
           `[Menu Route Target] Keep "${issue.sourceCode}" in place: ${issue.type} "${issue.target}".`,
@@ -414,6 +448,7 @@ export const useMenuStore = defineStore('menu', () => {
       })
 
       prepareMicroApplicationMenus(targetedMenus.menus, app)
+      pendingStandaloneBusinessAppMenus = nextStandaloneMenus
 
       const context = await runtime.createRoutes(
         targetedMenus.menus,
@@ -421,6 +456,7 @@ export const useMenuStore = defineStore('menu', () => {
         hasResponseMenu,
         () => {
           committed = true
+          standaloneBusinessAppMenus.value = JSON.parse(JSON.stringify(nextStandaloneMenus))
           runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
           runtime.loading.value = false
           queryOptions.onCommitted?.(firstMenuPath.value)
@@ -477,7 +513,9 @@ export const useMenuStore = defineStore('menu', () => {
       false,
       requestConfig,
     )
-    const menus = readOwnMenuTree(response)
+    const rawMenusResult = readOwnMenuTree(response)
+    const annotated = annotateBusinessAppCodeFromCatalog(rawMenusResult, getModulesMenu())
+    const { inlineMenus: menus } = splitStandaloneBusinessAppMenus(annotated)
     const walk = (nodes: any[]): boolean => nodes.some((node) => {
       if (!node || typeof node !== 'object') return false
       if (node.code === code) return true
@@ -492,6 +530,8 @@ export const useMenuStore = defineStore('menu', () => {
     menuRequestController = undefined
     menuRequestId += 1
     requestedScope.value = undefined
+    pendingStandaloneBusinessAppMenus = {}
+    standaloneBusinessAppMenus.value = {}
     runtime.init()
   }
 
@@ -529,6 +569,7 @@ export const useMenuStore = defineStore('menu', () => {
     hasNoAccessibleMenu,
     isProjectAccountHome,
     menuResultCache: runtime.menuResultCache,
+    standaloneBusinessAppMenus,
     hasResponeMenu: runtime.hasResponeMenu,
     hasRouteMenu: runtime.hasRouteMenu,
     hasMenu: runtime.hasMenu,

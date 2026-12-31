@@ -861,9 +861,10 @@ test('only the project scroll host drives the header and changing path restores 
     vue: { ...vue, onMounted: () => {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({}) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ $onAction() {} }) },
-    '@jetlinks-web-core/utils/project-runtime': {},
-    '@jetlinks-web-core/utils/project-storage': {},
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], standaloneBusinessAppMenus: {}, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '', createModuleAppRuntimeHref: () => '' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '../runtime/subscribedModules': { getSubscribedAppMeta: () => undefined, resolveModuleAppDisplayName: code => code },
     './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
       narrow: vue.ref(false), state: {}, systemInfo: vue.ref({}), headerScrolled: vue.ref(true),
     }) },
@@ -916,11 +917,12 @@ test('an account-only project hides the static workbench and the brand opens pro
     'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: name => name === 'project/Workbench' }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
-    '@jetlinks-web-core/utils/project-runtime': {},
-    '@jetlinks-web-core/utils/project-storage': {},
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '', createModuleAppRuntimeHref: () => '' },
+    '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '../runtime/subscribedModules': { getSubscribedAppMeta: () => undefined, resolveModuleAppDisplayName: code => code },
     './basicLayoutContext': { useBasicLayoutControllerContext: () => ({ narrow: vue.ref(false), state: {} }) },
     './useProjectShellNavigation': { useProjectShellNavigation: () => ({
-      pinnedTopGroups: empty, mainSiderGroups: empty, pinnedBottomGroups: empty,
+      pinnedTopGroups: empty, mainSiderGroups: empty, mainSiderSections: empty, pinnedBottomGroups: empty,
       activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
       hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
       navigateWorkbench: () => targets.push('/workbench'), navigateToTarget: path => targets.push(path),
@@ -972,9 +974,10 @@ test('flat page secondary menus project into project shell topbar tabs without d
     vue: { ...vue, onMounted: () => {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: () => false }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, $onAction() {} }) },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '' },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], standaloneBusinessAppMenus: {}, loading: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '', createModuleAppRuntimeHref: () => '' },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '../runtime/subscribedModules': { getSubscribedAppMeta: () => undefined, resolveModuleAppDisplayName: code => code },
     './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
       goBack: () => {}, hideHeaderRight: false, layout: vue.ref({}), narrow: vue.ref(false), onClick: () => {},
       routeLayoutClassName: vue.ref(''), secondaryTabPosition: vue.ref('top'),
@@ -984,7 +987,7 @@ test('flat page secondary menus project into project shell topbar tabs without d
       visibleSecondaryItems, visibleSecondarySelectedKey,
     }) },
     './useProjectShellNavigation': { useProjectShellNavigation: () => ({
-      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), mainSiderSections: vue.ref([]), pinnedBottomGroups: vue.ref([]),
       hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
       activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
       topbarContext: baseTopbar, fourthLevelItems: vue.ref([]), fourthLevelSelectedKey: vue.ref(''),
@@ -1042,9 +1045,10 @@ test('switching page topbar tabs resets project scroll host and headerScrolled s
     vue: { ...vue, onMounted: () => {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: () => false }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, $onAction() {} }) },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '' },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], standaloneBusinessAppMenus: {}, loading: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => '', createModuleAppRuntimeHref: () => '' },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => undefined },
+    '../runtime/subscribedModules': { getSubscribedAppMeta: () => undefined, resolveModuleAppDisplayName: code => code },
     './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
       goBack: () => {}, hideHeaderRight: false, layout: vue.ref({}), narrow: vue.ref(false), onClick: () => {},
       routeLayoutClassName: vue.ref(''), secondaryTabPosition: vue.ref('top'),
@@ -1055,7 +1059,7 @@ test('switching page topbar tabs resets project scroll host and headerScrolled s
       visibleSecondarySelectedKey,
     }) },
     './useProjectShellNavigation': { useProjectShellNavigation: () => ({
-      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), mainSiderSections: vue.ref([]), pinnedBottomGroups: vue.ref([]),
       hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
       activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
       topbarContext: vue.ref({ mode: 'title', areaLabel: '个人中心', title: '个人中心', tabs: [], activeTabKey: '', isDetail: false, detailTitle: '', canGoBack: false }),
@@ -1229,9 +1233,10 @@ test('default application mode reuses ProjectLayoutPage with module brand, no wo
     vue: { ...vue, onMounted: () => {} },
     'vue-router': { useRoute: () => route, useRouter: () => ({ hasRoute: name => name === 'project/Workbench' }) },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], loading: false, isProjectAccountHome: false, $onAction() {} }) },
-    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => 'demo' },
+    '@jetlinks-web-core/store/menu': { useMenuStore: () => ({ siderMenus: [], standaloneBusinessAppMenus: {}, loading: false, isProjectAccountHome: false, $onAction() {} }) },
+    '@jetlinks-web-core/utils/project-runtime': { getProjectCodeFromLocation: () => 'demo', createModuleAppRuntimeHref: () => '' },
     '@jetlinks-web-core/utils/project-storage': { getProjectStorage: () => ({ projectName: '示范项目' }) },
+    '../runtime/subscribedModules': { getSubscribedAppMeta: () => undefined, resolveModuleAppDisplayName: code => code },
     './basicLayoutContext': { useBasicLayoutControllerContext: () => ({
       layoutVariant: vue.ref('application'),
       goBack: () => {}, hideHeaderRight: false,
@@ -1244,7 +1249,7 @@ test('default application mode reuses ProjectLayoutPage with module brand, no wo
       visibleSecondaryItems, visibleSecondarySelectedKey,
     }) },
     './useProjectShellNavigation': { useProjectShellNavigation: () => ({
-      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), pinnedBottomGroups: vue.ref([]),
+      pinnedTopGroups: vue.ref([]), mainSiderGroups: vue.ref([]), mainSiderSections: vue.ref([]), pinnedBottomGroups: vue.ref([]),
       hasWorkbenchInMenus: vue.ref(false), isWorkbenchActive: vue.ref(false),
       activeGroupKey: vue.ref(''), activeAreaKey: vue.ref(''), openGroupKey: vue.ref(''),
       topbarContext: vue.ref({ mode: 'title', areaLabel: '老人行为分析', title: '老人档案', tabs: [], activeTabKey: '', isDetail: false, detailTitle: '', canGoBack: false }),
@@ -1364,4 +1369,199 @@ test('headerContextTabs helper builds tabs or title context from navigation item
   )
   assert.equal(single.mode, 'title')
   assert.equal(single.title, '办公工作台')
+})
+
+test('sider places business application sections ahead of IoT platform with S3 sorting and keeps app settings inside the app section', (t) => {
+  const scope = vue.effectScope()
+  t.after(() => {
+    scope.stop()
+    delete globalThis.window
+  })
+  globalThis.window = {}
+  const route = vue.reactive({ path: '/cockpit', meta: {}, query: {}, matched: [] })
+  const pushes = []
+  const router = {
+    hasRoute: () => true,
+    options: { history: { state: {} } },
+    push: target => { pushes.push(target); return Promise.resolve() },
+  }
+  const load = createLoader(runtimeStubs)
+  const { useProjectShellNavigation } = load(resolve(src, 'layout/hooks/useProjectShellNavigation.ts'))
+  const menuRef = vue.ref([
+    { path: '/workbench', name: 'workbench', meta: { title: '工作台', menuSortIndex: 0 } },
+    { path: '/resources', name: 'resources', meta: { title: '设备管理', menuSortIndex: 20 } },
+    { path: '/overview', name: 'project/Overview', meta: { title: '数据概览', menuSortIndex: 10 } },
+    { path: '/system', name: 'system', meta: { title: '系统设置', menuSortIndex: 80 } },
+    {
+      path: '/basic',
+      name: 'basic',
+      meta: { title: '基础配置', businessAppCode: 'smart-park', menuSortIndex: 80 },
+      children: [{ path: '/basic/config', name: 'basic/config', meta: { title: '园区参数', businessAppCode: 'smart-park' } }],
+    },
+    {
+      path: '/cockpit',
+      name: 'cockpit',
+      meta: { title: '综合驾驶舱', businessAppCode: 'smart-park', menuSortIndex: 10 },
+    },
+  ])
+  const nav = scope.run(() => useProjectShellNavigation({
+    menus: vue.computed(() => menuRef.value),
+    route,
+    router,
+    workbenchLabel: vue.computed(() => '工作台'),
+    platformSectionLabel: vue.computed(() => '物联网平台'),
+    resolveAppLabel: code => (code === 'smart-park' ? '智慧园区' : code),
+  }))
+
+  assert.deepEqual(nav.pinnedTopGroups.value.map(item => item.key), ['/workbench'])
+  // 应用自身基础配置保留在业务应用分组内，不落入底部平台管理区
+  assert.deepEqual(nav.pinnedBottomGroups.value.map(item => item.key), ['/system'])
+  assert.equal(nav.mainSiderSections.value.length, 2)
+  assert.deepEqual(
+    nav.mainSiderSections.value.map(section => ({
+      key: section.key,
+      kind: section.kind,
+      label: section.label,
+      showHeading: section.showHeading,
+      dividerBefore: section.dividerBefore,
+      items: section.groups.map(group => group.key),
+    })),
+    [
+      {
+        key: 'business:smart-park',
+        kind: 'business',
+        label: '智慧园区',
+        showHeading: true,
+        dividerBefore: false,
+        items: ['/cockpit', '/basic'],
+      },
+      {
+        key: 'platform',
+        kind: 'platform',
+        label: '物联网平台',
+        showHeading: true,
+        dividerBefore: true,
+        items: ['/overview', '/resources'],
+      },
+    ],
+  )
+
+  // 纯 IoT 项目不渲染多余的「物联网平台」分组标题
+  menuRef.value = [
+    { path: '/overview', name: 'project/Overview', meta: { title: '数据概览', menuSortIndex: 10 } },
+    { path: '/resources', name: 'resources', meta: { title: '设备管理', menuSortIndex: 20 } },
+  ]
+  assert.equal(nav.mainSiderSections.value.length, 1)
+  assert.equal(nav.mainSiderSections.value[0].kind, 'platform')
+  assert.equal(nav.mainSiderSections.value[0].showHeading, false)
+  assert.equal(nav.mainSiderSections.value[0].dividerBefore, false)
+})
+
+test('fire-control standalone menus collapse into a single top-level new-tab entry under 业务应用 section', (t) => {
+  const scope = vue.effectScope()
+  const opened = []
+  t.after(() => {
+    scope.stop()
+    delete globalThis.window
+  })
+  globalThis.window = {
+    open: (...args) => { opened.push(args); return null },
+  }
+  const route = vue.reactive({ path: '/workbench', meta: {}, query: {}, matched: [] })
+  const router = {
+    hasRoute: () => true,
+    options: { history: { state: {} } },
+    push: () => Promise.resolve(),
+  }
+  const load = createLoader(runtimeStubs)
+  const { useProjectShellNavigation } = load(resolve(src, 'layout/hooks/useProjectShellNavigation.ts'))
+  const standaloneRef = vue.ref({
+    'fire-control': [
+      {
+        id: 'fire-sys',
+        code: 'system',
+        name: '系统管理',
+        url: '/system',
+        sortIndex: 240,
+        options: { meta: { businessAppCode: 'fire-control' } },
+        children: [
+          { id: 'fire-dict', code: 'system/Dictionary', name: '数据字典', url: '/system/Dictionary', sortIndex: 10, options: { meta: { businessAppCode: 'fire-control' } } },
+        ],
+      },
+      {
+        id: 'fire-room',
+        code: 'controlRoom',
+        name: '消控室',
+        url: '/controlRoom',
+        sortIndex: 10,
+        options: { meta: { businessAppCode: 'fire-control' } },
+      },
+    ],
+  })
+  const nav = scope.run(() => useProjectShellNavigation({
+    menus: vue.computed(() => [
+      { path: '/overview', name: 'project/Overview', meta: { title: '数据概览', menuSortIndex: 10 } },
+    ]),
+    standaloneBusinessAppMenus: vue.computed(() => standaloneRef.value),
+    route,
+    router,
+    workbenchLabel: vue.computed(() => '工作台'),
+    businessAppSectionLabel: vue.computed(() => '业务应用'),
+    platformSectionLabel: vue.computed(() => '物联网平台'),
+    resolveAppLabel: code => (code === 'fire-control' ? '智慧消防' : code),
+    resolveAppIcon: code => (code === 'fire-control' ? 'FireOutlined' : undefined),
+    createStandaloneHref: (appCode, hashPath) => `/app/xinghe-park/${appCode}/#${hashPath}`,
+  }))
+
+  assert.equal(nav.mainSiderSections.value.length, 2)
+  const [fireSection, platformSection] = nav.mainSiderSections.value
+  assert.equal(fireSection.key, 'business:fire-control')
+  assert.equal(fireSection.label, '业务应用')
+  assert.equal(fireSection.showHeading, true)
+  assert.equal(platformSection.key, 'platform')
+  assert.equal(platformSection.showHeading, true)
+  assert.equal(platformSection.dividerBefore, true)
+
+  // 消防无论有多少授权子菜单，项目侧栏只展示单个「智慧消防」总入口，点击新开独立消防外壳首页
+  assert.deepEqual(
+    fireSection.groups.map(item => ({
+      key: item.key,
+      label: item.label,
+      icon: item.icon,
+      kind: item.kind,
+      external: item.external,
+      target: item.target,
+      entryPath: item.entryPath,
+    })),
+    [
+      {
+        key: 'standalone:fire-control',
+        label: '智慧消防',
+        icon: 'FireOutlined',
+        kind: 'single',
+        external: true,
+        target: '_blank',
+        entryPath: '/app/xinghe-park/fire-control/#/',
+      },
+    ],
+  )
+
+  nav.navigateGroup(fireSection.groups[0])
+  assert.deepEqual(opened, [['/app/xinghe-park/fire-control/#/', '_blank', 'noopener,noreferrer']])
+
+  // 全部消防菜单隐藏时不生成总入口，且物联网平台不再渲染多余分组标题
+  standaloneRef.value = {
+    'fire-control': [
+      {
+        id: 'fire-hidden',
+        code: 'hiddenPage',
+        name: '隐藏菜单',
+        url: '/hidden',
+        options: { show: false, meta: { businessAppCode: 'fire-control' } },
+      },
+    ],
+  }
+  assert.equal(nav.mainSiderSections.value.length, 1)
+  assert.equal(nav.mainSiderSections.value[0].key, 'platform')
+  assert.equal(nav.mainSiderSections.value[0].showHeading, false)
 })

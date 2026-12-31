@@ -3301,6 +3301,8 @@
   "SubscribedApps.smart-park": "智慧园区",
   "SubscribedApps.eldercare": "智慧养老",
   "SubscribedApps.property-base": "智慧物业",
+  "projectShell.businessAppSection": "业务应用",
+  "projectShell.platformSection": "物联网平台",
   "InitMenu.column.code": "编码",
   "InitMenu.column.name": "名称",
   "InitMenu.column.url": "路径",

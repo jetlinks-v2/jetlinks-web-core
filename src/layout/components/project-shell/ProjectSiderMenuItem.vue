@@ -7,10 +7,10 @@
       'is-collapsed-active': isCurrentGroup && !isOpen && group.kind === 'group',
     }"
   >
-    <!-- 单行直达项（无可见子项的页面或单功能区工作台） -->
+    <!-- 单行直达项（无可见子项的页面、单功能区工作台或新开标签页业务入口） -->
     <a-tooltip
       v-if="group.kind === 'single'"
-      :title="state.collapsed ? group.label : ''"
+      :title="state.collapsed ? collapsedHeading : ''"
       placement="right"
     >
       <button
@@ -32,6 +32,7 @@
         <span v-if="!state.collapsed && group.badgeText" class="project-sider-row__badge">
           {{ group.badgeText }}
         </span>
+        <span v-else-if="!state.collapsed && group.external" class="project-sider-row__ext" aria-hidden="true">↗</span>
       </button>
     </a-tooltip>
 
@@ -61,8 +62,8 @@
       </button>
 
       <template #content>
-        <div class="project-sider-flyout" role="menu" :aria-label="group.label">
-          <div class="project-sider-flyout__heading">{{ group.label }}</div>
+        <div class="project-sider-flyout" role="menu" :aria-label="collapsedHeading">
+          <div class="project-sider-flyout__heading">{{ collapsedHeading }}</div>
           <button
             v-for="area in group.areas"
             :key="area.key"
@@ -153,6 +154,7 @@ defineOptions({ name: 'ProjectSiderMenuItem' })
 const props = defineProps<{
   group: ProjectSiderGroup
   state: ProjectSiderItemState
+  groupPrefix?: string
 }>()
 
 const emit = defineEmits<{
@@ -163,6 +165,11 @@ const emit = defineEmits<{
 const flyoutOpen = ref(false)
 const isCurrentGroup = computed(() => props.group.key === props.state.activeGroupKey)
 const isOpen = computed(() => props.group.key === props.state.openGroupKey)
+const collapsedHeading = computed(() => (
+  props.groupPrefix && props.groupPrefix !== props.group.label
+    ? `${props.groupPrefix} · ${props.group.label}`
+    : props.group.label
+))
 
 const handleFlyoutSelect = (area: ProjectSiderArea) => {
   if (area.disabled) return

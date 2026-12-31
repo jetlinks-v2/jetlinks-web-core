@@ -28,6 +28,8 @@
 
 ## 模块扩展消费
 
+`ObjectOperationPanel.vue` 实例提供只读的 `dirty` 和 `busy`。活动编辑器草稿、已接收且与初始参数不同的输入都会触发离开保护，恢复上次参数本身不触发。准备和执行期间由宿主拦截关闭与路由离开。可传 `lock-close-while-busy` 同步禁用面板关闭按钮。收到 `completed` 事件即可关闭，无需等待事件流结束。失败时保留离开检查。未接入的宿主沿用原有关闭方式。
+
 业务页面仅需公共 `ObjectMemberValue` 与 `ObjectOperationDialog`：它们根据成员的原 type/providerId/kind/id 自动解析模块的 `objectPresentations.members`，显式 presentation 仍优先。能力 owner 注册内容组件，消费者无需导入其私有实现。`ObjectMemberViewProps/ObjectOperationViewProps` 是公共输入契约；参数使用字段渲染器，执行始终由公共面板沿原 runtime 完成。缺失或撤回注册回落通用组件，展示异常回落原值；自定义展示收到的声明密码字段先递归脱敏，不改写原数据。查询扩展、分区和对象详情继续使用既有 ObjectPresentation 契约。
 
 整页扩展沿 `@jetlinks-web-core/components/ObjectPage` 的注册与生命周期契约，不替代数据能力和原操作协议。

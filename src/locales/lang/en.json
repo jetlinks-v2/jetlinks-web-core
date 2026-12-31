@@ -3301,6 +3301,8 @@
   "SubscribedApps.smart-park": "Smart Park",
   "SubscribedApps.eldercare": "Smart Eldercare",
   "SubscribedApps.property-base": "Property Management",
+  "projectShell.businessAppSection": "Business Apps",
+  "projectShell.platformSection": "IoT Platform",
   "InitMenu.column.code": "Code",
   "InitMenu.column.name": "Name",
   "InitMenu.column.url": "Path",

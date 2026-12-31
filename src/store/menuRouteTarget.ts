@@ -1,4 +1,5 @@
 import type { MenuItem } from '@jetlinks-web-core/types/module'
+import { getMenuBusinessAppCode } from '@jetlinks-web-core/utils/businessAppMenu'
 
 export type MenuRouteTargetIssue = {
   sourceCode: string
@@ -75,13 +76,18 @@ export const applyMenuRouteTargets = (sourceMenus: MenuItem[], scopeByOwner = fa
   const menus = cloneMenuTree(sourceMenus)
   const entries = collectMenus(menus)
   const owners = new Map<MenuItem, string>()
-  const collectOwners = (items: MenuItem[], inherited = '') => items.forEach(item => {
+  const businessApps = new Map<MenuItem, string>()
+  const collectOwners = (items: MenuItem[], inherited = '', inheritedApp = '') => items.forEach(item => {
     const owner = item.owner || inherited
+    const businessApp = getMenuBusinessAppCode(item, inheritedApp)
     owners.set(item, owner)
-    collectOwners(item.children || [], owner)
+    businessApps.set(item, businessApp)
+    collectOwners(item.children || [], owner, businessApp)
   })
   collectOwners(menus)
-  const targetKey = (item: MenuItem, name: string) => scopeByOwner ? JSON.stringify([owners.get(item), name]) : name
+  const targetKey = (item: MenuItem, name: string) => scopeByOwner
+    ? JSON.stringify([owners.get(item), businessApps.get(item) || '', name])
+    : name
   const sequence = new Map(entries.map((item, index) => [item, index]))
   const targets = new Map<string, MenuItem>()
   const issues: MenuRouteTargetIssue[] = []

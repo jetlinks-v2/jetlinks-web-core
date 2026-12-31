@@ -118,7 +118,33 @@
       <div v-else-if="section.empty" class="project-shell-sider__empty" role="status">
         {{ $t('projectShell.emptyMenus') }}
       </div>
+      <template v-else-if="section.contentSections?.length">
+        <div
+          v-for="block in section.contentSections"
+          :key="block.key"
+          class="project-shell-sider__group-block"
+          :data-sider-section="block.key"
+        >
+          <div v-if="block.dividerBefore" class="project-shell-sider__group-divider" role="separator" />
+          <div
+            v-if="block.showHeading && block.label && !isRailMode"
+            class="project-shell-sider__group-heading"
+          >
+            {{ block.label }}
+          </div>
+          <ProjectSiderMenuItem
+            v-for="group in block.groups"
+            :key="group.key"
+            :group="group"
+            :state="itemState"
+            :group-prefix="block.showHeading ? block.label : undefined"
+            @select-group="handleGroupSelect"
+            @select-area="handleAreaSelect"
+          />
+        </div>
+      </template>
       <ProjectSiderMenuItem
+        v-else
         v-for="group in section.groups"
         :key="group.key"
         :group="group"
@@ -142,7 +168,11 @@ import LayoutSidebarUser from '../LayoutSidebarUser.vue'
 import MenuSearch from '../MenuSearch.vue'
 import ProjectSiderMenuItem from './ProjectSiderMenuItem.vue'
 import { useProjectShellSider } from '../../hooks/useProjectShellSider'
-import type { ProjectSiderArea, ProjectSiderGroup } from '../../hooks/useProjectShellNavigation'
+import type {
+  ProjectSiderArea,
+  ProjectSiderContentSection,
+  ProjectSiderGroup,
+} from '../../hooks/useProjectShellNavigation'
 
 export interface ProjectShellBrand {
   logo: string
@@ -152,6 +182,7 @@ export interface ProjectShellBrand {
 export interface ProjectShellSiderNavigation {
   pinnedTopGroups: ProjectSiderGroup[]
   mainSiderGroups: ProjectSiderGroup[]
+  mainSiderSections?: ProjectSiderContentSection[]
   pinnedBottomGroups: ProjectSiderGroup[]
   activeGroupKey: string
   activeAreaKey: string

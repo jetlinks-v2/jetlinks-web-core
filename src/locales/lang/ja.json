@@ -3247,6 +3247,8 @@
   "SubscribedApps.smart-park": "スマートパーク",
   "SubscribedApps.eldercare": "スマート介護",
   "SubscribedApps.property-base": "スマート不動産管理",
+  "projectShell.businessAppSection": "業務アプリ",
+  "projectShell.platformSection": "IoTプラットフォーム",
   "InitMenu.column.code": "コード",
   "InitMenu.column.name": "名称",
   "InitMenu.column.url": "パス",
