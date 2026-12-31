@@ -95,6 +95,7 @@ export function useObjectReferenceOptions(
     valueLabel?: string
     selection?: ObjectUsageScope
     mode?: 'field' | 'popup'
+    searchById?: boolean
     directory?: ObjectPresentation['directory']
     locale?: string
   },
@@ -197,8 +198,13 @@ export function useObjectReferenceOptions(
         nextCursor = result.nextCursor || undefined
         more = !!nextCursor
       } else {
+        const name = { column: 'name', termType: 'like', value: `%${keyword.value}%` }
+        // 将两个搜索条件放在同一组，避免与项目及资产范围的过滤条件混用。
+        const search = input().searchById
+          ? { terms: [name, { type: 'or', column: 'id', termType: 'eq', value: keyword.value }] }
+          : name
         const result = await api.queryObjects(reference.targetType, { pageIndex: next, pageSize: 50, sorts: [{ name: 'id', order: 'asc' }],
-          terms: keyword.value ? [{ column: 'name', termType: 'like', value: `%${keyword.value}%` }] : [] }, signal)
+          terms: keyword.value ? [search] : [] }, signal)
         batch = result.data
         more = (next + 1) * 50 < result.total
       }
@@ -225,7 +231,7 @@ export function useObjectReferenceOptions(
     keyword.value = trimmed
     if (!treeMode.value) void load(true)
   }
-  watch([active, () => JSON.stringify([input().reference, input().selection, input().current, input().owner, !!treeDirectory.value])], ([enabled, scope], [, previousScope]) => {
+  watch([active, () => JSON.stringify([input().reference, input().selection, input().searchById, input().current, input().owner, !!treeDirectory.value])], ([enabled, scope], [, previousScope]) => {
     // 关闭后只保留选中项的名称，不把上次查询的结果当作可用候选。
     const value = input().value
     const locale = input().locale || ''

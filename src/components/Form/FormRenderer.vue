@@ -36,7 +36,7 @@
         </div>
         <div v-else class="fw-value-target" :class="{ 'fw-editable': editable(field) }">
           <div :role="editable(field) && field.type !== 'custom' ? 'button' : undefined" :tabindex="editable(field) && field.type !== 'custom' ? 0 : undefined" :aria-label="editable(field) && field.type !== 'custom' ? t('edit', { label: label(field, item) }) : undefined" @click="activateValue($event, field)" @keydown="activateValue($event, field)">
-            <slot :name="`value-${field.renderer || field.key}`" :field="field" :item="item" :value="value">
+            <slot :name="`value-${field.renderer || field.key}`" :field="field" :item="item" :value="value" :edit="editable(field) ? () => begin(field) : undefined">
               <FieldRendererDisplay v-if="registered(field)?.display && field.renderContext" :definition="registered(field)!" :context="field.renderContext" :value="value"><FormValue :field="field" :item="item" :value="value" /></FieldRendererDisplay>
               <FormValue v-else :field="field" :item="item" :value="value" />
             </slot>

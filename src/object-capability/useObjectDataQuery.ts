@@ -8,6 +8,7 @@ import { useDataCapabilityRequest } from '../data-capability/request'
 import { objectCapabilitiesApi } from './api'
 import { useValueUnit } from '../hooks/useValueUnit'
 import { objectValueSchema } from './metadata'
+import { numericReading } from './valueDisplay'
 import type { ObjectCapabilityValue, ObjectDataSample, ObjectFunctionMetadata, ObjectPropertyMetadata } from './types'
 import { objectAggregationQuery } from './aggregation'
 import { useDiagnosticQuery } from '../hooks/useDiagnosticQuery'
@@ -49,8 +50,10 @@ export function useObjectDataQuery(entry: Readonly<Ref<ObjectContentEntry | unde
     unit: unit.value,
     series: [{ key: value.object.id, label: value.object.name || value.object.id,
       samples: (Array.isArray(value.value) ? value.value as ObjectDataSample[] : [])
-        .filter(sample => typeof sample.value === 'number' && Number.isFinite(sample.value))
-        .map(sample => ({ timestamp: sample.timestamp, value: sample.value as number })).sort((a, b) => a.timestamp - b.timestamp) }],
+        .flatMap(sample => {
+          const point = numericReading(sample.value)
+          return point === undefined ? [] : [{ timestamp: sample.timestamp, value: point }]
+        }).sort((a, b) => a.timestamp - b.timestamp) }],
   })).filter(chart => chart.series.some(series => series.samples.length)))
 
   function resetInterval() {

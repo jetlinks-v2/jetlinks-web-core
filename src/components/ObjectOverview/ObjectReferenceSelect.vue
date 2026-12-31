@@ -29,11 +29,16 @@ const i18n = useI18n({ useScope: 'local', messages: objectOverviewMessages })
 const t = i18n.t
 const locale = computed(() => i18n.locale?.value || '')
 const registry = useObjectPresentationRegistry()
-const directory = computed(() => objectPresentation(props.reference.targetType, registry.value)?.directory)
+const presentation = computed(() => objectPresentation(props.reference.targetType, registry.value))
 const field = computed(() => props.mode === 'field')
 const open = ref(false)
 const candidates = useObjectReferenceOptions(
-  () => ({ ...props, directory: directory.value, locale: locale.value }),
+  () => ({
+    ...props,
+    directory: presentation.value?.directory,
+    searchById: presentation.value?.directorySearchById,
+    locale: locale.value,
+  }),
   () => !field.value || open.value,
 )
 const treeMode = computed(() => Boolean(candidates.treeMode?.value))
@@ -51,7 +56,7 @@ const duplicateLabels = computed(() => {
 const emptyMessage = computed(() => {
   if (candidates.loading.value) return t('loading')
   if (candidates.error.value) return t('loadFailed')
-  return t(field.value && search.value.trim() ? 'noMatches' : 'empty')
+  return t(search.value.trim() ? 'noMatches' : 'empty')
 })
 // 外层浮层可能在隐藏时挂载，实际有宽度后再展开，避免按零宽度初始化。
 const host = ref<HTMLElement>()

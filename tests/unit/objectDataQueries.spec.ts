@@ -76,8 +76,12 @@ for (const mode of ['history', 'aggregate']) {
   const call = calls.at(-1)!
   assert.equal(call.url, `/relation/objects/reservoir/R/commands/${mode === 'history' ? 'past' : 'summary'}/_query`)
   assert.equal(call.config.params.providerId, 'ledger')
-  if (mode === 'history') assert.equal((call.body as any).query.property, 'level', 'query arguments cannot replace the bound data item')
-  else {
+  if (mode === 'history') {
+    assert.equal((call.body as any).query.property, 'level', 'query arguments cannot replace the bound data item')
+    const samples = call.config.transformResponse('[{"value":9007199254740993},{"value":0}]')
+    assert.deepEqual(samples, [{ value: '9007199254740993' }, { value: 0 }])
+  } else {
+    assert.ok(!('transformResponse' in call.config))
     assert.equal((call.body as any).query.columns[0].column, 'level', 'aggregate columns keep the bound data item')
     assert.equal((call.body as any).query.columns[0].aggregation, 'COUNT')
     assert.equal((call.body as any).query.groupByTime.column, 'observedAt')
@@ -106,7 +110,7 @@ const reader = { async query(binding: PersistedDataBinding) {
   if (failNext) { failNext = false; throw new Error('unavailable') }
   const from = query.from ?? query.start ?? Date.parse(query.aggregationQuery.groupByTime.from.replace(' ', 'T') + 'Z')
   return { data: { values: [{ object: { type: 'reservoir', id: 'R' }, value: noSamples ? [] : [
-    { timestamp: from + 1, value: 0 }, ...(query.pageIndex ? [] : [{ timestamp: from + 2, value: false }])
+    { timestamp: from + 1, value: query.pageIndex ? '9007199254740993' : 0 }, ...(query.pageIndex ? [] : [{ timestamp: from + 2, value: false }])
   ] }], limited: scopeLimited } }
 } } as unknown as import('../../src/data-capability/types').DataCapabilityRuntime
 let currentRuntime = reader
@@ -125,6 +129,8 @@ assert.equal(state.failed.value, true)
 assert.equal(state.samples.value.length, 2, 'a failed continuation retains the already read rows')
 state.retry(); await flush(); await flush()
 assert.deepEqual(pages, [0, 1, 1]); assert.equal(state.samples.value.length, 3)
+assert.equal(state.samples.value[2].value, '9007199254740993')
+assert.deepEqual(state.charts.value[0].series[0].samples.map(sample => sample.value), [0, Number('9007199254740993')])
 assert.equal(state.hasMore.value, false, 'continuation depends on the newest page, not the accumulated row count')
 state.mode.value = 'aggregate'; state.changeOperation('COUNT')
 await flush(); await flush()

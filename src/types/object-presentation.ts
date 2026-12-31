@@ -128,6 +128,8 @@ export interface ObjectPresentation {
       format?: (value: unknown) => { text: string; tone?: 'success' | 'warning' | 'error' | 'neutral' }
     }
   >
+  /** The directory accepts exact ID matches alongside its name search. */
+  directorySearchById?: boolean
   /** Secondary directory text from the authorized row; an empty result hides the subtitle. */
   directorySubtitle?: (object: { id: string; [key: string]: unknown }) => string | undefined
   directory?: { mode: 'tree'; load: (signal?: AbortSignal) => Promise<ObjectDirectoryNode[]> }
