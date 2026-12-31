@@ -164,7 +164,7 @@
   }
 
   /* 文本按钮：默认透明，悬停柔和填底 */
-  &.ant-btn-text:not(.ant-btn-dangerous):not(:disabled):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse) {
+  &.ant-btn-text:where(:not(.ant-btn-dangerous):not(:disabled):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse)) {
     &:hover {
       background: var(--shell-control-bg);
       color: var(--shell-ink-1);
@@ -176,7 +176,7 @@
   }
 
   /* 独立图标文本按钮（刷新、更多触发器、工具栏图标等）：自带柔和圆形底色，清晰传达按钮属性 */
-  &.ant-btn-text.ant-btn-icon-only:not(.ant-btn-dangerous):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):not(:disabled) {
+  &.ant-btn-text.ant-btn-icon-only:where(:not(.ant-btn-dangerous):not(.layout-floating-capsule):not(.project-layout__sider-collapse):not(.project-layout__brand-collapse):not(.iot-device-scope__action):not(.conversation-header__action):not(:disabled)) {
     background: var(--shell-control-bg);
     color: var(--shell-btn-icon-ink);
 
@@ -877,27 +877,41 @@ div.ant-picker .ant-picker-input > input::placeholder,
 /* 浮层只修饰内容面板，定位和虚拟列表尺寸交给 Ant。 */
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container,
-.ant-dropdown .ant-dropdown-menu,
-.ant-dropdown-menu-submenu-popup .ant-dropdown-menu,
 .ant-popover .ant-popover-inner {
   border-radius: 1rem;
   box-shadow: var(--shadow-shell-menu);
 }
 
-.ant-dropdown-menu .ant-dropdown-menu-item,
-.ant-dropdown-menu .ant-dropdown-menu-submenu-title,
+.ant-dropdown .ant-dropdown-menu,
+.ant-dropdown-menu-submenu-popup .ant-dropdown-menu {
+  border: 1px solid var(--line);
+  border-radius: var(--r-5);
+  box-shadow: var(--shadow-shell-menu);
+}
+
+:where(.ant-dropdown:not(.layout-sidebar-user-overlay), .ant-dropdown-menu-submenu-popup) .ant-dropdown-menu {
+  min-width: 7rem;
+  padding: 6px;
+}
+
+:where(.ant-dropdown, .ant-dropdown-menu-submenu-popup) :where(.ant-dropdown-menu) :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title) {
+  border-radius: var(--r-3);
+  padding: 6px 10px;
+}
+
 .ant-select-dropdown .ant-select-item,
 .ant-picker-dropdown .ant-picker-time-panel-cell-inner {
   border-radius: 0.625rem;
 }
 
-.ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
-  color: var(--shell-btn-danger-ink);
+:root .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled),
+:root .ant-dropdown-menu-submenu-popup .ant-dropdown-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+  color: var(--error);
 
   &:hover,
   &.ant-dropdown-menu-item-active {
-    background: var(--shell-btn-danger-bg);
-    color: var(--shell-btn-danger-ink);
+    background-color: var(--error-bg);
+    color: var(--error);
   }
 }
 

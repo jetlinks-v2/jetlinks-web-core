@@ -36,11 +36,41 @@ defineExpose({ element:layer, ready })
 .inline-edit-surface__layer.is-active > .inline-edit-surface__content { width:max-content; max-width:calc(100vw - 52px); }
 .inline-edit-surface__layer.is-adjacent { padding:0; }
 .inline-edit-surface__layer.is-adjacent > .inline-edit-surface__content { width:100%; max-width:100%; }
-.inline-edit-surface__layer.is-cover { padding:0; border-radius:12px; border-color:var(--primary-color,var(--jet-theme-primary,#111113)); box-shadow:0 14px 36px rgb(0 0 0 / 0.14),0 3px 10px rgb(0 0 0 / 0.06); }
-.inline-edit-surface__layer.is-cover.is-readonly-cover { border-color:var(--line-strong,#e2e2e2); }
-.inline-edit-surface__layer.is-cover.is-error-cover { border-color:var(--error,#b91c1c); box-shadow:0 14px 36px rgb(0 0 0 / 0.12),0 0 0 2px rgb(185 28 28 / 0.12); }
-.inline-edit-surface__layer.is-cover > .inline-edit-surface__content { width:100%; max-width:100%; }
-.inline-edit-surface__layer.is-popover {padding:0;display:flex;flex-direction:column;overflow:hidden}
+.inline-edit-surface__layer.is-cover {
+  padding: 0;
+  border: 1px solid var(--line-strong, #e2e2e2);
+  border-radius: var(--r-5, 12px);
+  background: var(--bg, #ffffff);
+  box-shadow: var(--shadow-shell-menu, 0 12px 32px rgb(0 0 0 / 0.10), 0 2px 6px rgb(0 0 0 / 0.04));
+  overscroll-behavior: contain;
+}
+
+.inline-edit-surface__layer.is-cover.is-readonly-cover {
+  border-color: var(--line-strong, #e2e2e2);
+}
+
+.inline-edit-surface__layer.is-cover.is-error-cover {
+  border-color: var(--error, #b91c1c);
+  box-shadow:
+    var(--shadow-shell-menu, 0 12px 32px rgb(0 0 0 / 0.10), 0 2px 6px rgb(0 0 0 / 0.04)),
+    0 0 0 2px var(--error-bg, #fef2f2);
+}
+
+.inline-edit-surface__layer.is-cover > .inline-edit-surface__content {
+  width: 100%;
+  max-width: 100%;
+}
+
+.inline-edit-surface__layer.is-popover {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong, #e2e2e2);
+  border-radius: var(--r-5, 12px);
+  background: var(--bg, #ffffff);
+  box-shadow: var(--shadow-shell-menu, 0 12px 32px rgb(0 0 0 / 0.10), 0 2px 6px rgb(0 0 0 / 0.04));
+  overflow: hidden;
+}
 .inline-edit-surface__layer.is-popover > .inline-edit-surface__content {display:flex;flex-direction:column;min-height:0;width:auto;max-width:100%;max-height:inherit}
 .inline-edit-surface__layer.is-expanded.is-active { position:relative; z-index:auto; width:100%; max-height:none; overflow:visible; background:inherit; }
 .inline-edit-surface__layer.is-expanded > .inline-edit-surface__content { width:100%; max-width:100%; }

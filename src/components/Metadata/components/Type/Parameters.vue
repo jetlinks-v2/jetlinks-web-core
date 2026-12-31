@@ -78,23 +78,124 @@ async function validate() {
 watch(()=>[props.value.type,props.value.unit,props.value.scale,props.value.format,props.value.bodyType,props.value.properties?.length,props.value.elements?.length,props.value.elementType?.type,...booleanKeys.map(key=>props.value[key])],()=>{typeError.value=''})
 defineExpose({validate,editPath:async(path:number[],placement?:MetadataEditorPlacement,focus?:MetadataFieldFocus)=>{await mountStructure();await nested.value?.editPath?.(path,placement,focus)},configurePath:async(path:number[],trigger?:HTMLElement)=>{await mountStructure();await nested.value?.configurePath?.(path,trigger)},addPath:async(path:number[])=>{await mountStructure();await nested.value?.addPath?.(path)}})
 </script>
-<style scoped>
-.model-type-parameters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:start;gap:4px 12px;min-width:0;max-width:640px;font-size:12px;line-height:20px}
-.model-type-parameters.is-complex {display:block;max-width:none}
-.model-type-parameters :deep(.ant-form-item) {margin-bottom:0;min-width:0;max-width:100%}
-.model-type-parameters > :deep(.ant-form-item > .ant-form-item-row) {display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);column-gap:8px;align-items:start}
-.model-type-parameters :deep(.ant-form-item-label) {padding:0;max-width:128px;white-space:normal;text-align:start}
-.model-type-parameters :deep(.ant-form-item-label > label) {height:auto;min-height:28px;font-size:12px;line-height:18px;color:var(--ink-2,#595959)}
-.model-type-parameters :deep(.ant-form-item-control) {min-width:0;font-size:12px;line-height:20px}
-.model-type-parameters :deep(.ant-form-item-control-input) {min-height:28px}
-.model-type-parameters :deep(.editable-field) {--editable-field-height:28px}
-.model-parameter-wide,.model-parameter-date {grid-column:1 / -1}
-.model-type-parameters :deep(.ant-input-number),.model-type-parameters :deep(.ant-select) {width:100%;min-width:0}
-.model-type-parameters > :deep(*) { min-width:0; }
-.model-complex {min-width:0;border-top:1px solid var(--line,#e8e8e8);padding-top:4px}
-.model-structured-title {display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:12px;line-height:24px;font-weight:500;color:var(--ink-2,#595959)}
-.model-structured-title>span {font-weight:400;color:var(--ink-3,#8c8c8c)}
-.model-array-type {margin-bottom:8px!important}
-.model-type-placeholder { color:var(--ink-3,#8c8c8c); }
-.model-type-error {margin:4px 0 0;color:var(--jet-theme-error-color,#ff4d4f);font-size:12px;line-height:18px}
+<style scoped lang="less">
+.model-type-parameters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  max-width: 640px;
+  font-size: var(--fs-12);
+  line-height: 20px;
+}
+
+.model-type-parameters.is-complex {
+  display: block;
+  max-width: none;
+}
+
+.model-type-parameters :deep(.ant-form-item) {
+  margin-bottom: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.model-type-parameters > :deep(.ant-form-item > .ant-form-item-row) {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.model-type-parameters :deep(.ant-form-item-label) {
+  padding: 0;
+  max-width: 128px;
+  white-space: normal;
+  text-align: start;
+}
+
+.model-type-parameters :deep(.ant-form-item-label > label) {
+  height: auto;
+  min-height: 32px;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-color-secondary);
+}
+
+.model-type-parameters :deep(.ant-form-item-control) {
+  min-width: 0;
+  font-size: var(--fs-12);
+  line-height: 20px;
+}
+
+.model-type-parameters :deep(.ant-form-item-control-input) {
+  min-height: 32px;
+}
+
+.model-type-parameters :deep(.editable-field) {
+  --editable-field-height: 32px;
+}
+
+.model-parameter-wide,
+.model-parameter-date {
+  grid-column: 1 / -1;
+}
+
+.model-type-parameters :deep(.ant-input-number),
+.model-type-parameters :deep(.ant-select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.model-type-parameters > :deep(*) {
+  min-width: 0;
+}
+
+.model-complex {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+.model-structured-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: var(--fs-12);
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+
+.model-structured-title > span {
+  font-weight: 400;
+  color: var(--text-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-array-type {
+  margin-bottom: 8px !important;
+}
+
+.model-type-placeholder {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-3);
+  background: var(--bg-subtle);
+  color: var(--text-color-muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.model-type-error {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  color: var(--error);
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
 </style>

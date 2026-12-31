@@ -32,34 +32,296 @@ watch(navigation.layer,(next,previous)=>{if(!next)frameHeight.value=undefined;el
 watch(()=>surface.value?.ready,ready=>{if(ready)navigation.focus()},{flush:'post'})
 useEditorDismiss({active:computed(()=>!!navigation.current.value),panel,anchor:()=>navigation.anchor.value||display.value,trigger:()=>navigation.anchor.value,dismiss:restoreFocus=>{if(restoreFocus&&navigation.path.value.length>1)navigation.back();else navigation.close(restoreFocus)}})
 </script>
-<style scoped>
-.metadata-editor-display {display:block;min-width:0;width:100%}
-.metadata-editor-popover {container:metadata-stack / inline-size;display:flex;width:min(560px,calc(100vw - 32px));max-height:inherit;min-height:0;color:var(--ink-1,#262626);font-size:14px;line-height:22px}
-.metadata-editor-page {position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;background:var(--jet-theme-bg-container,#fff)}
-.has-parent .metadata-editor-page {box-shadow:-4px 0 8px -4px rgb(0 0 0 / 20%)}
-.metadata-editor-parents {display:flex;flex:none;align-self:stretch;background:var(--jet-theme-bg-layout,#fafafa)}
-.metadata-editor-parent {display:flex;flex-direction:column;align-items:center;gap:12px;width:28px;min-height:0;padding:12px 0;border:0;background:none;color:var(--ink-2,#595959);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
-.metadata-editor-parent:not(:last-child) {color:var(--ink-3,#8c8c8c);background:var(--line,#e8e8e8)}
-.metadata-editor-parent>.anticon {flex:none;font-size:12px}
-.metadata-editor-parent>span {min-height:0;overflow:hidden;writing-mode:vertical-rl;text-overflow:ellipsis;white-space:nowrap}
-.metadata-editor-parent:hover {background:var(--jet-theme-primary-1,#e6f4ff);color:var(--jet-theme-primary,#1677ff)}
-.metadata-editor-parent:focus-visible {outline:2px solid var(--jet-theme-primary,#1677ff);outline-offset:-2px}
-@container metadata-stack (max-width:400px){.metadata-editor-parent:not(:last-child) {display:none}}
-.metadata-editor-heading {display:flex;align-items:center;gap:4px;flex:none;min-height:40px;padding:4px 8px;border-bottom:1px solid var(--line,#e8e8e8)}
-.metadata-editor-heading strong {flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.metadata-editor-heading small {font-size:12px;font-weight:400;color:var(--ink-2,#595959)}
-.metadata-editor-back {display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;max-width:45%;min-width:28px;min-height:28px;margin-inline-end:8px;padding:0 4px;border:0;border-radius:2px;background:none;color:var(--ink-2,#595959);font:inherit;font-size:12px;line-height:20px;cursor:pointer}
-.metadata-editor-back>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.metadata-editor-back>.anticon {flex:none;font-size:12px}
-.metadata-editor-back:hover {color:var(--jet-theme-primary,#1677ff);background:var(--jet-theme-primary-1,#e6f4ff)}
-.metadata-editor-back:focus-visible {outline:2px solid var(--jet-theme-primary,#1677ff);outline-offset:1px}
-.metadata-editor-icon {display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;background:none;color:var(--ink-2,#595959);font-size:14px;cursor:pointer}
-.metadata-editor-icon:hover {background:var(--jet-theme-primary-1,#e6f4ff)}
-.metadata-editor-pages {position:relative;display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
-.metadata-editor-stage {position:relative;flex:1;min-height:0;padding:8px 12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;--metadata-layer-enter:100%;--metadata-layer-leave:-24%;--metadata-layer-enter-z:2;--metadata-layer-leave-z:1}
-.metadata-editor-stage.is-back {--metadata-layer-enter:-24%;--metadata-layer-leave:100%;--metadata-layer-enter-z:1;--metadata-layer-leave-z:2}
-.metadata-editor-footer {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;padding:4px 8px;border-top:1px solid var(--line,#e8e8e8)}
-.metadata-editor-footer>span {flex:1;color:var(--ink-2,#595959);font-size:12px}
-.metadata-editor-footer :deep(.ant-btn) {height:28px;padding:0 8px;font-size:14px}
-.metadata-editor-footer>.ant-tooltip-open,.metadata-editor-footer>.metadata-editor-icon {margin-inline-end:auto}
+<style scoped lang="less">
+.metadata-editor-display {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
+.metadata-editor-popover {
+  container: metadata-stack / inline-size;
+  display: flex;
+  width: min(560px, calc(100vw - 32px));
+  max-height: inherit;
+  min-height: 0;
+  color: var(--text-color);
+  font-size: var(--fs-14);
+  line-height: 22px;
+}
+
+.metadata-editor-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.has-parent .metadata-editor-page {
+  box-shadow: -4px 0 8px -4px rgb(0 0 0 / 0.14);
+}
+
+.metadata-editor-parents {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  background: var(--bg-subtle);
+  border-inline-end: 1px solid var(--line);
+}
+
+.metadata-editor-parent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 28px;
+  min-height: 0;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text-color-secondary);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 20px;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.metadata-editor-parent:not(:last-child) {
+  color: var(--text-color-muted);
+  background: var(--bg-control);
+}
+
+.metadata-editor-parent > .anticon {
+  flex: none;
+  font-size: var(--fs-12);
+}
+
+.metadata-editor-parent > span {
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-editor-parent:hover {
+  background: var(--bg-hover);
+  color: var(--text-color);
+}
+
+.metadata-editor-parent:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
+@container metadata-stack (max-width: 400px) {
+  .metadata-editor-parent:not(:last-child) {
+    display: none;
+  }
+}
+
+.metadata-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.metadata-editor-heading strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-editor-heading small {
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-color-muted);
+}
+
+.metadata-editor-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 28px;
+  min-height: 28px;
+  margin-inline-end: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--text-color-secondary);
+  font: inherit;
+  font-size: var(--fs-12);
+  line-height: 20px;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.metadata-editor-back > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-editor-back > .anticon {
+  flex: none;
+  font-size: var(--fs-12);
+}
+
+.metadata-editor-back:hover {
+  color: var(--text-color);
+  background: var(--bg-control);
+}
+
+.metadata-editor-back:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+}
+
+.metadata-editor-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-13);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.metadata-editor-icon:hover {
+  background: var(--bg-control);
+  color: var(--text-color);
+}
+
+.metadata-editor-pages {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.metadata-editor-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  --metadata-layer-enter: 100%;
+  --metadata-layer-leave: -24%;
+  --metadata-layer-enter-z: 2;
+  --metadata-layer-leave-z: 1;
+}
+
+.metadata-editor-stage.is-back {
+  --metadata-layer-enter: -24%;
+  --metadata-layer-leave: 100%;
+  --metadata-layer-enter-z: 1;
+  --metadata-layer-leave-z: 2;
+}
+
+.metadata-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-subtle);
+}
+
+.metadata-editor-footer > span {
+  flex: 1;
+  color: var(--text-color-secondary);
+  font-size: var(--fs-12);
+}
+
+.metadata-editor-footer :deep(.ant-btn) {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-13);
+}
+
+.metadata-editor-footer > .ant-tooltip-open,
+.metadata-editor-footer > .metadata-editor-icon {
+  margin-inline-end: auto;
+}
+
+/* 弹层内同步统一圆角边框输入控件 */
+.metadata-editor-stage :deep(.editable-field) {
+  --editable-field-height: 32px;
+  font-size: var(--fs-13);
+}
+
+.metadata-editor-stage :deep(.inline-edit-trigger),
+.metadata-editor-stage :deep(.inline-edit-surface) {
+  border-radius: var(--r-3);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.metadata-editor-stage :deep(.inline-edit-surface:hover:not([aria-disabled='true'])),
+.metadata-editor-stage :deep(.inline-edit-trigger:is(:hover, :focus-visible):not(:disabled):not([aria-disabled='true'])) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--shell-control-border-hover);
+}
+
+.metadata-editor-stage :deep(.inline-edit-surface:focus-within:not([aria-disabled='true'])) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--primary-color), var(--shell-input-focus-ring);
+}
+
+.metadata-editor-stage :deep(.editable-field__control .ant-input-number-input) {
+  padding-inline-start: 10px;
+  border-radius: var(--r-3);
+  background: transparent;
+}
+
+.metadata-editor-stage :deep(.editable-field__control .ant-input),
+.metadata-editor-stage :deep(.input-editable__control .ant-input) {
+  padding-inline: 10px;
+  border-radius: var(--r-3);
+  background: transparent;
+}
+
+.metadata-editor-stage :deep(.editable-field__control .ant-select.ant-select-single .ant-select-selector) {
+  padding-inline: 10px;
+  border-radius: var(--r-3);
+  background: transparent;
+}
 </style>

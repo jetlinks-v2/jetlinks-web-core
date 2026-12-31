@@ -1,6 +1,6 @@
 <template>
   <div :class="{'select-no-value': !value}">
-    <Editable v-if="inline" mode="form" ref="select" :value="myValue" type="select" style="width:100%;--editable-field-height:28px" :component-props="{...attrs,...omit(props,['value','onUpdate:value','onDropdownVisibleChange','drafts','inline','filter','emptyLabel']),options,optionLabelProp:'displayLabel',allowClear:props.allowClear ?? !emptyLabel,showSearch:true,optionFilterProp:'label',defaultOpen:true,placeholder:props.placeholder || $t('Metadata.field.chooseType')}" @change="change">
+    <Editable v-if="inline" mode="form" ref="select" :value="myValue" type="select" style="width:100%" :component-props="{...attrs,...omit(props,['value','onUpdate:value','onDropdownVisibleChange','drafts','inline','filter','emptyLabel','bordered']),options,optionLabelProp:'displayLabel',allowClear:props.allowClear ?? !emptyLabel,showSearch:true,optionFilterProp:'label',defaultOpen:true,placeholder:props.placeholder || $t('Metadata.field.chooseType')}" @change="change">
       <template #default>{{ options.find(option=>option.value===myValue)?.displayLabel || props.placeholder || $t('Metadata.field.chooseType') }}</template>
       <template #option="{label,value:typeId}"><span class="metadata-type-option"><SelectOption :label="label" :icon="typeId===''?'MinusOutlined':getMetadataTypeIcon(String(typeId ?? ''))" /><span v-if="typeId && helpCode" @mousedown.prevent.stop><DocumentHelp :code="helpCode" :help-key="`metadata.types.${typeId}`" /></span></span></template>
     </Editable>
