@@ -70,6 +70,9 @@ export interface PresentedItemHandler {
   messageId: string;
   renderer: string;
   source: string;
+  /** Visible row labels in display order, for a local choice before approval. */
+  labels?: readonly string[];
+  listLabel?: string;
   /** Only the owning renderer can verify a reference against its delivered record at this position. */
   matches?: (position: number, reference: Readonly<Record<string, string>>) => boolean;
   open: (position: number, current: () => boolean) => Promise<boolean>;

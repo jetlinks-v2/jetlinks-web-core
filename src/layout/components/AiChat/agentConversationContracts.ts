@@ -304,7 +304,13 @@ export type PresentedItemSelection = number | { position: number; reference: Rea
 /** Session-scoped browser facts available to client tools, never model-supplied arguments. */
 export interface AgentConversationClientToolEnvironment {
   timeZone?: string;
-  /** Without an exact renderer-verified reference, positions apply only to the previous answer. */
+  /** A local choice binds one visible row for this call only. It never grants approval. */
+  preparePresentedItem?: (
+    renderer: string,
+    selection: PresentedItemSelection,
+    choose: (options: AiClientToolInputRequest['options']) => Promise<string | undefined>,
+  ) => Promise<{ position: number; title: string } | undefined>;
+  /** Bare positions require the previous answer or this call's user-selected row. */
   openPresentedItem?: (renderer: string, selection: PresentedItemSelection) => Promise<boolean>;
   /** Stable clock for relative ranges in one user turn, supplied by the conversation host. */
   turnStartedAt?: number;
