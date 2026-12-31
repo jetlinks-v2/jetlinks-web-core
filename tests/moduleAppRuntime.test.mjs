@@ -6,6 +6,7 @@ import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
 import 'vue-router'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -368,7 +369,8 @@ test('cloud tenant workspace fallback applies to tenant owners and admins, exclu
       }] } },
     },
   })
-  const user = globalThis.__moduleAppTest.user
+  const user = reactive(globalThis.__moduleAppTest.user)
+  globalThis.__moduleAppTest.user = user
   const menu = api.useMenuStore()
 
   // 云运营端新注册/普通租户主账号（非 admin、非子账号）空菜单时必须保留默认租户工作台。

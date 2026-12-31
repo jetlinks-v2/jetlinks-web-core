@@ -38,6 +38,7 @@ import {
   getFirstMenuPath,
   prepareMicroApplicationMenus,
   reuseWorkbenchRoute,
+  withTenantLayout,
 } from './menuHelpers'
 import { useUserStore } from '@jetlinks-web-core/store/user'
 import { useApplication } from './application'
@@ -217,6 +218,12 @@ export const useMenuStore = defineStore('menu', () => {
   const standaloneBusinessAppMenus = ref<StandaloneBusinessAppMenuMap>({})
   let pendingStandaloneBusinessAppMenus: StandaloneBusinessAppMenuMap = {}
   const hasCloudTenantEntry = () => isCloudTenantRuntime() && router.hasRoute('saas-tenant-root')
+  const tenantWorkspace = computed(() => hasCloudTenantEntry() && !userStore.isSubAccount
+    ? getCoreRouteOverrideMenus({ hasResponeMenu: false }).find(route => route.name === 'saas-console')
+    : undefined)
+  const tenantNavigation = computed(() => tenantWorkspace.value?.children ?? [])
+  const tenantMenuFailed = ref(false)
+  const recentTenantPaths = ref<string[]>([])
   const hasProjectAccountEntry = () => isSaaSProjectRuntime() && router.hasRoute('account/center')
   const hasStandaloneMenuEntries = (map: StandaloneBusinessAppMenuMap) => (
     Object.values(map).some(items => hasVisibleAccessibleLeaf(items))
@@ -226,7 +233,7 @@ export const useMenuStore = defineStore('menu', () => {
     getAsyncRoutes: getGlobModules,
     resolveExtraMenus: () => getExtraRouters(),
     prepareMenus: prepareRuntimeMenus,
-    registerRoute: registerMenuRoute,
+    registerRoute: route => registerMenuRoute(withTenantLayout(route, tenantWorkspace.value?.component)),
     routerPush: (name, options?: OptionsType) => {
       const _query = options?.query || {}
       const _params = options?.params || {}
@@ -252,13 +259,7 @@ export const useMenuStore = defineStore('menu', () => {
     },
     afterHandleMenus: (context) => {
       if (hasCloudTenantEntry()) {
-        // 仅 SaaS 租户端在服务端确认空树时展示默认导航，不能把过滤后为空的授权树当作空响应。
-        // 租户主账号与管理员沿用租户默认工作台；普通子账号保持空菜单，不能通过静态导航获得入口。
-        if (!context.hasResponseMenu && !userStore.isSubAccount) {
-          const workspace = getCoreRouteOverrideMenus({ hasResponeMenu: false })
-            .find(route => route.name === 'saas-console')
-          context.menus = workspace?.children ?? []
-        }
+        if (!context.hasResponseMenu) context.menus = tenantNavigation.value
       } else {
         const overrideMenus = getCoreRouteOverrideMenus({
           hasResponeMenu: !!context.sourceMenus.length,
@@ -325,18 +326,10 @@ export const useMenuStore = defineStore('menu', () => {
     }
     return undefined
   })
-  // 保持 firstMenuPath 只表示业务菜单，避免项目和应用切换误用租户默认入口。
-  // 仅 SaaS 租户端在空响应时回退租户默认首页；私有化与运行时严格遵循服务端菜单树。
-  const defaultEntryPath = computed(() => {
-    if (!runtime.initialized.value) return
-    if (hasCloudTenantEntry()) {
-      return runtime.hasResponeMenu.value
-        ? firstMenuPath.value
-        : runtime.siderMenus.value[0]?.path
-    }
-    return firstMenuPath.value
-  })
-  // 只有云端菜单已加载、服务端返回空树且非子账号时，才使用租户工作台的账号入口。
+  // 工作台入口与服务端权限分离，账号页仍沿用原有个人令牌和密码策略。
+  const defaultEntryPath = computed(() => runtime.initialized.value
+    ? tenantNavigation.value[0]?.path ?? firstMenuPath.value
+    : undefined)
   const isTenantWorkspace = computed(() => (
     runtime.initialized.value && hasCloudTenantEntry() && !runtime.hasResponeMenu.value && !userStore.isSubAccount
   ))
@@ -393,6 +386,7 @@ export const useMenuStore = defineStore('menu', () => {
     const filterApplicationScope = resolvedModuleAppId || resolvedApplicationScope
     const previousRequestedScope = requestedScope.value
     let committed = false
+    let treeReceived = false
     const restoreAbortedState = (restoreScope = false) => {
       if (requestId !== menuRequestId) return
       if (restoreScope || (queryOptions.shouldApply && !queryOptions.shouldApply())) {
@@ -418,6 +412,7 @@ export const useMenuStore = defineStore('menu', () => {
       }
 
       const menuResult = readOwnMenuTree(resp) as MenuItem[]
+      treeReceived = true
       const moduleCatalog = getModulesMenu()
       const annotatedMenuResult = annotateBusinessAppCodeFromCatalog<MenuItem>(menuResult, moduleCatalog)
       let scopedMenuResult: MenuItem[] = annotatedMenuResult
@@ -456,6 +451,7 @@ export const useMenuStore = defineStore('menu', () => {
         hasResponseMenu,
         () => {
           committed = true
+          tenantMenuFailed.value = false
           standaloneBusinessAppMenus.value = JSON.parse(JSON.stringify(nextStandaloneMenus))
           runtime.menuResultCache.value = JSON.parse(JSON.stringify(targetedMenus.menus))
           runtime.loading.value = false
@@ -476,6 +472,15 @@ export const useMenuStore = defineStore('menu', () => {
       // 已被 init() 或更新的入口菜单请求取代时，静默吞掉旧请求的迟到异常，避免把新应用重定向到 403。
       if (requestId !== menuRequestId) {
         return { applied: false }
+      }
+      // 初次加载失败只开放已登录工作台，不从失败响应生成路由或按钮权限。
+      if (!treeReceived && !runtime.initialized.value && tenantNavigation.value.length && shouldCommit()
+        && userStore.userInfo?.id && userStore.isCurrentSession() && !controller?.signal.aborted && !filterApplicationScope) {
+        const fallback = await runtime.createRoutes([], shouldCommit, false, () => {
+          tenantMenuFailed.value = true
+          runtime.loading.value = false
+        })
+        if (fallback) return { applied: true, firstMenuPath: undefined }
       }
       restoreAbortedState(!committed)
       throw error
@@ -532,6 +537,8 @@ export const useMenuStore = defineStore('menu', () => {
     requestedScope.value = undefined
     pendingStandaloneBusinessAppMenus = {}
     standaloneBusinessAppMenus.value = {}
+    tenantMenuFailed.value = false
+    recentTenantPaths.value = []
     runtime.init()
   }
 
@@ -566,6 +573,9 @@ export const useMenuStore = defineStore('menu', () => {
     firstMenuPath,
     defaultEntryPath,
     isTenantWorkspace,
+    tenantNavigation,
+    tenantMenuFailed,
+    recentTenantPaths,
     hasNoAccessibleMenu,
     isProjectAccountHome,
     menuResultCache: runtime.menuResultCache,

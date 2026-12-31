@@ -376,7 +376,7 @@ const getRoutesByServer = async (
     if (to.path !== NOT_FOUND_PATH && !skipMenu && !isPublicRoute(to) && !isProjectAccount
       && (isUnavailableWorkbench || (to.name === 'account/center' && isProjectRuntime())
         || (to.meta.security ?? RouteSecurityLevel.AUTHORIZED) === RouteSecurityLevel.AUTHORIZED)
-      && (menu.hasNoAccessibleMenu || (hasTenantEntry && !menu.hasResponeMenu))) {
+      && (menu.hasNoAccessibleMenu || (hasTenantEntry && (!menu.hasResponeMenu || !menu.firstMenuPath)))) {
       next(forbiddenLocation(to.query, true))
       return
     }

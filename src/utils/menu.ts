@@ -30,7 +30,7 @@ type MenuRouteDraft = Omit<Partial<RouteRecordRaw>, 'children'> & {
   children?: MenuItem[] | RouteRecordRaw[]
 }
 
-const basicMenuLayout = () => import('../layout/BasicLayoutPage.vue')
+export const basicMenuLayout = () => import('../layout/BasicLayoutPage.vue')
 const blankMenuLayout = () => import('../layout/BlankLayoutPage.vue')
 
 /** 纯布局（含一级页面的父壳）可以承载子路由，但本身不是可打开的首页。 */

@@ -15,8 +15,17 @@ import { Button, Result, Tag } from 'ant-design-vue'
 const root = resolve(import.meta.dirname, '..')
 const require = createRequire(import.meta.url)
 const useUserStore = defineStore('user', { state: () => ({ userInfo: {} }) })
-const useMenuStore = defineStore('menu', { state: () => ({ hasNoAccessibleMenu: false }) })
-const deps = { 'vue-router': router, '@jetlinks-web-core/store/user': { useUserStore }, '@jetlinks-web-core/store/menu': { useMenuStore } }
+const useMenuStore = defineStore('menu', { state: () => ({ hasNoAccessibleMenu: false, tenantNavigation: [{ path: '/console/index' }], defaultEntryPath: '/console/index' }) })
+const shell = { setup: (_, { slots }) => () => slots.default?.() }
+const deps = {
+  '@jetlinks-web-core/utils/project-runtime': { isProjectRuntime: () => false },
+  '@jetlinks-web-core/layout/FullPage.vue': shell,
+  '@jetlinks-web-core/components/ContentPanel/index.vue': shell,
+  '@jetlinks-web-core/components/CloudEmpty/index.vue': {
+    props: ['description'],
+    setup: (props, { slots }) => () => h('section', [props.description, slots.default?.()]),
+  },
+  'vue-router': router, '@jetlinks-web-core/store/user': { useUserStore }, '@jetlinks-web-core/store/menu': { useMenuStore } }
 
 async function loadSfc(relativePath, id) {
   const filename = resolve(root, relativePath)
@@ -25,7 +34,8 @@ async function loadSfc(relativePath, id) {
   const { outputFiles } = await build({
     stdin: { contents: content, loader: 'ts', resolveDir: root },
     tsconfig: resolve(root, 'tsconfig.json'), bundle: true, platform: 'node', format: 'cjs', write: false,
-    external: ['vue', 'vue-router', 'vue-i18n', 'pinia', '@jetlinks-web-core/store/*'],
+    define: { 'import.meta.env': '{}' },
+    external: [...Object.keys(deps), 'vue', 'vue-router', 'vue-i18n', 'pinia', '@jetlinks-web-core/store/*'],
   })
   const mod = { exports: {} }
   new Function('require', 'module', 'exports', outputFiles[0].text)(id => deps[id] || require(id), mod, mod.exports)
@@ -47,12 +57,16 @@ async function render403(userInfo, { locale = 'zh', reason = 'no-menu', empty = 
 
 async function render404({ locale = 'zh' } = {}) {
   const app = createSSRApp(Error404)
+  app.use(createPinia())
+  app.provide(router.routeLocationKey, { fullPath: '/missing' })
+  app.provide(router.routerKey, {})
   app.use(createI18n({ legacy: false, locale, messages })).use(Button).use(Result)
   return renderToString(app)
 }
 
 function mountAndClickBackHome(component, { reason = '', empty = false } = {}) {
   const clickHandlers = []
+  const navigations = []
   const detach = child => {
     if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
   }
@@ -78,6 +92,7 @@ function mountAndClickBackHome(component, { reason = '', empty = false } = {}) {
   })
   const pinia = createPinia()
   const app = renderer.createApp(component)
+  app.provide(router.routerKey, { push: async path => { navigations.push(path) } })
   app.use(pinia).use(createI18n({ legacy: false, locale: 'zh', messages }))
   app.component('AResult', {
     props: ['status', 'title', 'subTitle'],
@@ -101,8 +116,9 @@ function mountAndClickBackHome(component, { reason = '', empty = false } = {}) {
   const host = { tag: 'root', props: {}, children: [] }
   app.mount(host)
   try {
-    assert.equal(clickHandlers.length, 1)
+    assert.equal(clickHandlers.length, component === Error404 ? 2 : 1)
     clickHandlers[0]()
+    return navigations
   } finally {
     app.unmount()
   }
@@ -130,9 +146,10 @@ for (const locale of Object.keys(messages)) {
     assert.ok(html403.includes(backHomeLabel))
 
     const html404 = await render404({ locale })
-    assert.match(html404, /ant-result-404/)
+    assert.ok(html404.includes(messages[locale]['Error404.description']))
     assert.match(html404, /<button[^>]*ant-btn-primary/)
-    assert.ok(html404.includes(backHomeLabel))
+    assert.ok(html404.includes(messages[locale]['Error404.backToWorkbench']))
+    assert.ok(html404.includes(messages[locale]['Error404.goBack']))
   })
 }
 
@@ -155,28 +172,28 @@ test('neither an unverified URL reason nor an unrelated 403 displays no-menu det
   }
 })
 
-test('clicking back-home on ordinary 403 and 404 strictly navigates to /#/', () => {
-  assert.equal(Error404.name, '404Page')
+test('404 returns to the tenant workspace and ordinary 403 resets the document home', () => {
+  assert.equal(parse(readFileSync(resolve(root, 'src/views/Error/404.vue'), 'utf8')).descriptor.scriptSetup.attrs.name, '404Page')
   const originalWindow = globalThis.window
   try {
-    for (const component of [Error403, Error404]) {
-      const assigned = []
-      globalThis.window = {
-        location: {
-          href: 'https://example.com/p_demo/#/403?applicationScope=app_1',
-          assign(url) {
-            assigned.push(url)
-          },
+    assert.deepEqual(mountAndClickBackHome(Error404), ['/console/index'])
+    const assigned = []
+    globalThis.window = {
+      location: {
+        pathname: '/p_demo/',
+        href: 'https://example.com/p_demo/#/403?applicationScope=app_1',
+        assign(url) {
+          assigned.push(url)
         },
-      }
-      mountAndClickBackHome(component)
-      assert.deepEqual(assigned, ['/#/'])
-
-      const hrefOnlyLocation = { href: 'https://example.com/p_demo/#/404' }
-      globalThis.window = { location: hrefOnlyLocation }
-      mountAndClickBackHome(component)
-      assert.equal(hrefOnlyLocation.href, '/#/')
+      },
     }
+    mountAndClickBackHome(Error403)
+    assert.deepEqual(assigned, ['/#/'])
+
+    const hrefOnlyLocation = { pathname: '/p_demo/', href: 'https://example.com/p_demo/#/404' }
+    globalThis.window = { location: hrefOnlyLocation }
+    mountAndClickBackHome(Error403)
+    assert.equal(hrefOnlyLocation.href, '/#/')
   } finally {
     if (originalWindow === undefined) delete globalThis.window
     else globalThis.window = originalWindow

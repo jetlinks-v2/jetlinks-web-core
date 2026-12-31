@@ -8,7 +8,7 @@
           </p>
           <div class="error-404-page__actions">
             <a-button type="primary" @click="goWorkbench">
-              {{ t(isProject || !isCloudTenant || menu.hasResponeMenu ? 'Error404.backToHome' : 'Error404.backToWorkbench') }}
+              {{ t(menu.tenantNavigation.length ? 'Error404.backToWorkbench' : 'Error404.backToHome') }}
             </a-button>
             <a-button @click="goBack">
               {{ t('Error404.goBack') }}
@@ -28,13 +28,12 @@ import FullPage from '@jetlinks-web-core/layout/FullPage.vue'
 import ContentPanel from '@jetlinks-web-core/components/ContentPanel/index.vue'
 import CloudEmpty from '@jetlinks-web-core/components/CloudEmpty/index.vue'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
-import { isCloudTenantRuntime, isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
+import { isProjectRuntime } from '@jetlinks-web-core/utils/project-runtime'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const isProject = isProjectRuntime()
-const isCloudTenant = isCloudTenantRuntime()
 const menu = useMenuStore()
 const missingPath = computed(() => route.fullPath || '')
 

@@ -1,6 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router'
 import { getBaseApi, modules } from '@jetlinks-web-core/utils'
-import { hasMenuPageComponent } from '@jetlinks-web-core/utils/menu'
+import { basicMenuLayout, hasMenuPageComponent } from '@jetlinks-web-core/utils/menu'
 import type { RouteHideInMenuContext } from '@jetlinks-web-core/router/types'
 
 type MicroApplicationRegistry = {
@@ -62,6 +62,10 @@ export const getCoreRouteOverrideMenus = (context?: RouteHideInMenuContext) => {
 
   return [...overrideMenuMap.values()]
 }
+
+/** 只替换服务端菜单的一级布局，保留页面、空白层和微应用组件。 */
+export const withTenantLayout = (route: RouteRecordRaw, workspace?: RouteRecordRaw['component']): RouteRecordRaw =>
+  workspace && route.component === basicMenuLayout ? { ...route, component: workspace } as RouteRecordRaw : route
 
 export const getFirstMenuPath = (
   routes: RouteRecordRaw[],
