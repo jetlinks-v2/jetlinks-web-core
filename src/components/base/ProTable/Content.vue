@@ -157,7 +157,7 @@ const placeholderCount = computed(() => Number.isInteger(props.skeletonRows) && 
 const columnWidths = computed(() => {
   const widths = columns.value.map(column => column.width)
   if (!widths.length) widths.push(undefined, undefined, undefined, undefined)
-  if (selection.value) widths.unshift(selection.value.columnWidth ?? 32)
+  if (selection.value) widths.unshift(selection.value.columnWidth ?? 'var(--jtable-selection-width, 32px)')
   return widths.map(width => typeof width === 'number' ? width + 'px' : width)
 })
 </script>

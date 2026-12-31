@@ -30,6 +30,7 @@ const genProTableStyle = (config: any): CSSObject => {
         flexDirection: 'column'
       },
       '&.jtable-body-spin--flush': {
+        '--jtable-selection-width': 'calc(var(--jtable-flush-inset, var(--space-6, 24px)) + 24px)',
         paddingInline: '0 !important',
         '.jtable-body-header': {
           paddingInline: 'var(--jtable-flush-inset, var(--space-6, 24px))',
@@ -43,7 +44,7 @@ const genProTableStyle = (config: any): CSSObject => {
           boxSizing: 'border-box'
         },
         '.ant-table-selection-col': {
-          width: 'calc(var(--jtable-flush-inset, var(--space-6, 24px)) + 24px)'
+          width: 'var(--jtable-selection-width)'
         },
         '.ant-table-thead > tr > th:first-child, .ant-table-tbody > tr:not(.ant-table-measure-row) > td:first-child, .jtable-skeleton-table th:first-child, .jtable-skeleton-table td:first-child': {
           paddingInlineStart: 'var(--jtable-flush-inset, var(--space-6, 24px))'

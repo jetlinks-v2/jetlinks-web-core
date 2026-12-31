@@ -49,6 +49,62 @@ test('ProTable external loading suppresses empty content, aligns visible columns
   await expect(page.locator('.ant-table-tbody')).toContainText('Alpha')
 })
 
+test('ProTable drops fallback scrolling on empty tables and keeps an explicit height limit', async t => {
+  const page = await mount(t)
+  await page.evaluate(() => { window.state.table.loading = false })
+  const content = page.locator('.ant-table-content')
+  for (const scroll of [undefined, { x: '100%' }, false]) {
+    await page.evaluate(value => { window.state.table.scroll = value }, scroll)
+    await expect(content).toHaveCSS('overflow-x', 'visible')
+    assert.equal(await content.evaluate(el => el.scrollWidth - el.clientWidth), 0)
+  }
+  await page.evaluate(() => { window.state.table.scroll = { y: 400 } })
+  await expect(page.locator('.ant-table-body')).toHaveCSS('max-height', '400px')
+})
+
+test('ProTable keeps wide headers scrollable and fixed actions visible after filtering to zero rows', async t => {
+  const page = await mount(t)
+  await page.evaluate(() => {
+    document.querySelector('#app').style.overflow = 'hidden'
+    // The isolated fixture omits the global border-box rule from src/style.css.
+    document.querySelector('.jtable-body-spin').style.boxSizing = 'border-box'
+    Object.assign(window.state.table, {
+      loading: false, dataSource: [{ id: 1 }], scroll: { x: 1400 },
+      columns: [
+        { title: 'Name', dataIndex: 'name', width: 800 },
+        { title: 'Status', dataIndex: 'status' },
+        { title: 'Actions', dataIndex: 'actions', fixed: 'right', width: 120 }
+      ]
+    })
+  })
+  await expect(page.locator('.ant-table-row')).toHaveCount(1)
+  await page.evaluate(() => { window.state.table.dataSource = [] })
+  await expect(page.locator('#empty')).toBeVisible()
+  const content = page.locator('.ant-table-content')
+  await expect(content).toHaveCSS('overflow-x', 'auto')
+  const actions = page.locator('thead th', { hasText: 'Actions' })
+  await expect(actions).toBeInViewport({ ratio: 1 })
+  const distance = await content.evaluate(el => {
+    el.scrollLeft = el.scrollWidth
+    return el.scrollLeft
+  })
+  assert.ok(distance > 0)
+  await expect(page.locator('thead th', { hasText: 'Status' })).toBeInViewport({ ratio: 1 })
+  await expect(actions).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => { window.state.table.flush = true })
+  await expect(actions).toBeInViewport({ ratio: 1 })
+})
+
+test('ProTable skeleton and table share the selection width including flush and custom widths', async t => {
+  const page = await mount(t)
+  for (const [flush, rowSelection, width] of [[false, {}, 32], [true, {}, 48], [true, { columnWidth: 64 }, 64]]) {
+    await page.evaluate(props => Object.assign(window.state.table, props), { flush, rowSelection, loading: true })
+    assert.equal((await page.locator('.jtable-skeleton-head th').first().boundingBox()).width, width)
+    await page.evaluate(() => { window.state.table.loading = false })
+    assert.equal((await page.locator('th.ant-table-selection-column').boundingBox()).width, width)
+  }
+})
+
 test('ProTable request, reload, CARD grid, TREE and opt-out follow the same loading contract', async t => {
   const page = await mount(t)
   await page.evaluate(() => {

@@ -16,11 +16,17 @@ export function useTableContent(props: Props, slots: Slots) {
   const gridTemplateColumns = computed(() => 'repeat(' + props.column + ', 1fr)')
   const tableBindings = computed(() => {
     const bindings = omit(props, ['loading', 'skeleton', 'skeletonRows'])
-    const scroll = props.scroll || {}
+    const scroll = props.scroll && typeof props.scroll === 'object' ? props.scroll : {}
     if (!rows.value.length) {
+      // 空态移除撑满容器的默认滚动，保留宽表表头和显式高度约束。
+      const { x, y } = scroll
+      const emptyScroll = {
+        ...(x && x !== true && x !== '100%' ? { x } : {}),
+        ...(y && y !== '100%' ? { y } : {})
+      }
       return {
         ...bindings,
-        scroll: undefined,
+        scroll: emptyScroll.x || emptyScroll.y ? emptyScroll : undefined,
         ...(props.type === 'TREE' ? {} : { pagination: false as const, class: { 'j-table-scroll': !scroll.y } })
       }
     }
