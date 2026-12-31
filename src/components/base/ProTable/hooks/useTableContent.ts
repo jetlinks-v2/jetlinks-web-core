@@ -16,11 +16,23 @@ export function useTableContent(props: Props, slots: Slots) {
   const gridTemplateColumns = computed(() => 'repeat(' + props.column + ', 1fr)')
   const tableBindings = computed(() => {
     const bindings = omit(props, ['loading', 'skeleton', 'skeletonRows'])
+    const scroll = props.scroll && typeof props.scroll === 'object' ? props.scroll : {}
+    if (!rows.value.length) {
+      // 空态移除撑满容器的默认滚动，保留宽表表头和显式高度约束。
+      const { x, y } = scroll
+      const emptyScroll = {
+        ...(x && x !== true && x !== '100%' ? { x } : {}),
+        ...(y && y !== '100%' ? { y } : {})
+      }
+      return {
+        ...bindings,
+        scroll: emptyScroll.x || emptyScroll.y ? emptyScroll : undefined,
+        ...(props.type === 'TREE' ? {} : { pagination: false as const, class: { 'j-table-scroll': !scroll.y } })
+      }
+    }
     if (props.type === 'TREE') {
-      const scroll = props.scroll || {}
       return { ...bindings, scroll: { ...scroll, x: scroll.x || undefined, y: scroll.y || undefined } }
     }
-    const scroll = props.scroll || {}
     const x = !props.scroll || scroll.x === false ? undefined : scroll.x || '100%'
     const y = !props.scroll || scroll.y === false ? undefined : scroll.y || '100%'
     return { ...bindings, scroll: { x, y }, pagination: false as const, class: { 'j-table-scroll': !scroll.y } }

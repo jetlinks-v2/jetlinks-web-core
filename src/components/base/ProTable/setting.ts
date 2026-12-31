@@ -151,5 +151,9 @@ export const proTableProps = {
   columnEmpty: {
     type: String,
     default: ''
+  },
+  flush: {
+    type: Boolean,
+    default: false
   }
 }
