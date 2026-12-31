@@ -145,6 +145,7 @@ const fixtures = {
   '@jetlinks-web-core/store': `
     import { createPinia } from 'pinia'
     export default createPinia()
+    export const useAIStore = () => ({ init() {} })
     export { useApplication } from '@jetlinks-web-core/store/application'
     export { useUserStore } from '@jetlinks-web-core/store/user'
     export { useSystemStore } from '@jetlinks-web-core/store/system'

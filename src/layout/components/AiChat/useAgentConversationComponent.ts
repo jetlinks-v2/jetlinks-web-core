@@ -17,6 +17,14 @@ const getComponent = (kind: AgentConversationComponentKind): Component | undefin
   return candidates[0]?.component;
 };
 
+export function hasAgentConversationComponent(kind: AgentConversationComponentKind = 'access'): boolean {
+  return !!getComponent(kind);
+}
+
+export function subscribeAgentConversationProviders(listener: () => void): () => void {
+  return moduleRegistry.onChange(listener);
+}
+
 /** Resolve the installed text-turn capability without importing a concrete agent UI module. */
 export async function loadAgentConversationTextRunner(): Promise<NonNullable<AgentConversationProvider['runText']>> {
   const findRunner = () => Array.from(moduleRegistry.getAllModules().entries())
@@ -60,7 +68,7 @@ export function useAgentConversationComponent(
   let disposed = false;
   let pendingLoad: Promise<Component | undefined> | undefined;
 
-  const unsubscribe = moduleRegistry.onChange(() => {
+  const unsubscribe = subscribeAgentConversationProviders(() => {
     if (disposed) return;
     conversationComponent.value = getComponent(kind);
     if (conversationComponent.value) conversationComponentError.value = undefined;

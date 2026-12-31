@@ -46,6 +46,7 @@ import {
 } from '@jetlinks-web-core/utils/project-storage'
 import { getToken } from '@jetlinks-web-core/utils/shared/storage'
 import { getApplicationAccessContext } from '@jetlinks-web-core/utils/request-context'
+import { useAIStore } from './ai'
 import { useAuthStore } from './auth'
 import { useMenuStore } from './menu'
 import { useOrganizationScopeStore } from './organizationScope'
@@ -332,6 +333,7 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       currentApplication.value = projectEntry
       menuApplicationId.value = undefined
       setApplicationScope()
+      useAIStore().init?.()
       window.location.assign(createProjectRuntimeHref(projectCode, path))
     }
 
@@ -415,6 +417,7 @@ export const useBusinessApplicationStore = defineStore('business-application', (
       // 必须同步重建菜单与权限生命周期，避免后续路由守卫沿用旧菜单或因 menuApplicationId 失配误入 403。
       useMenuStore().init?.()
       useAuthStore().cleanPermission?.()
+      useAIStore().init?.()
       const systemStore = useSystemStore()
       if (systemStore?.layout) systemStore.layout.title = nextApplication.name
       systemStore?.changeTitle?.(nextApplication.name)

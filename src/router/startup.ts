@@ -9,6 +9,7 @@ import {
   type SubscriptionState,
 } from '@jetlinks-web-core/api/account/notificationSubscription'
 import {
+  useAIStore,
   useApplication,
   useAuthStore,
   useBusinessApplicationStore,
@@ -273,6 +274,7 @@ export const resetSessionStores = () => {
   useUserStore().init()
   useMenuStore().init()
   useAuthStore().init()
+  useAIStore().init()
   useApplication().init()
   useBusinessApplicationStore().init()
 }
