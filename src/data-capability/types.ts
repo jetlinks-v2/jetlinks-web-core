@@ -70,6 +70,8 @@ export interface DataCapabilityRequest {
   post<T = any>(url: string, data?: any, config?: any): Promise<import('@jetlinks-web/types').AxiosResponseRewrite<T>>
   /** For browser-loaded resources that cannot attach request headers. */
   toResourceUrl?(path: string): string
+  /** Optional WebSocket URL resolver bound to the same runtime identity. */
+  getWebSocketUrl?(): string | undefined
 }
 
 export interface RuntimeCreateContext extends CapabilityContext {
@@ -267,6 +269,8 @@ export interface DataSourceRequest {
   signal?: AbortSignal
   limit?: number
   timeout?: number
+  /** True when invoked by runtime.connect() for long-lived streams; false for one-shot query/preview/poll. */
+  live?: boolean
 }
 
 export interface DataSourceResult<T = unknown> {
