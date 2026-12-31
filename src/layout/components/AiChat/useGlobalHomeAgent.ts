@@ -24,6 +24,7 @@ import {
   createProjectGeneralAgentRuntime,
 } from './projectGeneralAgentRuntime';
 import { loadGeneralAgentExtensions } from './generalAgentExtensionLoader';
+import { hasAgentConversationComponent, subscribeAgentConversationProviders } from './useAgentConversationComponent';
 import {
   PROJECT_GENERAL_AGENT_CLIENT_ID,
   PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
@@ -177,7 +178,13 @@ const useProjectGlobalAgent = (
   };
 
   const sync = async () => {
-    if (disposed || !menuStore.initialized || syncing) return;
+    if (disposed || !menuStore.initialized) return;
+    if (!hasAgentConversationComponent('access')) {
+      releasePreparedRouteAgent();
+      releaseManagedAgent();
+      return;
+    }
+    if (syncing) return;
     if (isHubRoute()) {
       releasePreparedRouteAgent();
       releaseManagedAgent();
@@ -200,7 +207,7 @@ const useProjectGlobalAgent = (
     syncing = true;
     try {
       await loadGeneralAgentExtensions({ loadAll: true });
-      if (disposed || isHubRoute()) return;
+      if (disposed || !menuStore.initialized || isHubRoute() || !hasAgentConversationComponent('access')) return;
       // 异步加载期间页面助手可能已经接管，查询前必须重新确认所有权，避免全局助手覆盖新 owner。
       if (prepareRouteAgent()) {
         releaseManagedAgent();
@@ -246,9 +253,11 @@ const useProjectGlobalAgent = (
     { flush: 'post' },
   );
 
+  const unsubscribeProviders = subscribeAgentConversationProviders(scheduleSync);
   window.addEventListener(HOME_AGENT_CAPABILITY_CHANGE_EVENT, scheduleSync);
   onBeforeUnmount(() => {
     disposed = true;
+    unsubscribeProviders();
     if (syncTimer) window.clearTimeout(syncTimer);
     releasePreparedRouteAgent();
     releaseManagedAgent();
@@ -378,7 +387,12 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
   };
 
   const sync = async () => {
-    if (disposed) return;
+    if (disposed || !menuStore.initialized) return;
+    if (!hasAgentConversationComponent('access')) {
+      releasePreparedRouteAgent();
+      aiStore.releaseAgentConversation(HOME_AGENT_CLIENT_ID);
+      return;
+    }
     if (isAiDialogueHubRoute(route)) {
       releasePreparedRouteAgent();
       aiStore.releaseAgentConversation(HOME_AGENT_CLIENT_ID);
@@ -394,7 +408,7 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     syncing = true;
     try {
       await loadHomeAgentCapabilityProviders({ loadAll: true });
-      if (disposed || isAiDialogueHubRoute(route)) return;
+      if (disposed || !menuStore.initialized || isAiDialogueHubRoute(route) || !hasAgentConversationComponent('access')) return;
       // 异步加载期间页面助手可能已经接管，查询前必须重新确认所有权，避免全局助手覆盖新 owner。
       if (prepareRouteAgent() || hasOtherAgentActivity()) return;
       const runtime = buildRuntime();
@@ -441,10 +455,12 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
     { flush: 'post' },
   );
 
+  const unsubscribeProviders = subscribeAgentConversationProviders(scheduleSync);
   window.addEventListener(HOME_AGENT_CAPABILITY_CHANGE_EVENT, handleCapabilityChange);
 
   onBeforeUnmount(() => {
     disposed = true;
+    unsubscribeProviders();
     if (syncTimer) {
       window.clearTimeout(syncTimer);
     }

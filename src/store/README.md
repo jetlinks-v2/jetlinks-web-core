@@ -44,4 +44,4 @@
 - `useUserStore().availableOrganizations` 是顶栏可选组织。云运营主入口、内置 `admin` 和已确认的平台管理员返回空列表并清除当前入口的组织选择；运行时子账号、项目管理员和项目负责人不因账号类型被排除。`useOrganizationScopeStore()` 按路径和应用隔离会话选择，云运营主入口不恢复、不写入选择，退出时 `reset()` 清除所有入口的选择；切换仅通过 `revision` 重挂载当前路由内容区，不重连 WebSocket 或刷新外壳常驻组件。
 - 新增或稳定调整 Store 时同步更新本索引，说明状态范围、action、副作用和持久化边界。
 
-`useAIStore.queryAgent` 复用同一 active client 的部署、合并同一有效 pending 查询，只刷新页面参数；`prepare/release` 或切换 owner 后的旧响应不会生效。部署结果不跨权限作用域持久缓存，失败后的后续调用仍可重试。
+`useAIStore.queryAgent` 复用同一 active client 的部署、合并同一有效 pending 查询，只刷新页面参数。`prepare/release` 或切换 owner 后的旧响应不会生效。部署查询收到 403 无权响应后，当前会话按 `clientId` 熔断，避免重复请求。二次校验挑战和非 403 临时失败仍可重试。`resetSessionStores()`、同文档切换业务应用、从业务应用切回项目并提交切换时，都会调用 `useAIStore().init()` 清空 AI 403 熔断记录、能力探测缓存和会话状态。跨文档进入业务应用时保留当前页的 AI 状态。

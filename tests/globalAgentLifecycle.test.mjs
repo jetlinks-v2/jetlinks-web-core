@@ -97,13 +97,13 @@ const deferred = () => {
   return { promise, resolve }
 }
 
-function storeHarness(t, queryAgentList = async () => ({ success: true, result: [{ agentId: 'agent', clientType: 'pagePoint' }] })) {
+function storeHarness(t, queryAgentList = async () => ({ success: true, result: [{ agentId: 'agent', clientType: 'pagePoint' }] }), existsAiAgentSupport = async () => true) {
   const flush = environment(t)
   let queries = 0
   const load = createLoader({
     pinia,
     '@jetlinks-web-core/api/comm': {
-      existsAiAgentSupport: async () => true,
+      existsAiAgentSupport,
       queryAgentList: (...args) => { queries += 1; return queryAgentList(...args) },
     },
   })
@@ -317,8 +317,103 @@ test('failed deployment requests can be retried without a permanent negative cac
   assert.equal(h.store.activeClientId, 'global')
 })
 
-function globalHarness(t, { project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {} } = {}) {
+for (const error of [{ response: { status: 403 } }, { status: 403 }]) {
+  test(`deployment 403 blocks only this client until session reset (${error.response ? 'response' : 'direct'})`, async t => {
+    const support = t.mock.fn(async () => true)
+    let denied = true
+    const h = storeHarness(t, async (_, clientId) => {
+      if (denied && clientId === 'iotHome') throw error
+      return { success: true, result: [{ agentId: 'agent' }] }
+    }, support)
+    await h.store.queryAgent('iotHome')
+    assert.equal(h.store.pendingClientId, '')
+    await h.store.queryAgent('page')
+    assert.equal(h.store.activeClientId, 'page')
+    await h.store.queryAgent('iotHome')
+    assert.equal(h.queries(), 2)
+    assert.equal(h.store.activeClientId, '')
+    assert.equal(h.store.showAiButton, false)
+    assert.equal(support.mock.callCount(), 1)
+
+    h.store.init()
+    assert.equal(h.store.aiAgentSupported, undefined)
+    assert.equal(h.store.activeClientId, '')
+    assert.deepEqual(h.store.agentList, [])
+    denied = false
+    await h.store.queryAgent('iotHome')
+    assert.equal(h.queries(), 3)
+    assert.equal(support.mock.callCount(), 2)
+    assert.equal(h.store.activeClientId, 'iotHome')
+  })
+}
+
+test('cached 403 clears a prepared client without another request', async t => {
+  const support = t.mock.fn(async () => true)
+  const h = storeHarness(t, async () => { throw { response: { status: 403 } } }, support)
+  await h.store.queryAgent('page')
+  h.store.prepareAgentConversation('page')
+  assert.equal(h.store.pendingClientId, 'page')
+  await h.store.queryAgent('page')
+  assert.equal(h.store.pendingClientId, '')
+  assert.equal(h.store.activeClientId, '')
+  assert.equal(h.store.showAiButton, false)
+  assert.equal(support.mock.callCount(), 1)
+  assert.equal(h.queries(), 1)
+})
+
+test('verification challenges and server failures allow another deployment query', async t => {
+  const errors = [
+    { response: { status: 403, data: { code: 'verify.required' } } },
+    { status: 403, data: { message: 'error.verify.requred' } },
+    { response: { status: 503 } },
+  ]
+  const h = storeHarness(t, async () => {
+    if (errors.length) throw errors.shift()
+    return { success: true, result: [{ agentId: 'agent' }] }
+  })
+  for (let i = 0; i < 4; i++) await h.store.queryAgent('iotHome')
+  assert.equal(h.queries(), 4)
+  assert.equal(h.store.activeClientId, 'iotHome')
+})
+
+test('old session support and 403 responses cannot overwrite the next session', async t => {
+  const support = deferred()
+  const deployment = deferred()
+  const probe = t.mock.fn(async () => true)
+  probe.mock.mockImplementationOnce(() => support.promise)
+  const h = storeHarness(t, async () => {
+    if (h.queries() === 1) {
+      await deployment.promise
+      throw { status: 403 }
+    }
+    return { success: true, result: [{ agentId: 'agent' }] }
+  }, probe)
+  const probing = h.store.queryAgent('iotHome')
+  h.store.init()
+  const querying = h.store.queryAgent('iotHome')
+  await h.flush()
+  support.resolve(false)
+  await probing
+  assert.equal(h.store.aiAgentSupported, true)
+  assert.equal(h.queries(), 1)
+  h.store.init()
+  deployment.resolve()
+  await querying
+  await h.store.queryAgent('iotHome')
+  assert.equal(h.store.activeClientId, 'iotHome')
+})
+
+function globalHarness(t, { project = true, loading = Promise.resolve(), queryAgentList, runtimeParameters = {}, hasConversationProvider = true } = {}) {
   const h = storeHarness(t, queryAgentList)
+  const listeners = new Set()
+  const modules = new Map()
+  const setConversationProvider = installed => {
+    if (installed) modules.set('ui', { agentConversationProviders: { chat: { components: { access: {} } } } })
+    else modules.delete('ui')
+    listeners.forEach(listener => listener())
+  }
+  setConversationProvider(hasConversationProvider)
+  const loadCapabilities = t.mock.fn(() => loading)
   const route = vue.reactive({ path: '/a', fullPath: '/a', name: 'a', meta: {} })
   const menu = vue.reactive({ initialized: true, siderMenus: [{ name: 'a' }] })
   let creations = 0
@@ -342,6 +437,14 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
     'vue-router': { useRouter: () => ({}) },
     '@jetlinks-web-core/store/ai': { useAIStore: () => h.store },
     '@jetlinks-web-core/store/menu': { useMenuStore: () => menu },
+    '@jetlinks-web-core/store/application': {},
+    '@jetlinks-web-core/utils/module-registry': { moduleRegistry: {
+      getAllModules: () => modules,
+      onChange(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } },
     '@jetlinks-web-core/utils/project-runtime': {
       getProjectRuntimeConfig: () => ({ projectCode: project ? 'project' : '' }),
       getProjectIdFromLocation: () => '', isProjectRuntime: () => project,
@@ -356,8 +459,8 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
       createProjectBubbleParameters: runtime => runtime.parameters,
     },
     './generalAgentRuntime': { PROJECT_GENERAL_AGENT_CLIENT_ID: 'projectAiSearchHub', PROJECT_GENERAL_AGENT_SUBJECT_TYPE: 'project' },
-    './generalAgentExtensionLoader': { loadGeneralAgentExtensions: () => loading },
-    './routeCapabilityLoader': { loadHomeAgentCapabilityProviders: () => loading },
+    './generalAgentExtensionLoader': { loadGeneralAgentExtensions: loadCapabilities },
+    './routeCapabilityLoader': { loadHomeAgentCapabilityProviders: loadCapabilities },
     './homeAgentConversationContext': {},
   })
   const app = renderer().createApp({ setup() {
@@ -368,10 +471,67 @@ function globalHarness(t, { project = true, loading = Promise.resolve(), queryAg
   let mounted = true
   const unmount = () => { if (mounted) { app.unmount(); mounted = false } }
   h.flush.onCleanup(unmount)
-  return { ...h, route, menu, unmount, counts: () => ({ creations, disposals, refreshes }) }
+  return {
+    ...h, route, menu, unmount, setConversationProvider,
+    counts: () => ({ creations, disposals, refreshes, loads: loadCapabilities.mock.callCount(), listeners: listeners.size }),
+  }
 }
 
+test('iotHome waits for menu initialization before loading capabilities or querying', async t => {
+  const h = globalHarness(t, { project: false })
+  h.menu.initialized = false
+  await h.flush()
+  assert.equal(h.counts().loads, 0)
+  assert.equal(h.queries(), 0)
+  h.menu.initialized = true
+  await h.flush()
+  assert.equal(h.store.activeClientId, 'iotHome')
+  assert.equal(h.queries(), 1)
+})
+
 for (const project of [true, false]) {
+  test(`${project ? 'project' : 'home'} waits for a provider and releases its client when removed`, async t => {
+    const h = globalHarness(t, { project, hasConversationProvider: false })
+    await h.flush()
+    assert.equal(h.counts().loads, 0)
+    assert.equal(h.queries(), 0)
+    assert.equal(h.store.aiAgentSupported, undefined)
+    h.setConversationProvider(true)
+    await h.flush()
+    assert.equal(h.queries(), 1)
+    assert.equal(h.store.activeClientId, project ? 'projectAiSearchHub' : 'iotHome')
+    h.setConversationProvider(false)
+    await h.flush()
+    assert.equal(h.store.activeClientId, '')
+    assert.equal(h.counts().loads, 1)
+    h.unmount()
+    assert.equal(h.counts().listeners, 0)
+  })
+
+  test(`${project ? 'project' : 'home'} releases a prepared route assistant when the provider disappears`, async t => {
+    const h = globalHarness(t, { project })
+    h.route.meta = { pageAgentClientId: 'page' }
+    await h.flush()
+    assert.equal(h.store.pendingClientId, 'page')
+    h.setConversationProvider(false)
+    await h.flush()
+    assert.equal(h.store.pendingClientId, '')
+    h.setConversationProvider(true)
+    await h.flush()
+    assert.equal(h.store.pendingClientId, 'page')
+    assert.equal(h.queries(), 0)
+  })
+
+  test(`${project ? 'project' : 'home'} provider removal during capability loading prevents deployment`, async t => {
+    const loading = deferred()
+    const h = globalHarness(t, { project, loading: loading.promise })
+    await h.flush()
+    h.setConversationProvider(false)
+    loading.resolve()
+    await h.flush()
+    assert.equal(h.queries(), 0)
+  })
+
   test(`${project ? 'project' : 'home'} owner reuses one runtime and deployment across routes and menu replacements`, async t => {
     const h = globalHarness(t, { project })
     await h.flush()
