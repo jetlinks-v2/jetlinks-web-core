@@ -6,8 +6,14 @@ import type { ObjectPresentation } from './object-presentation'
 import type { DataCapabilityProviderManifest } from '../data-capability/types'
 
 export type ModuleResourceRecord<T = unknown> = Record<string, T>
-export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectPages' | 'objectRelationMaintainers' | 'fieldRenderers' | 'entityFormExtensions'
+export type KnownModuleResourceType = 'apis' | 'components' | 'hooks' | 'stores' | 'utils' | 'routes' | 'dataCapabilityProviders' | 'agentConversationProviders' | 'assetDimensionFilters' | 'assetRelationBindings' | 'objectPresentations' | 'objectPages' | 'objectRelationMaintainers' | 'fieldRenderers' | 'entityFormExtensions' | 'thirdPartyLinkPoints'
 export type ModuleResourceType = KnownModuleResourceType | (string & {})
+
+export interface ThirdPartyPointRegistration {
+  code: string
+  key: string
+  name: () => string
+}
 
 /** The registry's portable contract does not pull application pages into field/form consumers. */
 export interface ModuleResource {
@@ -20,6 +26,7 @@ export interface ModuleResource {
   routes?: ModuleResourceRecord
   fieldRenderers?: ModuleResourceRecord<FieldRendererDefinition>
   entityFormExtensions?: ModuleResourceRecord<EntityFormExtension>
+  thirdPartyLinkPoints?: ModuleResourceRecord<ThirdPartyPointRegistration>
   objectPages?: ModuleResourceRecord<ObjectPageDefinition>
   objectPresentations?: ModuleResourceRecord<ObjectPresentation>
   dataCapabilityProviders?: DataCapabilityProviderManifest
