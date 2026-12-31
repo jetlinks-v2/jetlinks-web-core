@@ -1,10 +1,10 @@
-import { concatMap, defer } from 'rxjs'
+import { concat, concatMap, defer, of, throwError } from 'rxjs'
 import type { CapabilityContext, DataCapabilityProvider, DataSourceDefinition, DataSourceRequest, RuntimeContext, OperationDefinition, PreparedOperation } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
-import { getByPath } from '../data-capability/utils'
+import { createCapabilityError, getByPath } from '../data-capability/utils'
 import { objectCapabilitiesApi } from './api'
 import { objectDataAccess } from './dataAccess'
-import { objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
+import { isDeviceFunctionReply, objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
 import type { ObjectBindingCondition, ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
 import type { AggregationQueryParam } from '../types/aggregation'
 import { createUuid } from '../utils/uuid'
@@ -113,9 +113,10 @@ function source(member: ObjectMember): DataSourceDefinition {
 
 function operation(member: ObjectMember): OperationDefinition {
   const id = objectCapabilityId(member.ref)
+  const { inputs, output } = member.metadata as ObjectFunctionMetadata
   return {
     id, kind: 'operation', version: 1, name: member.name, description: member.description,
-    owner, action: 'invoke', inputSchema: objectFieldsSchema((member.metadata as ObjectFunctionMetadata).inputs, 'input'),
+    owner, action: 'invoke', inputSchema: objectFieldsSchema(inputs, 'input'),
     outputSchema: { type: 'array', items: member.schema }, policy: actionPolicy,
     facets: { objectMember: member.ref },
     create: config => ({
@@ -145,8 +146,15 @@ function operation(member: ObjectMember): OperationDefinition {
           return expectedBinding ? api.commandIfCurrent(target, providerId, id, input, expectedBinding, context.signal)
             : api.command(target, providerId, id, input, false, context.signal)
         }).pipe(
-          // 单次命令以成功响应为完成依据。异常和取消不会产生完成事件。
-          concatMap(result => [{ type: 'result' as const, result }, { type: 'completed' as const }])
+          concatMap(result => {
+            const receipt = { type: 'result' as const, result }
+            // 先保留原始回执。明确失败时终止操作，业务输出 false 仍是正常结果。
+            if (isDeviceFunctionReply(output) && Array.isArray(result) && result.some(reply => getByPath(reply, ['success']) === false)) {
+              return concat(of(receipt), throwError(() =>
+                createCapabilityError('operation.device_rejected', 'Device reported failure', { capabilityId: id, retryable: false })))
+            }
+            return [receipt, { type: 'completed' as const }]
+          })
         )
       },
     }),

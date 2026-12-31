@@ -76,7 +76,7 @@
 
 `ObjectOperationDialog` 为概览和数据分区提供同一弹层，接收 `entry/object/runtime` 并转发 `close/operation`。页面通过 ObjectContentGroup/ObjectReadingView 的 `openOperation(entry)` 持有当前操作，卡片随断点重排时不会卸载草稿；独立分区未提供宿主时使用本地弹层。复杂结构使用较宽内容区域，切换对象或操作成员时关闭旧确认；特殊参数沿字段渲染器扩展，结果沿成员组件扩展，不替换公共执行面板。独立使用 ObjectOperationPanel 的宿主同样应接入 close。
 
-`ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；completed 只表示原操作流结束。关闭释放 UI 观察，不承诺撤销已下发动作。
+`ObjectOperationPanel/useObjectOperation` 沿原 prepare/confirm/execute：无本地参数时只自动准备，不自动执行；返回调整保留输入并重新准备。配置中的固定/动态绑定保留，用户填写的同形对象按字面数据传递。实际目标及已解析输入保留到回执展示，再次操作重新求值，不把旧结果变成绑定。回执复用 ObjectMemberValue 的原模型、流输出及脱敏；仅在动作返回类型完整声明设备功能回执时，任一回执明确返回 `success=false` 会保留原始结果并终止为失败。正常业务输出 `output=false` 及普通对象的同名字段按原值展示。`completed` 只表示操作流正常结束，不证明物理状态已改变。关闭释放 UI 观察，不承诺撤销已下发动作。
 
 操作宿主仅在明确确认提交后保存未配置绑定的普通 JSON 参数，按用户、项目/部署、对象和动作隔离。配置或输入模型变化使旧偏好失效；密码及包含密码的结构、只读字段和未声明值不保存。恢复只形成可见草稿，保留原核对流程；支持清除，缺少身份或存储失败不影响原操作。每个作用域至多 32 项、单项 32KiB，无全局内存缓存；查询宿主不自动获得操作记忆。
 

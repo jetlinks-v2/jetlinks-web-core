@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { lastValueFrom, toArray } from 'rxjs'
+import { lastValueFrom, tap, toArray } from 'rxjs'
 import { DefaultDataCapabilityRegistry } from '../../src/data-capability/internal/provider-registry'
 import { CapabilitySchemaValidator } from '../../src/data-capability/validation'
 import { createObjectCapabilityProvider } from '../../src/object-capability/provider'
@@ -29,6 +29,7 @@ assert.equal(objectDashboardHeight({ canvas: { gridLayout: { rowHeight: 20, marg
 
 const reads: Array<{ caller: string; url: string; data?: unknown; config?: any }> = []
 let writes = 0, target = 'A', multiple = false
+let commandResult: unknown[] = [true]
 let current = { bindingId: 'first', bindingRevision: 4 }
 function request(caller: string, result = models): DataCapabilityRequest {
   return {
@@ -43,7 +44,7 @@ function request(caller: string, result = models): DataCapabilityRequest {
           return { status: 409, code: 'error.ontology.binding_conflict' }
         }
       }
-      writes++; return { status: 200, result: [true] }
+      writes++; return { status: 200, result: commandResult }
     },
   } as DataCapabilityRequest
 }
@@ -102,8 +103,14 @@ assert.equal(writes, 1, 'multi-target actions are never dispatched implicitly')
 multiple = false
 target = 'A'
 const providerId = 'business-type:actuator'
+const fields = Object.entries({
+  success: 'boolean', code: 'string', message: 'string', functionId: 'string',
+  deviceId: 'string', messageId: 'string', timestamp: 'long',
+}).map(([id, type]) => ({ id, valueType: { type } }))
 models.push({ providerId, name: 'Actuator', identity: false, metadata: {
-  functions: [models[0].metadata.functions![0], { id: 'reset', name: 'Reset', expands: { functionKind: 'action' } }],
+  functions: [models[0].metadata.functions![0], { id: 'reset', name: 'Reset', expands: { functionKind: 'action' } },
+    { id: 'run', expands: { functionKind: 'action' }, output: { type: 'object', properties: fields } },
+    { id: 'ordinary', expands: { functionKind: 'action' }, output: { type: 'object', properties: fields.slice(0, 3) } }],
 } })
 const mapped = (expectedBinding: unknown, command = 'reset') => {
   const member = objectMembers('sample', models).find(item => item.ref.providerId === providerId && item.ref.id === command)!
@@ -145,5 +152,26 @@ const completed = await lastValueFrom(first.executeOperation(accepted).events$.p
 assert.deepEqual(completed.find(event => event.type === 'result')?.result, [true])
 assert.equal(writes, 2, 'a fresh confirmation for the new binding executes exactly once')
 assert.equal(commands().length, 4)
+const rejected = { deviceId: 'D1', functionId: 'run', success: false, code: 'busy' }
+const returned = { deviceId: 'D1', functionId: 'run', success: true, output: false }
+for (const [command, replies, fail] of [
+  ['run', [rejected], true], ['run', [returned, rejected], true],
+  ['run', [returned], false], ['ordinary', [rejected], false],
+] as const) {
+  commandResult = [...replies]
+  const before: number = writes
+  const request = await first.prepareOperation(mapped({ ...subject, ...current }, command))
+  const execution = first.executeOperation(first.confirmOperation(request.id, { method: 'ui' }))
+  const received: unknown[] = []
+  const done = lastValueFrom(execution.events$.pipe(tap(event => received.push(event))))
+  if (fail) {
+    await assert.rejects(done, error => {
+      assert.deepEqual(objectAccessFailure(error), { kind: 'rejected', retryable: false })
+      return true
+    })
+  } else await done
+  assert.deepEqual(received, [{ type: 'result', result: replies }, ...(fail ? [] : [{ type: 'completed' }])])
+  assert.equal(writes, before + 1)
+}
 await first.dispose(); await second.dispose()
 console.log('objectCapabilities: source identity, original value types, caller isolation, saved bindings and confirmed target snapshots passed')

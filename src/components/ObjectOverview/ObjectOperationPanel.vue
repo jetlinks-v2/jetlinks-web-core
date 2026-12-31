@@ -84,7 +84,7 @@ onMounted(() => { if (!editableFields.value.length && !disabled.value) void prep
       <p v-if="prepared && !busy" class="object-operation__review">{{ t('operationReview') }}</p>
       <slot v-if="outcome" name="outcome" v-bind="{ completed, failed, failureKind, warning }" />
       <template v-else-if="!slots.outcome">
-        <a-alert v-if="failed" :message="failure || t('actionFailed')" type="error" show-icon />
+        <a-alert v-if="failed" :message="failureKind === 'rejected' ? t('deviceRejected') : failure || t('actionFailed')" type="error" show-icon />
         <a-alert v-if="warning" :message="warningMessage || t('actionWarning')" type="warning" show-icon />
         <p v-else-if="completed" class="object-operation__feedback" role="status">{{ t('operationEnded') }}</p>
         <div v-if="result !== undefined" class="object-operation__result"><h4>{{ t('operationResult') }}</h4><ObjectMemberValue :value="result" :member="member" :object="object" default-expanded /></div>

@@ -57,6 +57,25 @@ test('denial, timeout and binding conflict close the prepared request and never 
   }
 })
 
+test('a device rejection retains the raw receipt and closes the confirmed operation', async t => {
+  const stream = new Subject()
+  const h = operation(t, {
+    async prepareOperation(request) { return { id: 'request', request } },
+    confirmOperation() { return {} },
+    executeOperation() { return { events$: stream } },
+  })
+  await h.state.prepare()
+  assert.equal(h.state.execute(), true)
+  const result = [{ success: false, code: 'busy' }]
+  stream.next({ type: 'result', result })
+  stream.error({ code: 'operation.device_rejected' })
+  assert.equal(h.state.result.value, result)
+  assert.equal(h.state.failureKind.value, 'rejected')
+  assert.equal(h.state.completed.value, false)
+  assert.equal(h.state.busy.value, false)
+  assert.equal(h.state.execute(), false)
+})
+
 test('review snapshots inputs and actual targets, preserves bindings and re-prepares after adjusting', async t => {
   let calls = 0, dispatches = 0
   const requests = []

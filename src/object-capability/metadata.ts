@@ -39,6 +39,17 @@ export function mappingMemberKind(kind: string) {
   }
 }
 
+// 对齐 DeviceFunctionMetadata.isReply，业务 output 可选，普通对象中的 success 没有回执语义。
+const deviceReplyFields = {
+  messageId: 'string', deviceId: 'string', functionId: 'string', timestamp: 'long',
+  success: 'boolean', code: 'string', message: 'string',
+}
+
+export function isDeviceFunctionReply(output?: ObjectValueType) {
+  return output?.type === 'object' && Object.entries(deviceReplyFields).every(([id, type]) =>
+    output.properties?.some(field => field.id === id && field.valueType.type === type))
+}
+
 export function fieldRequirement(field: ObjectPropertyMetadata) {
   const property = field.expands?.required
   const type = field.valueType.expands?.required
