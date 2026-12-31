@@ -87,7 +87,8 @@ export const getProjectRuntimeConfig = (): ProjectRuntimeConfig => {
     projectCode = configuredCode
   } else if (!getApplicationIdFromLocation() && scope !== 'tenant' && !window.location.pathname.includes(edgeDefaultUrl)) {
     // 边缘代理与项目共用构建；首次打开代理页时 terminal 可能尚未写入。
-    projectCode = getProjectCodeFromPathnameLocation() || configuredCode
+    // 模块路径已明确会话归属，无项目入口不能再补入构建配置中的项目编码。
+    projectCode = getProjectCodeFromPathnameLocation() || (moduleAppId ? '' : configuredCode)
   }
 
   return {
@@ -185,9 +186,8 @@ export const createModuleAppRuntimeHref = (
 
   const runtimeConfig = getProjectRuntimeConfig()
   const normalizedPath = normalizeProjectRuntimePath(path)
-  const resolvedProjectCode = isPrivateDeployment()
-    ? (projectCode || runtimeConfig.projectCode || 'default')
-    : (projectCode || getProjectCodeFromLocation() || getProjectIdFromLocation() || 'default')
+  const resolvedProjectCode = projectCode || runtimeConfig.projectCode
+    || (isPrivateDeployment() ? '' : getProjectIdFromLocation())
   const basePath = isPrivateDeployment() ? runtimeConfig.basePath : '/'
 
   return createModuleAppPathRuntimeHref(resolvedProjectCode, normalizedAppId, normalizedPath, basePath)

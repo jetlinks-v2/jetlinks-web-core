@@ -165,7 +165,7 @@ export function useLoginSuccess(hookOptions?: LoginSuccessHookOptions) {
     }
     // 跨项目登录不覆盖来源项目或云平台主账号凭证。
     if (!switchProject) {
-      const writesRootToken = !isProjectStorageEnabled() || (!currentProjectCode && entry.type !== 'application')
+      const writesRootToken = !isProjectStorageEnabled() || (!currentProjectCode && !isLegacyBusinessAppEntry)
       if (writesRootToken) markNonScanRootToken(token)
       setToken(token)
     }

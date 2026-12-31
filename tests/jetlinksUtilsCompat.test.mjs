@@ -38,7 +38,11 @@ const fixture = async (t, environment) => {
 
 test('SaaS application, project and cloud tokens are isolated', async t => {
   const { utils, values, location } = await fixture(t, 'saas')
-  assert.deepEqual(utils.parseRuntimePathEntry('/app/a%20b/extra'), { type: 'app', id: 'a b', storageKey: 'a b' })
+  assert.deepEqual(utils.parseRuntimePathEntry('/app/a%20b/'), { type: 'app', id: 'a b', storageKey: 'a b' })
+  assert.deepEqual(utils.parseRuntimePathEntry('/app/a%20b/extra'), { type: 'module-app', projectCode: 'a b', appId: 'extra', storageKey: 'a b' })
+  assert.deepEqual(utils.parseRuntimePathEntry('/app/default/fire-control/index.html'), { type: 'module-app', projectCode: '', appId: 'fire-control', storageKey: '' })
+  assert.deepEqual(utils.parseRuntimePathEntry('/app/default/'), { type: 'app', id: 'default', storageKey: 'default' })
+  assert.deepEqual(utils.parseRuntimePathEntry('/default/'), { type: 'project', code: 'default', storageKey: 'default' })
   assert.deepEqual(utils.parseRuntimePathEntry('/p_test/extra'), { type: 'project', code: 'p_test', storageKey: 'p_test' })
   for (const path of ['/', '/index.html', '/app', '/app/', '/api/', '/edge/', '/assets/', '/app/%ZZ']) {
     assert.deepEqual(utils.parseRuntimePathEntry(path), { type: 'root' })
