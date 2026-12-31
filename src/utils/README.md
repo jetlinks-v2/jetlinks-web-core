@@ -88,6 +88,7 @@
 | `documentHelpContent.ts`：`resolveDocumentHelpContent/hasDocumentHelpContent` | 是 | 无副作用地按界面语言解析帮助正文，缺译回退 `content`；配置状态检查默认正文及所有翻译，避免误删仅有翻译的配置 |
 | `documentHelpMarkdown.ts`：`sanitizeHelpMarkdown` | 否 | 帮助 Markdown 的 HTML 清洗与新窗口链接隔离，使用深层路径导入 |
 | `module-registry.ts` | 否 | 模块资源注册中心；跨模块调用优先通过公开注册能力 |
+| `thirdPartyLinkPoints.ts` | 否 | 通过模块的 `thirdPartyLinkPoints` 声明第三方跳转点，`getThirdPartyLinkPoints()` 按 `code` 和 `key` 汇总已注册模块。应用配置、查询与跳转按钮由认证模块提供。 |
 | `components-registry.ts` | 否 | 页面组件/动作注册表 |
 | `concurrency-control.ts`：`ConcurrencyControl` | 是 | 受控并发任务 |
 | `upload-file-chunk/` | 是 | 分片大小、文件哈希和分片上传 |
