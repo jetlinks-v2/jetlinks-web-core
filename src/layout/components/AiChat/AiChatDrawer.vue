@@ -165,6 +165,7 @@ import { useAiChatComposerIntent } from './useAiChatComposerIntent';
 import {
   buildAiAgentHandoffKey,
   clearAiAgentHandoff,
+  AI_AGENT_HANDOFF_CHANGED,
   readAiAgentHandoff,
   resolveAiAgentConversationHandoffKey,
   resolveAiAgentHandoffTarget,
@@ -467,6 +468,14 @@ const syncHandoffRecord = () => {
     activeHandoffRecord.value = record;
   }
 };
+const syncDraftHandoff = () => {
+  // A new one-shot suggestion may arrive after an earlier handoff was consumed.
+  // Read the subject pointer without changing the mounted conversation identity.
+  const record = readAiAgentHandoff({ ...handoffTarget.value, handoffKey: undefined });
+  if (record?.preserveDraft) {
+    activeHandoffRecord.value = record;
+  }
+};
 const truncateHandoffPrompt = (value: string) => {
   const text = normalizeDisplayText(value);
   return text.length > 36 ? `${text.slice(0, 36)}...` : text;
@@ -477,7 +486,7 @@ const visibleHandoffRecord = computed(() => {
 });
 const conversationHandoffContext = computed(() => {
   const record = activeHandoffRecord.value;
-  if (!record) return undefined;
+  if (!record || record.preserveDraft) return undefined;
   const target = { ...(record.target || {}) };
   delete target.handoffKey;
   return {
@@ -552,6 +561,7 @@ const prefillHandoffPrompt = () => {
     return;
   }
   void nextTick(() => {
+    if (!generalOpen.value || conversationHandoffPrompt.value?.id !== handoffPrompt.id) return;
     if (!conversationRef.value?.prefillInput || appliedHandoffPromptId.value === handoffPrompt.id) {
       if (!handoffPrefillTimer && handoffPrefillRetryCount < MAX_HANDOFF_PREFILL_RETRY) {
         handoffPrefillRetryCount += 1;
@@ -568,6 +578,9 @@ const prefillHandoffPrompt = () => {
     }
     handoffPrefillRetryCount = 0;
     appliedHandoffPromptId.value = handoffPrompt.id;
+    if (visibleHandoffRecord.value?.preserveDraft && conversationRef.value.getConversationState?.()?.hasDraftInput !== false) {
+      return;
+    }
     conversationRef.value.prefillInput(handoffPrompt.value);
     // Session initialization can reset the composer after the child exposes its API.
     // Re-apply only while the draft is still empty, so user edits are never overwritten.
@@ -701,7 +714,7 @@ const handleConversationMessage = (message: any) => {
   consumedHandoffId.value = record.id;
   appliedHandoffPromptId.value = '';
   clearHandoffPrefillCheckTimers();
-  clearAiAgentHandoff(handoffTarget.value);
+  clearAiAgentHandoff({ ...handoffTarget.value, handoffKey: record.target.handoffKey });
 };
 
 watch(
@@ -745,7 +758,7 @@ watch(
 );
 
 watch(
-  () => handoffTargetKey.value,
+  () => [handoffTargetKey.value, handoffTarget.value.scopeKey],
   () => {
     activeHandoffRecord.value = undefined;
     consumedHandoffId.value = '';
@@ -761,6 +774,7 @@ defineExpose({
 
 onMounted(() => {
   void initPanelPosition();
+  window.addEventListener(AI_AGENT_HANDOFF_CHANGED, syncDraftHandoff);
   window.addEventListener('resize', handleWindowResize);
   window.addEventListener('keydown', handleKeydown);
 });
@@ -773,6 +787,7 @@ onBeforeUnmount(() => {
   clearHandoffPrefillCheckTimers();
   handoffPrefillRetryCount = 0;
   cleanupFloatingPanel();
+  window.removeEventListener(AI_AGENT_HANDOFF_CHANGED, syncDraftHandoff);
   window.removeEventListener('resize', handleWindowResize);
   window.removeEventListener('keydown', handleKeydown);
 });
