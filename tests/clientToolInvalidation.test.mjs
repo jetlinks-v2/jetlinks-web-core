@@ -11,6 +11,7 @@ const src = fileURLToPath(new URL('../src/', import.meta.url));
 const conversation = fileURLToPath(new URL('../../modules/jetlinks-ai-agent-ui/components/AgentConversation/', import.meta.url));
 const require = createRequire(import.meta.url);
 let locale = '';
+let projectCode = 'project';
 globalThis.window ??= new EventTarget();
 globalThis.CustomEvent ??= class extends Event {};
 const router = { currentRoute: vue.ref({ name: 'test', path: '/test', fullPath: '/test' }) };
@@ -33,7 +34,9 @@ const load = filename => {
     if (id === '@jetlinks-web-core/router') return { __esModule: true, default: router };
     if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => ({ siderMenus: [] }) };
     if (id === '@jetlinks-web-core/utils/project-storage') return { getProjectStorage: () => ({ name: 'Project' }) };
-    if (id === '@jetlinks-web-core/utils/project-runtime') return { normalizeProjectRuntimePath: value => value };
+    if (id === '@jetlinks-web-core/utils/project-runtime') return {
+      normalizeProjectRuntimePath: value => value, getProjectCodeFromLocation: () => projectCode, getProjectIdFromLocation: () => '',
+    };
     if (id === './useProjectGeneralAgentDeployment') return { createProjectGeneralAgentSessionClientId: id => `projectAiSearchHub:${id}` };
     if (id === './homeAgentCapabilities') return {
       ...load(resolve(src, 'layout/components/AiChat/homeAgentRuntime.ts')),
@@ -68,6 +71,66 @@ const createRuntimeForKind = (kind, getMenus = () => []) => {
       : createProjectGeneralAgentRuntime({ projectId: 'project', projectName: 'Project', route: router.currentRoute.value,
         router, menus: getMenus });
 };
+
+test('a provider can recheck its original menu before and after an async boundary without a refresh', t => {
+  const menu = { code: 'view', routeName: 'report', path: '/report', title: 'Report' };
+  let menus = [menu];
+  const runtime = createRuntimeForKind('project', () => menus);
+  t.after(runtime.dispose);
+  const context = runtime.getContext();
+  menus = [{ ...menu, title: 'Renamed' }];
+  assert.equal(context.findCurrentMenu('view').title, 'Renamed');
+  for (menus of [[], [{ ...menu, path: '/other' }], [{ ...menu, routeName: 'other' }]]) {
+    assert.equal(context.findCurrentMenu('view'), undefined);
+    assert.equal(context.findMenu('view').title, 'Report');
+  }
+  menus = [{ ...menu, code: 'new' }];
+  assert.equal(context.findCurrentMenu('new'), undefined);
+  assert.equal(context.findCurrentMenu('/report'), undefined);
+});
+
+test('project navigation uses the approved menu once and checks the actual route and project', async t => {
+  const { createRouter, createMemoryHistory } = require('vue-router');
+  const routes = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/other', component: {} }, { path: '/product', component: {} },
+  ] });
+  await routes.push('/');
+  routes.onError(() => {});
+  const target = { code: 'device/Product', title: 'Product', url: '/product' };
+  let menus = [{ name: target.code, routeName: 'other', code: 'other', path: '/other' }, target];
+  const runtime = createProjectGeneralAgentRuntime({
+    projectId: 'project', projectName: 'Project', route: routes.currentRoute.value, router: routes, menus: () => menus,
+  });
+  t.after(() => { runtime.dispose(); projectCode = 'project'; });
+  const push = t.mock.method(routes, 'push');
+  const open = (args = {}, confirm = () => true) => runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu', arguments: { menuCode: target.code, ...args },
+    requestConfirmation: () => ({ approved: confirm() }),
+  });
+  await open({}, () => false);
+  assert.equal((await open({ query: { projectId: 'other' } })).ok, false);
+  assert.equal((await open({}, () => { projectCode = 'other'; return true; })).ok, false);
+  projectCode = 'project';
+  const initial = menus;
+  assert.equal((await open({}, () => { menus = []; return true; })).ok, false);
+  menus = initial;
+  assert.equal(push.mock.callCount(), 0);
+  for (const guard of [() => false, () => '/other', () => { throw new Error('blocked'); }]) {
+    const stop = routes.beforeEach(to => to.path === target.url ? guard() : true);
+    const result = await open();
+    stop();
+    assert.equal(result.ok, false);
+    assert.notEqual(result.requestSatisfied, true);
+    assert.equal(result.menu, undefined);
+  }
+  assert.equal(push.mock.callCount(), 3);
+  for (const menuCode of [target.code, '#/product/']) {
+    const result = await open({ menuCode, query: { tab: 'info' } });
+    assert.equal(result.requestSatisfied, true);
+    assert.equal(routes.currentRoute.value.fullPath, '/product?tab=info');
+  }
+  assert.equal(push.mock.callCount(), 5);
+});
 
 test('provider unregister and replacement immediately revoke pending approvals in every runtime', async t => {
   for (const kind of runtimeKinds) {

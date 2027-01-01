@@ -14,6 +14,7 @@ const device = resolve(root, 'modules/device-manager-ui')
 const rule = resolve(root, 'modules/rule-engine-manager-ui')
 const require = createRequire(import.meta.url)
 globalThis.window ??= new EventTarget()
+window.location ??= { pathname: '/test-project/' }
 globalThis.CustomEvent ??= class extends Event {}
 const storage = new Map()
 globalThis.localStorage ??= {

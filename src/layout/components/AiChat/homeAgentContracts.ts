@@ -107,6 +107,8 @@ export interface HomeAgentNavigationOptions {
 /** Supplies the visible menu and navigation boundary for a general-agent host. */
 export interface HomeAgentContextAdapter {
   getMenus?: () => Record<string, any>[]
+  /** 已确认的菜单按已核实身份导航，等待实际落点。 */
+  openApprovedMenu?: (menu: HomeAgentMenuEntry, options: HomeAgentNavigationOptions) => Promise<boolean>
   navigateToMenu?: (value: string, options?: HomeAgentNavigationOptions) => boolean
   navigateToRoute?: (routeName: string, options?: HomeAgentNavigationOptions) => boolean
 }
@@ -123,6 +125,8 @@ export interface HomeAgentCapabilityContext {
   menus: HomeAgentMenuEntry[]
   capabilities: HomeAgentCapability[]
   findMenu: (value: string) => HomeAgentMenuEntry | undefined
+  /** 仅返回此上下文中仍然可见、身份未变的菜单。 */
+  findCurrentMenu?: (value: string) => HomeAgentMenuEntry | undefined
   navigateToMenu: (
     value: string,
     options?: { query?: Record<string, any>; params?: Record<string, any> },
