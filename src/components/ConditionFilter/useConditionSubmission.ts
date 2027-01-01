@@ -8,8 +8,7 @@ import type {
 import { cloneTerms, isSameTerms } from './utils'
 
 interface Submission {
-  fieldSchemasLoading: Readonly<Ref<boolean>>
-  fieldSchemasError: Readonly<Ref<unknown>>
+  fieldsBlocked: Readonly<Ref<boolean>>
   termsModel: Ref<ConditionFilterTerm[]>
   hasTermValue: (term: ConditionFilterTerm) => boolean
   payload: Readonly<Ref<ConditionFilterChangePayload>>
@@ -21,8 +20,7 @@ interface Submission {
 
 /** 首次回填后再记录快照。兼容旧 search 分组与 change 查询的提交时机。 */
 export function useConditionSubmission({
-  fieldSchemasLoading,
-  fieldSchemasError,
+  fieldsBlocked,
   termsModel,
   hasTermValue,
   payload,
@@ -38,7 +36,7 @@ export function useConditionSubmission({
   }
 
   const emitSearch = () => {
-    if (fieldSchemasLoading.value || fieldSchemasError.value) return
+    if (fieldsBlocked.value) return
     if (autoSearchTimer) {
       window.clearTimeout(autoSearchTimer)
       autoSearchTimer = undefined
@@ -109,13 +107,24 @@ export function useConditionSubmission({
   // 未填值的条件仅保留编辑上下文，实际查询条件变化时才触发自动搜索。
   function startWatching() {
     lastSearchTerms = cloneTerms(payload.value.terms, { stripKey: true })
+    let pending = false
     watch(
-      () => payload.value.terms,
-      (terms, previousTerms) => {
+      [() => payload.value.terms, fieldsBlocked],
+      ([terms, blocked], [previousTerms, wasBlocked]) => {
         const source = autoSearchSource
         autoSearchSource = undefined
+        if (blocked) {
+          pending ||= Boolean(source || autoSearchTimer)
+          return
+        }
+        // 仅恢复字段定义时更新初始快照；期间发生过编辑则按最新模型补交一次。
+        if (wasBlocked && !pending && !source) {
+          lastSearchTerms = cloneTerms(terms, { stripKey: true })
+          return
+        }
+        pending = false
         // 清空后关闭面板时，空草稿和删除后的查询形态相同。以最近实际提交的条件判重。
-        if (source === 'commit' || !isSameTerms(terms, previousTerms)) {
+        if (wasBlocked || source === 'commit' || !isSameTerms(terms, previousTerms)) {
           scheduleAutoSearch(source)
         }
       },

@@ -8,7 +8,7 @@ import { normalizeQuickKeyword } from './useQuickSuggestion'
 import { getConditionValueField, getNestedConditionFields, isConditionFieldNullaryTermType, isConditionFieldRangeTermType, isNestedConditionTerm } from './schema'
 import { enumValueText, isValueRecord, presentationValue, valueFieldName, valueFields } from '../../object-capability/valueDisplay'
 import type { ObjectValueType } from '../../object-capability/types'
-import { isConditionGroup } from './utils'
+import { isConditionGroup, normalizeInputTerms } from './utils'
 import { buildConditionSummary } from './summary'
 import { durationText } from './duration'
 import type { ConditionFilterField, ConditionFilterTerm } from './types'
@@ -127,7 +127,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
     const nestedFields = getNestedConditionFields(column?.search, term.termType)
     if (nestedFields?.length && Array.isArray(term.value)) {
       const fields = new Map(nestedFields.map((field) => [field.dataIndex, field]))
-      return buildConditionSummary(term.value, {
+      return buildConditionSummary(normalizeInputTerms(term.value, nestedFields), {
         valid: (child) => hasTermValue(child, item => fields.get(item.column || '')),
         clause: (child) => {
           const field = fields.get(child.column || '')

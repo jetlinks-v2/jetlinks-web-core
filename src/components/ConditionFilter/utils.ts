@@ -287,17 +287,19 @@ const formatTermToWhere = (item: ConditionTerm, field?: ConditionFieldSchema) =>
     return ''
   }
 
+  const values = Array.isArray(item.value) ? item.value : [item.value]
+  if (values.some(value => value !== null && typeof value === 'object')) return ''
+
   if (['in', 'nin'].includes(item.termType)) {
-    const values = Array.isArray(item.value) ? item.value : [item.value]
     return `${item.column} ${operator} (${values.map(serializeScalarValue).join(', ')})`
   }
 
   if (['btw', 'nbtw'].includes(item.termType)) {
-    const values = Array.isArray(item.value) ? item.value : [item.value]
+    if (values.length !== 2) return ''
     return `${item.column} ${operator} ${serializeScalarValue(values[0])} and ${serializeScalarValue(values[1])}`
   }
 
-  return `${item.column} ${operator} ${serializeScalarValue(item.value)}`
+  return Array.isArray(item.value) ? '' : `${item.column} ${operator} ${serializeScalarValue(item.value)}`
 }
 
 const tokenizeWhere = (where: string): Token[] => {
@@ -1010,27 +1012,21 @@ export const buildWhereExpression = (terms: ConditionTerm[] = [], columns: Condi
   const outputTerms = buildOutputTerms(terms, columns)
   const { resolveField } = getColumnsMeta(columns)
 
-  const buildSegments = (items: ConditionTerm[] = []) => {
+  const buildSegments = (items: ConditionTerm[]): string => {
     const segments: string[] = []
 
-    items.forEach((item) => {
-      const segment = isConditionGroup(item)
-        ? (() => {
-            const content = buildSegments(item.terms || [])
-            return content ? `(${content})` : ''
-          })()
-        : formatTermToWhere(item, resolveField(item))
-
-      if (!segment) {
-        return
-      }
+    for (const item of items) {
+      const group = isConditionGroup(item)
+      const segment = group ? buildSegments(item.terms) : formatTermToWhere(item, resolveField(item))
+      // where 可能双向绑定；部分投影回写后会丢掉无法表示的条件。
+      if (!segment) return ''
 
       if (segments.length > 0) {
         segments.push(normalizeLogicType(item.type, 1) || 'and')
       }
 
-      segments.push(segment)
-    })
+      segments.push(group ? `(${segment})` : segment)
+    }
 
     return segments.join(' ')
   }

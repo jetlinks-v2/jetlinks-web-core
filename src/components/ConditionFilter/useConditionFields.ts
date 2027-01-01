@@ -6,6 +6,8 @@ import { normalizeInputTerms } from './utils'
 export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref<ConditionTerm[]>,
   resolver: Ref<ConditionFieldResolver | undefined>, context: Ref<unknown>) {
   const resolved = shallowRef<Record<string, ConditionFieldSchema>>({})
+  // 切换范围或刷新后，旧定义仅用于过渡显示，直到当前范围重新确认。
+  let stale = new Set<string>()
   const loading = ref(false)
   const error = ref(false)
   let controller: AbortController | undefined
@@ -26,15 +28,17 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
   })
   const register = (field: ConditionFieldSchema) => {
     if (!field.dataIndex || !field.search) return
+    stale.delete(field.dataIndex)
     resolved.value = { ...resolved.value, [field.dataIndex]: field }
   }
   const cancel = () => { version++; controller?.abort() }
   const resolve = async (reset = false) => {
     cancel()
-    // 刷新期间保留已选字段的显示，返回后再确认失效项。
-    resolved.value = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => columns.value.includes(column)))
-    const known = new Set((reset ? base.value : fields.value).map(field => field.dataIndex))
-    const missing = columns.value.filter(column => !known.has(column))
+    const selected = new Set(columns.value)
+    resolved.value = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => selected.has(column)))
+    if (reset) stale = new Set(Object.keys(resolved.value))
+    const known = new Set(base.value.map(field => field.dataIndex))
+    const missing = columns.value.filter(column => !known.has(column) && (stale.has(column) || !resolved.value[column]))
     error.value = false
     loading.value = false
     if (!missing.length) return
@@ -51,6 +55,7 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
         if (!expected.has(field.dataIndex) || !field.search || loaded[field.dataIndex]) throw new Error('Invalid field schema')
         loaded[field.dataIndex] = field
       }
+      for (const column of expected) stale.delete(column)
       resolved.value = { ...Object.fromEntries(Object.entries(resolved.value).filter(([column]) => !expected.has(column))), ...loaded }
       error.value = missing.some(column => !loaded[column])
     } catch {

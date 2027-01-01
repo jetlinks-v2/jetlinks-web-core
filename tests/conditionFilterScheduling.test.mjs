@@ -6,6 +6,7 @@ import test from 'node:test'
 import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
+import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 
 const root = resolve(import.meta.dirname, '../src/components/ConditionFilter')
 const require = createRequire(import.meta.url)
@@ -17,8 +18,10 @@ const dependencies = {
     locale: vue.ref('zh'), te: key => Object.hasOwn(operatorMessages, key) }) },
   '@jetlinks-web/utils': { randomString: () => `key-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected remote request') } } },
-  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key, te: () => false } } },
+  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key, te: () => false, locale: vue.ref('zh') } } },
 }
+
+const { loadObjectQueryFields, querySpecFields } = createDashboardLoader(dependencies)('components/ConditionFilter/querySpec.ts')
 
 // Run the real SFC setup and local query transforms with Vue's reactive scheduler.
 // Only rendering, i18n and network boundaries are replaced; input handlers stay real.
@@ -91,6 +94,7 @@ const mountFilter = (initialProps = {}, storage = new Map()) => {
     setup: () => () => vue.h(component, {
       ...props,
       'onUpdate:modelValue': value => { models.push(value); props.modelValue = value },
+      'onUpdate:where': value => { if ('where' in props) props.where = value },
       onChange: value => changes.push(value),
     }),
   })
@@ -111,6 +115,177 @@ const mountFilter = (initialProps = {}, storage = new Map()) => {
 }
 
 const url = value => ({ column: 'url', termType: 'eq', value, type: 'and' })
+
+const settleFields = () => new Promise(resolve => setImmediate(resolve))
+const idField = { id: 'id', valueType: { type: 'string' }, operators: ['eq'] }
+const dynamicFields = (objectType, pending) => loadObjectQueryFields({
+  describeObjects: async () => ({ properties: [idField], fieldSources: [{}] }),
+  resolveQueryFields: (target, columns, signal) => new Promise((resolve, reject) => {
+    pending.push({ target, columns, signal, reject, succeed: () => resolve(columns.map(column => ({
+      reference: { column },
+      declaration: { metadata: { querySpec: { properties: [
+        { id: column, name: target.objectType, valueType: { type: 'string' }, operators: ['eq', 'like'] },
+      ] } } },
+    }))) })
+  }),
+}, { objectType })
+
+test('external dynamic terms wait for the latest schema, including edits during loading, and submit once', async () => {
+  const pending = []
+  const term = { column: 'remote', termType: 'eq', value: 'a' }
+  const h = mountFilter({ fields: await dynamicFields('first', pending) })
+  try {
+    h.props.modelValue = [term]
+    await vue.nextTick()
+    h.props.modelValue = [{ ...term, value: 'b' }]
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0)
+    assert.equal(pending.length, 1)
+    pending[0].succeed()
+    await settleFields()
+    assert.deepEqual(h.changes.map(change => change.filter.terms), [[{ ...term, value: 'b' }]])
+    h.props.modelValue = [{ ...term, column: 'old' }]
+    await vue.nextTick()
+    h.props.modelValue = [{ ...term, column: 'new' }]
+    await vue.nextTick()
+    assert.equal(pending[1].signal.aborted, true)
+    pending[1].succeed()
+    await settleFields()
+    assert.equal(h.changes.length, 1)
+    pending[2].succeed()
+    await settleFields()
+    assert.deepEqual(h.changes.map(change => change.filter.terms[0].column), ['remote', 'new'])
+  } finally { h.stop() }
+})
+
+test('initial restoration stays quiet even when the resolved schema normalizes the value', async () => {
+  const pending = []
+  const term = { column: 'remote', termType: 'like', value: 'abc' }
+  const h = mountFilter({ fields: await dynamicFields('first', pending), modelValue: [term] })
+  try {
+    pending[0].succeed()
+    await settleFields()
+    assert.equal(h.changes.length, 0)
+    assert.equal(h.api.getFilter().terms[0].value, '%abc%')
+    h.props.modelValue = [{ ...term, value: 'next' }]
+    await settleFields()
+    assert.deepEqual(h.changes.map(change => change.filter.terms[0].value), ['%next%'])
+  } finally { h.stop() }
+})
+
+test('editing during refresh or after denial never promotes an old label to an authorized field', async () => {
+  const pending = []
+  const remote = { column: 'remote', termType: 'eq', value: 'a' }
+  const local = { column: 'id', termType: 'eq', value: 'b', type: 'and' }
+  const h = mountFilter({ fields: await dynamicFields('old', pending), modelValue: [remote] })
+  try {
+    pending[0].succeed()
+    await settleFields()
+    h.props.fields = await dynamicFields('current', pending)
+    await vue.nextTick()
+    assert.equal(h.state.columnsMap.remote.title, 'old')
+    h.props.modelValue = [remote, local]
+    await vue.nextTick()
+    assert.equal(h.state.fieldSchemasLoading, true)
+    assert.equal(h.changes.length, 0)
+    pending.at(-1).reject(new Error('403'))
+    await settleFields()
+    assert.equal(h.state.fieldSchemasError, true)
+    h.props.modelValue = [remote]
+    await vue.nextTick()
+    assert.equal(h.state.fieldSchemasLoading, true)
+    assert.deepEqual(pending.at(-1).columns, ['remote'])
+    pending.at(-1).reject(new Error('403'))
+    await settleFields()
+    h.state.triggerSearch()
+    assert.equal(h.changes.length, 0)
+    h.props.modelValue = [remote, local]
+    await vue.nextTick()
+    assert.equal(h.state.fieldSchemasLoading, true)
+    assert.equal(pending.at(-1).target.objectType, 'current')
+    pending.at(-1).succeed()
+    await settleFields()
+    assert.equal(h.state.columnsMap.remote.title, 'current')
+    assert.deepEqual(h.changes.map(change => change.filter.terms), [[remote, local]])
+  } finally { h.stop() }
+})
+
+const structuredFields = querySpecFields({
+  properties: [
+    idField,
+    { id: 'owner', valueType: { type: 'object', properties: [idField] }, operators: ['eq'] },
+    { id: 'reading', name: 'Reading', valueType: { type: 'double' }, operators: ['matches'],
+      operatorMetadata: [{ id: 'matches', name: 'Matches', inputs: [{
+        id: 'value', valueType: { type: 'array' }, expands: { querySpec: { properties: [
+          { id: 'value', name: 'Value', valueType: { type: 'double' }, operators: ['gt'] },
+          { id: 'limit', name: 'Limit', valueType: { type: 'int' }, operators: ['eq'] },
+        ] } },
+      }] }] },
+  ], operands: { eq: 'single' },
+})
+
+test('nested labels and summaries retain native leaves and both sides of mixed comparisons', async () => {
+  const leaf = { column: 'value', termType: 'gt', value: 12 }
+  const child = { column: 'limit', termType: 'eq', value: 0 }
+  const term = terms => ({ column: 'reading', termType: 'matches', value: [{ ...leaf, terms }] })
+  const h = mountFilter({ fields: structuredFields, modelValue: [term([])] })
+  try {
+    await vue.nextTick()
+    assert.match(h.state.summary, /Value.*12/)
+    assert.match(h.state.getValueLabel(h.state.termsModel[0]), /Value.*12/)
+    assert.deepEqual(h.api.getFilter().terms[0].value, [leaf])
+    h.props.modelValue = [term([child])]
+    await vue.nextTick()
+    assert.match(h.state.summary, /Value.*12.*Limit.*0/)
+    assert.match(h.state.getValueLabel(h.state.termsModel[0]), /Value.*12.*Limit.*0/)
+    assert.deepEqual(h.changes.at(-1).filter.terms[0].value, [leaf, { terms: [child], type: 'and' }])
+    assert.deepEqual(h.props.modelValue, [term([child])])
+  } finally { h.stop() }
+})
+
+test('a bound where follows resolved values without blocking later model changes', async () => {
+  const pending = []
+  const h = mountFilter({ fields: await dynamicFields('first', pending), where: '' })
+  const like = value => [{ column: 'remote', termType: 'like', value }]
+  try {
+    h.props.modelValue = [{ column: 'id', termType: 'eq', value: 'A' }]
+    await settleFields()
+    h.props.modelValue = like('a')
+    await vue.nextTick()
+    h.props.modelValue = like('abc')
+    await vue.nextTick()
+    assert.equal(h.props.where, 'id = A')
+    pending[0].succeed()
+    await settleFields()
+    assert.equal(h.props.where, 'remote like %abc%')
+    assert.equal(h.props.where, h.api.getWhere())
+    h.props.modelValue = like('def')
+    await settleFields()
+    assert.equal(h.props.where, 'remote like %def%')
+    assert.deepEqual(h.props.modelValue, like('def'))
+    assert.deepEqual(h.changes.map(change => change.filter.terms[0].value), ['A', '%abc%', '%def%'])
+  } finally { h.stop() }
+})
+
+test('a bound where cannot overwrite structured terms and still accepts external scalar edits', async () => {
+  const scalar = { column: 'id', termType: 'eq', value: 'A' }
+  const nested = { column: 'reading', termType: 'matches', type: 'and', value: [{ column: 'value', termType: 'gt', value: 0 }] }
+  const owner = { column: 'owner', termType: 'eq', value: { id: 'A' } }
+  const h = mountFilter({ fields: structuredFields, where: '' })
+  try {
+    for (const terms of [[scalar], [scalar, nested], [owner], [scalar]]) {
+      h.props.modelValue = terms
+      await settleFields()
+      assert.deepEqual(h.props.modelValue, terms)
+      assert.deepEqual(h.changes.at(-1).filter.terms, terms)
+      assert.equal(h.props.where, terms.length === 1 && terms[0] === scalar ? 'id = A' : '')
+    }
+    h.props.where = 'id = B'
+    await settleFields()
+    assert.deepEqual(h.api.getFilter().terms, [{ ...scalar, value: 'B' }])
+    assert.equal(h.changes.length, 5)
+  } finally { h.stop() }
+})
 
 test('new conditions recommend operators by value semantics and preserve saved comparisons', async () => {
   const cases = [

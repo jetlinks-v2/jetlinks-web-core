@@ -9,7 +9,8 @@ const load = createDashboardLoader({
 const { objectCapabilitiesApi } = load('object-capability/api.ts')
 const { querySpecFields, loadObjectQueryFields } = load('components/ConditionFilter/querySpec.ts')
 const { getNestedConditionFields } = load('components/ConditionFilter/schema.ts')
-const { buildQueryFilter, encodeConditionFilterQuery, decodeConditionFilterQuery } = load('components/ConditionFilter/utils.ts')
+const { buildQueryFilter, encodeConditionFilterQuery, decodeConditionFilterQuery, buildWhereExpression, parseWhereExpression } =
+  load('components/ConditionFilter/utils.ts')
 globalThis.window = { atob, btoa }
 
 const property = (id, type, operators) => ({ id, valueType: { type }, operators })
@@ -51,8 +52,35 @@ test('an object comparison preserves the declared input and structured value', (
   assert.equal(fields[0].search.termOptions[0].valueField, field)
   assert.equal(fields[0].search.termOptions[1], 'isnull')
   const terms = [{ column: 'owner', termType: 'eq', value: { id: 'a' } }]
+  assert.equal(buildWhereExpression(terms, fields), '')
   const restored = decodeConditionFilterQuery(encodeConditionFilterQuery(terms, fields), fields)
   assert.deepEqual(buildQueryFilter(restored, fields).terms, terms)
+})
+
+test('where is only emitted for a completely representable tree, including nested groups', () => {
+  const fields = querySpecFields({ properties: [
+    property('id', 'string', ['eq', 'in']), property('amount', 'int', ['btw', 'gt']),
+  ] })
+  const terms = [
+    { column: 'id', termType: 'in', value: ['A', 'B'] },
+    { type: 'and', terms: [
+      { column: 'amount', termType: 'btw', value: [0, 5] },
+      { column: 'amount', termType: 'gt', value: 10, type: 'or' },
+    ] },
+  ]
+  const where = buildWhereExpression(terms, fields)
+  assert.equal(where, 'id in (A, B) and (amount between 0 and 5 or amount > 10)')
+  assert.deepEqual(buildQueryFilter(parseWhereExpression(where, fields), fields).terms, terms)
+  for (const unsupported of [
+    { column: 'owner', termType: 'eq', value: { id: 'a' } },
+    { column: 'state', termType: 'matches', value: [{ column: 'level', termType: 'eq', value: 0 }] },
+    { column: 'owner', termType: 'in', value: [{ id: 'a' }] },
+  ]) {
+    const mixed = [terms[0], { type: 'and', terms: [terms[1].terms[0], { ...unsupported, type: 'or' }] }]
+    assert.equal(buildWhereExpression(mixed, fields), '')
+    const restored = decodeConditionFilterQuery(encodeConditionFilterQuery(mixed, fields), fields)
+    assert.deepEqual(buildQueryFilter(restored, fields).terms, mixed)
+  }
 })
 
 test('operator inputs are field scoped and their native values survive a route round trip', () => {

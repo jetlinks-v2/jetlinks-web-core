@@ -7,6 +7,7 @@ import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { createI18n } from 'vue-i18n'
+import { createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
 
 const root = resolve(import.meta.dirname, '../src/components/ConditionFilter')
 const require = createRequire(import.meta.url)
@@ -19,24 +20,27 @@ const dependencies = {
   'vue-i18n': { useI18n: () => ({ t, locale, te }) },
   '@jetlinks-web/utils': { randomString: () => `state-condition-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected network request') } } },
-  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t, te } } },
+  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t, te, locale } } },
 }
 const cache = new Map()
-const load = filename => {
-  if (cache.has(filename)) return cache.get(filename).exports
-  const module = { exports: {} }; cache.set(filename, module)
+const load = (filename, render = false) => {
+  const key = render ? filename + '?render' : filename
+  if (cache.has(key)) return cache.get(key).exports
+  const module = { exports: {} }; cache.set(key, module)
   const isSfc = filename.endsWith('.vue')
   const source = readFileSync(filename, 'utf8')
-  const code = transformSync(isSfc ? compileScript(parse(source, { filename }).descriptor, { id: 'current-state-test' }).content : source,
+  const code = transformSync(isSfc ? compileScript(parse(source, { filename }).descriptor, {
+    id: 'current-state-test', inlineTemplate: render,
+  }).content : source,
     { loader: 'ts', format: 'cjs' }).code
   const imports = id => {
     if (Object.hasOwn(dependencies, id)) return dependencies[id]
-    if (id.endsWith('.vue')) return {}
+    if (id.endsWith('.vue')) return render && id.endsWith('/ConditionDurationValueEditor.vue') ? load(resolve(dirname(filename), id), true) : {}
     if (id.startsWith('.')) return load(resolve(dirname(filename), `${id}.ts`))
     return require(id)
   }
   new Function('require', 'module', 'exports', ...Object.keys(vue), code)(imports, module, module.exports, ...Object.values(vue))
-  if (isSfc) module.exports.default.render = () => null
+  if (isSfc && !render) module.exports.default.render = () => null
   return module.exports
 }
 const duration = load(resolve(root, 'duration.ts'))
@@ -205,6 +209,69 @@ test('duration unit changes keep input amounts and update query milliseconds for
     assert.equal(rangeEvents.at(-1), undefined)
   } finally { range.stop() }
   await vue.nextTick()
+})
+
+test('duration lists reuse scalar editors and round-trip each value in milliseconds', async () => {
+  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const fields = querySpecFields({
+    properties: [{ id: 'elapsed', valueType: { type: 'long', unit: 'milliseconds', min: 0 },
+      operators: ['in', 'nin', 'gt', 'btw', 'anyOf'] }],
+    operands: { in: 'list', nin: 'list', gt: 'single', btw: 'range', anyOf: 'list' },
+  })
+  const component = load(resolve(root, '../Search/Filter/ValueItem.vue'), true).default
+  const props = vue.reactive({ column: 'elapsed', termType: 'in', value: [] })
+  const { renderer, root: view } = createComponentRenderer()
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', { elapsed: fields[0] })
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props, showAction: false, 'onUpdate:value': value => { props.value = value } })
+  } })
+  for (const tag of ['a-input-number', 'a-select', 'a-input', 'a-button', 'AIcon']) {
+    app.component(tag, attrs => vue.h(tag, attrs))
+  }
+  app.mount(view)
+  const controls = tag => walk(view, node => node.type === tag).map(node => node.props)
+  const roundTrip = expected => {
+    assert.deepEqual(props.value, expected)
+    const terms = [{ ...props }]
+    const decoded = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, fields), fields)
+    assert.deepEqual(query.buildQueryFilter(decoded, fields).terms, terms)
+  }
+  try {
+    controls('a-input-number')[0].onChange(2)
+    await vue.nextTick()
+    roundTrip([7200000])
+    controls('a-button').find(button => button.type === 'link').onClick()
+    await vue.nextTick()
+    controls('a-select')[1].onChange(60000)
+    controls('a-input-number')[1].onChange(3)
+    await vue.nextTick()
+    roundTrip([7200000, 180000])
+
+    props.termType = 'nin'; props.value = [0, 60000, 123]
+    await vue.nextTick()
+    assert.deepEqual(controls('a-input-number').map(input => input.value), [0, 1, 123])
+    assert.deepEqual(controls('a-select').map(input => input.value), [3600000, 60000, 1])
+    controls('a-input-number')[1].onChange(5)
+    await vue.nextTick()
+    roundTrip([0, 300000, 123])
+    controls('a-button')[1].onClick()
+    await vue.nextTick()
+    roundTrip([0, 123])
+
+    props.termType = 'anyOf'
+    await vue.nextTick()
+    assert.equal(controls('a-select').length, 2)
+    props.termType = 'btw'
+    await vue.nextTick()
+    assert.equal(controls('a-select').length, 1)
+    assert.equal(controls('a-input-number').length, 2)
+    props.termType = 'gt'; props.value = 3600000
+    await vue.nextTick()
+    controls('a-input-number')[0].onChange(4)
+    await vue.nextTick()
+    roundTrip(14400000)
+  } finally { app.unmount() }
 })
 
 test('unit changes survive parent updates while external durations still restore their own units', async () => {

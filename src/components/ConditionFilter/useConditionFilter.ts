@@ -333,9 +333,9 @@ export function useConditionFilter(
   const getTermColumn = (term?: ConditionFilterTerm) => term?.column ? columnsMap[term.column] : undefined
   const hasTermValue = (term: ConditionFilterTerm) => hasValue(term, getTermColumn)
 
+  const fieldsBlocked = computed(() => fieldSchemasLoading.value || fieldSchemasError.value)
   const { emitSearch, markSearchSource, confirmAutoSearch, startWatching } = useConditionSubmission({
-    fieldSchemasLoading,
-    fieldSchemasError,
+    fieldsBlocked,
     termsModel,
     hasTermValue,
     payload,
@@ -465,8 +465,8 @@ export function useConditionFilter(
     })
   }
 
-  const syncByProps = () => {
-    const nextTerms = props.where?.trim()
+  const syncByProps = (fromModel = false) => {
+    const nextTerms = !fromModel && props.where?.trim()
       ? parseWhereExpression(props.where, resolvedFields.value)
       : normalizeInputTerms(props.modelValue, resolvedFields.value)
 
@@ -1432,16 +1432,20 @@ export function useConditionFilter(
     searchColumns,
     () => {
       syncColumnsContext(searchColumns.value)
-      syncByProps()
+      // 字段刷新可能早于父组件接收 update:where，保留已同步的原生条件。
+      const keepTerms = !!props.where?.trim() && hasInitializedDefaultTerms && isSameTerms(termsModel.value, props.modelValue)
+      syncByProps(keepTerms)
     },
     { immediate: true, deep: true }
   )
 
+  // 字段解析会改变 where 投影，双绑回写应与上次实际输出比较。
+  let emittedWhere: string | undefined
   watch(
     () => props.modelValue,
     () => {
-      if (!props.where?.trim()) {
-        syncByProps()
+      if (!props.where?.trim() || props.where === emittedWhere) {
+        syncByProps(true)
       }
     },
     { deep: true }
@@ -1449,8 +1453,8 @@ export function useConditionFilter(
 
   watch(
     () => props.where,
-    () => {
-      syncByProps()
+    (where) => {
+      if (where !== emittedWhere) syncByProps()
     }
   )
 
@@ -1460,10 +1464,19 @@ export function useConditionFilter(
       ensureTermOptionsLoaded()
       const terms = cloneTerms(termsModel.value, { stripKey: true })
       if (!isSameTerms(props.modelValue, terms)) emit('update:modelValue', terms)
-      emit('update:where', payload.value.where)
     },
     // 默认条件需要回传；原配置的无语义序列化差异不能使宿主草稿变脏。
     { immediate: true, deep: true }
+  )
+
+  watch(
+    () => fieldsBlocked.value ? undefined : payload.value.where,
+    (where) => {
+      if (where === undefined) return
+      emittedWhere = where
+      emit('update:where', where)
+    },
+    { immediate: true }
   )
 
   startWatching()

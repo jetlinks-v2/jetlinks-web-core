@@ -6,7 +6,7 @@ import DatePicker from './ValueComponents/DatePicker.vue'
 import RangePicker from './ValueComponents/RangePicker.vue'
 import ConditionDurationValueEditor from '../../ConditionFilter/ConditionDurationValueEditor.vue'
 import { useColumnItemOptions, useColumnsMap } from './hooks/useSearchEngine'
-import { isArrayTermType, isRangeTermType, isSetTermType } from './setting'
+import { isConditionFieldArrayTermType, isConditionFieldRangeTermType } from '../../ConditionFilter/schema'
 import { normalizeOptionTree } from './utils'
 
 const props = defineProps({
@@ -58,20 +58,18 @@ const options = computed(() => {
   return normalizeOptionTree(data)
 })
 
-const isRangeMode = computed(() => {
-  return ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value) && isRangeTermType(props.termType)
-})
-
-const isDateMode = computed(() => {
-  return ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value) && !isArrayTermType(props.termType)
-})
+const isMultipleMode = computed(() => isConditionFieldArrayTermType(columnItem.value?.search, props.termType))
+const isRange = computed(() => isConditionFieldRangeTermType(columnItem.value?.search, props.termType))
+const isDate = computed(() => ['date', 'time', 'timeRange', 'rangePicker'].includes(type.value))
+const isRangeMode = computed(() => isDate.value && isRange.value)
+const isDateMode = computed(() => isDate.value && !isMultipleMode.value)
 
 const dateShortcutMode = computed(() => {
-  if (!['date', 'time', 'timeRange', 'rangePicker'].includes(type.value)) {
+  if (!isDate.value) {
     return undefined
   }
 
-  if (isRangeMode.value && ['btw', 'nbtw'].includes(props.termType || '')) {
+  if (isRangeMode.value) {
     return 'range'
   }
 
@@ -86,19 +84,16 @@ const dateShortcutMode = computed(() => {
   return undefined
 })
 
-const isMultipleMode = computed(() => {
-  return isArrayTermType(props.termType)
-})
-
 const showBtn = computed(() => {
-  return props.showAction && (isScalarSetMode.value || !['date', 'time', 'timeRange', 'rangePicker'].includes(type.value))
+  return props.showAction && (isScalarSetMode.value || !isDate.value)
 })
 
 const isNumberRangeMode = computed(() => {
-  return type.value === 'number' && isRangeTermType(props.termType)
+  return type.value === 'number' && isRange.value
 })
 
-const isScalarSetMode = computed(() => isSetTermType(props.termType) && ['string', 'number', 'date', 'time', 'timeRange', 'rangePicker'].includes(type.value))
+const isScalarSetMode = computed(() => isMultipleMode.value && !isRange.value &&
+  (isDate.value || ['string', 'number', 'duration'].includes(type.value)))
 const setValues = computed(() => Array.isArray(myValue.value) && myValue.value.length ? myValue.value : [undefined])
 const onSetValueChange = (index, value) => {
   const values = [...setValues.value]
@@ -170,17 +165,17 @@ watch(myValue, (val) => {
 <template>
   <div class="filter-terms-value-item" :class="{ 'filter-terms-value-item--embedded': embedded }" :style="{ minWidth: embedded ? '0' : '7.5rem' }">
 
-    <ConditionDurationValueEditor v-if="type === 'duration'" v-model:value="myValue" :term-type="termType" />
-    <div v-else-if="isScalarSetMode" class="filter-terms-value-item__set">
+    <div v-if="isScalarSetMode" class="filter-terms-value-item__set">
       <div class="filter-terms-value-item__set-values">
         <div v-for="(value, index) in setValues" :key="index" class="filter-terms-value-item__set-row" role="group" :aria-label="$t('components.SearchFilter.multiValue.item', { index: index + 1 })">
-          <ValueItem :value="value" :column="column" term-type="eq" :show-action="false" embedded
+          <ValueItem :value="value" :column="column" :show-action="false" embedded
             @update:value="onSetValueChange(index, $event)" />
           <a-button type="text" :aria-label="$t('components.SearchFilter.multiValue.remove', { index: index + 1 })" @click="removeSetValue(index)"><AIcon type="CloseOutlined" /></a-button>
         </div>
       </div>
       <a-button type="link" @click="addSetValue"><AIcon type="PlusOutlined" />{{ $t('components.SearchFilter.multiValue.add') }}</a-button>
     </div>
+    <ConditionDurationValueEditor v-else-if="type === 'duration'" v-model:value="myValue" :range="isRange" />
     <div v-else-if="isNumberRangeMode" class="filter-terms-value-item__range">
       <a-input-number
         :value="Array.isArray(myValue) ? myValue[0] : undefined"

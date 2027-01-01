@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isRangeTermType } from '../Search/Filter/setting'
 import { durationMillis, durationUnit, durationUnits } from './duration'
 
-const props = defineProps<{ value?: number | number[]; termType?: string }>()
+const props = withDefaults(defineProps<{ value?: number | number[]; termType?: string; range?: boolean }>(), { range: undefined })
 const emit = defineEmits<{ (e: 'update:value', value: number | number[] | undefined): void }>()
 const { t } = useI18n()
 const unitOptions = computed(() => durationUnits.map(item => ({ value: item.value, label: t(item.labelKey) })))
 const unit = ref(durationUnit(props.value))
 const amounts = ref<Array<number | undefined>>([])
-const range = computed(() => ['btw', 'nbtw'].includes(props.termType || ''))
+const range = computed(() => props.range ?? isRangeTermType(props.termType))
 let emitted: unknown
 watch(() => props.value, value => {
   if (JSON.stringify(value) === JSON.stringify(emitted) && amounts.value.length) return
