@@ -20,6 +20,7 @@
 - `options.navigation: { members }` 可选。传入当前身份有权读取的 `ObjectMember[]` 和 `targetTypes` 后，选择器按目标查找关系路径，也可在末尾接唯一的默认引用。总计最多四步。固定起点按授权结果预览，多结果会提示，仍由用户明确选择。变量起点在执行时校验。个别目标目录或路径的预览失败时，仅保留已验证的其他路径，并提示可逐步选择。
 - `@jetlinks-web-core/object-capability/references` 导出 `defaultNavigationReference(sourceType, targetType, members)`。只有恰好一个匹配的引用声明 `metadata.expands.reference.defaultNavigation === true` 时返回成员。缺少声明或有多个默认时保留逐步选择。已有路径继续按原 `options.reference.providerId` 和 `property` 回显。
 - `disabled` / `readonly`：不可修改，不打开浮层。
+- `readonly` 可提供 `display` 插槽，接收 `text/labels/invalid/failed`，用于宿主的阅读或复合编辑入口；关系名称仍由本组件解析，不渲染默认按钮，也不打开关系编辑浮层。
 - 事件：`update:value`、`change`；清空输出 `undefined`。不会在未完成路径时发出更新。
 - 多跳：选到合法终点自动完成；重开后可从底部“继续查找”进入更多层。面包屑支持回到前面换选，搜索仅筛选当前层。
 - 选取不修改关系，不绑定对象，不发送通知，不将样例 ID、显示名称或图标混入协议。
