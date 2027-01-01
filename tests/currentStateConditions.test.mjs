@@ -211,6 +211,29 @@ test('duration unit changes keep input amounts and update query milliseconds for
   await vue.nextTick()
 })
 
+test('range placeholders stay out of collections and incomplete operands never reach the route or query', () => {
+  const { convertValue } = load(resolve(root, 'termEditing.ts'))
+  const [field] = load(resolve(root, 'querySpec.ts')).querySpecFields({
+    properties: [{ id: 'reading', valueType: { type: 'int' }, operators: ['span', 'anyOf'] }],
+    operands: { span: 'range', anyOf: 'list' },
+  })
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [0, undefined]), [0])
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [undefined, 2]), [2])
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [0, 2]), [0, 2])
+  for (const [termType, value] of [
+    ['span', [0]], ['span', [0, 1, 2]], ['span', [0, undefined]],
+    ['anyOf', []], ['anyOf', [0, null]], ['anyOf', [0, '']], ['anyOf', [0, Infinity]],
+  ]) {
+    const terms = [{ column: field.dataIndex, termType, value }]
+    assert.deepEqual(query.buildQueryFilter(terms, [field]).terms, [])
+    assert.equal(query.encodeConditionFilterQuery(terms, [field]), '')
+  }
+  const legacy = { dataIndex: 'flag', search: { type: 'select', isBtw: ['anyOf'] } }
+  const terms = [{ column: 'flag', termType: 'anyOf', value: [false, 0] }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, [legacy]), [legacy])
+  assert.deepEqual(query.buildQueryFilter(restored, [legacy]).terms, terms)
+})
+
 test('duration lists reuse scalar editors and round-trip each value in milliseconds', async () => {
   const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
   const fields = querySpecFields({

@@ -29,6 +29,10 @@ const rows = await api.queryMember({
 
 字段沿用声明中的列标识和操作符。无参操作符省略 `value`，具名参数保留对象结构，嵌套条件按操作符的子声明编辑。原生条件同时带自身比较和子组时，按 EZORM 的连接顺序保留两者。动态字段按页读取 `no-paging` 数组，精确引用和语义组仅用原列标识回显。普通手工字段、旧路由与原有目录接口继续可用。
 
+`v-model`、单独绑定 `where` 和组件的 `setTerms`、`setFilter`、`setWhere` 都使用当前编辑条件解析字段。字段加载或解析失败时暂停查询，切换来源后需由当前来源重新确认。首次回显不触发查询。
+
+动态字段保存路由时，在 `change` 回调中读取组件实例的 `getRouteQuery()`。它用已解析字段和原始编辑值调用 `encodeConditionFilterQuery`，保留扩展无参操作符和未转义的文本，不重复加载字段。返回 `undefined` 时保留原路由，返回空字符串时可清除筛选。恢复时将 `decodeConditionFilterQuery(q, fields)` 的结果作为编辑条件传入。已有完整字段定义的页面仍可直接使用原编解码函数。
+
 原生 `QueryParamEntity/Term` 的叶条件可能包含空 `terms: []`。有列名且子条件为空时仍按叶条件回显。嵌套操作符的标签、摘要和提交使用相同的条件归一化规则，保留混合节点的自身比较、子组和连接顺序。仅回显不会改写宿主模型。
 
 远程候选可携带标准字段 `field`，其 `dataIndex` 用作条件的稳定查询列；通过 `search.resolveFields(columns, { signal })` 批量恢复动态字段名称、类型与操作符。候选可显示图标、来源说明及示例，失效或解析失败的字段不能静默丢弃。操作符菜单采用平铺选项、含义图标和简短示例，数值示例沿用字段单位，展示文案随中、英、日文切换。
@@ -298,7 +302,7 @@ const fields = [
 ## 事件
 
 - `update:modelValue`：输出 `terms`
-- `update:where` 等字段解析完成后再输出，与本次查询使用相同的值转换。仅在全部条件可以用线性表达式描述时输出完整的 `where`。有结构化对象或无法表达的复合操作符时返回空字符串，保存、恢复与执行仍使用完整的 `terms`。
+- `update:where` 等字段解析完成后再输出，与本次查询使用相同的值转换。含比较符的文本和数字、布尔外观的字符串会加引号，回显按字段声明恢复时长、布尔和枚举的原始值。仅在全部条件可以用线性表达式描述时输出完整的 `where`。有结构化对象或无法表达的复合操作符时返回空字符串，保存、恢复与执行仍使用完整的 `terms`。
 - `change`：输出 `{ terms, filter, where }`。其中 `terms` 与 `filter.terms` 已完成字段映射、值转换及 `like` / `nlike` 的通配符转义，可直接作为接口请求条件；调用方只能追加业务固定条件，不能再次传入 `buildQueryFilter`，否则 `%a%` 会被重复转义为 `%\\%a\\%%`。
 - `search`：兼容旧 `Search` 回调，输出 `{ terms: [{ terms }] }`；用于只替换组件标签并保留既有 `@search` 处理函数
 
@@ -318,6 +322,8 @@ const fields = [
 
 字段就绪后，快捷添加、日期/枚举选择、删除和外部条件同步立即查询，连续输入等待 260ms。确认动作取消待执行的输入任务并提交最新完整条件，同一轮更新合并为一次查询，相同有效条件不重复自动请求。手动搜索允许刷新。默认编辑模型在初始化时回传，供调用方追加条件时保留默认时间范围。
 
+范围要求两个完整端点，集合要求非空且每一项都有有效值。范围切换到集合时只保留已填写的端点，未完成的条件不进入查询或路由。
+
 内部 `ConditionFilterSubmitOptions.source` 区分 `input` / `commit`，不进入查询参数；公共 `change/search` 参数保持原结构。行内文本在 Enter/失焦时确认，中文输入法 Enter 不提交中间草稿；数值面板连续修改防抖，Enter/关闭面板立即确认。远程选项关键词保持独立防抖。实现入口为 `ConditionFilter.vue` 和 `ConditionEditorPanel.vue`，回归入口为 `tests/conditionFilterScheduling.test.mjs`。
 
 ### 字段切换的选项值
@@ -336,6 +342,7 @@ const fields = [
 - `getTerms()`
 - `getFilter()`
 - `getWhere()`
+- `getRouteQuery()`
 - `setTerms(terms)`
 - `setFilter({ terms })`
 - `setWhere(where)`

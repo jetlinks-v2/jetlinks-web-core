@@ -1,4 +1,4 @@
-import { hasTermValue } from './termValue'
+import { hasTermValue, isNilValue } from './termValue'
 import type { ConditionFilterField, ConditionFilterTerm } from './types'
 import {
   getConditionFilterDefaultTermType,
@@ -132,7 +132,7 @@ export const convertScalarValue = (
     return Array.isArray(currentValue) ? currentValue[0] : cloneValue(currentValue)
   }
 
-  if (currentValue === undefined || currentValue === null || currentValue === '') {
+  if (isNilValue(currentValue)) {
     return isRangeType ? [undefined, undefined] : []
   }
 
@@ -141,7 +141,9 @@ export const convertScalarValue = (
       return [currentValue[0], currentValue[1] ?? undefined]
     }
 
-    return [...currentValue]
+    return isConditionFieldRangeTermType(column?.search, oldTermType)
+      ? currentValue.filter(item => !isNilValue(item))
+      : [...currentValue]
   }
 
   return isRangeType ? [currentValue, undefined] : [currentValue]

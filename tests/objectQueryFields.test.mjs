@@ -43,6 +43,40 @@ test('QuerySpec limits operators, preserves identifiers, translated choices, uni
   assert.deepEqual(buildQueryFilter(terms, fields).terms, terms)
 })
 
+test('where restores typed choices and durations without reinterpreting string fields or quoted values', () => {
+  const fields = querySpecFields({ properties: [
+    property('enabled', 'boolean', ['eq']),
+    { id: 'level', operators: ['in'], valueType: { type: 'enum', elements: [{ value: 0 }, { value: '01' }] } },
+    { id: 'elapsed', operators: ['in'], valueType: { type: 'long', unit: 'milliseconds', min: 0 } },
+    property('code', 'string', ['eq']),
+  ] })
+  const terms = [
+    { column: 'enabled', termType: 'eq', value: false },
+    { column: 'level', termType: 'in', value: [0, '01'], type: 'and' },
+    { column: 'elapsed', termType: 'in', value: [0, 60000], type: 'or' },
+    { column: 'code', termType: 'eq', value: 'false', type: 'and' },
+  ]
+  const where = buildWhereExpression(terms, fields)
+  assert.deepEqual(buildQueryFilter(parseWhereExpression(where, fields), fields).terms, terms)
+  const quoted = parseWhereExpression('level in ("0", "01")', fields)
+  assert.deepEqual(parseWhereExpression(buildWhereExpression(quoted, fields), fields)[0].value, ['0', '01'])
+})
+
+test('where preserves punctuation and escaped text without truncating following conditions', () => {
+  const fields = querySpecFields({ properties: [
+    property('url', 'string', ['eq', 'like']), property('tags[0]', 'string', ['in']), property('enabled', 'boolean', ['eq']),
+  ] })
+  const terms = [
+    { column: 'url', termType: 'eq', value: '/devices?state=active' },
+    { column: 'url', termType: 'like', value: 'a<=b>c "quoted"\\%\nnext', type: 'or' },
+    { column: 'tags[0]', termType: 'in', value: [',', ')', ']', 'a>b', 'a!=b'], type: 'and' },
+    { column: 'enabled', termType: 'eq', value: false, type: 'and' },
+  ]
+  const where = buildWhereExpression(terms, fields)
+  assert.ok(where.startsWith('url = "/devices?state=active" or '))
+  assert.deepEqual(buildQueryFilter(parseWhereExpression(where, fields), fields), buildQueryFilter(terms, fields))
+})
+
 test('an object comparison preserves the declared input and structured value', () => {
   const field = {
     id: 'owner', operators: ['eq', 'isnull'],

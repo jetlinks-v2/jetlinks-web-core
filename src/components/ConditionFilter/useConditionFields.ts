@@ -8,7 +8,6 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
   const resolved = shallowRef<Record<string, ConditionFieldSchema>>({})
   // 切换范围或刷新后，旧定义仅用于过渡显示，直到当前范围重新确认。
   let stale = new Set<string>()
-  const loading = ref(false)
   const error = ref(false)
   let controller: AbortController | undefined
   let version = 0
@@ -21,6 +20,13 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
     visit(normalizeInputTerms(terms.value, base.value))
     return [...found].sort()
   })
+  const missingColumns = computed(() => {
+    const known = new Set(Object.keys(resolved.value).filter(column => !stale.has(column)))
+    base.value.forEach(field => known.add(field.dataIndex))
+    return columns.value.filter(column => !known.has(column))
+  })
+  // 条件写入后同步反映就绪状态，不必等待下一轮 watch 发起请求。
+  const loading = computed(() => !error.value && missingColumns.value.length > 0)
   const fields = computed(() => {
     const combined = new Map(Object.values(resolved.value).map(field => [field.dataIndex, field]))
     base.value.forEach(field => combined.set(field.dataIndex, field))
@@ -35,17 +41,15 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
   const resolve = async (reset = false) => {
     cancel()
     const selected = new Set(columns.value)
-    resolved.value = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => selected.has(column)))
-    if (reset) stale = new Set(Object.keys(resolved.value))
-    const known = new Set(base.value.map(field => field.dataIndex))
-    const missing = columns.value.filter(column => !known.has(column) && (stale.has(column) || !resolved.value[column]))
+    const retained = Object.fromEntries(Object.entries(resolved.value).filter(([column]) => selected.has(column)))
+    if (reset) stale = new Set(Object.keys(retained))
+    resolved.value = retained
+    const missing = missingColumns.value
     error.value = false
-    loading.value = false
     if (!missing.length) return
     if (!resolver.value) { error.value = true; return }
     const request = version
     const signal = (controller = new AbortController()).signal
-    loading.value = true
     try {
       const results = await resolver.value(missing, { signal })
       if (request !== version || signal.aborted) return
@@ -60,8 +64,6 @@ export function useConditionFields(base: Ref<ConditionFieldSchema[]>, terms: Ref
       error.value = missing.some(column => !loaded[column])
     } catch {
       if (request === version && !signal.aborted) error.value = true
-    } finally {
-      if (request === version) loading.value = false
     }
   }
   watch([base, () => columns.value.join('\n'), resolver, context], (_, previous) => {

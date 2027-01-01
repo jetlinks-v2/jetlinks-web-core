@@ -2,6 +2,7 @@ import { randomString } from '@jetlinks-web/utils'
 import type { ConditionFieldSchema, ConditionFilterRouteVersion, ConditionTerm } from './types'
 import { isConditionFieldArrayTermType, isConditionFieldNullaryTermType, getNestedConditionFields } from './schema'
 import { hasTermValue, isConditionGroup } from './termValue'
+import { findOptionPathByValue } from './option-display'
 
 export { isConditionGroup }
 
@@ -204,6 +205,9 @@ const ensureTermKey = (item: ConditionTerm) => {
   return item.key || randomString(10)
 }
 
+const whereSeparator = /[\s()[\],"'=<>]/
+const numberLiteral = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i
+
 const quoteStringValue = (value: string) => {
   if (!value) {
     return '""'
@@ -211,11 +215,13 @@ const quoteStringValue = (value: string) => {
 
   const lowerCaseValue = value.toLowerCase()
   const shouldQuote =
-    /[\s()[\],"'\\]/.test(value) ||
+    whereSeparator.test(value) ||
+    value.includes('\\') ||
+    numberLiteral.test(value) ||
     logicTypes.has(lowerCaseValue) ||
-    ['null', 'in', 'like', 'between', 'not', 'is'].includes(lowerCaseValue)
+    ['true', 'false', 'null', 'in', 'like', 'between', 'not', 'is'].includes(lowerCaseValue)
 
-  return shouldQuote ? JSON.stringify(value) : value
+  return shouldQuote ? '"' + value.replace(/["\\]/g, '\\$&') + '"' : value
 }
 
 const serializeScalarValue = (value: any) => {
@@ -278,9 +284,10 @@ const formatTermToWhere = (item: ConditionTerm, field?: ConditionFieldSchema) =>
     return ''
   }
 
+  const column = quoteStringValue(item.column)
   const operator = termTypeOperatorMap[item.termType]
   if (isConditionFieldNullaryTermType(field?.search, item.termType)) {
-    return `${item.column} ${operator || item.termType}`
+    return `${column} ${operator || quoteStringValue(item.termType)}`
   }
 
   if (!operator) {
@@ -291,15 +298,15 @@ const formatTermToWhere = (item: ConditionTerm, field?: ConditionFieldSchema) =>
   if (values.some(value => value !== null && typeof value === 'object')) return ''
 
   if (['in', 'nin'].includes(item.termType)) {
-    return `${item.column} ${operator} (${values.map(serializeScalarValue).join(', ')})`
+    return `${column} ${operator} (${values.map(serializeScalarValue).join(', ')})`
   }
 
   if (['btw', 'nbtw'].includes(item.termType)) {
     if (values.length !== 2) return ''
-    return `${item.column} ${operator} ${serializeScalarValue(values[0])} and ${serializeScalarValue(values[1])}`
+    return `${column} ${operator} ${serializeScalarValue(values[0])} and ${serializeScalarValue(values[1])}`
   }
 
-  return Array.isArray(item.value) ? '' : `${item.column} ${operator} ${serializeScalarValue(item.value)}`
+  return Array.isArray(item.value) ? '' : `${column} ${operator} ${serializeScalarValue(item.value)}`
 }
 
 const tokenizeWhere = (where: string): Token[] => {
@@ -367,15 +374,7 @@ const tokenizeWhere = (where: string): Token[] => {
       const char = where[cursor]
       const ahead = where[cursor + 1]
 
-      if (/\s/.test(char) || ['(', ')', '[', ']', ',', '"', '\''].includes(char)) {
-        break
-      }
-
-      if ((char === '!' || char === '>' || char === '<') && ahead === '=') {
-        break
-      }
-
-      if (char === '=' || char === '>' || char === '<') {
+      if (whereSeparator.test(char) || (char === '!' && ahead === '=')) {
         break
       }
 
@@ -394,7 +393,7 @@ const tokenizeWhere = (where: string): Token[] => {
   return tokens
 }
 
-const getTokenValue = (token?: Token) => token?.value?.toLowerCase()
+const getTokenValue = (token?: Token) => token?.quoted ? undefined : token?.value.toLowerCase()
 
 const parseScalarValue = (token: Token | undefined, column: ConditionFieldSchema | undefined) => {
   if (!token) {
@@ -402,13 +401,18 @@ const parseScalarValue = (token: Token | undefined, column: ConditionFieldSchema
   }
 
   const rawValue = token.value
+  if (token.quoted) return rawValue
 
-  if (!token.quoted && /^-?\d+(\.\d+)?$/.test(rawValue)) {
-    const searchType = column?.search?.type
+  const search = column?.search
+  if (Array.isArray(search?.options)) {
+    const option = findOptionPathByValue(search.options, rawValue)?.at(-1)
+    const value = option?.value ?? option?.id
+    if (typeof value === 'number' || typeof value === 'boolean') return value
+  }
 
-    if (['number', 'date', 'time', 'timeRange', 'rangePicker'].includes(searchType || '')) {
-      return Number(rawValue)
-    }
+  if (['number', 'duration', 'date', 'time', 'timeRange', 'rangePicker'].includes(search?.type || '')
+    && numberLiteral.test(rawValue)) {
+    return Number(rawValue)
   }
 
   return rawValue
@@ -1088,7 +1092,7 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
   }
 
   const parseArrayValue = (column: ConditionFieldSchema | undefined) => {
-    const start = peek()?.value
+    const start = getTokenValue(peek())
 
     if (start !== '(' && start !== '[') {
       return [parseScalarValue(consume(), column)]
@@ -1098,18 +1102,13 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
     const values: any[] = []
 
     while (cursor < tokens.length) {
-      const current = peek()
-
-      if (!current) {
-        break
-      }
-
-      if (current.value === ')' || current.value === ']') {
+      const current = getTokenValue(peek())
+      if (current === ')' || current === ']') {
         cursor += 1
         break
       }
 
-      if (current.value === ',') {
+      if (current === ',') {
         cursor += 1
         continue
       }
@@ -1120,26 +1119,22 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
     return values
   }
 
-  const parseTerms = (stopToken?: string) => {
+  const parseTerms = (stopToken?: string): ConditionTerm[] | undefined => {
     const terms: ConditionTerm[] = []
     let nextType: string | undefined
 
     while (cursor < tokens.length) {
-      const current = peek()
-
-      if (!current) {
+      const current = getTokenValue(peek())
+      if (stopToken && current === stopToken) {
         break
       }
 
-      if (stopToken && current.value === stopToken) {
-        break
-      }
-
-      if (current.value === '(') {
+      if (current === '(') {
         cursor += 1
         const groupTerms = parseTerms(')')
+        if (!groupTerms) return undefined
 
-        if (peek()?.value === ')') {
+        if (getTokenValue(peek()) === ')') {
           cursor += 1
         }
 
@@ -1150,22 +1145,22 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
         const columnToken = consume()
         const columnKey = resolveColumnKey(columnToken?.value, aliasMap)
 
-        if (!columnKey) {
-          break
-        }
+        if (!columnKey) return undefined
 
         const column = columnsMap[columnKey]
-        const termType = isConditionFieldNullaryTermType(column?.search, peek()?.value)
+        const rawOperator = peek()?.value
+        const termType = isConditionFieldNullaryTermType(column?.search, rawOperator)
           ? consume()?.value
           : operatorTermTypeMap[parseOperator() || '']
 
-        if (!termType) {
-          break
-        }
+        // 未解析列上的独立操作符先保留原引用，字段就绪后再按声明解析。
+        const unresolved = !column && rawOperator && !termType &&
+          (!peek() || getTokenValue(peek()) === ')' || logicTypes.has(getTokenValue(peek()) || ''))
+        if (!termType && !unresolved) return undefined
 
         let value: any
 
-        if (isConditionFieldNullaryTermType(column?.search, termType)) {
+        if (unresolved || isConditionFieldNullaryTermType(column?.search, termType)) {
           value = undefined
         } else if (['in', 'nin'].includes(termType)) {
           value = parseArrayValue(column)
@@ -1187,13 +1182,16 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
           }
         }
 
-        terms.push(createInternalTerm({ column: columnKey, termType, value, type: nextType }, terms.length))
+        terms.push(createInternalTerm({ column: columnKey, termType: termType || rawOperator, value, type: nextType }, terms.length))
       }
 
       const logicType = getTokenValue(peek())
       if (logicType && logicTypes.has(logicType)) {
         nextType = logicType
         cursor += 1
+      } else if (logicType && operatorTermTypeMap[logicType]) {
+        // 值中未引用的比较符不能当作下一列，也不能只恢复前半段条件。
+        return undefined
       } else {
         nextType = undefined
       }
@@ -1202,5 +1200,5 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
     return terms
   }
 
-  return parseTerms()
+  return parseTerms() ?? []
 }

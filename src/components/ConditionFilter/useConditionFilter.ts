@@ -44,6 +44,7 @@ import {
   buildQueryFilter,
   buildWhereExpression,
   cloneTerms,
+  encodeConditionFilterQuery,
   isConditionGroup,
   isSameTerms,
   normalizeInputTerms,
@@ -115,7 +116,6 @@ export function useConditionFilter(
     { label: $t('components.ConditionFilter.logic.or'), value: 'or' }
   ])
 
-  const termsModel = ref<ConditionFilterTerm[]>([])
   const rootRef = ref<HTMLElement>()
   const contentRef = ref<HTMLElement>()
   const overflowMoreRef = ref<HTMLElement>()
@@ -142,10 +142,18 @@ export function useConditionFilter(
   } = useConditionLookups()
   const valueEditorSeedMap = reactive<Record<string, any>>({})
   const pendingEmptyRemovalKeys = new Set<string>()
-  let hasInitializedDefaultTerms = false
   let keepEmptyValueOnBlur = false
 
   const baseFields = computed(() => resolveConditionFields(props.fields, props.columns))
+  let pendingWhere: { expression: string; terms: ConditionFilterTerm[] } | undefined
+  const readInput = (terms: ConditionFilterTerm[], where: string | undefined, fields: ConditionFilterField[]) => {
+    if (!where?.trim()) return normalizeInputTerms(terms, fields)
+    const parsed = parseWhereExpression(where, fields)
+    if (!parsed.length) return normalizeInputTerms(terms, fields)
+    pendingWhere = { expression: where, terms: cloneTerms(parsed) }
+    return parsed
+  }
+  const termsModel = ref<ConditionFilterTerm[]>(readInput(props.modelValue, props.where, baseFields.value))
   const fieldResolver = computed<ConditionFieldResolver | undefined>(() => {
     if (props.resolveFields) return props.resolveFields
     const resolvers = baseFields.value.flatMap((field) =>
@@ -163,7 +171,7 @@ export function useConditionFilter(
     reload: reloadFields
   } = useConditionFields(
     baseFields,
-    computed(() => props.modelValue),
+    termsModel,
     fieldResolver,
     computed(() => JSON.stringify([props.fieldContext, locale?.value]))
   )
@@ -465,22 +473,12 @@ export function useConditionFilter(
     })
   }
 
-  const syncByProps = (fromModel = false) => {
-    const nextTerms = !fromModel && props.where?.trim()
-      ? parseWhereExpression(props.where, resolvedFields.value)
-      : normalizeInputTerms(props.modelValue, resolvedFields.value)
-
-    const shouldApplyInitialDefaults = !hasInitializedDefaultTerms && !props.where?.trim() && !nextTerms.length
-    const targetTerms = shouldApplyInitialDefaults ? createDefaultTerms(true) : nextTerms
-
-    if (!isSameTerms(termsModel.value, targetTerms)) {
-      if (hasInitializedDefaultTerms) markSearchSource()
-      termsModel.value = targetTerms
-    }
-
-    hasInitializedDefaultTerms = true
-
-    ensureTermOptionsLoaded()
+  const syncInput = (terms: ConditionFilterTerm[] = [], where?: string) => {
+    const next = readInput(terms, where, resolvedFields.value)
+    if (isSameTerms(termsModel.value, next)) return
+    if (!where?.trim()) pendingWhere = undefined
+    markSearchSource()
+    termsModel.value = next
   }
 
   const focusEditorInput = () => {
@@ -971,19 +969,17 @@ export function useConditionFilter(
       terms: cloneTerms(payload.value.filter.terms, { stripKey: true })
     }),
     getWhere: () => payload.value.where,
-    setTerms: (terms = []) => {
-      markSearchSource()
-      termsModel.value = normalizeInputTerms(terms, resolvedFields.value)
+    getRouteQuery: () => fieldsBlocked.value ? undefined : encodeConditionFilterQuery(termsModel.value, resolvedFields.value),
+    setTerms: (terms) => {
+      syncInput(terms)
       setTailMode()
     },
     setFilter: (filter) => {
-      markSearchSource()
-      termsModel.value = normalizeInputTerms(filter?.terms || [], resolvedFields.value)
+      syncInput(filter?.terms)
       setTailMode()
     },
-    setWhere: (where = '') => {
-      markSearchSource()
-      termsModel.value = parseWhereExpression(where, resolvedFields.value)
+    setWhere: (where) => {
+      syncInput([], where)
       setTailMode()
     },
     clear: onClear
@@ -1427,17 +1423,21 @@ export function useConditionFilter(
     if (!previous.length) resetFieldPanelActiveIndex()
   })
 
-  // 字段映射与默认条件需要初始化；查询输出不能回填编辑态，由调用方在路由同步时区分。
   watch(
     searchColumns,
-    () => {
-      syncColumnsContext(searchColumns.value)
-      // 字段刷新可能早于父组件接收 update:where，保留已同步的原生条件。
-      const keepTerms = !!props.where?.trim() && hasInitializedDefaultTerms && isSameTerms(termsModel.value, props.modelValue)
-      syncByProps(keepTerms)
+    (columns) => {
+      syncColumnsContext(columns)
+      // 动态字段就绪后按实际类型还原 where，保留加载期间用户的新编辑。
+      const next = pendingWhere && !fieldsBlocked.value && isSameTerms(termsModel.value, pendingWhere.terms)
+        ? parseWhereExpression(pendingWhere.expression, resolvedFields.value)
+        : normalizeInputTerms(termsModel.value, resolvedFields.value)
+      if (!fieldsBlocked.value) pendingWhere = undefined
+      if (!isSameTerms(termsModel.value, next)) termsModel.value = next
+      ensureTermOptionsLoaded()
     },
     { immediate: true, deep: true }
   )
+  if (!props.where?.trim() && !termsModel.value.length) termsModel.value = createDefaultTerms(true)
 
   // 字段解析会改变 where 投影，双绑回写应与上次实际输出比较。
   let emittedWhere: string | undefined
@@ -1445,7 +1445,7 @@ export function useConditionFilter(
     () => props.modelValue,
     () => {
       if (!props.where?.trim() || props.where === emittedWhere) {
-        syncByProps(true)
+        syncInput(props.modelValue)
       }
     },
     { deep: true }
@@ -1454,7 +1454,7 @@ export function useConditionFilter(
   watch(
     () => props.where,
     (where) => {
-      if (where !== emittedWhere) syncByProps()
+      if (where !== emittedWhere) syncInput(props.modelValue, where)
     }
   )
 

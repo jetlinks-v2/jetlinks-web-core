@@ -224,6 +224,8 @@ export interface ConditionFilterExpose {
   getTerms: () => ConditionFilterTerm[]
   getFilter: () => ConditionFilterChangePayload['filter']
   getWhere: () => string
+  /** 字段尚未就绪时返回 undefined，空条件返回空字符串。 */
+  getRouteQuery: () => string | undefined
   setTerms: (terms?: ConditionFilterTerm[]) => void
   setFilter: (filter?: ConditionFilterChangePayload['filter']) => void
   setWhere: (where?: string) => void
