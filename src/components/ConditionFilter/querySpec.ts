@@ -23,15 +23,17 @@ export function conditionValueSearch(schema: ObjectValueType, locale: string,
   labels: { trueText: string; falseText: string }) {
   const messages = schema.expands?.i18nMessages as I18nMessages | undefined
   const selectable = schema.type === 'enum' || schema.type === 'boolean'
+  const numeric = numericValueTypes.includes(schema.type)
+  const unit = typeof schema.unit === 'string' && schema.unit ? { addonAfter: schema.unit } : undefined
   const options = schema.type === 'boolean'
     ? [{ value: true, label: i18nText(schema.trueText || labels.trueText, messages?.trueText, locale) },
       { value: false, label: i18nText(schema.falseText || labels.falseText, messages?.falseText, locale) }]
     : (schema.elements || []).map(item => ({ value: item.value,
       label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
   return {
-    type: selectable ? 'select' : numericValueTypes.includes(schema.type) ? 'number' : schema.type === 'date' ? 'date' : 'string',
+    type: selectable ? 'select' : numeric ? 'number' : schema.type === 'date' ? 'date' : 'string',
     ...(selectable ? { options } : {}),
-    ...(typeof schema.unit === 'string' && schema.unit ? { componentProps: { addonAfter: schema.unit } } : {}),
+    ...(numeric ? { componentProps: { ...unit, stringMode: true }, parseNumber } : unit ? { componentProps: unit } : {}),
   }
 }
 
@@ -86,7 +88,6 @@ export function querySpecFields(input: QuerySpec | QuerySpec[], mode: 'intersect
       title: i18nText(field.i18nName || field.name || id, messages?.name, locale),
       search: {
         ...editor, termTypeOptions: operations,
-        ...(editor.type === 'number' ? { componentProps: { ...editor.componentProps, stringMode: true }, parseNumber } : {}),
         ...(nestedFields.length ? {
           nestedTermType: 'latest', nestedFields,
           termOptions: operations.map(op => op === 'latest'

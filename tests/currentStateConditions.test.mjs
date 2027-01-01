@@ -99,8 +99,8 @@ test('QuerySpec restricts controls to common column ids and supported operator s
   assert.deepEqual(querySpecFields([{ ...spec, properties: [spec.properties[0], spec.properties[0]] }, { properties: [] }]), [])
 })
 
-test('QuerySpec preserves exact numeric comparisons in suggestions, editors, routes and where', async () => {
-  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+test('catalog and QuerySpec fields preserve exact numeric comparisons in suggestions, editors, routes and where', async () => {
+  const { querySpecFields, conditionValueSearch } = load(resolve(root, 'querySpec.ts'))
   const fields = querySpecFields({
     properties: [{ id: 'reading', valueType: { type: 'double', unit: 'm' }, operators: ['gt', 'btw', 'in'] }],
     operands: { gt: 'single', btw: 'range', in: 'list' },
@@ -108,12 +108,17 @@ test('QuerySpec preserves exact numeric comparisons in suggestions, editors, rou
   const integer = '9007199254740993', decimal = '5.0000000000000001'
   const comparisons = [[integer, integer], [decimal, decimal], ['0', 0], ['-1.25', -1.25]]
   assert.deepEqual(fields[0].search.componentProps, { addonAfter: 'm', stringMode: true })
-  const filter = mount('ConditionFilter.vue', { fields: [...fields, { dataIndex: 'count', title: 'Count', search: { type: 'number' } }] })
+  const catalog = conditionValueSearch({ type: 'long', unit: 'm' }, 'zh', {})
+  assert.deepEqual(catalog.componentProps, fields[0].search.componentProps)
+  const filter = mount('ConditionFilter.vue', { fields: [...fields,
+    { dataIndex: 'catalog', title: 'Catalog', search: catalog },
+    { dataIndex: 'count', title: 'Count', search: { type: 'number' } }] })
   try {
     for (const [text, value] of comparisons) {
       filter.state.fieldKeyword = text
       const suggested = id => filter.state.fieldOptions.find(field => field.dataIndex === id).quickSuggestion.value
       assert.equal(suggested('reading'), value)
+      assert.equal(suggested('catalog'), value)
       assert.equal(suggested('count'), Number(text))
     }
   } finally { filter.stop() }
