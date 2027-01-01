@@ -19,7 +19,7 @@ const dependencies = {
   'vue-i18n': { useI18n: () => ({ t, locale, te }) },
   '@jetlinks-web/utils': { randomString: () => `state-condition-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected network request') } } },
-  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t, te } } },
+  '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t, te, locale } } },
 }
 const cache = new Map()
 const load = filename => {
@@ -63,6 +63,61 @@ const scalarFields = [
 const field = { dataIndex: 'semantic.state', title: '设备状态', search: {
   type: 'select', routeAlias: 'semantic.state', nestedTermType: 'latest', nestedFields: scalarFields, termOptions: ['eq', { value: 'latest', label: '最新事实' }],
 } }
+
+test('QuerySpec restricts controls to common column ids and supported operator shapes', () => {
+  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const spec = {
+    properties: [
+      { id: 'x', name: '比较值', valueType: { type: 'boolean', falseText: '否' }, operators: ['eq', 'not', 'latest'] },
+      { id: 'y', name: '比较值', valueType: { type: 'enum', elements: [{ value: 0, text: '空闲' }, { value: 1, text: '运行' }] }, operators: ['in'] },
+      { id: 'z', name: '温度', valueType: { type: 'double', unit: '℃' }, operators: ['btw', 'gt', 'custom'] },
+    ],
+    operands: { eq: 'single', not: 'single', in: 'list', btw: 'range', gt: 'single', custom: 'single' },
+  }
+  const fields = querySpecFields(spec)
+  assert.deepEqual(fields.map(f => f.search.termTypeOptions), [['eq', 'not'], ['in'], ['btw', 'gt']])
+  assert.equal(fields[0].search.options[1].value, false)
+  assert.equal(fields[1].search.options[0].value, 0)
+  assert.equal(fields[2].search.componentProps.addonAfter, '℃')
+  const terms = [{ column: 'x', termType: 'eq', value: false }, { type: 'and', terms: [
+    { column: 'y', termType: 'in', value: [0, 1] }, { type: 'or', column: 'z', termType: 'btw', value: [0, 1.25] },
+  ] }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, fields), fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, terms)
+  const other = structuredClone(spec)
+  other.properties[0].operators = ['not']
+  other.properties[1].id = 'different'
+  other.operands.btw = 'list'
+  assert.deepEqual(querySpecFields([spec, other]).map(f => [f.dataIndex, f.search.termTypeOptions]), [['x', ['not']], ['z', ['gt']]])
+  assert.deepEqual(querySpecFields([spec, other, { properties: [] }], 'union').map(f => [f.dataIndex, f.search.termTypeOptions]),
+    [['x', ['not']], ['y', ['in']], ['z', ['gt']], ['different', ['in']]])
+  other.properties[2].valueType.unit = '℉'
+  other.properties[0].valueType.type = 'string'
+  assert.deepEqual(querySpecFields([spec, other]), [])
+  assert.deepEqual(querySpecFields([spec, other], 'union').map(f => f.dataIndex), ['y', 'different'])
+  assert.deepEqual(querySpecFields([spec, { properties: [] }]), [])
+  assert.deepEqual(querySpecFields([{ ...spec, properties: [spec.properties[0], spec.properties[0]] }, { properties: [] }]), [])
+})
+
+test('QuerySpec latest requires a declared nested value input on all sources', () => {
+  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const inner = { properties: [
+    { id: 'value', valueType: { type: 'boolean' }, operators: ['eq'] },
+    { id: 'timestamp', valueType: { type: 'date' }, operators: ['gte'] },
+  ], operands: { eq: 'single', gte: 'single' } }
+  const latest = { id: 'latest', name: '同一条记录', inputs: [{ id: 'value', expands: { querySpec: inner } }] }
+  const spec = { properties: [{ id: 'x', valueType: { type: 'boolean' }, operators: ['latest'], operatorMetadata: [latest] }] }
+  const fields = querySpecFields(spec)
+  assert.deepEqual(fields[0].search.nestedFields.map(f => f.dataIndex), ['value', 'timestamp'])
+  const terms = [{ column: 'x', termType: 'latest', value: [
+    { column: 'value', termType: 'eq', value: false }, { column: 'timestamp', termType: 'gte', value: 0, type: 'and' },
+  ] }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, fields), fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, terms)
+  const other = structuredClone(spec)
+  other.properties[0].operatorMetadata = []
+  assert.deepEqual(querySpecFields([spec, other]), [])
+})
 
 test('same-field latest predicates preserve false, zero and relative duration through q round trips', () => {
   const input = [{ column: field.dataIndex, termType: 'latest', value: [
