@@ -1,10 +1,11 @@
 import i18n from '@jetlinks-web-core/locales'
+import { isSafeNumber } from 'lossless-json'
 import type { ObjectFunctionMetadata, ObjectPropertyMetadata, ObjectValueType } from '../../object-capability/types'
 import { numericValueTypes } from '../../object-capability/valueDisplay'
 import { i18nText } from '../I18n/text'
 import type { I18nMessages } from '../I18n/types'
 import { getTermTypeOption, isNullaryTermType, isRangeTermType, isSetTermType } from '../Search/Filter/setting'
-import type { ConditionFilterField } from './types'
+import type { ConditionFilterField, ConditionTerm } from './types'
 
 interface QueryProperty extends ObjectPropertyMetadata {
   i18nName?: string
@@ -33,6 +34,8 @@ export function conditionValueSearch(schema: ObjectValueType, locale: string,
     ...(typeof schema.unit === 'string' && schema.unit ? { componentProps: { addonAfter: schema.unit } } : {}),
   }
 }
+
+const parseNumber = (value: string) => isSafeNumber(value) ? Number(value) : value
 
 function operand(operator: string) {
   if (getTermTypeOption(operator)?.value !== operator) return
@@ -75,11 +78,15 @@ export function querySpecFields(input: QuerySpec | QuerySpec[], mode: 'intersect
     })
     if (!operations.length) return []
     const messages = field.expands?.i18nMessages as I18nMessages | undefined
+    const key = field.expands?.querySemanticKey
     return [{
-      dataIndex: id,
+      dataIndex: id, valueType,
+      ...(typeof key === 'string' && key && shared.every(item => item.expands?.querySemanticKey === key)
+        ? { querySemanticKey: key } : {}),
       title: i18nText(field.i18nName || field.name || id, messages?.name, locale),
       search: {
         ...editor, termTypeOptions: operations,
+        ...(editor.type === 'number' ? { componentProps: { ...editor.componentProps, stringMode: true }, parseNumber } : {}),
         ...(nestedFields.length ? {
           nestedTermType: 'latest', nestedFields,
           termOptions: operations.map(op => op === 'latest'
@@ -87,5 +94,21 @@ export function querySpecFields(input: QuerySpec | QuerySpec[], mode: 'intersect
         } : {}),
       },
     }]
+  })
+}
+
+/** 在两个已授权的字段集合间迁移已声明的等价条件，无法确定时交给原有失效提示。 */
+export function rebindQueryTerms(terms: ConditionTerm[], before: ConditionFilterField[], after: ConditionFilterField[]): ConditionTerm[] {
+  return terms.map(term => {
+    if (!term.column && term.terms?.length) return { ...term, terms: rebindQueryTerms(term.terms, before, after) }
+    if (!term.column || term.terms?.length || !term.termType || term.termType === 'latest') return term
+    const old = before.find(item => item.dataIndex === term.column)
+    if (!old?.querySemanticKey || !old.search?.termTypeOptions?.includes(term.termType)) return term
+    const same = (field: ConditionFilterField) => field.querySemanticKey === old.querySemanticKey
+    const targets = after.filter(same)
+    const next = targets[0]
+    if (targets.length !== 1 || before.filter(same).length !== 1 || !next.search?.termTypeOptions?.includes(term.termType)
+      || old.search.type !== next.search.type || old.valueType.unit !== next.valueType.unit) return term
+    return { ...term, column: next.dataIndex }
   })
 }

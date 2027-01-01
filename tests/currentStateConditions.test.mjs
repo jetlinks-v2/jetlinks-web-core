@@ -99,6 +99,70 @@ test('QuerySpec restricts controls to common column ids and supported operator s
   assert.deepEqual(querySpecFields([{ ...spec, properties: [spec.properties[0], spec.properties[0]] }, { properties: [] }]), [])
 })
 
+test('QuerySpec preserves exact numeric comparisons in suggestions, editors, routes and where', async () => {
+  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const fields = querySpecFields({
+    properties: [{ id: 'reading', valueType: { type: 'double', unit: 'm' }, operators: ['gt', 'btw', 'in'] }],
+    operands: { gt: 'single', btw: 'range', in: 'list' },
+  })
+  const integer = '9007199254740993', decimal = '5.0000000000000001'
+  const comparisons = [[integer, integer], [decimal, decimal], ['0', 0], ['-1.25', -1.25]]
+  assert.deepEqual(fields[0].search.componentProps, { addonAfter: 'm', stringMode: true })
+  const filter = mount('ConditionFilter.vue', { fields: [...fields, { dataIndex: 'count', title: 'Count', search: { type: 'number' } }] })
+  try {
+    for (const [text, value] of comparisons) {
+      filter.state.fieldKeyword = text
+      const suggested = id => filter.state.fieldOptions.find(field => field.dataIndex === id).quickSuggestion.value
+      assert.equal(suggested('reading'), value)
+      assert.equal(suggested('count'), Number(text))
+    }
+  } finally { filter.stop() }
+
+  const editor = load(resolve(root, '../Search/Filter/ValueItem.vue')).default
+  const app = renderer.createApp(editor, { column: 'reading', termType: 'gt' })
+  app.provide('columnsMapKey', { reading: fields[0] })
+  app.provide('useColumnItemOptionsKey', {})
+  app.mount({})
+  const state = app._instance.setupState
+  try {
+    for (const [text, value] of comparisons) {
+      state.onNumberChange(text)
+      assert.equal(state.myValue, value)
+    }
+    state.onRangeNumberChange(decimal, 0)
+    state.onRangeNumberChange(integer, 1)
+    await vue.nextTick()
+    assert.deepEqual(state.myValue, [decimal, integer])
+    const terms = [{ column: 'reading', termType: 'btw', value: state.myValue },
+      { type: 'and', column: 'reading', termType: 'in', value: [0, integer, decimal] }]
+    for (const restored of [query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, fields), fields),
+      query.parseWhereExpression(query.buildWhereExpression(terms, fields), fields),
+      query.decodeLegacySearchQuery(`reading:btw:${decimal}|${integer} reading:in:0|${integer}|${decimal}`, fields)]) {
+      assert.deepEqual(query.buildQueryFilter(restored, fields).terms, terms)
+    }
+  } finally { app.unmount() }
+})
+
+test('QuerySpec remaps only a unique equivalent field supporting the existing comparison', () => {
+  const { rebindQueryTerms, querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const field = (id, key = 'sensor.state', operators = ['eq'], unit) => ({
+    id, name: 'Active', expands: { querySemanticKey: key }, valueType: { type: 'boolean', unit }, operators
+  })
+  const fields = (...properties) => querySpecFields({ properties, operands: { eq: 'single', not: 'single' } })
+  const before = fields(field('all'))
+  const after = fields(field('scoped'))
+  const leaf = { type: 'or', column: 'all', termType: 'eq', value: false }
+  const plain = { column: 'name', termType: 'like', value: 'Main' }
+  const input = [{ type: 'and', terms: [plain, leaf] }]
+  assert.deepEqual(rebindQueryTerms(input, before, after), [{ type: 'and', terms: [plain, { ...leaf, column: 'scoped' }] }])
+  assert.equal(leaf.column, 'all')
+  for (const blocked of [[], fields(field('scoped', 'other')), fields(field('c', '')),
+    fields(field('c'), field('d')), fields(field('c', undefined, ['not'])), fields(field('c', undefined, ['eq'], 'kWh'))]) {
+    assert.deepEqual(rebindQueryTerms(input, before, blocked), input)
+  }
+  assert.deepEqual(rebindQueryTerms(input, fields(field('all'), field('other')), after), input)
+})
+
 test('QuerySpec latest requires a declared nested value input on all sources', () => {
   const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
   const inner = { properties: [
