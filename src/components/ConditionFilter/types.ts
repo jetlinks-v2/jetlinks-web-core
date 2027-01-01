@@ -1,4 +1,5 @@
 import type { Component, Ref, VNode, VNodeChild } from 'vue'
+import type { ObjectPropertyMetadata, QuerySpec } from '../../object-capability/types'
 
 export type ConditionLogicType = 'and' | 'or'
 
@@ -39,6 +40,9 @@ export interface ConditionFilterSubmitOptions {
 export interface ConditionTermOption {
   label: string
   value: string
+  /** 操作符独立声明的参数模型，不沿用被筛选字段的编辑器。 */
+  valueField?: ObjectPropertyMetadata
+  nestedFields?: ConditionFieldSchema[]
   readableLabel?: string
   shortDescription?: string
   description?: string
@@ -146,6 +150,8 @@ export interface ConditionFieldSearchConfig {
   span?: number
   termTypeOptions?: string[]
   termOptions?: Array<ConditionTermOption | string>
+  /** 当前字段声明的操作数形态。未提供时使用原有操作符配置。 */
+  operands?: QuerySpec['operands']
   termFilter?: string[]
   /** 自定义数组值操作符，兼容旧 Search 的 isBtw。 */
   isBtw?: string[]

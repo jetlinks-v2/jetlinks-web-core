@@ -6,12 +6,12 @@ import type {
   ConditionFilterSubmitOptions
 } from './types'
 import { cloneTerms, isSameTerms } from './utils'
-import { hasTermValue } from './termValue'
 
 interface Submission {
   fieldSchemasLoading: Readonly<Ref<boolean>>
   fieldSchemasError: Readonly<Ref<unknown>>
   termsModel: Ref<ConditionFilterTerm[]>
+  hasTermValue: (term: ConditionFilterTerm) => boolean
   payload: Readonly<Ref<ConditionFilterChangePayload>>
   emit: {
     (event: 'change', value: ConditionFilterChangePayload): void
@@ -24,6 +24,7 @@ export function useConditionSubmission({
   fieldSchemasLoading,
   fieldSchemasError,
   termsModel,
+  hasTermValue,
   payload,
   emit
 }: Submission) {

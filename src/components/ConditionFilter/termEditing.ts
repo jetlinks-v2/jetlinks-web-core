@@ -4,11 +4,16 @@ import {
   getConditionFilterDefaultTermType,
   getReadableTermTypeLabel,
   getTermTypeOption,
-  isNullaryTermType,
-  isRangeTermType,
   normalizeTermTypeOption
 } from '../Search/Filter/setting'
-import { getRecommendedConditionTermType, isConditionFieldArrayTermType, isNestedConditionTerm } from './schema'
+import {
+  getConditionValueField,
+  getRecommendedConditionTermType,
+  isConditionFieldArrayTermType,
+  isConditionFieldNullaryTermType,
+  isConditionFieldRangeTermType,
+  isNestedConditionTerm
+} from './schema'
 
 /** 内联草稿与主编辑器共用选项、缺省值和标量转换。嵌套条件仅由主编辑器展开。 */
 export const cloneValue = (value: ConditionFilterTerm['value']): ConditionFilterTerm['value'] => {
@@ -54,7 +59,7 @@ export const buildInitialValue = (
   value?: ConditionFilterTerm['value'],
   column?: ConditionFilterField
 ) => {
-  if (isNullaryTermType(termType)) {
+  if (isConditionFieldNullaryTermType(column?.search, termType)) {
     return undefined
   }
 
@@ -63,7 +68,7 @@ export const buildInitialValue = (
   }
 
   if (isConditionFieldArrayTermType(column?.search, termType)) {
-    return ['btw', 'nbtw'].includes(termType || '') ? [undefined, undefined] : []
+    return isConditionFieldRangeTermType(column?.search, termType) ? [undefined, undefined] : []
   }
 
   return undefined
@@ -75,6 +80,13 @@ export const convertValue = (
   newTermType?: string,
   currentValue?: ConditionFilterTerm['value']
 ) => {
+  // 操作符独立声明的输入不能沿用其他操作符的值。旧字段级嵌套配置保留下方的标量转换。
+  const independentInput = (type?: string) => getConditionValueField(column?.search, type) ||
+    (!column?.search?.nestedFields && isNestedConditionTerm(column?.search, type))
+  if (oldTermType !== newTermType && (independentInput(oldTermType) || independentInput(newTermType))) {
+    return buildInitialValue(newTermType, undefined, column)
+  }
+
   if (column?.search?.nestedFields?.length) {
     if (isNestedConditionTerm(column.search, newTermType)) {
       if (isNestedConditionTerm(column.search, oldTermType)) return cloneValue(currentValue)
@@ -109,12 +121,12 @@ export const convertScalarValue = (
     return buildInitialValue(newTermType, currentValue, column)
   }
 
-  if (isNullaryTermType(newTermType)) {
+  if (isConditionFieldNullaryTermType(column?.search, newTermType)) {
     return undefined
   }
 
   const expectsArrayValue = isConditionFieldArrayTermType(column?.search, newTermType)
-  const isRangeType = ['btw', 'nbtw'].includes(newTermType)
+  const isRangeType = isConditionFieldRangeTermType(column?.search, newTermType)
 
   if (!expectsArrayValue) {
     return Array.isArray(currentValue) ? currentValue[0] : cloneValue(currentValue)
@@ -160,12 +172,12 @@ export function fieldSwitchRules({
       return 'unknown'
     }
 
-    if (isNullaryTermType(termType)) {
+    if (isConditionFieldNullaryTermType(column.search, termType)) {
       return 'nullary'
     }
 
     const searchType = column.search.type
-    if (isNestedConditionTerm(column.search, termType)) return 'component'
+    if (isNestedConditionTerm(column.search, termType) || getConditionValueField(column.search, termType)) return 'component'
     const isArray = isConditionFieldArrayTermType(column.search, termType)
 
     if (searchType === 'string' && !isArray) {
@@ -173,7 +185,7 @@ export function fieldSwitchRules({
     }
 
     if (searchType === 'number') {
-      return isArray ? (isRangeTermType(termType) ? 'number-range' : 'number-set') : 'number'
+      return isArray ? (isConditionFieldRangeTermType(column.search, termType) ? 'number-range' : 'number-set') : 'number'
     }
 
     if (['select', 'tree', 'treeSelect'].includes(searchType)) {
@@ -181,7 +193,7 @@ export function fieldSwitchRules({
     }
 
     if (['date', 'time', 'timeRange', 'rangePicker'].includes(searchType)) {
-      return isArray ? (isRangeTermType(termType) ? 'date-range' : 'date-set') : 'date'
+      return isArray ? (isConditionFieldRangeTermType(column.search, termType) ? 'date-range' : 'date-set') : 'date'
     }
 
     if (searchType === 'component') {
@@ -212,7 +224,7 @@ export function fieldSwitchRules({
   ) => {
     const currentColumn = getTermColumn(term)
 
-    if (!term?.termType || !nextColumn?.search || !nextTermType || !hasTermValue(term)) {
+    if (!term?.termType || !nextColumn?.search || !nextTermType || !hasTermValue(term, getTermColumn)) {
       return false
     }
 
@@ -245,12 +257,13 @@ export const isDirectTextTerm = (column?: ConditionFilterField, termType?: strin
   return (
     column?.search?.type === 'string' &&
     !!termType &&
+    !getConditionValueField(column.search, termType) &&
     !isNestedConditionTerm(column.search, termType) &&
-    !isNullaryTermType(termType) &&
+    !isConditionFieldNullaryTermType(column.search, termType) &&
     !isConditionFieldArrayTermType(column.search, termType)
   )
 }
 
 export const isPopupValueTerm = (column?: ConditionFilterField, termType?: string) => {
-  return !!column?.search && !!termType && !isNullaryTermType(termType) && !isDirectTextTerm(column, termType)
+  return !!column?.search && !!termType && !isConditionFieldNullaryTermType(column.search, termType) && !isDirectTextTerm(column, termType)
 }

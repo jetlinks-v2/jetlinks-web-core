@@ -14,7 +14,7 @@ let nextKey = 0
 const dependencies = {
   'vue-i18n': { useI18n: () => ({ t: (key, values = {}) => key.includes('.operatorExample.')
     ? Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), operatorMessages[key] || key) : key,
-    te: key => Object.hasOwn(operatorMessages, key) }) },
+    locale: vue.ref('zh'), te: key => Object.hasOwn(operatorMessages, key) }) },
   '@jetlinks-web/utils': { randomString: () => `key-${++nextKey}` },
   '@jetlinks-web/core': { request: { get: () => { throw new Error('Unexpected remote request') } } },
   '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t: key => key, te: () => false } } },
@@ -830,6 +830,84 @@ test('closing a cleared multi-select submits the remaining conditions exactly on
     assert.deepEqual(h.changes[0].terms.map(({ column, value }) => [column, value]), [['url', '/kept']])
     assert.equal(h.timers.size, 0)
   } finally { h.stop() }
+})
+
+test('declared valueless operators submit immediately, preserve labels and reopen scalar drafts without placeholders', async () => {
+  const field = { dataIndex: 'metric', title: 'Metric', search: {
+    type: 'number', operands: { ready: 'none', exists: 'single' },
+    termOptions: [{ value: 'ready', label: 'Ready' }, 'exists', 'empty', 'nempty'],
+  } }
+  const h = mountFilter({ fields: [field] })
+  try {
+    await vue.nextTick()
+    await h.state.onSelectField(field.dataIndex)
+    await vue.nextTick()
+    const term = h.state.termsModel[0]
+    assert.equal(h.state.summary, 'Metric Ready')
+    assert.deepEqual(h.changes.at(-1).terms, [{ column: field.dataIndex, termType: 'ready' }])
+    assert.equal(h.state.valuePanelTermKey, undefined)
+    h.state.onTermTypeChange(term.key, 'exists')
+    await vue.nextTick()
+    assert.equal(h.state.valuePanelTermKey, term.key)
+    assert.equal(h.changes.length, 1)
+    h.state.onApplyPanelValue(term.key, { column: field.dataIndex, termType: 'exists', value: 0 })
+    await vue.nextTick()
+    assert.equal(h.changes.at(-1).terms[0].value, 0)
+    for (const termType of ['empty', 'nempty', 'ready']) {
+      h.state.onTermTypeChange(term.key, termType)
+      await vue.nextTick()
+      assert.equal(h.state.getValueLabel(h.state.termsModel[0]), '')
+      assert.deepEqual(h.changes.at(-1).terms, [{ column: field.dataIndex, termType }])
+    }
+  } finally { h.stop() }
+})
+
+test('operator argument editing separates scalar values, waits for valid named inputs and previews the committed object', async () => {
+  const properties = [
+    { id: 'level', name: 'Level', expands: { required: true }, valueType: { type: 'int' } },
+    { id: 'active', name: 'Active', valueType: { type: 'enum', expands: { required: true }, elements: [{ value: false, text: 'No' }] } },
+  ]
+  const field = { dataIndex: 'name', title: 'Name', search: {
+    type: 'string', termOptions: ['eq', { value: 'match', label: 'Matches', valueField: { id: 'match', valueType: { type: 'object', properties } } }],
+  } }
+  const h = mountFilter({ fields: [field], modelValue: [{ column: 'name', termType: 'eq', value: 'old' }] })
+  const panel = loadComponent('ConditionEditorPanel.vue')
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', { name: field })
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(panel, { column: 'name', term: h.state.termsModel[0], onApply: (value, options) =>
+      h.state.onApplyPanelValue(h.state.termsModel[0].key, value, options) })
+  } })
+  try {
+    await vue.nextTick()
+    const key = h.state.termsModel[0].key
+    h.state.onTermTypeChange(key, 'match')
+    await vue.nextTick()
+    assert.equal(h.state.valuePanelTermKey, key)
+    assert.equal(h.state.termsModel[0].value, undefined)
+    app.mount({ children: [] })
+    const state = app._instance.subTree.component.setupState
+    assert.equal(state.valueField.id, 'match')
+    state.setDraftValue({ level: 0 })
+    assert.equal(state.canApply, false)
+    const value = { level: 0, active: false }
+    state.setDraftValue(value)
+    state.inputError = 'invalid'
+    state.onSubmit()
+    await vue.nextTick()
+    assert.equal(h.changes.length, 0)
+    state.inputError = undefined
+    assert.equal(state.canApply, true)
+    state.onSubmit({ close: true, source: 'commit' })
+    await vue.nextTick()
+    assert.deepEqual(h.changes.at(-1).terms, [{ column: 'name', termType: 'match', value }])
+    assert.equal(h.state.summary, 'Name Matches Level 0、Active No')
+    assert.equal(h.state.getValueTooltip(h.state.termsModel[0]), 'Level 0、Active No')
+    h.state.onTermTypeChange(key, 'eq')
+    await vue.nextTick()
+    assert.equal(h.state.termsModel[0].value, undefined)
+    assert.equal(h.changes.length, 1)
+  } finally { if (app._instance) app.unmount(); h.stop() }
 })
 
 test('switching a nullary condition to a comparison retains the draft until its value is complete', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isNullaryTermType } from '../Search/Filter/setting'
+import { isConditionFieldNullaryTermType } from './schema'
 import ConditionEditorPanel from './ConditionEditorPanel.vue'
 import ConditionFieldHelp from './ConditionFieldHelp.vue'
 import FieldSelectPanel from './FieldSelectPanel.vue'
@@ -160,7 +160,7 @@ const {
           >
             <span class="condition-filter__chip-text">{{ getTermTypeReadableText(term.termType, getTermColumn(term)) }}</span>
             <span
-              v-if="isNullaryTermType(term.termType)"
+              v-if="isConditionFieldNullaryTermType(getTermColumn(term)?.search, term.termType)"
               class="condition-filter__chip-close"
               @click.stop="onClearTermValue(getTermKey(term))"
             >
@@ -174,7 +174,7 @@ const {
         </template>
       </a-dropdown>
 
-      <template v-if="!isNullaryTermType(term.termType)">
+      <template v-if="!isConditionFieldNullaryTermType(getTermColumn(term)?.search, term.termType)">
         <div
           v-if="editorMode === 'value' && editingTermKey === getTermKey(term)"
           class="condition-filter__editor condition-filter__editor--value"

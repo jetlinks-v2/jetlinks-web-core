@@ -3,6 +3,7 @@ import { dictionaryItems } from '../../api/condition-options'
 import { findOptionPathByValue, normalizeOptionItemsByFields, resolveOptionDisplayFields } from './option-display'
 import { useColumnItemOptionsContext, useColumnsMapContext } from '../Search/Filter/hooks/useSearchEngine'
 import { isNilValue, hasTermValue } from './termValue'
+import { getConditionValueField, isConditionFieldNullaryTermType } from './schema'
 import type { ConditionFilterTerm, ConditionFilterField } from './types'
 
 /** 每个筛选器独立管理静态、响应式及远程选项。回填路由时按值补查缺失的名称。 */
@@ -154,7 +155,8 @@ export function useConditionLookups() {
       }
     }
 
-    if (loadSelectedOptions && term && hasTermValue(term)) {
+    if (loadSelectedOptions && term && !getConditionValueField(column.search, term.termType) &&
+      !isConditionFieldNullaryTermType(column.search, term.termType) && hasTermValue(term, () => column)) {
       const values = Array.isArray(term.value) ? term.value : [term.value]
 
       if (hasResolvedOptionValues(column, values) || selectedOptionsLoadingMap[key]) {

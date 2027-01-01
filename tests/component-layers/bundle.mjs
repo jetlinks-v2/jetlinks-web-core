@@ -9,7 +9,6 @@ const root = resolve(import.meta.dirname, '../..')
 const mocks = {
   '../../utils/comm': 'export const filterSelectNode = () => true',
   '../../utils/request-context': 'export const getUploadHeaders = () => ({})',
-  '../../services/file-address': 'export const FileStaticPath = () => "/upload", getFileDownloadUrl = value => value, getFileReadUrl = value => value',
   '../../hooks/useTabSaveSuccess': 'export const useTabSaveSuccess = () => ({ onOpen: () => {} })',
   '../../api/system/user': `
     export const getDepartmentList_api = async () => ({ success: true, result: [{ id:"dept", name:"生产部" }] })
@@ -33,8 +32,8 @@ export async function bundle(entry = 'fixture.ts', overrides = {}) {
     logLevel: 'error',
     resolve: {
       alias: [
-        { find: '@jetlinks-web-core/locales', replacement: resolve(import.meta.dirname, 'locale.ts') },
-        { find: '@jetlinks-web/utils', replacement: resolve(root, 'src/utils/shared/util.ts') },
+        { find: /^@jetlinks-web-core\/locales$/, replacement: resolve(import.meta.dirname, 'locale.ts') },
+        { find: '@jetlinks-web/utils', replacement: resolve(root, 'src/utils/shared/index.ts') },
         { find: '@jetlinks-web-core', replacement: resolve(root, 'src') }
       ]
     },
@@ -44,7 +43,6 @@ export async function bundle(entry = 'fixture.ts', overrides = {}) {
         name: 'fixture-dependencies',
         enforce: 'pre',
         resolveId(id) {
-          if (id.replaceAll('\\', '/').endsWith('/services/file-address')) return '\0../../services/file-address'
           if (Object.hasOwn(dependencies, id)) return '\0' + id
         },
         load(id) {

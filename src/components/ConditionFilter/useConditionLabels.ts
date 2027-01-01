@@ -3,9 +3,11 @@ import { useI18n } from 'vue-i18n'
 import { conditionDateLabels } from './dateLabels'
 import { hasTermValue, isNilValue } from './termValue'
 import { getTermKey, getTermTypeOptions, getResolvedTermTypeOption, getTermTypeReadableText } from './termEditing'
-import { getTermTypeDescription, isNullaryTermType } from '../Search/Filter/setting'
+import { getTermTypeDescription } from '../Search/Filter/setting'
 import { normalizeQuickKeyword } from './useQuickSuggestion'
-import { isNestedConditionTerm } from './schema'
+import { getConditionValueField, getNestedConditionFields, isConditionFieldNullaryTermType, isConditionFieldRangeTermType, isNestedConditionTerm } from './schema'
+import { enumValueText, isValueRecord, presentationValue, valueFieldName, valueFields } from '../../object-capability/valueDisplay'
+import type { ObjectValueType } from '../../object-capability/types'
 import { isConditionGroup } from './utils'
 import { buildConditionSummary } from './summary'
 import { durationText } from './duration'
@@ -19,7 +21,7 @@ type LabelContext = Pick<ReturnType<typeof useConditionLookups>, 'columnsMap' | 
 
 /** 未提交的值仅用于当前面板预览，折叠摘要始终由已确定的条件生成。 */
 export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, valuePanelTermKey }: LabelContext) {
-  const { t: $t } = useI18n()
+  const { t: $t, locale } = useI18n()
   const getTermColumn = (term?: ConditionFilterTerm) => (term?.column ? columnsMap[term.column] : undefined)
   const valueDraftMap = reactive<Record<string, ConditionFilterTerm | undefined>>({})
   const valuePanelKeywordMap = reactive<Record<string, string | undefined>>({})
@@ -63,7 +65,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
     return !(
       column?.search?.type === 'component' &&
       column.search.formatValuePreview &&
-      !isNullaryTermType(term.termType) &&
+      !isConditionFieldNullaryTermType(column.search, term.termType) &&
       options.length === 1 &&
       options[0].value === term.termType
     )
@@ -81,6 +83,19 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
   }
 
   const { formatDateValue, formatDateTooltipValue, getDateRangeLabel } = conditionDateLabels($t)
+
+  const formatInputValue = (value: unknown, type?: ObjectValueType): string => {
+    if (isNilValue(value)) return ''
+    if (Array.isArray(value)) return value.map(item => formatInputValue(item, type?.elementType)).join('、')
+    const text = enumValueText(value, type, locale.value)
+    if (text !== undefined) return text
+    if (isValueRecord(value)) {
+      return valueFields(value, type).filter(item => !isNilValue(item.value)).map(item =>
+        `${valueFieldName(item.metadata, locale.value, item.id)} ${formatInputValue(item.value, item.metadata?.valueType)}`
+      ).join('、')
+    }
+    return String(value)
+  }
 
   const formatScalarValue = (column: ConditionFilterField | undefined, value: any, term?: ConditionFilterTerm) => {
     if (isNilValue(value)) {
@@ -109,10 +124,11 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
   }
 
   const getValueLabel = (term: ConditionFilterTerm, column = getTermColumn(term)): string => {
-    if (isNestedConditionTerm(column?.search, term.termType) && Array.isArray(term.value)) {
-      const fields = new Map(column!.search!.nestedFields!.map((field) => [field.dataIndex, field]))
+    const nestedFields = getNestedConditionFields(column?.search, term.termType)
+    if (nestedFields?.length && Array.isArray(term.value)) {
+      const fields = new Map(nestedFields.map((field) => [field.dataIndex, field]))
       return buildConditionSummary(term.value, {
-        valid: hasTermValue,
+        valid: (child) => hasTermValue(child, item => fields.get(item.column || '')),
         clause: (child) => {
           const field = fields.get(child.column || '')
           return `${field?.title || child.column} ${getTermTypeReadableText(child.termType, field)} ${getValueLabel(child, field)}`.trim()
@@ -121,7 +137,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
       })
     }
 
-    if (!term.termType || isNullaryTermType(term.termType) || !hasTermValue(term)) {
+    if (!term.termType || isConditionFieldNullaryTermType(column?.search, term.termType) || !hasTermValue(term, () => column)) {
       return ''
     }
 
@@ -129,9 +145,12 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
       return column.search.formatValuePreview(term.value, term, column)
     }
 
+    const input = getConditionValueField(column?.search, term.termType)?.valueType
+    if (input) return formatInputValue(presentationValue(term.value, input), input)
+
     if (Array.isArray(term.value)) {
       if (
-        ['btw', 'nbtw'].includes(term.termType) &&
+        isConditionFieldRangeTermType(column?.search, term.termType) &&
         ['date', 'time', 'timeRange', 'rangePicker'].includes(column?.search?.type || '')
       ) {
         const [start, end] = term.value.filter((item) => !isNilValue(item))
@@ -146,7 +165,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
       }
 
       const values = term.value.filter((item) => !isNilValue(item)).map((item) => formatScalarValue(column, item, term))
-      return ['btw', 'nbtw'].includes(term.termType) ? values.join(' ~ ') : values.join('、')
+      return isConditionFieldRangeTermType(column?.search, term.termType) ? values.join(' ~ ') : values.join('、')
     }
 
     return formatScalarValue(column, term.value, term)
@@ -158,7 +177,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
 
     if (isNestedConditionTerm(column?.search, displayTerm.termType)) return getValueLabel(displayTerm, column)
 
-    if (!displayTerm.termType || isNullaryTermType(displayTerm.termType) || !hasTermValue(displayTerm)) {
+    if (!displayTerm.termType || isConditionFieldNullaryTermType(column?.search, displayTerm.termType) || !hasTermValue(displayTerm, getTermColumn)) {
       return ''
     }
 
@@ -166,9 +185,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
       return column.search.formatValueTooltip(displayTerm.value, displayTerm, column)
     }
 
-    if (column?.search?.formatValuePreview) {
-      return column.search.formatValuePreview(displayTerm.value, displayTerm, column)
-    }
+    if (column?.search?.formatValuePreview || getConditionValueField(column?.search, displayTerm.termType)) return getValueLabel(displayTerm, column)
 
     if (Array.isArray(displayTerm.value)) {
       const values = displayTerm.value
@@ -179,7 +196,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
             : formatScalarValue(column, item, displayTerm)
         )
 
-      return ['btw', 'nbtw'].includes(displayTerm.termType) ? values.join(' ~ ') : values.join('、')
+      return isConditionFieldRangeTermType(column?.search, displayTerm.termType) ? values.join(' ~ ') : values.join('、')
     }
 
     if (['date', 'time', 'timeRange', 'rangePicker'].includes(column?.search?.type || '')) {
@@ -246,7 +263,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
   const getDisplayValueLabel = (term: ConditionFilterTerm) => getValueLabel(getDisplayTerm(term))
   const summarize = (terms: ConditionFilterTerm[]) =>
     buildConditionSummary(terms, {
-      valid: hasTermValue,
+      valid: term => hasTermValue(term, getTermColumn),
       logic: (type) => logicCompactLabelMap.value[type === 'or' ? 'or' : 'and'],
       clause: (term) => {
         const symbols: Record<string, string> = { eq: '=', not: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }

@@ -234,6 +234,9 @@ export type {
   ConditionFilterChangePayload
 } from '../ConditionFilter/types'
 export { encodeConditionFilterQuery, decodeConditionFilterQuery, buildQueryFilter } from '../ConditionFilter/utils'
+export { querySpecFields, loadObjectQueryFields } from '../ConditionFilter/querySpec'
+export { objectCapabilitiesApi } from '../../object-capability/api'
+export type { QuerySpec, ObjectQuerySource, ObjectQueryTarget, ObjectQueryReference, ObjectQueryMember } from '../../object-capability/types'
 export { default as PermissionButton } from '../PermissionButton'
 export {
   DetailWorkspace,

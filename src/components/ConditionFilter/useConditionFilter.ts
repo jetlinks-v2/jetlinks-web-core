@@ -1,7 +1,7 @@
 import { useConditionSubmission } from './useConditionSubmission'
 import { useConditionLookups } from './useConditionLookups'
 import { useConditionLabels } from './useConditionLabels'
-import { hasTermValue, isNilValue } from './termValue'
+import { hasTermValue as hasValue, isNilValue } from './termValue'
 import type { PropType } from 'vue'
 import {
   getTermKey,
@@ -23,8 +23,7 @@ import {
 } from './useQuickSuggestion'
 import { useI18n } from 'vue-i18n'
 import { randomString } from '@jetlinks-web/utils'
-import { isNullaryTermType } from '../Search/Filter/setting'
-import { resolveConditionFields } from './schema'
+import { isConditionFieldNullaryTermType, resolveConditionFields } from './schema'
 import { useConditionOverflow } from './useConditionOverflow'
 import { useConditionFieldSuggestions } from './useConditionFieldSuggestions'
 import { useConditionFields } from './useConditionFields'
@@ -331,10 +330,14 @@ export function useConditionFilter(
     }
   })
 
+  const getTermColumn = (term?: ConditionFilterTerm) => term?.column ? columnsMap[term.column] : undefined
+  const hasTermValue = (term: ConditionFilterTerm) => hasValue(term, getTermColumn)
+
   const { emitSearch, markSearchSource, confirmAutoSearch, startWatching } = useConditionSubmission({
     fieldSchemasLoading,
     fieldSchemasError,
     termsModel,
+    hasTermValue,
     payload,
     emit
   })
@@ -354,10 +357,6 @@ export function useConditionFilter(
   const getTerm = (termKey?: string) => {
     const index = getTermIndex(termKey)
     return index === -1 ? undefined : termsModel.value[index]
-  }
-
-  const getTermColumn = (term?: ConditionFilterTerm) => {
-    return term?.column ? columnsMap[term.column] : undefined
   }
 
   const { shouldKeepTermTypeOnFieldSwitch, canReuseFieldValueOnSwitch } = fieldSwitchRules({
@@ -718,11 +717,6 @@ export function useConditionFilter(
       return
     }
 
-    if (isNullaryTermType(nextTermType)) {
-      setTailMode({ focus: true })
-      return
-    }
-
     if (hasTermValue(nextTerm)) {
       delete valuePanelKeywordMap[termKey]
       setTailMode({ focus: true })
@@ -791,7 +785,7 @@ export function useConditionFilter(
       value: nextValue
     })
 
-    if (isNullaryTermType(nextTermType)) {
+    if (isConditionFieldNullaryTermType(column?.search, nextTermType)) {
       setTailMode({ focus: true })
       return
     }
@@ -906,7 +900,7 @@ export function useConditionFilter(
     delete valueEditorSeedMap[termKey]
     delete valuePanelKeywordMap[termKey]
 
-    if (!isNullaryTermType(value.termType) && !hasTermValue(value)) {
+    if (!hasTermValue(value)) {
       if (options?.allowEmpty) {
         if (options?.close === false && currentTerm && hasTermValue(currentTerm)) {
           pendingEmptyRemovalKeys.add(termKey)
@@ -1397,7 +1391,7 @@ export function useConditionFilter(
       return
     }
 
-    if (draft && !isNullaryTermType(draft.termType) && !hasTermValue(draft)) {
+    if (draft && !hasTermValue(draft)) {
       if (currentTerm && hasTermValue(currentTerm)) {
         onRemoveTerm(termKey)
         return

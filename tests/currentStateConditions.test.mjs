@@ -64,6 +64,54 @@ const field = { dataIndex: 'semantic.state', title: '设备状态', search: {
   type: 'select', routeAlias: 'semantic.state', nestedTermType: 'latest', nestedFields: scalarFields, termOptions: ['eq', { value: 'latest', label: '最新事实' }],
 } }
 
+test('declared no-value operators keep the connector without a wire placeholder, including before field restoration', () => {
+  const operators = ['isnull', 'notnull', 'empty', 'nempty', 'exists', 'missing', 'hasSample']
+  const column = 'semantic.source'
+  const fields = [{ dataIndex: column, search: {
+    type: 'string', routeAlias: column, operands: Object.fromEntries(operators.map(id => [id, 'none'])),
+  } }]
+  const input = operators.map((termType, index) => ({ column, termType, ...(index && { type: 'or' }) }))
+  const legacy = input.map(term => ({ ...term, value: 1 }))
+  const q = query.encodeConditionFilterQuery(legacy, fields)
+  for (const schemas of [[], fields]) {
+    const restored = query.decodeConditionFilterQuery(q, schemas)
+    assert.deepEqual(query.buildQueryFilter(restored, fields).terms, input)
+    assert.equal(query.encodeConditionFilterQuery(restored, fields), q)
+  }
+  const where = query.buildWhereExpression(input, fields)
+  assert.deepEqual(query.buildOutputTerms(query.parseWhereExpression(where, fields), fields), input)
+  const old = query.decodeConditionFilterQuery('v3.[["a",12],["a","missing",1]]')
+  assert.deepEqual(query.buildOutputTerms(old, [{ dataIndex: 'a', search: { type: 'string' } }]), [
+    { column: 'a', termType: 'isnull', value: 1 }, { column: 'a', termType: 'missing', value: 1, type: 'or' },
+  ])
+})
+
+test('an extension with the same id can declare a value on another field', () => {
+  const fields = [{ dataIndex: 'a', search: { type: 'number', routeAlias: 'a', operands: { exists: 'single' } } }]
+  const input = [{ column: 'a', termType: 'exists', value: 1 }, { column: 'a', termType: 'exists', value: 0, type: 'or' }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(input, fields))
+  assert.deepEqual(query.buildOutputTerms(restored, fields), input)
+})
+
+test('a comparison with child terms keeps the EZORM sibling order and connection on both sides', () => {
+  const fields = [{ dataIndex: 'code', search: { type: 'string', operands: { empty: 'none' } } }]
+  const a = { column: 'code', termType: 'eq', value: 'A' }
+  const b = { column: 'code', termType: 'eq', value: 'B', type: 'or' }
+  const children = [{ column: 'flag', termType: 'eq', value: false }, { column: 'code', termType: 'empty', type: 'or' }]
+  const last = { column: 'amount', termType: 'eq', value: 0, type: 'and' }
+  const input = [a, { ...b, terms: children }, last]
+  const expected = [a, b, { type: 'or', terms: children }, last]
+  assert.deepEqual(query.cloneTerms(input), expected)
+  assert.equal(query.isSameTerms(input, expected), true)
+  assert.equal(query.isSameTerms(input, [a, { ...b, value: 'C', terms: children }, last]), false)
+  assert.deepEqual(query.buildOutputTerms(input, fields), expected)
+  const route = query.encodeConditionFilterQuery(input, fields)
+  assert.deepEqual(query.buildOutputTerms(query.decodeConditionFilterQuery(route, fields), fields), expected)
+  assert.deepEqual(query.buildOutputTerms([{ ...b, terms: [a] }], fields),
+    [{ column: 'code', termType: 'eq', value: 'B' }, { type: 'or', terms: [a] }])
+  assert.deepEqual(input[1].terms, children)
+})
+
 test('same-field latest predicates preserve false, zero and relative duration through q round trips', () => {
   const input = [{ column: field.dataIndex, termType: 'latest', value: [
     { column: 'value', termType: 'eq', value: false },

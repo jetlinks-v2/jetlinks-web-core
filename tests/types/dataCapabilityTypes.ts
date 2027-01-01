@@ -8,6 +8,21 @@ import type {
   PersistedOperationBinding,
   RuntimeOptionRequest,
 } from '../../src/data-capability'
+import type { ObjectQuerySource, ObjectQueryTarget } from '../../src/object-capability/types'
+import { objectCapabilitiesApi } from '../../src/object-capability/api'
+import { loadObjectQueryFields } from '../../src/components/ConditionFilter/querySpec'
+
+function queryTargets(source: ObjectQuerySource) {
+  const api = objectCapabilitiesApi()
+  const target: ObjectQueryTarget = { source, input: 'criteria' }
+  void loadObjectQueryFields(api, target)
+  void loadObjectQueryFields(api, { objectType: 'example' })
+  // @ts-expect-error 身份查询和成员查询不能混用
+  void api.queryFields({ objectType: 'example', source }, {})
+  // @ts-expect-error 身份查询没有具名输入
+  void api.resolveQueryFields({ objectType: 'example', input: 'criteria' }, [])
+}
+void queryTargets
 
 const validOperationBinding: PersistedOperationBinding = {
   version: 1,

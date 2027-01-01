@@ -6,11 +6,11 @@ import {
 } from './termEditing'
 import type { PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getReadableTermTypeLabel, isNullaryTermType } from '../Search/Filter/setting'
+import { getReadableTermTypeLabel } from '../Search/Filter/setting'
 import { useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { SearchItem } from '../Search/Filter/typing'
 import type { ConditionFilterField, ConditionFilterTerm } from './types'
-import { getRecommendedConditionTermType, resolveConditionFields } from './schema'
+import { getRecommendedConditionTermType, isConditionFieldNullaryTermType, resolveConditionFields } from './schema'
 import { ref, computed, watch, nextTick, type ExtractPropTypes } from 'vue'
 
 export const conditionInlineComposerProps = {
@@ -63,7 +63,7 @@ export function useConditionInlineComposer(
 
   const currentSearchType = computed(() => currentColumn.value?.search?.type || 'string')
   const isDirectInputMode = computed(() => currentSearchType.value === 'string')
-  const needsValueInput = computed(() => !isNullaryTermType(draftTermType.value))
+  const needsValueInput = computed(() => !isConditionFieldNullaryTermType(currentColumn.value?.search, draftTermType.value))
   const resolvedPlaceholder = computed(() => props.placeholder || $t('components.ConditionFilter.placeholder.add'))
   const valuePlaceholder = computed(
     () => currentColumn.value?.search?.componentProps?.placeholder || $t('components.ConditionFilter.placeholder.value')
