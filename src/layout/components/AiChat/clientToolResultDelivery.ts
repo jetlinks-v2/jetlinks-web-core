@@ -973,7 +973,7 @@ const materializeRecordStream = async <T>(
     const satisfied = !policy.audience
       ? producerComplete && retainedSamples.length >= count
       : policy.audience === 'model-evidence'
-      ? producerComplete && inlineCandidate
+      ? !forcedFile && sourceExact
       : sourceExact && (!exactIdentityRequired || !!sourceDigest)
     const requestSatisfied = stream.requestSatisfied ?? (producerComplete && (satisfied || !policy.required))
     const exhaustive = stream.exhaustive ?? producerComplete
