@@ -68,6 +68,25 @@ async function harness(t, { path = '/home', entry = { activate: true }, id = 'mo
   }
 }
 
+test('one pending click retains the originating route until the target mounts', async t => {
+  const h = await harness(t, { path: '/home?source=initial' })
+  const from = h.router.currentRoute.value
+  h.controller.open(h.id, h.getContext)
+  h.controller.open(h.id, h.getContext)
+  await h.settle()
+  h.controller.register(h.id, '/project/list', origin => origin === from)
+  assert.deepEqual(h.stats(), { opened: 1, unavailable: 0, blocked: 0, pushes: 1 })
+})
+
+test('even a redirect to the same page cannot activate the requested action', async t => {
+  const h = await harness(t)
+  h.router.beforeEach(to => to.name === 'list' && !to.query.changed ? { name: 'list', query: { changed: 'yes' } } : true)
+  h.controller.open(h.id, h.getContext)
+  await h.settle()
+  h.controller.register(h.id, '/project/list', () => true)
+  assert.equal(h.stats().opened, 0)
+})
+
 test('same page opens once, keeps scope/query/hash, and permits another explicit click', async t => {
   const h = await harness(t, { path: '/project/list?scope=one&q=filter#section' })
   let calls = 0

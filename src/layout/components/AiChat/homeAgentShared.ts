@@ -1,7 +1,12 @@
-import type { MaybeArray } from './homeAgentContracts'
+import type { HomeAgentCapabilityContext, MaybeArray } from './homeAgentContracts'
+
+/** Keep the legacy route keys but never send the query or fragment to the agent. */
+export const agentRouteSummary = ({ name, path, title }: HomeAgentCapabilityContext['currentRoute']) =>
+  ({ name, title, path, fullPath: path })
 
 export type HomeAgentProviderContribution =
   | 'capabilities'
+  | 'pageFields'
   | 'skillBindings'
   | 'clientTools'
   | 'workflowGuides'
@@ -41,6 +46,9 @@ export const resolveMaybeArray = <T>(
 
 export const normalizeText = (value: unknown) => String(value || '').trim()
 export const normalizeKeyword = (value: unknown) => normalizeText(value).toLowerCase()
+export const normalizeRouteKey = (value: unknown) => normalizeKeyword(value)
+  .replace(/^#/, '')
+  .replace(/^\/+|\/+$/g, '')
 
 export const resolveOptionText = (
   value?: string | (() => string | undefined),

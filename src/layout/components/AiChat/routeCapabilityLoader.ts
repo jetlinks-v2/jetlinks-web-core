@@ -1,6 +1,7 @@
 import i18n from '@jetlinks-web-core/locales';
 import { moduleRegistry } from '@jetlinks-web-core/utils/module-registry';
 import { homeAgentCapabilityRegistry } from './homeAgentRegistry';
+import { normalizeRouteKey } from './homeAgentShared';
 import type {
   HomeAgentCapabilityContext,
   HomeAgentCapabilityProvider,
@@ -93,11 +94,6 @@ const toArray = <T>(value: MaybeArray<T>): T[] => {
   }
   return (Array.isArray(value) ? value : [value]).filter((item): item is T => !!item);
 };
-
-const normalizeRouteKey = (value: unknown) => normalizeText(value)
-  .toLowerCase()
-  .replace(/^#/, '')
-  .replace(/^\/+|\/+$/g, '');
 
 const ACTIVATION_VERSION = 'general-agent-provider-activation/v1';
 const ACTIVATION_SCOPE_KINDS = new Set<AgentProviderActivationScopeKind>([

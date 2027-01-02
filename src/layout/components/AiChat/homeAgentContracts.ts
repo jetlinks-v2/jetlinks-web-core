@@ -77,6 +77,8 @@ export interface HomeAgentCapability {
 }
 
 export interface HomeAgentRuntimeOptions {
+  onMenuOpened?: () => void
+  isNavigationCurrent?: () => boolean
   /** Query-only hosts may omit feature discovery/navigation and the generic tool directory. Defaults to true. */
   capabilityDiscovery?: boolean
   currentView?: string | (() => string | undefined)
@@ -107,6 +109,8 @@ export interface HomeAgentNavigationOptions {
 /** Supplies the visible menu and navigation boundary for a general-agent host. */
 export interface HomeAgentContextAdapter {
   getMenus?: () => Record<string, any>[]
+  /** 已确认的菜单按已核实身份导航，等待实际落点。 */
+  openApprovedMenu?: (menu: HomeAgentMenuEntry, options: HomeAgentNavigationOptions) => Promise<boolean>
   navigateToMenu?: (value: string, options?: HomeAgentNavigationOptions) => boolean
   navigateToRoute?: (routeName: string, options?: HomeAgentNavigationOptions) => boolean
 }
@@ -123,6 +127,8 @@ export interface HomeAgentCapabilityContext {
   menus: HomeAgentMenuEntry[]
   capabilities: HomeAgentCapability[]
   findMenu: (value: string) => HomeAgentMenuEntry | undefined
+  /** 仅返回此上下文中仍然可见、身份未变的菜单。 */
+  findCurrentMenu?: (value: string) => HomeAgentMenuEntry | undefined
   navigateToMenu: (
     value: string,
     options?: { query?: Record<string, any>; params?: Record<string, any> },
@@ -150,9 +156,20 @@ export interface HomeAgentRouteLink {
   query?: Record<string, any>
 }
 
+export interface HomeAgentPageField {
+  section: string
+  name: string
+  description?: string
+  required?: boolean
+  options?: string[]
+}
+
 export interface HomeAgentCapabilityProvider {
   id: string
   order?: number
+  getPageFields?: (context: HomeAgentCapabilityContext) => HomeAgentPageField[]
+  /** Authorized saved record or read-only preview summary, never form values or file contents. */
+  getPageFacts?: (context: HomeAgentCapabilityContext) => Promise<Record<string, string | number | boolean | null> | undefined>
   getCapabilities?: (context: HomeAgentCapabilityContext) => MaybeArray<HomeAgentCapability>
   getSkillBindings?: (context: HomeAgentCapabilityContext) => MaybeArray<ClientSkillBindingRef>
   getClientTools?: (

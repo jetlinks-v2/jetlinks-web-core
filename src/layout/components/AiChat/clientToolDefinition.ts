@@ -498,10 +498,12 @@ export interface ClientToolConfirmation<TContext = Record<string, unknown>> {
   cancelText?: string
   /** Browser-local confirmation; must not be treated as backend HITL. */
   localConfirmation?: boolean
+  requireExplicitApproval?: boolean
   when?: (args: Record<string, unknown>, context: TContext, call: AiClientToolCall) => boolean
 }
 
 export interface ClientToolPreparedConfirmation {
+  confirmationTarget?: () => HTMLElement | undefined
   title?: string
   content?: string
 }
@@ -509,7 +511,7 @@ export interface ClientToolPreparedConfirmation {
 export interface ClientToolPreparedExecution<TArgs extends Record<string, unknown>> {
   arguments: TArgs
   confirmation?: ClientToolPreparedConfirmation
-  /** Skips a second confirmation when prepare returns a previously completed result. */
+  /** For an already completed action or an explicit click on its exact navigation target. */
   skipConfirmation?: boolean
   /** Releases prepared owner state when execution never starts. */
   cancel?: () => Promise<void> | void
@@ -799,6 +801,8 @@ export interface ClientToolDefinition<
   TContext = Record<string, unknown>,
   TResult = unknown,
 > {
+  /** Browser-local only. Never expose editor implementations in the tool schema. */
+  resolveInputEditor?: AiClientToolDefinition<TContext>['resolveInputEditor']
   /** Registration lifetime for owners that rebuild their authored wrappers. */
   executionBinding?: object | symbol
   id: string
@@ -2801,6 +2805,7 @@ export const defineClientTool = <
     expands['x-explicit-resource-arguments'] = publishedConsumes.explicitArguments
   }
   const compiled: AiClientToolDefinition<TContext> = {
+    ...(typeof definition.resolveInputEditor === 'function' ? { resolveInputEditor: definition.resolveInputEditor } : {}),
     id,
     name: id,
     ...(definition.executionBinding ? { executionBinding: definition.executionBinding } : {}),

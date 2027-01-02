@@ -249,6 +249,8 @@ export interface AgentConversationSessionFileApi {
 }
 
 export interface AgentConversationClientToolConfirmationRequest {
+  /** Live form slot. Never serialize this on a message or send it to the model. */
+  confirmationTarget?: HTMLElement;
   id: string;
   toolId: string;
   toolName: string;
@@ -467,7 +469,7 @@ export type AssistantContentBlock =
 
 export interface AgentConversationMessage {
   /** Local requestInput only; transport/history parsers never populate this editor capability. */
-  localInputEditor?: 'scope-tree';
+  localInputEditor?: 'scope-tree' | 'navigation';
   id: string;
   type: AgentConversationMessageType;
   content?: string;

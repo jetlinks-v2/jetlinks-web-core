@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createUuid } from '../src/utils/uuid.ts'
+import {
+  readAiAgentHandoff, resolveAiAgentConversationHandoffKey, saveAiAgentHandoff,
+} from '../src/layout/components/AiChat/agentHandoff.ts'
 
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -89,4 +92,22 @@ test('极端环境缺少 crypto 时仍降级生成标准 UUID v4 且不抛错', 
     generated.add(id)
   }
   assert.equal(generated.size, 32)
+})
+
+test('交接在内网 HTTP 可用，缺少安全随机源时即使已提供交接键也不写入', t => {
+  const previous = globalThis.window
+  const entries = new Map()
+  const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) }
+  globalThis.window = { localStorage: storage, sessionStorage: storage }
+  t.after(() => { globalThis.window = previous })
+  const target = { subjectType: 'project', subjectId: 'p' }
+  const payload = { ...target, handoffKey: 'existing', prompt: '继续' }
+  const getRandomValues = globalThis.crypto.getRandomValues.bind(globalThis.crypto)
+  withCrypto(t, undefined)
+  assert.equal(resolveAiAgentConversationHandoffKey(target), '')
+  assert.equal(saveAiAgentHandoff(payload), false)
+  assert.equal(entries.size, 0)
+  globalThis.crypto = { getRandomValues }
+  assert.equal(saveAiAgentHandoff(payload), true)
+  assert.ok(readAiAgentHandoff(target)?.id)
 })

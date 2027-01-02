@@ -1,6 +1,7 @@
 import SHA256 from 'crypto-js/sha256'
 import WordArray from 'crypto-js/lib-typedarrays'
 import Hex from 'crypto-js/enc-hex'
+import { createUuid } from '../../../utils/uuid'
 import type {
   AiClientToolCall,
   AiClientToolResultDelivery,
@@ -302,17 +303,6 @@ export const createAiClientToolResultPath = (
   timestamp = Date.now(),
 ) => `tool-results/${safeCallId(toolName || 'tool-result')}-${formatResultTime(timestamp)}.ndjson`
 
-const createExecutionId = () => {
-  try {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID()
-    }
-  } catch {
-    // Older embedded runtimes fall through to a bounded random identifier.
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`
-}
-
 const safeExtension = (value: unknown) => {
   const extension = String(value || 'bin').trim().toLowerCase().replace(/[^a-z0-9]+/g, '')
   return extension.slice(0, 16) || 'bin'
@@ -421,7 +411,7 @@ export const createAiClientToolArtifact = <TPreview>(
     kind: ARTIFACT_KIND,
     ...artifactOptions,
     ...(normalizedRecordPath ? { recordPath: normalizedRecordPath } : {}),
-    executionId: String(options.executionId || createExecutionId()),
+    executionId: String(options.executionId || createUuid()),
   }
 }
 
@@ -983,7 +973,7 @@ const materializeRecordStream = async <T>(
     const satisfied = !policy.audience
       ? producerComplete && retainedSamples.length >= count
       : policy.audience === 'model-evidence'
-      ? producerComplete && inlineCandidate
+      ? !forcedFile && sourceExact
       : sourceExact && (!exactIdentityRequired || !!sourceDigest)
     const requestSatisfied = stream.requestSatisfied ?? (producerComplete && (satisfied || !policy.required))
     const exhaustive = stream.exhaustive ?? producerComplete

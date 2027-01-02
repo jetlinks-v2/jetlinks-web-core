@@ -11,6 +11,7 @@ const src = fileURLToPath(new URL('../src/', import.meta.url));
 const conversation = fileURLToPath(new URL('../../modules/jetlinks-ai-agent-ui/components/AgentConversation/', import.meta.url));
 const require = createRequire(import.meta.url);
 let locale = '';
+let projectCode = 'project';
 globalThis.window ??= new EventTarget();
 globalThis.CustomEvent ??= class extends Event {};
 const router = { currentRoute: vue.ref({ name: 'test', path: '/test', fullPath: '/test' }) };
@@ -33,7 +34,9 @@ const load = filename => {
     if (id === '@jetlinks-web-core/router') return { __esModule: true, default: router };
     if (id === '@jetlinks-web-core/store/menu') return { useMenuStore: () => ({ siderMenus: [] }) };
     if (id === '@jetlinks-web-core/utils/project-storage') return { getProjectStorage: () => ({ name: 'Project' }) };
-    if (id === '@jetlinks-web-core/utils/project-runtime') return { normalizeProjectRuntimePath: value => value };
+    if (id === '@jetlinks-web-core/utils/project-runtime') return {
+      normalizeProjectRuntimePath: value => value, getProjectCodeFromLocation: () => projectCode, getProjectIdFromLocation: () => '',
+    };
     if (id === './useProjectGeneralAgentDeployment') return { createProjectGeneralAgentSessionClientId: id => `projectAiSearchHub:${id}` };
     if (id === './homeAgentCapabilities') return {
       ...load(resolve(src, 'layout/components/AiChat/homeAgentRuntime.ts')),
@@ -68,6 +71,168 @@ const createRuntimeForKind = (kind, getMenus = () => []) => {
       : createProjectGeneralAgentRuntime({ projectId: 'project', projectName: 'Project', route: router.currentRoute.value,
         router, menus: getMenus });
 };
+
+test('a provider can recheck its original menu before and after an async boundary without a refresh', t => {
+  const menu = { code: 'view', routeName: 'report', path: '/report', title: 'Report' };
+  let menus = [menu];
+  const runtime = createRuntimeForKind('project', () => menus);
+  t.after(runtime.dispose);
+  const context = runtime.getContext();
+  menus = [{ ...menu, title: 'Renamed' }];
+  assert.equal(context.findCurrentMenu('view').title, 'Renamed');
+  for (menus of [[], [{ ...menu, path: '/other' }], [{ ...menu, routeName: 'other' }]]) {
+    assert.equal(context.findCurrentMenu('view'), undefined);
+    assert.equal(context.findMenu('view').title, 'Report');
+  }
+  menus = [{ ...menu, code: 'new' }];
+  assert.equal(context.findCurrentMenu('new'), undefined);
+  assert.equal(context.findCurrentMenu('/report'), undefined);
+});
+
+test('project navigation uses the approved menu once and checks the actual route and project', async t => {
+  const { createRouter, createMemoryHistory } = require('vue-router');
+  const routes = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/other', component: {} }, { path: '/product', component: {} },
+  ] });
+  await routes.push('/');
+  routes.onError(() => {});
+  const target = { code: 'device/Product', title: 'Product', url: '/product' };
+  let menus = [{ name: target.code, routeName: 'other', code: 'other', path: '/other' }, target];
+  const runtime = createProjectGeneralAgentRuntime({
+    projectId: 'project', projectName: 'Project', route: routes.currentRoute.value, router: routes, menus: () => menus,
+  });
+  t.after(() => { runtime.dispose(); projectCode = 'project'; });
+  const push = t.mock.method(routes, 'push');
+  const open = (args = {}, confirm = () => true) => runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu', arguments: { menuCode: target.code, ...args },
+    requestConfirmation: () => ({ approved: confirm() }),
+  });
+  await open({}, () => false);
+  for (const query of [{ projectId: 'other' }, { url: '//other' }, { tab: { nested: true } }, { action: 'create' }, { custom: 'command' }]) {
+    const refused = await open({ query }, () => assert.fail('invalid target must not ask for approval'));
+    assert.equal(refused.success, false);
+    assert.equal(refused.effectState, 'not-started');
+  }
+  assert.equal((await open({}, () => { projectCode = 'other'; return true; })).ok, false);
+  projectCode = 'project';
+  const initial = menus;
+  assert.equal((await open({}, () => { menus = []; return true; })).ok, false);
+  menus = initial;
+  assert.equal(push.mock.callCount(), 0);
+  for (const guard of [() => false, () => '/other', () => { throw new Error('blocked'); }]) {
+    const stop = routes.beforeEach(to => to.path === target.url ? guard() : true);
+    const result = await open();
+    stop();
+    assert.equal(result.ok, false);
+    assert.notEqual(result.requestSatisfied, true);
+    assert.equal(result.menu, undefined);
+  }
+  assert.equal(push.mock.callCount(), 3);
+  for (const menuCode of [target.code, '#/product/']) {
+    const result = await open({ menuCode, query: { tab: 'info' } });
+    assert.equal(result.requestSatisfied, true);
+    assert.equal(routes.currentRoute.value.fullPath, '/product?tab=info');
+  }
+  assert.equal(push.mock.callCount(), 5);
+});
+
+test('an explicit local approval cannot be skipped, inferred from a void reply or used to replace prepared values', async t => {
+  const writes = [];
+  const unregister = homeAgentCapabilityRegistry.register({ id: 'form', getClientTools: () => [{
+    id: 'prefill', confirm: { requireExplicitApproval: true, when: () => false },
+    prepare: async () => ({ arguments: { name: 'reviewed' }, skipConfirmation: true }),
+    execute: args => { writes.push(args); return { ok: true } },
+  }] });
+  const runtime = createRuntimeForKind('home');
+  t.after(() => { runtime.dispose(); unregister() });
+  const run = reply => runtime.handleClientToolCall({
+    toolName: 'prefill', requestConfirmation: async () => reply,
+  });
+  for (const response of [undefined, {}, { approved: false }]) {
+    assert.equal((await run(response)).rejected, true);
+  }
+  assert.deepEqual(writes, []);
+  await run({ approved: true, arguments: { name: 'other' } });
+  assert.deepEqual(writes, [{ name: 'reviewed' }]);
+});
+
+test('a local confirmation slot never enters arguments or the result and cannot authorize its own action', async t => {
+  const slot = { isConnected: true };
+  const writes = [];
+  const runtime = createAiClientToolRuntime([{
+    id: 'local_action', confirm: true,
+    prepare: args => ({ arguments: args, confirmation: { content: 'preview', confirmationTarget: () => slot } }),
+    execute: args => { writes.push(args); return { ok: true }; },
+  }], { includeHelpTool: false });
+  t.after(runtime.dispose);
+  const run = approved => runtime.handleClientToolCall({
+    id: 'proposal-' + writes.length, arguments: { name: 'new' }, toolName: 'local_action',
+    requestConfirmation: request => {
+      assert.equal(request.confirmationTarget, slot.isConnected ? slot : undefined);
+      assert.deepEqual(request.arguments, { name: 'new' });
+      return approved;
+    },
+  });
+  assert.equal((await run(undefined)).rejected, true);
+  assert.equal(writes.length, 0);
+  slot.isConnected = false;
+  assert.doesNotMatch(JSON.stringify(await run({ approved: true })), /confirmationTarget|isConnected/);
+  assert.deepEqual(writes, [{ name: 'new' }]);
+});
+
+test('prepared confirmations show the whole proposal or release it without executing', async t => {
+  let confirmation;
+  const shown = [], applied = [], released = [];
+  const runtime = createAiClientToolRuntime([{
+    id: 'page_preview', confirm: { requireExplicitApproval: true },
+    prepare: args => ({ arguments: args, confirmation, cancel: () => released.push(args.id) }),
+    execute: args => { applied.push(args.id); return { ok: true }; },
+  }], { includeHelpTool: false });
+  t.after(runtime.dispose);
+  const run = (id, title, content) => {
+    confirmation = { title, content };
+    return runtime.handleClientToolCall({
+      id, arguments: { id }, toolName: 'page_preview',
+      requestConfirmation: request => { shown.push(request); return { approved: true }; },
+    });
+  };
+  const title = 'A'.repeat(160), content = '名'.repeat(1200);
+  for (const reply of [await run('long-title', title + 'X', content), await run('long-content', title, content + 'X')]) {
+    assert.equal(reply.code, 'CLIENT_TOOL_CONFIRMATION_TOO_LONG');
+    assert.equal(reply.externalExecutionStarted, false);
+  }
+  await run('complete', title, content);
+  assert.deepEqual(released, ['long-title', 'long-content']);
+  assert.deepEqual(applied, ['complete']);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].content, content);
+  assert.equal(shown[0].title, title);
+});
+
+test('declared local editors survive compilation without changing the published schema', t => {
+  const { defineClientTool, clientToolOutput } = core('clientToolDefinition');
+  let reads = 0;
+  const editor = { name: 'PrivateEditor' };
+  const definition = {
+    id: 'read_preview', description: { text: 'Read', capabilities: ['preview.read'] },
+    effect: { kind: 'READ' }, output: clientToolOutput.lookup({ name: 'preview', shape: 'page.preview' }),
+    execute: () => ({ ok: true }),
+  };
+  const build = definition => {
+    const runtime = createAiClientToolRuntime([defineClientTool(definition)], { includeHelpTool: false });
+    t.after(runtime.dispose);
+    return runtime.clientTools;
+  };
+  const first = build(definition);
+  const second = build({ ...definition, resolveInputEditor: () => { reads++; return editor; } });
+  const wire = createAiClientToolCatalogSnapshot(second).wireDefinitions;
+  assert.deepEqual(wire, createAiClientToolCatalogSnapshot(first).wireDefinitions);
+  assert.equal(wire.length, 1);
+  assert.equal('resolveInputEditor' in wire[0], false);
+  assert.equal(reads, 0);
+  assert.equal(second[0].resolveInputEditor(), editor);
+  assert.equal(reads, 1);
+});
 
 test('provider unregister and replacement immediately revoke pending approvals in every runtime', async t => {
   for (const kind of runtimeKinds) {

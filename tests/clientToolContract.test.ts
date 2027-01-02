@@ -7422,6 +7422,56 @@ test('auto record streams stay inline under the budget and write one file only p
   assert.equal(unavailable.evidence.complete, false)
 })
 
+test('inline model evidence retains exact streams without overriding source coverage or delivery limits', async () => {
+  const deliver = async (
+    rows: { id: string }[],
+    coverage: { requestSatisfied?: boolean; exhaustive?: boolean } = {},
+    delivery: 'inline' | 'file' = 'inline',
+  ) => await deliverAiClientToolResult(createAiClientToolRecordStream({
+    source: createAiClientToolArrayRecordSource(rows),
+    schema: { type: 'object' },
+    limits: { fallbackSampleLimit: 3 },
+    ...coverage,
+  }), {
+    call: { id: 'inline-evidence', toolName: 'records_read' },
+    outputs: [{
+      name: 'records', type: 'structured-data', shape: 'tabular.records',
+      mediaType: 'application/x-ndjson', audience: 'model-evidence', delivery,
+    }],
+  }) as any
+
+  const row = { id: 'a' }
+  for (const rows of [[], [row]]) {
+    const result = await deliver(rows)
+    assert.equal(result.status, rows.length ? 'ok' : 'empty')
+    assert.equal(result.data.sourceExact, true)
+    assert.deepEqual(result.data.sample, rows)
+    assert.equal(result.evidence.requestSatisfied, true)
+    assert.equal(result.evidence.completeness, rows.length ? 'complete' : 'empty')
+  }
+
+  for (const requestSatisfied of [false, true]) {
+    const result = await deliver([row], { requestSatisfied, exhaustive: false })
+    assert.equal(result.data.sourceExact, true)
+    assert.equal(result.evidence.complete, requestSatisfied)
+    assert.equal(result.evidence.exhaustive, false)
+    assert.equal(result.evidence.completeness, 'partial')
+    assert.equal(result.outputBindings[0].exhaustive, false)
+  }
+
+  const sampled = await deliver([row, row, row, row])
+  assert.equal(sampled.data.sample.length, 3)
+  assert.equal(sampled.evidence.limitReason, 'sample')
+  const large = { id: 'x'.repeat(48 * 1024) }
+  const oversized = await deliver([large, large, large])
+  assert.equal(oversized.evidence.displayTruncated, true)
+  for (const result of [sampled, oversized, await deliver([row], {}, 'file')]) {
+    assert.equal(result.data.sourceExact, false)
+    assert.equal(result.evidence.requestSatisfied, false)
+    assert.equal(result.data.sourceDigest, undefined)
+  }
+})
+
 test('record streams share one audience policy and exact NDJSON digest across inline and file carriers', async () => {
   const records = [{ id: 'alpha' }, { id: 'beta' }]
   const canonicalBytes = new TextEncoder().encode(
