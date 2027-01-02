@@ -442,7 +442,7 @@ const parseScalarValue = (token: Token | undefined, column: ConditionFieldSchema
     const searchType = column?.search?.type
 
     if (['number', 'date', 'time', 'timeRange', 'rangePicker'].includes(searchType || '')) {
-      return Number(rawValue)
+      return column?.search?.parseNumber?.(rawValue) ?? Number(rawValue)
     }
   }
 
@@ -860,14 +860,7 @@ const parseLegacyScalarValue = (column: string | undefined, value: string | unde
     return value
   }
 
-  const searchType = column ? columnsMap[column]?.search?.type : undefined
-  if (!/^-?\d+(\.\d+)?$/.test(value)) {
-    return value
-  }
-
-  return ['number', 'date', 'time', 'timeRange', 'rangePicker'].includes(searchType || '')
-    ? Number(value)
-    : value
+  return parseScalarValue({ value }, column ? columnsMap[column] : undefined)
 }
 
 const parseLegacyArrayValue = (

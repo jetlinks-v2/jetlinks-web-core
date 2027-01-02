@@ -151,6 +151,8 @@ export interface ConditionFieldSearchConfig {
   isBtw?: string[]
   components?: Component | VNode
   componentProps?: Record<string, any>
+  /** 数值编辑、快捷输入和表达式解析共用的十进制转换。 */
+  parseNumber?: (value: string) => number | string
   optionPanel?: ConditionOptionPanelConfig
   options?: any[] | Ref<any[]> | (() => any[] | Promise<any[]>)
   nestedFields?: ConditionFieldSchema[]
