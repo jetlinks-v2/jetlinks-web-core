@@ -7,6 +7,8 @@ import type {
 import {
   createHomeAgentContext,
   findHomeAgentRoutePermissionAnchor,
+  isSafeMenuNavigation,
+  openApprovedHomeAgentMenu,
 } from './homeAgentContext'
 import { compactDefined, isPlainRecord, normalizeText } from './homeAgentShared'
 import { openHomeAgentFeatureEntry } from './useHomeAgentFeatureEntry'
@@ -141,36 +143,51 @@ export const resolveHomeAgentFeatureLink = (href: string): string | undefined =>
 
 export const createHomeAgentMarkdownLinkHandler = (
   options: HomeAgentRuntimeOptions = {},
-) => (payload: { href: string; event: MouseEvent; defaultOpen?: () => void }) => {
-  const featureId = resolveHomeAgentFeatureLink(payload.href)
-  if (featureId !== undefined) {
+) => {
+  let opening = false
+  return (payload: { href: string; event: MouseEvent; defaultOpen?: () => void }) => {
+    const featureId = resolveHomeAgentFeatureLink(payload.href)
+    if (featureId !== undefined) {
+      payload.event.preventDefault()
+      openHomeAgentFeatureEntry(featureId, () => createHomeAgentContext(options))
+      return true
+    }
+
+    const route = resolveHomeAgentRouteLink(payload.href)
+    const code = route ? '' : resolveHomeAgentMenuLink(payload.href)
+    if (!route && !code) return false
     payload.event.preventDefault()
-    openHomeAgentFeatureEntry(featureId, () => createHomeAgentContext(options))
+    if (opening) return true
+    const context = createHomeAgentContext(options)
+    const menu = route ? findHomeAgentRoutePermissionAnchor(route, context) : context.findMenu(code)
+    if (!menu || !context.findCurrentMenu?.(menu.code)) return true
+
+    const before = router.currentRoute.value.fullPath
+    const navigate = async () => {
+      if (!route) {
+        const opened = await openApprovedHomeAgentMenu(menu.code, menu, {}, options.contextAdapter)
+        return opened && (!options.contextAdapter?.navigateToMenu || !!options.contextAdapter.openApprovedMenu)
+      }
+      if (!isSafeMenuNavigation(route) || (route.path && !/^\/(?![\\/])/.test(route.path))) return false
+      const target = router.resolve(route.path || { name: route.routeName, params: route.params, query: route.query })
+      if (!target.matched.length || !isSafeMenuNavigation(target)) return false
+      if (route.path && (findHomeAgentRoutePermissionAnchor({ routeName: '', path: target.path }, context)?.code !== menu.code
+        || (target.name && context.findMenu(String(target.name))?.code !== menu.code))) return false
+      if (route.routeName && options.contextAdapter?.navigateToRoute) {
+        // Legacy adapters acknowledge dispatch only and cannot prove arrival.
+        context.navigateToRoute(route.routeName, { params: route.params, query: route.query })
+        return false
+      }
+      const failure = await router.push(target.fullPath)
+      const current = router.currentRoute.value
+      return !failure && !current.redirectedFrom && current.fullPath === target.fullPath
+    }
+    opening = true
+    void navigate().then(opened => {
+      if (opened && router.currentRoute.value.fullPath !== before && context.findCurrentMenu?.(menu.code)) {
+        options.onMenuOpened?.()
+      }
+    }).catch(() => undefined).finally(() => { opening = false })
     return true
   }
-  const routeLink = resolveHomeAgentRouteLink(payload.href)
-  if (routeLink?.routeName || routeLink?.path) {
-    const context = createHomeAgentContext(options)
-    const permissionAnchor = findHomeAgentRoutePermissionAnchor(routeLink, context)
-    if (!permissionAnchor) {
-      payload.event.preventDefault()
-      return true
-    }
-    payload.event.preventDefault()
-    if (routeLink.path) {
-      void router.push(routeLink.path).catch(() => undefined)
-      return true
-    }
-    return context.navigateToRoute(routeLink.routeName, {
-      params: routeLink.params,
-      query: routeLink.query,
-    })
-  }
-
-  const menuCode = resolveHomeAgentMenuLink(payload.href)
-  if (!menuCode) return false
-  const context = createHomeAgentContext(options)
-  const menu = context.findMenu(menuCode)
-  payload.event.preventDefault()
-  return menu ? context.navigateToMenu(menuCode) : true
 }

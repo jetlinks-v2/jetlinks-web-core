@@ -55,6 +55,7 @@
     "altcha": "3.2.2",
     "crypto-js": "^4.2.0",
     "echarts": "^5.6.0",
+    "exceljs": "^4.4.0",
     "lossless-json": "4.3.3",
     "marked": "^14.1.4",
     "mathlive": "0.110.0",

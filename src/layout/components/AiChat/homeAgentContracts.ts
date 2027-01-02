@@ -77,6 +77,8 @@ export interface HomeAgentCapability {
 }
 
 export interface HomeAgentRuntimeOptions {
+  onMenuOpened?: () => void
+  isNavigationCurrent?: () => boolean
   /** Query-only hosts may omit feature discovery/navigation and the generic tool directory. Defaults to true. */
   capabilityDiscovery?: boolean
   currentView?: string | (() => string | undefined)
@@ -154,9 +156,20 @@ export interface HomeAgentRouteLink {
   query?: Record<string, any>
 }
 
+export interface HomeAgentPageField {
+  section: string
+  name: string
+  description?: string
+  required?: boolean
+  options?: string[]
+}
+
 export interface HomeAgentCapabilityProvider {
   id: string
   order?: number
+  getPageFields?: (context: HomeAgentCapabilityContext) => HomeAgentPageField[]
+  /** Authorized saved record or read-only preview summary, never form values or file contents. */
+  getPageFacts?: (context: HomeAgentCapabilityContext) => Promise<Record<string, string | number | boolean | null> | undefined>
   getCapabilities?: (context: HomeAgentCapabilityContext) => MaybeArray<HomeAgentCapability>
   getSkillBindings?: (context: HomeAgentCapabilityContext) => MaybeArray<ClientSkillBindingRef>
   getClientTools?: (

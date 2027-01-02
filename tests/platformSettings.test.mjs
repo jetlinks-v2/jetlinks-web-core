@@ -729,6 +729,34 @@ function loadSfc(file, imports = {}) {
   return module.exports.default
 }
 
+test('appearance help follows visible fields without reading settings or upload URLs', () => {
+  let fields
+  const section = loadSfc('components/PlatformSettings/PlatformAppearanceSection.vue', {
+    '../ContentPanel/index.vue': {}, './PlatformSettingsFields': {}, './PlatformSettingRow.vue': {},
+    './PlatformTextSetting.vue': {}, './PlatformImageSetting.vue': {}, './PlatformLanguageSetting.vue': {},
+    './PlatformAppearancePreview.vue': {}, './PlatformSectionActions.vue': {},
+    './fieldRegistry': registry, './sectionProps': {}, './usePlatformSettingsSection': { usePlatformSettingsSection: () => ({}) },
+    '../../layout/components/AiChat/useAgentPageFields': {
+      useAgentPageFields(menu, read) { assert.equal(menu, 'system/Basis'); fields = read },
+    },
+  })
+  const props = {
+    mode: 'detail', hidden: ['ico', 'background'],
+    get model() { assert.fail('form value read') },
+    get saved() { assert.fail('saved value read') },
+    get assets() { assert.fail('upload URL read') },
+  }
+  section.setup(props, { expose() {}, emit() {} })
+  assert.deepEqual(fields(), [
+    { section: 'PlatformSettings.appearance', name: 'PlatformSettings.name', description: 'PlatformSettings.nameHint', required: true },
+    { section: 'PlatformSettings.appearance', name: 'PlatformSettings.logo', description: 'PlatformSettings.logoHint', required: false },
+  ])
+  props.hidden = ['title', 'background', 'logo']
+  assert.deepEqual(fields().map(field => field.name), ['PlatformSettings.icon'])
+  props.mode = 'form'
+  assert.deepEqual(fields(), [])
+})
+
 test('logo upload restricts file picker accept and image types to legacy jpg/png formats while keeping ico and background rules', async t => {
   const errors = []
   const openedFiles = []

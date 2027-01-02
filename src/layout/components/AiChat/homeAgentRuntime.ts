@@ -49,7 +49,7 @@ export const createHomeAgentRuntime = (
       if (!initialBuild) assembly = createHomeAgentAssembly(options)
       initialBuild = false
       return [
-        ...(options.capabilityDiscovery === false ? [] : createHomeAgentBaseTools(options.contextAdapter))
+        ...(options.capabilityDiscovery === false ? [] : createHomeAgentBaseTools(options.contextAdapter, options.onMenuOpened))
           .map(tool => ({ ...tool, executionBinding: baseOwner })),
         ...buildProviderTools(assembly),
         ...resolveMaybeArray(options.extraTools).map(tool => ({

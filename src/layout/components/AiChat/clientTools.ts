@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import { cloneDeep } from 'lodash-es';
 import type { AgentConversationClientToolEnvironment, AgentConversationSessionFileApi } from './agentConversationContracts';
 import { withAiClientToolSilentRequest } from '@jetlinks-web-core/utils/ai-client-tool-request';
 import i18n from '@jetlinks-web-core/locales';
@@ -298,7 +299,7 @@ export interface AiClientToolInputRequest {
   /** Local name lookup only; the owning tool resolves text through its authorized directory. */
   search?: { placeholder: string; submitText: string };
   /** Local registered tool code may request the existing business scope tree; never a model component name. */
-  editor?: 'scope-tree';
+  editor?: 'scope-tree' | 'navigation';
 }
 
 export interface AiClientToolInputResponse {
@@ -308,6 +309,8 @@ export interface AiClientToolInputResponse {
 }
 
 export interface AiClientToolConfirmationRequest {
+  /** Live form slot. Never serialize this on a message or send it to the model. */
+  confirmationTarget?: HTMLElement;
   id: string;
   toolId: string;
   toolName: string;
@@ -332,11 +335,14 @@ export interface AiClientToolConfirmOptions<TContext = Record<string, any>> {
   okText?: string;
   cancelText?: string;
   localConfirmation?: boolean;
+  /** Require a positive decision, including for hosts with legacy void confirmation handlers. */
+  requireExplicitApproval?: boolean;
   risk?: AiClientToolRisk;
   when?: (args: Record<string, any>, context: TContext, call: AiClientToolCall) => boolean;
 }
 
 export interface AiClientToolPreparedConfirmation {
+  confirmationTarget?: () => HTMLElement | undefined;
   title?: string;
   content?: string;
 }
@@ -345,7 +351,7 @@ export interface AiClientToolPreparedConfirmation {
 export interface AiClientToolPreparedCall {
   arguments: Record<string, any>;
   confirmation?: AiClientToolPreparedConfirmation;
-  /** Skips a second confirmation when prepare resolved a previously terminal call. */
+  /** For an already completed action or an explicit click on its exact navigation target. */
   skipConfirmation?: boolean;
   /** Releases owner-side prepared state when execution never starts. */
   cancel?: () => Promise<void> | void;
@@ -1224,10 +1230,7 @@ const resolveToolDisplayName = <TContext>(tool: AiClientToolDefinition<TContext>
 const PREPARED_CONFIRMATION_TITLE_LIMIT = 160;
 const PREPARED_CONFIRMATION_CONTENT_LIMIT = 1200;
 
-const boundedPreparedText = (value: unknown, limit: number) => {
-  const text = String(value || '').trim();
-  return text ? text.slice(0, limit) : undefined;
-};
+const preparedText = (value: unknown) => String(value || '').trim() || undefined;
 
 const createClientToolPreparationInvalidError = () => {
   const error = new Error('client tool prepare result is invalid');
@@ -1253,8 +1256,10 @@ const normalizeAiClientToolPreparedCall = (value: unknown): AiClientToolPrepared
   }
   const confirmation = isRecord(value.confirmation)
     ? {
-        title: boundedPreparedText(value.confirmation.title, PREPARED_CONFIRMATION_TITLE_LIMIT),
-        content: boundedPreparedText(value.confirmation.content, PREPARED_CONFIRMATION_CONTENT_LIMIT),
+        confirmationTarget: typeof value.confirmation.confirmationTarget === 'function'
+          ? value.confirmation.confirmationTarget : undefined,
+        title: preparedText(value.confirmation.title),
+        content: preparedText(value.confirmation.content),
       }
     : undefined;
   const normalizedConfirmation = confirmation?.title || confirmation?.content
@@ -1287,7 +1292,7 @@ const requestAiClientToolConfirmation = async <TContext>(
   }
 
   const options: AiClientToolConfirmOptions<TContext> = tool.confirm === true ? {} : tool.confirm;
-  if (options.when && !options.when(args, context, call)) {
+  if (!options.requireExplicitApproval && !preparedConfirmation && options.when && !options.when(args, context, call)) {
     return undefined;
   }
   const title = preparedConfirmation?.title
@@ -1297,11 +1302,20 @@ const requestAiClientToolConfirmation = async <TContext>(
     || resolveConfirmText(options.content, args, context, call)
     || '';
 
+  // A prepared action must either show the complete change or return to the page.
+  // Its owner has already registered cleanup, including for this refusal.
+  if (tool.prepare && (title.length > PREPARED_CONFIRMATION_TITLE_LIMIT || content.length > PREPARED_CONFIRMATION_CONTENT_LIMIT)) {
+    throw Object.assign(new Error(i18n.global.t('components.AiChat.confirmationTooLong')), {
+      code: 'CLIENT_TOOL_CONFIRMATION_TOO_LONG', recoveryAction: 'terminal',
+    });
+  }
   if (!call.requestConfirmation) {
     throw createClientToolConfirmationHandlerMissingError();
   }
 
+  const target = preparedConfirmation?.confirmationTarget?.();
   const response = await call.requestConfirmation({
+    ...(target?.isConnected ? { confirmationTarget: target } : {}),
     id: call.id,
     toolId: tool.id,
     toolName: tool.name || tool.id,
@@ -1309,18 +1323,14 @@ const requestAiClientToolConfirmation = async <TContext>(
     content,
     okText: options.okText || i18n.global.t('verify.confirm'),
     cancelText: options.cancelText || i18n.global.t('verify.cancel'),
-    arguments: args,
+    arguments: allowArgumentEdits ? args : cloneDeep(args),
     allowArgumentEdits,
   });
 
-  if (!response) {
-    return undefined;
+  if (options.requireExplicitApproval || preparedConfirmation) {
+    return { approved: response?.approved === true };
   }
-  if (response.approved === false) {
-    return response;
-  }
-
-  return response;
+  return response || undefined;
 };
 
 const truncateString = (value: string, maxLength: number) => (
@@ -1772,6 +1782,8 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
         if (preparationFailure) {
           result = {
             ...preparationFailure,
+            ...(preparationFailure.code === 'client_tool.input_cancelled'
+              ? { status: 'cancelled', cancelledByUser: true } : {}),
             effectState: 'not-started',
             externalExecutionStarted: false,
           };
@@ -1780,7 +1792,8 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
           executionArgs = prepared.arguments;
           preparedConfirmation = prepared.confirmation;
           preparedCancel = prepared.cancel;
-          skipConfirmation = prepared.skipConfirmation === true;
+          skipConfirmation = prepared.skipConfirmation === true
+            && !(typeof tool.confirm === 'object' && tool.confirm?.requireExplicitApproval);
         }
         assertExecutionValid();
       }
@@ -1803,7 +1816,7 @@ export const createAiClientToolRuntime = <TContext = Record<string, any>>(
             externalExecutionStarted: false,
           };
         } else {
-          executionArgs = confirmation?.arguments || executionArgs;
+          if (!tool.prepare && confirmation?.arguments) executionArgs = confirmation.arguments;
         }
       }
 

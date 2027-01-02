@@ -17,6 +17,7 @@ import {
 } from './homeAgentContracts'
 
 import {
+  agentRouteSummary,
   readHomeAgentProviderContribution,
   resolveOptionText,
   toArray,
@@ -129,7 +130,7 @@ export const composeHomeAgentParameters = ({
       'builtinToolGroup.objects.enabled': true,
       conversationTitle,
       currentView: context.currentView,
-      currentRoute: context.currentRoute,
+      currentRoute: agentRouteSummary(context.currentRoute),
       clientTools: runtime.clientTools,
       clientToolsVersion: runtime.clientToolsVersion,
       clientToolHandler: runtime.handleClientToolCall,

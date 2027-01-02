@@ -5,6 +5,8 @@ import {
   type RouteRecordRaw,
 } from 'vue-router'
 import router from '@jetlinks-web-core/router'
+import { getProjectCodeFromLocation, getProjectIdFromLocation } from '@jetlinks-web-core/utils/project-runtime'
+import type { AiClientToolExecutionContext } from './clientTools'
 import { useMenuStore } from '@jetlinks-web-core/store/menu'
 import type {
   HomeAgentCapability,
@@ -181,21 +183,69 @@ const findMenuFromStore = (value: string) => {
   return text ? useMenuStore().getMenu(text) || undefined : undefined
 }
 
-const createFindMenu = (menus: HomeAgentMenuEntry[]) => (value: string) => {
+const matchMenus = (menus: HomeAgentMenuEntry[], value: string) => {
   const normalized = normalizeKeyword(value)
-  if (!normalized) return undefined
-  const path = normalized.includes('/') ? normalizeRouteKey(normalized) : undefined
-  const exact = menus.find(menu => (
-    normalizeKeyword(menu.code) === normalized
-    || normalizeKeyword(menu.routeName) === normalized
-    || (path === undefined && (
-      normalizeKeyword(menu.path) === normalized || normalizeKeyword(menu.title) === normalized
-    ))
-  ))
-  if (exact || !path) return exact
-  // Match the activation path only when it identifies one currently visible destination.
-  const matches = menus.filter(menu => normalizeRouteKey(menu.path) === path)
+  if (!normalized) return []
+  const byCode = menus.filter(menu => normalizeKeyword(menu.code) === normalized)
+  if (byCode.length) return byCode
+  const byRoute = menus.filter(menu => normalizeKeyword(menu.routeName) === normalized)
+  if (byRoute.length) return byRoute
+  if (normalized.includes('/')) {
+    const path = normalizeRouteKey(normalized)
+    return path ? menus.filter(menu => normalizeRouteKey(menu.path) === path) : []
+  }
+  return menus.filter(menu => normalizeKeyword(menu.path) === normalized || normalizeKeyword(menu.title) === normalized)
+}
+
+const createFindMenu = (menus: HomeAgentMenuEntry[]) => (value: string) => {
+  const matches = matchMenus(menus, value)
   return matches.length === 1 ? matches[0] : undefined
+}
+
+const matchesMenuBreadcrumb = (menu: HomeAgentMenuEntry, value: string) => (
+  menu.breadcrumb.length > 1
+    && normalizeKeyword(menu.breadcrumb.join(' / ')) === value.split('/').map(normalizeKeyword).join(' / ')
+)
+
+/** A model-supplied code never proves a user choice. Match only a full, visible breadcrumb in this turn. */
+export const homeAgentMenuChoices = (
+  menus: HomeAgentMenuEntry[],
+  value: string,
+  execution?: AiClientToolExecutionContext,
+) => {
+  const direct = matchMenus(menus, value)
+  const matches = direct.length ? direct : menus.filter(menu => matchesMenuBreadcrumb(menu, value))
+  if (!matches.length) return []
+  const choices = matches.length === 1
+    ? menus.filter(menu => normalizeKeyword(menu.title) === normalizeKeyword(matches[0].title))
+    : matches
+  if (choices.length < 2) return choices
+  const selected = execution?.userInputResolution
+  const label = selected ? selected.optionTitle : execution?.userMessage
+  if (!label) return choices
+  const exact = choices.filter(menu => matchesMenuBreadcrumb(menu, label))
+  if (exact.length !== 1 || !matches.includes(exact[0])) return choices
+  if (selected && (!selected.interactionId || !selected.requirementFingerprint || !selected.toolCallId
+    || selected.optionId !== exact[0].code
+    || (selected.executionToolCallId && selected.executionToolCallId !== execution?.logicalToolCallId))) return choices
+  return exact
+}
+
+const projectScope = () => {
+  const { params, query } = router.currentRoute.value
+  return getProjectCodeFromLocation?.() || params?.projectId || query?.projectId || getProjectIdFromLocation?.() || ''
+}
+
+// Ordinary links locate a view. Page actions and their arguments belong to registered capability entries.
+export const isSafeMenuNavigation = ({ params, query }: HomeAgentNavigationOptions) => {
+  const valid = (group: unknown, keys: string[]) => group === undefined || (isPlainRecord(group)
+    && Object.entries(group).every(([key, value]) => {
+      if (key === 'projectId' || key === 'projectCode') return !!value && value === projectScope()
+      if (!keys.includes(key)) return false
+      if (typeof value === 'number') return Number.isFinite(value)
+      return typeof value === 'string' && !!value.trim() && !/[/\\:?#\u0000-\u001f]/.test(value) && value !== '..'
+    }))
+  return valid(params, ['id', 'tab']) && valid(query, ['tab', 'view', 'type'])
 }
 
 const normalizeNavigationOptions = (
@@ -230,15 +280,17 @@ export const openApprovedHomeAgentMenu = async (
   contextAdapter?: HomeAgentContextAdapter,
 ) => {
   const menu = recheckVisibleMenu(value, approved, contextAdapter)
-  if (!menu) return false
+  if (!menu || !isSafeMenuNavigation(navigation)) return false
   if (contextAdapter?.openApprovedMenu) return contextAdapter.openApprovedMenu(menu, navigation)
   if (contextAdapter?.navigateToMenu) return contextAdapter.navigateToMenu(value, navigation)
 
+  const project = projectScope()
   const failure = await pushMenuTarget(menu.routeName, menu.path, navigation)
   if (failure !== undefined && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
   const current = router.currentRoute.value
   // A guard can redirect to the page already open, which Vue Router reports as duplicated.
-  if ((failure?.to ?? current).redirectedFrom) return false
+  if ((failure?.to ?? current).redirectedFrom || projectScope() !== project
+    || !recheckVisibleMenu(value, approved, contextAdapter)) return false
   return menu.routeName ? current.name === menu.routeName : current.path === menu.path
 }
 
@@ -279,6 +331,7 @@ export const createHomeAgentAssembly = (
 ) => {
   const menus = collectHomeAgentVisibleMenus(options)
   const findMenu = createFindMenu(menus)
+  const project = projectScope()
   const latestUserMessage = options.getLatestUserMessage?.()
   const context: HomeAgentCapabilityContext = {
     currentRoute: buildCurrentRouteSummary(),
@@ -287,7 +340,8 @@ export const createHomeAgentAssembly = (
     menus,
     capabilities: [],
     findMenu,
-    findCurrentMenu: value => recheckVisibleMenu(value, findMenu(value), options.contextAdapter),
+    findCurrentMenu: value => options.isNavigationCurrent?.() !== false && project === projectScope()
+      ? recheckVisibleMenu(value, findMenu(value), options.contextAdapter) : undefined,
     navigateToMenu: createMenuNavigator(findMenu, options),
     navigateToRoute: createRouteNavigator(options),
   }
@@ -309,19 +363,26 @@ export const createHomeAgentContext = (
 ): HomeAgentCapabilityContext => createHomeAgentAssembly(options).context
 
 const findPathPermissionAnchor = (path: string, context: HomeAgentCapabilityContext) => {
-  const routePath = normalizeText(path).split('?')[0]
+  const routePath = normalizeText(path).split(/[?#]/)[0]
   if (!routePath) return undefined
-  return context.menus.find((menu) => {
-    const menuPath = normalizeText(menu.path)
-    return menuPath && (routePath === menuPath || routePath.startsWith(`${menuPath}/`))
-  })
+  const matches = context.menus.filter(menu => menu.path && (routePath === menu.path || routePath.startsWith(menu.path + '/')))
+    .sort((a, b) => b.path!.length - a.path!.length)
+  return matches[0]?.path === matches[1]?.path ? undefined : matches[0]
 }
 
 export const findHomeAgentRoutePermissionAnchor = (
   routeLink: HomeAgentRouteLink,
   context: HomeAgentCapabilityContext,
 ) => {
-  if (routeLink.menuCode) return context.findMenu(routeLink.menuCode)
+  if (routeLink.menuCode) {
+    const anchor = context.findMenu(routeLink.menuCode)
+    if (!anchor || !routeLink.routeName) return undefined
+    const target = context.findMenu(routeLink.routeName)
+    if (target) return target.code === anchor.code ? anchor : undefined
+    // Detail routes without a menu must be children of the visible parent.
+    return [anchor.code, anchor.routeName].some(name => name && routeLink.routeName.startsWith(name + '/'))
+      ? anchor : undefined
+  }
   if (routeLink.routeName) return context.findMenu(routeLink.routeName)
   if (routeLink.path) return findPathPermissionAnchor(routeLink.path, context)
   return undefined

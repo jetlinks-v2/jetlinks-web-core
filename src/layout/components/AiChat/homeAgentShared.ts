@@ -1,7 +1,12 @@
-import type { MaybeArray } from './homeAgentContracts'
+import type { HomeAgentCapabilityContext, MaybeArray } from './homeAgentContracts'
+
+/** Keep the legacy route keys but never send the query or fragment to the agent. */
+export const agentRouteSummary = ({ name, path, title }: HomeAgentCapabilityContext['currentRoute']) =>
+  ({ name, title, path, fullPath: path })
 
 export type HomeAgentProviderContribution =
   | 'capabilities'
+  | 'pageFields'
   | 'skillBindings'
   | 'clientTools'
   | 'workflowGuides'

@@ -185,3 +185,7 @@ import type { I18nMessages } from '@jetlinks-web-core/components'
 ### 独立仪表盘画布
 
 [`DashBoardCanvas`](DashBoardCanvas/README.md) 从历史 `LoadingBoard` 抽离网格与抽屉交互，按 `@jetlinks-web-core/components/DashBoardCanvas` 目录入口导入。调用方通过 `catalog` 注入符合 BusinessAlarm 协议的业务组件，通过 `v-model` 接收配置；core 使用实例内状态承载渲染与配置，不绑定项目管理或 designer store。接入方式、迁移对应关系与验证限制见组件说明。
+
+### 表格只读预览
+
+`@jetlinks-web-core/components/TablePreviewMapping/index.vue` 供空间和设备导入页复用。传入 `columns` 的键、标签、别名、必选与多选约束以及 `scopeKey`。仅唯一匹配自动选列。用户在本地选 CSV 或 XLSX 文件，首行作表头，最多 5,000 行数据，多工作表仅预览首表。换范围、移除或必选项未齐时 `change` 返回 `undefined`，业务端须撤销旧查询。有效选择返回 `fileName`、`table` 和从零开始的列索引映射，原行号为数据下标加二。组件不提交文件或业务变更。

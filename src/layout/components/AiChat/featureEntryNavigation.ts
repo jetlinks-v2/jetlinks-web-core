@@ -1,10 +1,13 @@
 import { nextTick } from 'vue'
-import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, type RouteLocationNormalizedLoaded, type Router } from 'vue-router'
 import type { HomeAgentCapabilityContext } from './homeAgentContracts'
 
-type EntryHandler = { path: string; open: () => boolean }
+type EntryHandler = { path: string; open: (from: RouteLocationNormalizedLoaded) => boolean }
 type PendingEntry = {
   id: string
+  from: RouteLocationNormalizedLoaded
+  menuCode: string
+  isCurrent?: HomeAgentCapabilityContext['findCurrentMenu']
   getContext: () => HomeAgentCapabilityContext
   path?: string
   ready: boolean
@@ -28,7 +31,8 @@ export const createFeatureEntryNavigation = (
     const context = getContext()
     const capability = context.capabilities.find(item => item.id === id)
     const menu = capability && context.findMenu(capability.menuCode || capability.routeName || '')
-    return capability?.entry && menu ? { context, capability, menu } : undefined
+    if (!capability?.entry || !menu || (context.findCurrentMenu && !context.findCurrentMenu(menu.code))) return
+    return { context, capability, menu }
   }
 
   const isDestination = (entry: NonNullable<ReturnType<typeof resolveEntry>>, route: { name?: unknown; path: string }) => (
@@ -40,7 +44,8 @@ export const createFeatureEntryNavigation = (
     const intent = pending
     if (!intent?.ready || intent.path !== router.currentRoute.value.path) return
     const entry = resolveEntry(intent.id, intent.getContext)
-    if (!entry || !isDestination(entry, router.currentRoute.value)) {
+    if (!entry || entry.menu.code !== intent.menuCode || (intent.isCurrent && !intent.isCurrent(intent.menuCode))
+      || !isDestination(entry, router.currentRoute.value)) {
       clear()
       options.onUnavailable()
       return
@@ -55,7 +60,7 @@ export const createFeatureEntryNavigation = (
     // Consume before opening: repeated mounts, refreshes and route hooks must not replay the click.
     clear()
     try {
-      if (handler.open()) options.onOpened()
+      if (handler.open(intent.from)) options.onOpened()
       else options.onBlocked()
     } catch {
       options.onUnavailable()
@@ -63,7 +68,7 @@ export const createFeatureEntryNavigation = (
   }
 
   return {
-    register(id: string, path: string, open: () => boolean) {
+    register(id: string, path: string, open: EntryHandler['open']) {
       const handler = { path, open }
       const entries = handlers.get(id) || new Set<EntryHandler>()
       entries.add(handler)
@@ -75,6 +80,7 @@ export const createFeatureEntryNavigation = (
       }
     },
     open(id: string, getContext: PendingEntry['getContext']) {
+      if (pending?.id === id) return
       clear()
       const entry = resolveEntry(id, getContext)
       if (!entry) {
@@ -84,7 +90,10 @@ export const createFeatureEntryNavigation = (
       const navigation = entry.capability.entry!
       const current = router.currentRoute.value
       const samePage = isDestination(entry, current)
-      const intent: PendingEntry = { id, getContext, ready: false, dispose: () => {} }
+      const intent: PendingEntry = {
+        id, from: current, menuCode: entry.menu.code, isCurrent: entry.context.findCurrentMenu,
+        getContext, ready: false, dispose: () => {},
+      }
       pending = intent
       let timer: ReturnType<typeof setTimeout> | undefined
       const armFallback = () => {
@@ -101,7 +110,7 @@ export const createFeatureEntryNavigation = (
           clear()
           return
         }
-        if (!isDestination(entry, to)) {
+        if (to.redirectedFrom || !isDestination(entry, to)) {
           clear()
           return
         }

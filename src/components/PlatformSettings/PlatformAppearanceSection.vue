@@ -42,6 +42,8 @@ import PlatformAppearancePreview from './PlatformAppearancePreview.vue'
 import PlatformSectionActions from './PlatformSectionActions.vue'
 import { usePlatformSettingsSection } from './usePlatformSettingsSection'
 import { sectionProps } from './sectionProps'
+import { BASIS_FORM_PAGE_CODE } from './fieldRegistry'
+import { useAgentPageFields } from '../../layout/components/AiChat/useAgentPageFields'
 import type { PropType } from 'vue'
 import type { PlatformSettingKey, PlatformSettingsAssets, PlatformSettingsPatch } from './types'
 const props = defineProps({ ...sectionProps, assets: { type: Object as PropType<PlatformSettingsAssets>, required: true } })
@@ -62,6 +64,16 @@ const images = [
   { key: 'ico', label: 'PlatformSettings.icon', hint: 'PlatformSettings.iconHint', icon: 'LayoutOutlined' },
   { key: 'background', label: 'PlatformSettings.background', hint: 'PlatformSettings.backgroundHint', icon: 'DesktopOutlined' },
 ] as const
+useAgentPageFields(BASIS_FORM_PAGE_CODE, () => {
+  if (props.mode !== 'detail') return []
+  const section = t('PlatformSettings.appearance')
+  return [
+    { key: 'title', label: 'PlatformSettings.name', hint: 'PlatformSettings.nameHint' },
+    ...images,
+  ].filter(field => !props.hidden?.includes(field.key)).map(field => ({
+    section, name: t(field.label), description: t(field.hint), required: field.key === 'title',
+  }))
+})
 function locate(key: PlatformSettingKey) {
   active.value = key
   const row = root.value?.querySelector<HTMLElement>(`[data-setting="${key}"]`)

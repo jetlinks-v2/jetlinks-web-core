@@ -1,5 +1,6 @@
 import { onBeforeUnmount, watch } from 'vue';
 import { useRouter, type RouteLocationNormalizedLoaded } from 'vue-router';
+import { useOrganizationScopeStore, useUserStore } from '@jetlinks-web-core/store';
 import { useAIStore } from '@jetlinks-web-core/store/ai';
 import { useMenuStore } from '@jetlinks-web-core/store/menu';
 import {
@@ -77,6 +78,14 @@ const isAiDialogueHubRoute = (route: RouteLocationNormalizedLoaded) => {
     || routeName === 'AiDialogue';
 };
 
+const navigationOwner = () => {
+  const user = useUserStore();
+  const organization = useOrganizationScopeStore();
+  const id = user.userInfo.id;
+  const revision = organization.revision;
+  return () => !!id && user.userInfo.id === id && user.isCurrentSession() && organization.revision === revision;
+};
+
 const useProjectGlobalAgent = (
   route: RouteLocationNormalizedLoaded,
   projectId: string,
@@ -148,6 +157,7 @@ const useProjectGlobalAgent = (
   const buildRuntime = () => {
     if (activeRuntime) return activeRuntime;
     const runtime = createProjectGeneralAgentRuntime({
+      isNavigationCurrent: navigationOwner(),
       route,
       router,
       projectId,
@@ -155,6 +165,11 @@ const useProjectGlobalAgent = (
       getLatestUserMessage: () => latestUserMessage,
       onConversationMessage: recordConversationMessage,
       onCapabilitiesLoaded: refreshParameters,
+      onMenuOpened: () => {
+        if (!disposed && aiStore.activeClientId === PROJECT_GENERAL_AGENT_CLIENT_ID && !hasOtherAgentActivity()) {
+          aiStore.setDrawer(false);
+        }
+      },
     });
     activeRuntime = runtime;
     unsubscribeRuntime = runtime.subscribeClientTools(() => applyRuntimeParameters(runtime));
@@ -335,10 +350,14 @@ export const useGlobalHomeAgent = (route: RouteLocationNormalizedLoaded) => {
       return activeRuntime;
     }
     const runtime = createHomeAgentRuntime({
+      isNavigationCurrent: navigationOwner(),
       currentView: () => String(route.name || route.path || ''),
       extraTools: () => [createHomeAgentCapabilityLoaderTool(refreshParameters)],
       getLatestUserMessage: () => latestUserMessage,
       onConversationMessage: recordConversationMessage,
+      onMenuOpened: () => {
+        if (!disposed && isHomeAgentActive() && !hasOtherAgentActivity()) aiStore.setDrawer(false);
+      },
     });
     activeRuntime = runtime;
     unsubscribeRuntime = runtime.subscribeClientTools(() => applyRuntimeParameters(runtime));

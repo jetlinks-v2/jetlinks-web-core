@@ -108,7 +108,11 @@ test('project navigation uses the approved menu once and checks the actual route
     requestConfirmation: () => ({ approved: confirm() }),
   });
   await open({}, () => false);
-  assert.equal((await open({ query: { projectId: 'other' } })).ok, false);
+  for (const query of [{ projectId: 'other' }, { url: '//other' }, { tab: { nested: true } }, { action: 'create' }, { custom: 'command' }]) {
+    const refused = await open({ query }, () => assert.fail('invalid target must not ask for approval'));
+    assert.equal(refused.success, false);
+    assert.equal(refused.effectState, 'not-started');
+  }
   assert.equal((await open({}, () => { projectCode = 'other'; return true; })).ok, false);
   projectCode = 'project';
   const initial = menus;
@@ -130,6 +134,104 @@ test('project navigation uses the approved menu once and checks the actual route
     assert.equal(routes.currentRoute.value.fullPath, '/product?tab=info');
   }
   assert.equal(push.mock.callCount(), 5);
+});
+
+test('an explicit local approval cannot be skipped, inferred from a void reply or used to replace prepared values', async t => {
+  const writes = [];
+  const unregister = homeAgentCapabilityRegistry.register({ id: 'form', getClientTools: () => [{
+    id: 'prefill', confirm: { requireExplicitApproval: true, when: () => false },
+    prepare: async () => ({ arguments: { name: 'reviewed' }, skipConfirmation: true }),
+    execute: args => { writes.push(args); return { ok: true } },
+  }] });
+  const runtime = createRuntimeForKind('home');
+  t.after(() => { runtime.dispose(); unregister() });
+  const run = reply => runtime.handleClientToolCall({
+    toolName: 'prefill', requestConfirmation: async () => reply,
+  });
+  for (const response of [undefined, {}, { approved: false }]) {
+    assert.equal((await run(response)).rejected, true);
+  }
+  assert.deepEqual(writes, []);
+  await run({ approved: true, arguments: { name: 'other' } });
+  assert.deepEqual(writes, [{ name: 'reviewed' }]);
+});
+
+test('a local confirmation slot never enters arguments or the result and cannot authorize its own action', async t => {
+  const slot = { isConnected: true };
+  const writes = [];
+  const runtime = createAiClientToolRuntime([{
+    id: 'local_action', confirm: true,
+    prepare: args => ({ arguments: args, confirmation: { content: 'preview', confirmationTarget: () => slot } }),
+    execute: args => { writes.push(args); return { ok: true }; },
+  }], { includeHelpTool: false });
+  t.after(runtime.dispose);
+  const run = approved => runtime.handleClientToolCall({
+    id: 'proposal-' + writes.length, arguments: { name: 'new' }, toolName: 'local_action',
+    requestConfirmation: request => {
+      assert.equal(request.confirmationTarget, slot.isConnected ? slot : undefined);
+      assert.deepEqual(request.arguments, { name: 'new' });
+      return approved;
+    },
+  });
+  assert.equal((await run(undefined)).rejected, true);
+  assert.equal(writes.length, 0);
+  slot.isConnected = false;
+  assert.doesNotMatch(JSON.stringify(await run({ approved: true })), /confirmationTarget|isConnected/);
+  assert.deepEqual(writes, [{ name: 'new' }]);
+});
+
+test('prepared confirmations show the whole proposal or release it without executing', async t => {
+  let confirmation;
+  const shown = [], applied = [], released = [];
+  const runtime = createAiClientToolRuntime([{
+    id: 'page_preview', confirm: { requireExplicitApproval: true },
+    prepare: args => ({ arguments: args, confirmation, cancel: () => released.push(args.id) }),
+    execute: args => { applied.push(args.id); return { ok: true }; },
+  }], { includeHelpTool: false });
+  t.after(runtime.dispose);
+  const run = (id, title, content) => {
+    confirmation = { title, content };
+    return runtime.handleClientToolCall({
+      id, arguments: { id }, toolName: 'page_preview',
+      requestConfirmation: request => { shown.push(request); return { approved: true }; },
+    });
+  };
+  const title = 'A'.repeat(160), content = '名'.repeat(1200);
+  for (const reply of [await run('long-title', title + 'X', content), await run('long-content', title, content + 'X')]) {
+    assert.equal(reply.code, 'CLIENT_TOOL_CONFIRMATION_TOO_LONG');
+    assert.equal(reply.externalExecutionStarted, false);
+  }
+  await run('complete', title, content);
+  assert.deepEqual(released, ['long-title', 'long-content']);
+  assert.deepEqual(applied, ['complete']);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].content, content);
+  assert.equal(shown[0].title, title);
+});
+
+test('declared local editors survive compilation without changing the published schema', t => {
+  const { defineClientTool, clientToolOutput } = core('clientToolDefinition');
+  let reads = 0;
+  const editor = { name: 'PrivateEditor' };
+  const definition = {
+    id: 'read_preview', description: { text: 'Read', capabilities: ['preview.read'] },
+    effect: { kind: 'READ' }, output: clientToolOutput.lookup({ name: 'preview', shape: 'page.preview' }),
+    execute: () => ({ ok: true }),
+  };
+  const build = definition => {
+    const runtime = createAiClientToolRuntime([defineClientTool(definition)], { includeHelpTool: false });
+    t.after(runtime.dispose);
+    return runtime.clientTools;
+  };
+  const first = build(definition);
+  const second = build({ ...definition, resolveInputEditor: () => { reads++; return editor; } });
+  const wire = createAiClientToolCatalogSnapshot(second).wireDefinitions;
+  assert.deepEqual(wire, createAiClientToolCatalogSnapshot(first).wireDefinitions);
+  assert.equal(wire.length, 1);
+  assert.equal('resolveInputEditor' in wire[0], false);
+  assert.equal(reads, 0);
+  assert.equal(second[0].resolveInputEditor(), editor);
+  assert.equal(reads, 1);
 });
 
 test('provider unregister and replacement immediately revoke pending approvals in every runtime', async t => {

@@ -1,5 +1,5 @@
 import { onActivated, onDeactivated, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { type RouteLocationNormalizedLoaded, useRoute } from 'vue-router'
 import router from '@jetlinks-web-core/router'
 import i18n from '@jetlinks-web-core/locales'
 import { useAIStore } from '@jetlinks-web-core/store/ai'
@@ -22,7 +22,7 @@ const getNavigation = () => {
 export const openHomeAgentFeatureEntry: FeatureEntryNavigation['open'] = (...args) => getNavigation().open(...args)
 
 /** Register only UI-opening handlers, with the same availability checks as the actual page control. */
-export const useHomeAgentFeatureEntry = (capabilityId: string, open: () => boolean) => {
+export const useHomeAgentFeatureEntry = (capabilityId: string, open: (from: RouteLocationNormalizedLoaded) => boolean) => {
   const route = useRoute()
   let release: (() => void) | undefined
   const register = () => {

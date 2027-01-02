@@ -53,7 +53,7 @@ import { PlatformAppearancePreview } from '@jetlinks-web-core/components'
 <a id="ui-platformappearancesection"></a>
 ## PlatformAppearanceSection
 
-编辑平台外观和品牌资源。只读预览用 PlatformAppearancePreview。
+编辑平台外观和品牌资源。只读预览用 PlatformAppearancePreview。基础配置详情只向有查看权限的当前页面提供可见的平台名称和品牌图片字段说明，不传入表单值、上传地址或地图密钥。
 
 - 通用业务组件 · 保留 · [源码和类型](PlatformAppearanceSection.vue) · 全局 —
 - 类型　`InstanceType<typeof PlatformAppearanceSection>['$props']`

@@ -35,6 +35,7 @@ const compactContinuation = (value: unknown) => {
 
 export const compactHomeAgentCapability = (item: HomeAgentCapability) => {
   const menuAnchor = item.menuCode || item.routeName
+  const linkLabel = item.kind === 'menu' && item.description ? item.description : item.name
   const objectType = typeof item.metadata?.objectType === 'string' && item.metadata.objectType.trim()
   const link = menuAnchor && item.entry
     ? `#feature=${encodeURIComponent(item.id)}`
@@ -51,7 +52,7 @@ export const compactHomeAgentCapability = (item: HomeAgentCapability) => {
     routeName: item.routeName,
     path: item.path,
     link,
-    markdownLink: link ? `[${item.name}](${link})` : undefined,
+    markdownLink: link ? `[${linkLabel}](${link})` : undefined,
     clientId: item.clientId,
     clientType: item.clientType,
     ...(objectType && {
@@ -59,6 +60,21 @@ export const compactHomeAgentCapability = (item: HomeAgentCapability) => {
     }),
     continuation: compactContinuation(item.metadata?.continuation),
   }
+}
+
+// Keep distinct capability metadata, but present each destination only once in the answer.
+export const compactHomeAgentCapabilities = (items: HomeAgentCapability[]) => {
+  const links = new Set<string>()
+  return items.map(item => {
+    const candidate = compactHomeAgentCapability(item)
+    if (candidate.link) {
+      if (links.has(candidate.link)) {
+        candidate.link = undefined
+        candidate.markdownLink = undefined
+      } else links.add(candidate.link)
+    }
+    return candidate
+  })
 }
 
 export const hasHomeAgentContinuationCapabilities = (context: HomeAgentCapabilityContext) => (

@@ -29,6 +29,8 @@ export interface ProjectGeneralAgentRuntimeOptions {
   getLatestUserMessage?: () => Record<string, any> | undefined
   onConversationMessage?: (message: Record<string, any>) => void
   onCapabilitiesLoaded?: () => void
+  onMenuOpened?: () => void
+  isNavigationCurrent?: () => boolean
 }
 
 const PROJECT_PROMPT_EXAMPLE_LIMIT = 3
@@ -190,6 +192,8 @@ export const createProjectGeneralAgentRuntime = (
       ? [] : [createGeneralAgentExtensionLoaderTool(options.onCapabilitiesLoaded)],
     getLatestUserMessage: options.getLatestUserMessage,
     onConversationMessage: options.onConversationMessage,
+    onMenuOpened: options.onMenuOpened,
+    isNavigationCurrent: options.isNavigationCurrent,
     systemPromptLines: [systemContext
       ? i18n.global.t('ProjectGeneralAgent.system.scopePrompt')
       : i18n.global.t('ProjectGeneralAgent.scopePrompt', [projectName])],

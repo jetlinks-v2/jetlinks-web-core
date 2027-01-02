@@ -133,7 +133,10 @@ test('approved menu navigation rechecks the visible destination and waits for th
     pushes++
     return routes.push({ name, ...options })
   }
-  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime()
+  const arrivals = []
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({
+    onMenuOpened: () => arrivals.push(routes.currentRoute.value.fullPath),
+  })
   assert.equal(runtime.parameters.openingStatement, '')
   assert.deepEqual(runtime.parameters.promptExamples, [])
   assert.deepEqual(runtime.parameters.suggestedPrompts, runtime.promptExamples)
@@ -164,6 +167,18 @@ test('approved menu navigation rechecks the visible destination and waits for th
     assert.equal(pushes, 0)
   }
   menuStore.siderMenus = [target]
+  await routes.replace({ path: '/', query: { projectId: 'original' } })
+  failed(await runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu',
+    arguments: args,
+    requestConfirmation: async () => {
+      await routes.replace({ path: '/', query: { projectId: 'another' } })
+      return { approved: true }
+    },
+  }))
+  assert.equal(routes.currentRoute.value.query.projectId, 'another')
+  assert.equal(pushes, 0)
+  await routes.replace('/')
   routes.onError(() => {})
   for (const guard of [
     () => false,
@@ -178,28 +193,79 @@ test('approved menu navigation rechecks the visible destination and waits for th
     stop()
     assert.equal(pushes, before + 1)
   }
+  assert.deepEqual(arrivals, [])
   for (const alreadyThere of [false, true]) {
     assert.equal(routes.currentRoute.value.path === '/reports/one', alreadyThere)
     const result = await open([{ ...target, title: 'Updated label' }])
     assert.equal(routes.currentRoute.value.fullPath, '/reports/one?view=table')
     assert.equal(result.__clientToolOutputs.output0.ok, true)
     assert.equal(result.requestSatisfied, true)
+    assert.deepEqual(arrivals, ['/reports/one?view=table'])
   }
   const deepLink = { title: 'Archive', path: '/other' }
   menuStore.siderMenus = [deepLink]
   const arrival = await open([{ ...deepLink }], { menuCode: '/other', query: { tab: 'all' } })
   assert.equal(routes.currentRoute.value.fullPath, '/other?tab=all')
   assert.equal(arrival.requestSatisfied, true)
+  assert.deepEqual(arrivals, ['/reports/one?view=table', '/other?tab=all'])
+})
+
+test('a menu link resolves one real landing and does not transfer its permission to a different route', async t => {
+  const { createRouter, createMemoryHistory } = require('vue-router')
+  const routes = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { name: 'reports', path: '/reports', component: {} },
+    { name: 'other', path: '/other', component: {} },
+  ] })
+  await routes.push('/')
+  const initial = router.currentRoute
+  router.currentRoute = routes.currentRoute
+  t.mock.method(router, 'resolve', routes.resolve)
+  const push = t.mock.method(routes, 'push')
+  t.mock.method(router, 'push', push)
+  menuStore.routerPush = name => routes.push({ name })
+  menuStore.siderMenus = [menu('reports', '/reports'), menu('other', '/other')]
+  t.after(() => { router.currentRoute = initial; menuStore.siderMenus = []; delete menuStore.routerPush })
+  let collapsed = 0
+  const click = ai('homeAgentHandoff').createHomeAgentMarkdownLinkHandler({ onMenuOpened: () => { collapsed++ } })
+  const event = { preventDefault() {} }
+  click({ href: '#route=other&menu=reports', event })
+  click({ href: '#/reports?action=import', event })
+  await new Promise(setImmediate)
+  click({ href: '#route=reports&query=' + encodeURIComponent(JSON.stringify({ action: 'create' })), event })
+  await new Promise(setImmediate)
+  assert.equal(push.mock.callCount(), 0)
+  const stop = routes.beforeEach(() => false)
+  click({ href: '#menu=reports', event })
+  await new Promise(setImmediate)
+  assert.equal(collapsed, 0)
+  stop()
+  click({ href: '#menu=reports', event })
+  click({ href: '#menu=reports', event })
+  await new Promise(setImmediate)
+  assert.equal(push.mock.callCount(), 2)
+  assert.equal(routes.currentRoute.value.name, 'reports')
+  assert.equal(collapsed, 1)
+  click({ href: '#menu=reports', event })
+  await new Promise(setImmediate)
+  assert.equal(collapsed, 1)
 })
 
 test('custom hosts keep synchronous menu navigation and recheck visibility only for the approved action', async t => {
   let menus = [menu('reports', '/reports')]
   const navigated = []
-  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({ contextAdapter: {
-    getMenus: () => menus,
-    navigateToMenu: code => { navigated.push(code); return true },
-  } })
-  t.after(runtime.dispose)
+  const original = router.currentRoute.value
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({
+    contextAdapter: {
+      getMenus: () => menus,
+      navigateToMenu: code => {
+        navigated.push(code)
+        router.currentRoute.value = { fullPath: '/' + code + '?visit=' + navigated.length }
+        return true
+      },
+    },
+    onMenuOpened: () => assert.fail('a synchronous request is not proof of arrival'),
+  })
+  t.after(() => { runtime.dispose(); router.currentRoute.value = original })
   assert.equal(runtime.getContext().navigateToMenu('reports'), true)
   const open = visible => runtime.handleClientToolCall({
     toolName: 'home_agent_open_menu', arguments: { menuCode: 'reports' },
@@ -208,6 +274,153 @@ test('custom hosts keep synchronous menu navigation and recheck visibility only 
   assert.equal((await open(menus)).requestSatisfied, true)
   assert.equal((await open([])).ok, false)
   assert.deepEqual(navigated, ['reports', 'reports'])
+})
+
+test('catalog preserves capability metadata but offers one answer link for each destination', async t => {
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({
+    contextAdapter: {
+      getMenus: () => [menu('reports', '/reports')],
+      navigateToMenu: () => assert.fail('lookup must leave the current page in place'),
+    },
+    extraCapabilities: [
+      { id: 'list', name: 'Reports', menuCode: 'reports', metadata: { objectType: 'report' } },
+      { id: 'saved', name: 'Saved reports', menuCode: 'reports', entry: { query: { tab: 'saved' } } },
+    ],
+  })
+  t.after(runtime.dispose)
+  const search = await runtime.handleClientToolCall({
+    toolName: 'home_agent_search_capabilities', arguments: { keyword: 'reports' },
+  })
+  const items = search.__clientToolOutputs.output0
+  assert.equal(items.filter(item => item.markdownLink?.endsWith('(#menu=reports)')).length, 1)
+  assert.equal(items.filter(item => item.link === '#menu=reports').length, 1)
+  assert.ok(items.some(item => item.markdownLink?.endsWith('(#feature=saved)')))
+  assert.equal(items.find(item => item.id === 'list').discovery.arguments.objectType, 'report')
+})
+
+test('a same-name page click opens once and cannot approve additional parameters', async t => {
+  const entries = ['operations', 'support'].map(name => ({
+    ...menu(name, '/' + name), children: [{ ...menu(name + '-report', '/' + name + '/report'), title: 'Report' }],
+  }))
+  let visible = entries
+  const visits = []
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({ contextAdapter: {
+    getMenus: () => visible,
+    navigateToMenu: code => { visits.push(code); return true },
+  } })
+  t.after(runtime.dispose)
+  const open = (requestInput, requestConfirmation, args = {}) => runtime.handleClientToolCall({
+    toolName: 'home_agent_open_menu', arguments: { menuCode: 'operations-report', ...args }, requestInput, requestConfirmation,
+  })
+  const selectSupport = async ({ editor, question, options }) => {
+    assert.equal(editor, 'navigation')
+    assert.equal(question, 'components.AiChat.homeAgent.tools.openMenu.chooseAndOpen')
+    assert.deepEqual(options.map(item => item.title), ['operations / Report', 'support / Report'])
+    assert.ok(options.every(item => !item.description))
+    return { optionId: options[1].id }
+  }
+  const selectForConfirmation = ({ editor, question, options }) => {
+    assert.equal(editor, undefined)
+    assert.equal(question, 'components.AiChat.homeAgent.tools.openMenu.choose')
+    return { optionId: options[1].id }
+  }
+  const unexpected = () => assert.fail('unexpected extra prompt')
+  assert.equal(runtime.getContext().findMenu('Report'), undefined)
+  assert.equal((await open(undefined, unexpected)).effectState, 'not-started')
+  const cancelled = await open(async () => ({}), unexpected)
+  assert.equal(cancelled.cancelledByUser, true)
+  assert.equal(cancelled.status, 'cancelled')
+  assert.equal(cancelled.code, 'client_tool.input_cancelled')
+  assert.equal(cancelled.effectState, 'not-started')
+  assert.equal(cancelled.retryable, false)
+  assert.equal(cancelled.rejected, undefined)
+  assert.equal((await open(async () => ({ optionId: 'unknown' }), unexpected)).success, false)
+  assert.equal((await open(async () => ({ optionId: 'support-report', searchText: 'other' }), unexpected)).success, false)
+  assert.equal((await open(async request => {
+    visible = [entries[0]]
+    return selectSupport(request)
+  }, unexpected)).success, false)
+  assert.equal((await open(unexpected, unexpected, { menuCode: 'support-report' })).success, false)
+  assert.deepEqual(visits, [])
+  visible = entries
+  assert.equal((await open(selectSupport, unexpected, { menuCode: 'Report', query: {} })).requestSatisfied, true)
+  assert.deepEqual(visits, ['support-report'])
+
+  const query = { menuCode: 'Report', query: { tab: 'all' } }
+  assert.equal((await open(selectForConfirmation, () => ({ approved: false }), query)).rejected, true)
+  assert.equal((await open(selectForConfirmation, () => {
+    visible = [entries[0]]
+    return { approved: true }
+  }, query)).ok, false)
+  assert.deepEqual(visits, ['support-report'])
+  visible = entries
+  const result = await open(selectForConfirmation, request => {
+    assert.equal(request.allowArgumentEdits, false)
+    assert.equal(request.arguments.menuCode, 'support-report')
+    request.arguments.menuCode = 'operations-report'
+    return { approved: true, arguments: { menuCode: 'operations-report' } }
+  }, { params: { id: 'one' } })
+  assert.equal(result.requestSatisfied, true)
+  assert.deepEqual(visits, ['support-report', 'support-report'])
+})
+
+test('same-name menu navigation reuses a verified visible path but never a model guess', async t => {
+  const entries = ['Analytics', 'Operations'].map((title, index) => ({
+    ...menu('team-' + index, '/team/' + index), title,
+    children: [{ ...menu('log-' + index, '/team/' + index + '/log'), title: 'Log' }],
+  }))
+  let visible = entries
+  const visits = []
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime({ contextAdapter: {
+    getMenus: () => visible,
+    navigateToMenu: code => { visits.push(code); return true },
+  } })
+  t.after(runtime.dispose)
+  const search = await runtime.handleClientToolCall({
+    toolName: 'home_agent_search_capabilities', arguments: { keyword: 'Log', kind: 'menu' },
+  })
+  assert.equal(search.summary.scope, 'components.AiChat.homeAgent.tools.search.sameName')
+  const links = search.__clientToolOutputs.output0.map(item => item.markdownLink)
+  assert.ok(links.includes('[Operations / Log](#menu=log-1)'))
+  const limited = await runtime.handleClientToolCall({
+    toolName: 'home_agent_search_capabilities', arguments: { keyword: 'Log', kind: 'menu', limit: 1 },
+  })
+  assert.equal(limited.summary.returnedCount, 1)
+  assert.equal(limited.summary.scope, search.summary.scope)
+  assert.deepEqual(visits, [])
+  const noInput = () => assert.fail('the visible path was already selected')
+  const noConfirm = () => assert.fail('a cancelled or invalid choice must not reach confirmation')
+  const open = (executionContext, requestConfirmation, menuCode = 'log-1', requestInput = noInput) => (
+    runtime.handleClientToolCall({
+      toolName: 'home_agent_open_menu', arguments: { menuCode }, executionContext, requestInput, requestConfirmation,
+    })
+  )
+  const choice = {
+    version: 'user-input-resolution/v1', interactionId: 'choice', requirementFingerprint: 'bound',
+    toolCallId: 'selection', optionId: 'log-1', optionTitle: 'Operations / Log',
+  }
+  const reject = request => {
+    assert.equal(request.arguments.menuCode, 'log-1')
+    return { approved: false }
+  }
+  assert.equal((await open({ userInputResolution: choice }, reject)).rejected, true)
+  assert.equal((await open({ userMessage: 'Operations / Log' }, reject, 'Log')).rejected, true)
+  assert.equal((await open({ userMessage: 'Operations / Log' }, reject, 'Operations / Log')).rejected, true)
+  for (const execution of [
+    { userMessage: 'Log' }, { userMessage: 'log-1' }, { userMessage: 'Analytics / Log' },
+    { userMessage: 'Do not open Operations / Log' }, { userMessage: 'Operations' },
+    { userInputResolution: { ...choice, optionId: 'log-0' } },
+    { userInputResolution: { ...choice, executionToolCallId: 'older' }, logicalToolCallId: 'current' },
+  ]) assert.equal((await open(execution, noConfirm, 'log-1', () => ({}))).cancelledByUser, true)
+  assert.deepEqual(visits, [])
+  assert.equal((await open({ userMessage: 'Operations / Log' }, () => {
+    visible = entries.slice(0, 1)
+    return { approved: true }
+  })).ok, false)
+  assert.deepEqual(visits, [])
+  visible = entries
+  assert.equal((await open({ userMessage: 'Operations / Log' }, () => ({ approved: true }))).requestSatisfied, true)
+  assert.deepEqual(visits, ['log-1'])
 })
 
 const context = menus => ({
@@ -219,6 +432,95 @@ const context = menus => ({
 const toolsFor = ctx => Object.values(providers).flatMap(provider => provider.getClientTools(ctx))
 const toolIds = ctx => toolsFor(ctx).map(tool => tool.id).sort()
 const invoke = (tool, ctx, args = {}) => tool.execute(args, ctx, { id: `test-${tool.id}`, toolName: tool.id })
+
+test('page help resolves only a named visible field and expires on permission, route or component changes', async t => {
+  const { useAgentPageFields } = ai('useAgentPageFields')
+  const tool = ai('homeAgentBaseTools').createHomeAgentBaseTools().find(item => item.id === 'home_agent_get_context')
+  const route = vue.reactive({ path: '/settings', fullPath: '/settings?token=private#details' })
+  const ctx = { ...context([menu('settings', route.path)]), currentRoute: route }
+  const field = { section: 'General', name: 'Mode', description: 'Choose the update mode', options: ['Live'], value: 'private' }
+  let fields = [field, { ...field, section: 'Preview' }]
+  const renderer = vue.createRenderer({ createComment: () => ({}), insert() {}, remove() {} })
+  const app = renderer.createApp({ setup() {
+    useAgentPageFields('settings', () => fields)
+    return () => null
+  } })
+  app.provide(require('vue-router').routeLocationKey, route)
+  app.mount({})
+  const read = async args => {
+    const receipt = await invoke(tool, ctx, args)
+    const page = receipt.__clientToolOutputs.output0
+    assert.equal(receipt.requestSatisfied, true)
+    assert.equal(receipt.exhaustive, false)
+    assert.equal(receipt.evidence.supportsAbsenceClaim, false)
+    assert.equal(receipt.summary.scope, page.pageFields.length
+      ? 'components.AiChat.homeAgent.tools.context.helpScope'
+      : 'components.AiChat.homeAgent.tools.context.noHelp')
+    return page
+  }
+  permissions.add('settings:view')
+  t.after(() => permissions.delete('settings:view'))
+  const labels = fields.map(({ name, section }) => ({ name, section }))
+  assert.deepEqual((await read()).pageFields, labels)
+  assert.deepEqual((await read({ field: 'Mode' })).pageFields, labels)
+  assert.deepEqual((await read({ field: 'Unknown' })).pageFields, [])
+  assert.deepEqual((await read({ field: 'Mode', section: 'Other' })).pageFields, [])
+  assert.deepEqual((await read({ section: 'Preview' })).pageFields, [labels[1]])
+  const result = await read({ field: 'Mode', section: 'General' })
+  assert.equal(result.pageFields[0].description, field.description)
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+  fields = fields.slice(1)
+  assert.equal((await read({ field: 'Mode' })).pageFields[0].section, 'Preview')
+  permissions.delete('settings:view')
+  assert.deepEqual((await read({ field: 'Mode' })).pageFields, [])
+  permissions.add('settings:view')
+  route.path = '/other'
+  assert.deepEqual((await read()).pageFields, [])
+  route.path = '/settings'
+  ctx.menus = []
+  assert.deepEqual((await read()).pageFields, [])
+  ctx.menus = [menu('settings', route.path)]
+  app.unmount()
+  assert.deepEqual((await read()).pageFields, [])
+})
+
+test('the conversation receives the page path without private route parameters', t => {
+  const original = router.currentRoute
+  const fullPath = '/preferences?token=private#details'
+  router.currentRoute = vue.ref({ name: 'preferences', path: '/preferences', fullPath })
+  t.after(() => { router.currentRoute = original })
+  const runtime = ai('homeAgentRuntime').createHomeAgentRuntime()
+  t.after(runtime.dispose)
+  assert.equal(runtime.parameters.currentRoute.fullPath, '/preferences')
+  assert.equal(runtime.getContext().currentRoute.fullPath, fullPath)
+  assert.equal(router.currentRoute.value.fullPath, fullPath)
+})
+
+
+test('saved page facts are opt-in, unique and discarded if the page changes during readback', async t => {
+  const registry = ai('homeAgentRegistry').homeAgentCapabilityRegistry
+  const tool = ai('homeAgentBaseTools').createHomeAgentBaseTools().find(item => item.id === 'home_agent_get_context')
+  const read = async args => (await invoke(tool, context([]), args)).__clientToolOutputs.output0
+  let calls = 0
+  const release = registry.register({ id: 'record', getPageFacts: async () => {
+    calls++
+    return { enabled: false, count: 0, delivered: null }
+  } }, 'page')
+  t.after(release)
+  assert.equal((await read()).pageFacts, undefined)
+  assert.equal(calls, 0)
+  const facts = { includeFacts: true }
+  assert.deepEqual((await read(facts)).pageFacts, { enabled: false, count: 0, delivered: null })
+  const remove = registry.register({ id: 'other', getPageFacts: async () => ({ enabled: true }) }, 'page')
+  t.after(remove)
+  assert.equal((await read(facts)).pageFacts, null)
+  assert.equal(calls, 1)
+  remove()
+  const pending = read(facts)
+  release()
+  assert.equal((await pending).pageFacts, null)
+  assert.equal((await read(facts)).pageFacts, null)
+})
 
 test('capability lookup distinguishes displayed candidates from all matches without changing the lookup output', async () => {
   const tool = ai('homeAgentBaseTools').createHomeAgentBaseTools().find(tool => tool.id === 'home_agent_search_capabilities')
