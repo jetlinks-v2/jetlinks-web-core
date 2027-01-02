@@ -29,7 +29,7 @@ export function useConditionSubmission({
   const autoSearchDelay = 260
   let autoSearchTimer: number | undefined
   let autoSearchSource: ConditionFilterSubmitOptions['source']
-  let lastSearchTerms: ConditionFilterTerm[] = []
+  let lastSearchTerms: ConditionFilterTerm[] | undefined
   // 同一轮更新中确认动作优先于连续输入，最终只提交一次完整条件。
   const markSearchSource = (source: ConditionFilterSubmitOptions['source'] = 'commit') => {
     if (autoSearchSource !== 'commit') autoSearchSource = source
@@ -63,7 +63,7 @@ export function useConditionSubmission({
   }
 
   const triggerAutoSearch = () => {
-    if (!isSameTerms(payload.value.terms, lastSearchTerms)) emitSearch()
+    if (!lastSearchTerms || !isSameTerms(payload.value.terms, lastSearchTerms)) emitSearch()
   }
 
   const flushAutoSearch = () => {
@@ -89,7 +89,7 @@ export function useConditionSubmission({
       autoSearchTimer = undefined
     }
 
-    if (isSameTerms(payload.value.terms, lastSearchTerms)) return
+    if (lastSearchTerms && isSameTerms(payload.value.terms, lastSearchTerms)) return
     // 未完成的值不触发路由回填，避免切换无值条件时丢失当前编辑器。
     if (termsModel.value.some((term) => term.column && term.termType && !hasTermValue(term))) return
 
@@ -106,7 +106,8 @@ export function useConditionSubmission({
 
   // 未填值的条件仅保留编辑上下文，实际查询条件变化时才触发自动搜索。
   function startWatching() {
-    lastSearchTerms = cloneTerms(payload.value.terms, { stripKey: true })
+    // 首次回显尚未完成时，部分查询结果不能作为用户编辑后的判重基准。
+    if (!fieldsBlocked.value) lastSearchTerms = cloneTerms(payload.value.terms, { stripKey: true })
     let pending = false
     watch(
       [() => payload.value.terms, fieldsBlocked],

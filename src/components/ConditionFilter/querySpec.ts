@@ -33,11 +33,8 @@ export function conditionValueSearch(schema: ObjectValueType, locale: string,
       { value: false, label: i18nText(schema.falseText || labels.falseText, messages?.falseText, locale) }]
     : (schema.elements || []).map(item => ({ value: item.value,
       label: i18nText(item.text || String(item.value), item.textI18n || messages?.[`elements.${item.value}.text`], locale) }))
-  const componentProps = numeric ? {
-    ...unit, stringMode: true,
-    ...(schema.min != null && { min: schema.min }),
-    ...(schema.max != null && { max: schema.max }),
-  } : unit
+  // 属性量程不限制比较阈值，同一语义组内的成员可能有不同量程。
+  const componentProps = numeric ? { ...unit, stringMode: true } : unit
   return {
     type: selectable ? 'select' : numeric ? 'number' : schema.type === 'date' ? 'date' : 'string',
     ...(selectable ? { options } : {}),

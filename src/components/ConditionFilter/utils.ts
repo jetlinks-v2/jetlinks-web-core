@@ -1,12 +1,13 @@
 import { randomString } from '@jetlinks-web/utils'
 import type { ConditionFieldSchema, ConditionFilterRouteVersion, ConditionTerm } from './types'
 import {
+  conditionOperand,
   getNestedConditionFields,
   isConditionFieldArrayTermType,
   isConditionFieldNullaryTermType,
   isConditionFieldRangeTermType,
 } from './schema'
-import { hasTermValue, isConditionGroup } from './termValue'
+import { hasTermValue, isConditionGroup, legacyNullaryOperators } from './termValue'
 import { findOptionPathByValue } from './option-display'
 
 export { isConditionGroup }
@@ -17,9 +18,6 @@ type Token = {
 }
 
 const logicTypes = new Set(['and', 'or'])
-
-// 旧手工字段使用占位值，v3 也仅对这些历史操作符省略第三项值。
-const legacyNullaryOperators = new Set(['isnull', 'notnull', 'exists', 'missing'])
 
 const termTypeOperatorMap: Record<string, string> = {
   eq: '=',
@@ -483,25 +481,33 @@ export const isSameTerms = (source: ConditionTerm[] = [], target: ConditionTerm[
 }
 
 // 旧版从范围切换到集合时，未填端点被 JSON 保存成了 null。范围和自定义参数保持原样。
-const restoreListValues = (terms: ConditionTerm[], columns: ConditionFieldSchema[]): ConditionTerm[] => {
+const restoreListValues = (
+  terms: ConditionTerm[], columns: ConditionFieldSchema[], source: 'input' | 'route' | 'nested',
+): ConditionTerm[] => {
   const { resolveField, hasValue } = getColumnsMeta(columns)
-  const restore = (term: ConditionTerm): ConditionTerm => {
-    const next = isConditionGroup(term) ? { ...term, terms: term.terms.map(restore) } : term
-    if (!Array.isArray(term.value)) return next
+  const restore = (term: ConditionTerm): ConditionTerm[] => {
+    const next = term.terms ? { ...term, terms: term.terms.flatMap(restore) } : term
+    if (!Array.isArray(term.value)) return [next]
     const search = resolveField(term)?.search
-    const nested = getNestedConditionFields(search, term.termType)
-    if (nested?.length) return { ...next, value: restoreListValues(term.value, nested) }
     // 空数组和 undefined 属于尚未提交的草稿。
-    if (!term.value.includes(null) ||
-        !isConditionFieldArrayTermType(search, term.termType) ||
-        isConditionFieldRangeTermType(search, term.termType)) return next
+    if (!term.value.includes(null) || conditionOperand(search, term.termType) !== 'list') return [next]
     const restored = { ...next, value: term.value.filter(item => item !== null) }
-    // 无法恢复的集合不能退化成无筛选查询。
-    if (!hasValue(restored)) throw new TypeError(`Invalid query list: ${term.column}`)
-    return restored
+    // 旧版复合条件会随有效的子条件一并存下未填写的空集合。
+    if (hasValue(restored)) return [restored]
+    if (source === 'route') throw new TypeError(`Invalid query list: ${term.column}`)
+    return source === 'nested' && !restored.value.length ? [] : [next]
   }
-  return terms.map(restore)
+  const restored = terms.flatMap(restore)
+  // 无有效同级条件时保留原项，由组件提示无法回显，不能当作用户清空。
+  return source === 'nested' && !restored.some(hasValue) ? terms : restored
 }
+
+/** 外部条件在路由解码与动态字段声明就绪后使用同一恢复规则。 */
+export const restoreConditionTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) =>
+  normalizeInputTerms(restoreListValues(terms, columns, 'input'), columns)
+
+const restoreRouteTerms = (terms: ConditionTerm[], columns: ConditionFieldSchema[]) =>
+  normalizeInputTerms(restoreListValues(terms, columns, 'route'), columns)
 
 export const normalizeInputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []): ConditionTerm[] => {
   const { aliasMap, columnsMap } = getColumnsMeta(columns)
@@ -536,7 +542,7 @@ export const normalizeInputTerms = (terms: ConditionTerm[] = [], columns: Condit
         {
           ...item,
           column: columnKey,
-          value: nested?.length && Array.isArray(item.value) ? restoreListValues(item.value, nested) : item.value,
+          value: nested?.length && Array.isArray(item.value) ? restoreListValues(item.value, nested, 'nested') : item.value,
         },
         index,
       )
@@ -649,11 +655,10 @@ const toCompactRouteNodes = (terms: ConditionTerm[] = [], columns: ConditionFiel
 
 const toCompactRouteV3Nodes = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
   const { columnToAlias } = getRouteFieldAliasMeta(columns)
-  const { hasValue, resolveField } = getColumnsMeta(columns)
+  const { resolveField } = getColumnsMeta(columns)
 
   const encodeNodes = (items: ConditionTerm[] = []) => {
     return items
-      .filter(hasValue)
       .map((item, index) => {
         const logicType = normalizeLogicType(item.type, index)
         const logicCode = logicType === 'or' ? 1 : undefined
@@ -691,7 +696,7 @@ const toCompactRouteV3Nodes = (terms: ConditionTerm[] = [], columns: ConditionFi
       })
   }
 
-  return encodeNodes(normalizeInputTerms(terms, columns))
+  return encodeNodes(projectTerms(terms, columns, true))
 }
 
 export const encodeConditionFilterQuery = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
@@ -866,7 +871,7 @@ const decodeRouteTerms = (value: unknown, columns: ConditionFieldSchema[]) => {
 }
 
 export const decodeConditionFilterQuery = (value: unknown, columns: ConditionFieldSchema[] = []) => {
-  return normalizeInputTerms(restoreListValues(decodeRouteTerms(value, columns), columns), columns)
+  return restoreRouteTerms(decodeRouteTerms(value, columns), columns)
 }
 
 const parseLegacyScalarValue = (column: string | undefined, value: string | undefined, columnsMap: Record<string, ConditionFieldSchema>) => {
@@ -937,16 +942,17 @@ export const decodeLegacySearchQuery = (value: unknown, columns: ConditionFieldS
     })
   })
 
-  return normalizeInputTerms(restoreListValues(terms, columns), columns)
+  return restoreRouteTerms(terms, columns)
 }
 
-export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []): ConditionTerm[] => {
+// 查询与路由共用有效条件树。路由只保留原始编辑值，避免 like 等输出转换重复执行。
+const projectTerms = (terms: ConditionTerm[], columns: ConditionFieldSchema[], raw: boolean): ConditionTerm[] => {
   const { columnsMap, hasValue } = getColumnsMeta(columns)
   const normalizedTerms = normalizeInputTerms(terms, columns)
 
   return normalizedTerms.map((item, index) => {
     if (isConditionGroup(item)) {
-      const children = buildOutputTerms(item.terms || [], columns)
+      const children = projectTerms(item.terms || [], columns, raw)
 
       if (!children.length) {
         return undefined
@@ -980,7 +986,7 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
       return nextItem
     }
 
-    if (column.search.handleParamsItem) {
+    if (!raw && column.search.handleParamsItem) {
       const handled = column.search.handleParamsItem(
         {
           ...item,
@@ -1003,9 +1009,9 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
       return normalizeOutputTermValue(applyOutputColumnRename(normalizedHandledTerm, normalizedHandledColumn), normalizedHandledColumn)
     }
 
-    nextItem = applyOutputColumnRename(nextItem, column)
+    if (!raw) nextItem = applyOutputColumnRename(nextItem, column)
 
-    if (column.search.handleValue) {
+    if (!raw && column.search.handleValue) {
       nextItem.value = column.search.handleValue(cloneValue(item.value), {
         ...nextItem,
         value: cloneValue(item.value),
@@ -1014,8 +1020,9 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
 
     const nestedFields = getNestedConditionFields(column.search, nextItem.termType)
     if (nestedFields?.length && Array.isArray(nextItem.value)) {
-      nextItem.value = buildOutputTerms(nextItem.value, nestedFields)
+      nextItem.value = cloneTerms(projectTerms(nextItem.value, nestedFields, raw), { stripKey: true })
     }
+    if (raw) return nextItem
     const normalizedItem = normalizeOutputTermValue(nextItem, column)
 
     // 兼容旧 Search：handleTerms 在字段改名、值转换及 like/nlike 处理完成后接收最终条件。
@@ -1035,6 +1042,9 @@ export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: Condition
     return (isConditionGroup(item) || isConditionClause(item)) && hasValue(item)
   })
 }
+
+export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) =>
+  projectTerms(terms, columns, false)
 
 export const buildQueryFilter = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
   return {
@@ -1183,14 +1193,14 @@ export const parseWhereExpression = (where: string | undefined, columns: Conditi
           ? consume()?.value
           : operatorTermTypeMap[parseOperator() || '']
 
-        // 未解析列上的独立操作符先保留原引用，字段就绪后再按声明解析。
-        const unresolved = !column && rawOperator && !termType &&
-          (!peek() || getTokenValue(peek()) === ')' || logicTypes.has(getTokenValue(peek()) || ''))
+        // 字段就绪前按表达式保留参数，避免内置无参操作符覆盖字段级输入声明。
+        const end = !peek() || getTokenValue(peek()) === ')' || logicTypes.has(getTokenValue(peek()) || '')
+        const unresolved = (!column || column.search?.operands) && rawOperator && !termType && end
         if (!termType && !unresolved) return undefined
 
         let value: any
 
-        if (unresolved || isConditionFieldNullaryTermType(column?.search, termType)) {
+        if (unresolved || ((column || end) && isConditionFieldNullaryTermType(column?.search, termType))) {
           value = undefined
         } else if (['in', 'nin'].includes(termType)) {
           value = parseArrayValue(column)

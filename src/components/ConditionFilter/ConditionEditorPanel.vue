@@ -7,8 +7,7 @@ import ValueItem from '../Search/Filter/ValueItem.vue'
 import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useSearchEngine'
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
 import { getConditionValueField, isConditionFieldArrayTermType, isConditionFieldRangeTermType, getNestedConditionFields } from './schema'
-import { isCompleteArrayValue, isNilValue } from './termValue'
-import { fieldRequirement } from '../../object-capability/metadata'
+import { isCompleteArrayValue, isCompleteInputValue, isNilValue } from './termValue'
 import { buildQueryFilter, cloneTerms } from './utils'
 import { isSetTermType } from '../Search/Filter/setting'
 
@@ -107,20 +106,12 @@ const canApply = computed(() => {
     return false
   }
 
-  if (valueField.value) {
-    if (inputError.value || isNilValue(draftValue.value)) return false
-    const fields = valueField.value.valueType.properties
-    if (fields?.length) {
-      const filled = (field: typeof fields[number]) => !isNilValue(draftValue.value[field.id])
-      return fields.some(filled) && fields.every(field => !fieldRequirement(field).required || filled(field))
-    }
-  }
-
+  if (valueField.value && inputError.value) return false
   if (isConditionFieldArrayTermType(currentColumn.value?.search, termType.value)) {
     return isCompleteArrayValue(draftValue.value, isConditionFieldRangeTermType(currentColumn.value?.search, termType.value))
   }
 
-  return !isNilValue(draftValue.value)
+  return valueField.value ? isCompleteInputValue(draftValue.value, valueField.value) : !isNilValue(draftValue.value)
 })
 
 const shouldCloseOnValueUpdate = computed(() =>

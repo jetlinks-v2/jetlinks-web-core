@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { InputNumber } from 'ant-design-vue'
+import { nextTick } from 'vue'
+import { createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
 import { createDashboardLoader } from './helpers/dashboardRuntime.mjs'
 
 const load = createDashboardLoader({
@@ -7,7 +10,7 @@ const load = createDashboardLoader({
   '@jetlinks-web/utils': { randomString: () => 'uid' }
 })
 const { objectCapabilitiesApi } = load('object-capability/api.ts')
-const { querySpecFields, loadObjectQueryFields, rebindQueryTerms } = load('components/ConditionFilter/querySpec.ts')
+const { conditionValueSearch, querySpecFields, loadObjectQueryFields, rebindQueryTerms } = load('components/ConditionFilter/querySpec.ts')
 const { getNestedConditionFields } = load('components/ConditionFilter/schema.ts')
 const { buildQueryFilter, encodeConditionFilterQuery, decodeConditionFilterQuery, buildWhereExpression, parseWhereExpression } =
   load('components/ConditionFilter/utils.ts')
@@ -19,6 +22,35 @@ const dynamic = { properties: [], fieldSources: [{ commandId: 'privateToServer' 
 const member = { kind: 'query', objectType: 'group', providerId: 'source', memberId: 'read' }
 const target = { source: { member, arguments: { scope: 0 } }, input: 'criteria' }
 const signal = new AbortController().signal
+
+test('numeric comparisons keep thresholds outside member ranges on blur in either source order', async () => {
+  const source = max => ({ properties: [{ id: 'temperature', operators: ['gt'],
+    expands: { querySemanticKey: 'temperature' }, valueType: { type: 'double', unit: '℃', min: 0, max } }] })
+  const a = source(100), b = source(200)
+  for (const pair of [[a, b], [b, a]]) {
+    const catalog = conditionValueSearch(pair[0].properties[0].valueType, 'zh', {})
+    const editors = [catalog, querySpecFields(pair[0])[0].search,
+      querySpecFields(pair)[0].search, querySpecFields(pair, 'union')[0].search]
+    for (const { componentProps, parseNumber } of editors) {
+      const { renderer, root } = createComponentRenderer()
+      let threshold
+      const app = renderer.createApp(InputNumber, { ...componentProps, onChange: value => { threshold = parseNumber(value) } })
+      app.mount(root)
+      try {
+        const input = walk(root, node => node.type === 'input')[0]
+        for (const expected of [150, -1, '9007199254740993']) {
+          input.value = String(expected)
+          input.props.onInput({ target: input })
+          await nextTick()
+          input.props.onBlur({ target: input })
+          await nextTick()
+          assert.equal(threshold, expected)
+        }
+        assert.deepEqual(componentProps, { addonAfter: '℃', stringMode: true })
+      } finally { app.unmount() }
+    }
+  }
+})
 
 test('multiple sources share one set of usable operations and compatible input declarations', () => {
   const source = { properties: [{

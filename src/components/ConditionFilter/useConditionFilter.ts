@@ -1,7 +1,7 @@
 import { useConditionSubmission } from './useConditionSubmission'
 import { useConditionLookups } from './useConditionLookups'
 import { useConditionLabels } from './useConditionLabels'
-import { hasTermValue as hasValue, isNilValue } from './termValue'
+import { hasTermValue as hasValue, isNilValue, matchesConditionSchema } from './termValue'
 import type { PropType } from 'vue'
 import {
   getTermKey,
@@ -47,7 +47,7 @@ import {
   encodeConditionFilterQuery,
   isConditionGroup,
   isSameTerms,
-  normalizeInputTerms,
+  restoreConditionTerms,
   parseWhereExpression
 } from './utils'
 import { ref, reactive, computed, watch, nextTick, type ExtractPropTypes } from 'vue'
@@ -147,11 +147,18 @@ export function useConditionFilter(
   const baseFields = computed(() => resolveConditionFields(props.fields, props.columns))
   let pendingWhere: { expression: string; terms: ConditionFilterTerm[] } | undefined
   const readInput = (terms: ConditionFilterTerm[], where: string | undefined, fields: ConditionFilterField[]) => {
-    if (!where?.trim()) return normalizeInputTerms(terms, fields)
+    pendingWhere = undefined
+    if (!where?.trim()) return restoreConditionTerms(terms, fields)
     const parsed = parseWhereExpression(where, fields)
-    if (!parsed.length) return normalizeInputTerms(terms, fields)
-    pendingWhere = { expression: where, terms: cloneTerms(parsed) }
+    if (!parsed.length) return restoreConditionTerms(terms, fields)
+    const known = new Set(fields.map(field => field.dataIndex))
+    if (leaves(parsed).some(term => !known.has(term.column!))) {
+      pendingWhere = { expression: where, terms: cloneTerms(parsed) }
+    }
     return parsed
+  }
+  function leaves(terms: ConditionFilterTerm[]): ConditionFilterTerm[] {
+    return terms.flatMap(term => isConditionGroup(term) ? leaves(term.terms) : [term])
   }
   const termsModel = ref<ConditionFilterTerm[]>(readInput(props.modelValue, props.where, baseFields.value))
   const fieldResolver = computed<ConditionFieldResolver | undefined>(() => {
@@ -166,7 +173,7 @@ export function useConditionFilter(
   const {
     fields: resolvedFields,
     loading: fieldSchemasLoading,
-    error: fieldSchemasError,
+    error: fieldResolutionError,
     register: registerField,
     reload: reloadFields
   } = useConditionFields(
@@ -341,6 +348,10 @@ export function useConditionFilter(
   const getTermColumn = (term?: ConditionFilterTerm) => term?.column ? columnsMap[term.column] : undefined
   const hasTermValue = (term: ConditionFilterTerm) => hasValue(term, getTermColumn)
 
+  // 编辑器刚创建的空值可以继续填写，已回填的条件不能因声明改变而静默丢失。
+  const draftKeys = new Set<string>()
+  const fieldSchemasError = computed(() => fieldResolutionError.value || (!fieldSchemasLoading.value &&
+    termsModel.value.some(term => !draftKeys.has(term.key!) && !matchesConditionSchema(term, columnsMap))))
   const fieldsBlocked = computed(() => fieldSchemasLoading.value || fieldSchemasError.value)
   const { emitSearch, markSearchSource, confirmAutoSearch, startWatching } = useConditionSubmission({
     fieldsBlocked,
@@ -474,10 +485,14 @@ export function useConditionFilter(
   }
 
   const syncInput = (terms: ConditionFilterTerm[] = [], where?: string) => {
-    const next = readInput(terms, where, resolvedFields.value)
-    if (isSameTerms(termsModel.value, next)) return
-    if (!where?.trim()) pendingWhere = undefined
+    if (!where?.trim() && isSameTerms(termsModel.value, terms)) return
+    // 重新解析期间缓存的旧字段只用于显示，不能决定新输入的值类型。
+    const next = readInput(terms, where, fieldSchemasLoading.value || fieldResolutionError.value
+      ? baseFields.value : resolvedFields.value)
+    // 待解析的 false 与 "false" 暂时同值，仍需保留最新表达式对应的条件键。
+    if (!pendingWhere && isSameTerms(termsModel.value, next)) return
     markSearchSource()
+    draftKeys.clear()
     termsModel.value = next
   }
 
@@ -598,6 +613,8 @@ export function useConditionFilter(
     }
 
     markSearchSource(source)
+    if (hasTermValue(nextItem)) draftKeys.delete(termKey)
+    else draftKeys.add(termKey)
     termsModel.value.splice(index, 1, nextItem)
     delete valueDraftMap[termKey]
   }
@@ -819,6 +836,7 @@ export function useConditionFilter(
     delete valueDraftMap[termKey]
     delete valueEditorSeedMap[termKey]
     delete valuePanelKeywordMap[termKey]
+    draftKeys.delete(termKey)
     pendingEmptyRemovalKeys.delete(termKey)
 
     if (termsModel.value[0]) {
@@ -948,6 +966,7 @@ export function useConditionFilter(
 
   const onClear = () => {
     markSearchSource()
+    draftKeys.clear()
     termsModel.value = createDefaultTerms(false)
     Object.keys(valueDraftMap).forEach((key) => {
       delete valueDraftMap[key]
@@ -1427,11 +1446,20 @@ export function useConditionFilter(
     searchColumns,
     (columns) => {
       syncColumnsContext(columns)
-      // 动态字段就绪后按实际类型还原 where，保留加载期间用户的新编辑。
-      const next = pendingWhere && !fieldsBlocked.value && isSameTerms(termsModel.value, pendingWhere.terms)
-        ? parseWhereExpression(pendingWhere.expression, resolvedFields.value)
-        : normalizeInputTerms(termsModel.value, resolvedFields.value)
-      if (!fieldsBlocked.value) pendingWhere = undefined
+      const next = restoreConditionTerms(termsModel.value, resolvedFields.value)
+      if (pendingWhere && !fieldSchemasLoading.value && !fieldResolutionError.value) {
+        // 按原条件的 key 只回填未改动的值。删除、改组或新增条件不应阻止其他字段恢复类型。
+        const original = leaves(pendingWhere.terms)
+        const parsed = leaves(parseWhereExpression(pendingWhere.expression, resolvedFields.value))
+        if (original.length === parsed.length) {
+          const byKey = new Map(original.map((term, index) => [term.key, index]))
+          for (const term of leaves(next)) {
+            const index = byKey.get(term.key)
+            if (index !== undefined && isSameTerms([term], [original[index]])) term.value = parsed[index].value
+          }
+        }
+        pendingWhere = undefined
+      }
       if (!isSameTerms(termsModel.value, next)) termsModel.value = next
       ensureTermOptionsLoaded()
     },
@@ -1439,29 +1467,21 @@ export function useConditionFilter(
   )
   if (!props.where?.trim() && !termsModel.value.length) termsModel.value = createDefaultTerms(true)
 
-  // 字段解析会改变 where 投影，双绑回写应与上次实际输出比较。
-  let emittedWhere: string | undefined
+  // 仅忽略当前条件自己的回写。等待字段期间，新的外部输入仍可替换之前的查询。
   watch(
-    () => props.modelValue,
-    () => {
-      if (!props.where?.trim() || props.where === emittedWhere) {
-        syncInput(props.modelValue)
-      }
+    [() => props.modelValue, () => props.where],
+    ([terms, where], [, previousWhere]) => {
+      if (where === previousWhere) syncInput(terms)
+      else if (fieldsBlocked.value || where !== payload.value.where) syncInput(terms, where)
     },
     { deep: true }
   )
 
   watch(
-    () => props.where,
-    (where) => {
-      if (where !== emittedWhere) syncInput(props.modelValue, where)
-    }
-  )
-
-  watch(
-    termsModel,
+    [termsModel, fieldsBlocked],
     () => {
       ensureTermOptionsLoaded()
+      if (fieldsBlocked.value) return
       const terms = cloneTerms(termsModel.value, { stripKey: true })
       if (!isSameTerms(props.modelValue, terms)) emit('update:modelValue', terms)
     },
@@ -1473,7 +1493,6 @@ export function useConditionFilter(
     () => fieldsBlocked.value ? undefined : payload.value.where,
     (where) => {
       if (where === undefined) return
-      emittedWhere = where
       emit('update:where', where)
     },
     { immediate: true }

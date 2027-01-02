@@ -1,5 +1,12 @@
-import { isConditionFieldArrayTermType, isConditionFieldNullaryTermType, isConditionFieldRangeTermType } from './schema'
-import type { ConditionFilterField, ConditionFilterTerm } from './types'
+import {
+  conditionOperand, getConditionValueField, getNestedConditionFields,
+  isConditionFieldArrayTermType, isConditionFieldNullaryTermType, isConditionFieldRangeTermType,
+} from './schema'
+import { fieldRequirement } from '../../object-capability/metadata'
+import type { ConditionFilterField, ConditionFilterTerm, ConditionTermOption } from './types'
+
+// 旧手工字段使用占位值，v3 也仅对这些历史操作符省略第三项值。
+export const legacyNullaryOperators = new Set(['isnull', 'notnull', 'exists', 'missing'])
 
 export const isConditionGroup = (item?: ConditionFilterTerm): item is ConditionFilterTerm & { terms: ConditionFilterTerm[] } =>
   Array.isArray(item?.terms) && (!item.column || item.terms.length > 0)
@@ -12,6 +19,43 @@ export const isCompleteArrayValue = (value: unknown, range: boolean, allowEmptyS
   Array.isArray(value) && (range ? value.length === 2 : value.length > 0) &&
   value.every(item => (allowEmptyString && item === '') ||
     (!isNilValue(item) && (typeof item !== 'number' || Number.isFinite(item))))
+
+/** 编辑和回填共用操作符的参数声明。 */
+export function isCompleteInputValue(value: unknown, input?: ConditionTermOption['valueField']) {
+  if (isNilValue(value)) return false
+  const schema = input?.valueType
+  if (schema?.type === 'array') return Array.isArray(value)
+  if (Array.isArray(value)) return false
+  if (schema?.type !== 'object') return typeof value !== 'object'
+  if (!value || typeof value !== 'object') return false
+  const fields = schema.properties
+  if (!fields?.length) return true
+  const filled = (field: typeof fields[number]) => !isNilValue((value as Record<string, unknown>)[field.id])
+  return fields.some(filled) && fields.every(field => !fieldRequirement(field).required || filled(field))
+}
+
+/** 回填时只核对声明允许的操作和参数形态，手工字段仍沿用原有约定。 */
+export function matchesConditionSchema(term: ConditionFilterTerm, fields: Record<string, ConditionFilterField>): boolean {
+  if (isConditionGroup(term) && !term.terms.every(child => matchesConditionSchema(child, fields))) return false
+  const { column, termType, value } = term
+  if (!column) return isConditionGroup(term)
+  const search = fields[column]?.search
+  if (!search || !termType) return false
+  const shape = conditionOperand(search, termType)
+  if (shape === 'list' && Array.isArray(value) && value.includes(null)) return false
+  const declared = search.operands && search.termTypeOptions
+  if (declared && !declared.includes(termType)) return false
+  const nested = getNestedConditionFields(search, termType)
+  if (nested?.length && (declared || Array.isArray(value))) {
+    const children = Object.fromEntries(nested.map(field => [field.dataIndex, field]))
+    return Array.isArray(value) && value.length > 0 && value.every(child =>
+      child && matchesConditionSchema(child, children))
+  }
+  if (!declared) return true
+  if (shape === 'none') return value == null || (value === 1 && legacyNullaryOperators.has(termType))
+  if (shape === 'range' || shape === 'list') return Array.isArray(value) && hasTermValue(term, () => fields[column])
+  return isCompleteInputValue(value, getConditionValueField(search, termType))
+}
 
 export const hasTermValue = (
   item?: ConditionFilterTerm,
