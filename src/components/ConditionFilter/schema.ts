@@ -1,9 +1,9 @@
 import type { SearchItem } from '../Search/Filter/typing'
-import { isArrayTermType } from '../Search/Filter/setting'
+import { isArrayTermType, isNullaryTermType, isRangeTermType } from '../Search/Filter/setting'
 import type { ConditionFieldSchema, ConditionTermOption } from './types'
 
 export const isNestedConditionTerm = (search: ConditionFieldSchema['search'], termType?: string) =>
-  !!search?.nestedFields?.length && !!search.nestedTermType && termType === search.nestedTermType
+  !!getNestedConditionFields(search, termType)?.length
 
 export const getRecommendedConditionTermType = (field: ConditionFieldSchema | undefined, options: ConditionTermOption[]) => {
   const search = field?.search
@@ -29,11 +29,35 @@ export const getRecommendedConditionTermType = (field: ConditionFieldSchema | un
   return recommended || options[0]?.value
 }
 
-/**
- * 旧 Search 可通过 isBtw 为字段扩展数组值操作符；新筛选编辑器也应使用同一判定。
- */
-export const isConditionFieldArrayTermType = (field: ConditionFieldSchema['search'] | undefined, termType?: string) => {
-  return isArrayTermType(termType) || Boolean(termType && field?.isBtw?.includes(termType))
+const termOption = (search: ConditionFieldSchema['search'], termType?: string) => {
+  const option = search?.termOptions?.find(item => typeof item !== 'string' && item.value === termType)
+  return typeof option === 'object' ? option : undefined
+}
+
+export const getConditionValueField = (search: ConditionFieldSchema['search'], termType?: string) =>
+  termOption(search, termType)?.valueField
+
+export const getNestedConditionFields = (search: ConditionFieldSchema['search'], termType?: string) =>
+  termOption(search, termType)?.nestedFields ?? (termType && termType === search?.nestedTermType ? search.nestedFields : undefined)
+
+/** 优先使用字段声明。旧 Search 仍可通过 isBtw 扩展数组值操作符。 */
+export const conditionOperand = (search: ConditionFieldSchema['search'], termType?: string) => {
+  const declared = termType && search?.operands?.[termType]
+  if (declared) return declared
+  if (isNullaryTermType(termType)) return 'none'
+  if (isRangeTermType(termType)) return 'range'
+  return isArrayTermType(termType) || (termType && search?.isBtw?.includes(termType)) ? 'list' : 'single'
+}
+
+export const isConditionFieldNullaryTermType = (search: ConditionFieldSchema['search'], termType?: string) =>
+  conditionOperand(search, termType) === 'none'
+
+export const isConditionFieldRangeTermType = (search: ConditionFieldSchema['search'], termType?: string) =>
+  conditionOperand(search, termType) === 'range'
+
+export const isConditionFieldArrayTermType = (search: ConditionFieldSchema['search'], termType?: string) => {
+  const shape = conditionOperand(search, termType)
+  return shape === 'list' || shape === 'range'
 }
 
 const cloneFieldSchema = (field: ConditionFieldSchema): ConditionFieldSchema => {

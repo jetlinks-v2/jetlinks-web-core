@@ -105,6 +105,8 @@ export interface ObjectApplicability { terms: Array<Record<string, unknown>> }
 export interface ObjectPropertyMetadata {
   id: string
   name?: string
+  i18nName?: string
+  i18nDescription?: string
   description?: string
   valueType: ObjectValueType
   expands?: Record<string, unknown> & { appliesTo?: ObjectApplicability; semanticRole?: string; semanticTypes?: string[]; presentation?: ObjectPresentationHints; reference?: PropertyReferenceMapping; edit?: PropertyEditMapping }
@@ -131,6 +133,8 @@ export interface ObjectDataSample { timestamp: number; value: unknown }
 export interface ObjectFunctionMetadata {
   id: string
   name?: string
+  i18nName?: string
+  i18nDescription?: string
   description?: string
   inputs?: ObjectPropertyMetadata[]
   output?: ObjectValueType
@@ -167,12 +171,34 @@ export interface ObjectContentEntry {
   related?: boolean
 }
 /** 与对象服务的 ObjectMemberReference 对应。 */
-export interface ObjectActionReference {
+interface ObjectCommandReference {
   objectType: string
   providerId: string
-  kind: 'action'
   memberId: string
   objectId?: string
+}
+export interface ObjectActionReference extends ObjectCommandReference { kind: 'action' }
+export interface ObjectQueryReference extends ObjectCommandReference { kind: 'query' }
+export interface ObjectQueryMember {
+  member: ObjectQueryReference
+  metadata: ObjectFunctionMetadata
+}
+export interface ObjectQuerySource {
+  member: ObjectQueryReference
+  arguments?: Record<string, unknown>
+}
+export type ObjectQueryTarget =
+  | { objectType: string; source?: never; input?: never }
+  | { source: ObjectQuerySource; input?: string; objectType?: never }
+
+export interface QuerySpec {
+  properties: Array<ObjectPropertyMetadata & {
+    operators: string[]
+    operatorMetadata?: ObjectFunctionMetadata[]
+  }>
+  operands?: Record<string, 'none' | 'single' | 'list' | 'range'>
+  /** 仅表示存在动态字段，来源选择和参数绑定由服务端处理。 */
+  fieldSources?: readonly unknown[]
 }
 export interface ObjectCreationRef extends ObjectActionReference {
   objectId?: never

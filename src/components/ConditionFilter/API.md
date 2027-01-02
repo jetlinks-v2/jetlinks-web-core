@@ -16,7 +16,7 @@
 - Props　`placeholder?: string`、`disabled?: boolean`、`compact?: boolean`、`columns?: ConditionFieldSchema[]`、`modelValue?: ConditionTerm[]`、`fields?: ConditionFieldSchema[]`、`where?: string`、`commonFields?: ConditionFilterCommonField[]`、`fieldContext?: string | number`、`resolveFields?: ConditionFieldResolver`
 - Emits　`change(value: ConditionFilterChangePayload)`、`search(value: ConditionFilterLegacySearchPayload)`、`update:modelValue(value: ConditionTerm[])`、`update:where(value: string)`
 - Slots　`value-editor`
-- Expose　`getTerms`、`getFilter`、`getWhere`、`setTerms`、`setFilter`、`setWhere`、`clear`
+- Expose　`getTerms`、`getFilter`、`getWhere`、`getRouteQuery`、`setTerms`、`setFilter`、`setWhere`、`clear`
 - 使用注意　编辑态 terms、where 与提交 filter.terms 分离。字段解析可重试，输入防抖，路由由调用方编解码。涉及请求/订阅、存储、注入、DOM/监听、计时。
 - 引用　[modules/authentication-manager-ui/views/application-center/ApiApplication/components/LogDrawer.vue L11](../../../../modules/authentication-manager-ui/views/application-center/ApiApplication/components/LogDrawer.vue#L11)（模块）
 

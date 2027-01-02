@@ -204,7 +204,7 @@ export const TermTypeOptions: ConditionTermOption[] = [
    }),
 ]
 
-TermTypeOptions.push(...['exists', 'missing'].map(value => createTermTypeOption({
+TermTypeOptions.push(...['exists', 'missing', 'empty', 'nempty'].map(value => createTermTypeOption({
   value, label: value, readableLabel: value, isNullary: true,
   labelKey: `components.SearchFilter.term.${value}.label`,
   readableLabelKey: `components.SearchFilter.term.${value}.label`,

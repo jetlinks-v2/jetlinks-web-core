@@ -10,6 +10,7 @@ import shared, { CardSelect, CheckButton } from '../../src/components/base'
 import IconCardSelect from '../../src/components/CardSelect'
 import GuardedCheckButton from '../../src/components/CheckButton'
 import ConditionFilter from '../../src/components/ConditionFilter/ConditionFilter.vue'
+import { querySpecFields } from '../../src/components/ConditionFilter/querySpec'
 import FullCalendar from '../../src/components/FullCalendar/index.vue'
 import { registerComponents } from '../../src/components/register'
 import type { ConditionFilterChangePayload, ConditionFilterTerm } from '../../src/components/ConditionFilter/types'
@@ -37,7 +38,16 @@ const state = reactive({
   range: ''
 })
 const terms = ref<ConditionFilterTerm[]>([{ column: 'name', termType: 'eq', value: '原值' }])
-const fields = [{ dataIndex: 'name', title: '名称', search: { type: 'string' as const } }]
+const fields = [
+  { dataIndex: 'name', title: '名称', search: { type: 'string' as const } },
+  ...querySpecFields({
+    properties: [{
+      id: 'owner', name: '归属', operators: ['eq', 'isnull'],
+      valueType: { type: 'object', properties: [{ id: 'id', name: '标识', valueType: { type: 'string' } }] },
+    }],
+    operands: { eq: 'single', isnull: 'none' },
+  }),
+]
 options.forEach(Object.freeze)
 const choices = options.map((item) => ({ ...item, subLabel: '选项 ' + item.value }))
 const app = createApp({
@@ -119,6 +129,9 @@ const app = createApp({
         }
       }),
       h('output', { id: 'query' }, state.query),
+      h('button', { id: 'restore-object', onClick: () => {
+        terms.value = [{ column: 'owner', termType: 'eq', value: { id: 'original' } }]
+      } }, '回显对象条件'),
       h(
         'button',
         {

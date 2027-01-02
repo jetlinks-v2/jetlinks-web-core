@@ -2,11 +2,46 @@
 
 [组件契约与真实用法](API.md) · [场景选型](../README.md) · [提交调度](useConditionSubmission.ts) · [选项回显](useConditionLookups.ts) · [值转换](termEditing.ts)
 
-原生 `QueryParamEntity/Term` 的叶条件可能包含空 `terms: []`。有列名且子条件为空时仍按叶条件回显；真实分组和空白编辑分组保持分组语义。回读有效条件不会因这类序列化字段差异改写宿主模型。
+## 按对象查询声明接入
 
-从后端 `QuerySpec` 生成条件时，使用 `querySpecFields(spec)` 读取已授权的标准属性、操作符及参数形态。多个查询来源可传声明数组，只展示各来源都支持的字段及操作，保留首份声明的顺序。字段 ID 原样用于查询和恢复，布尔、枚举与数值保留原始值，显示名称和单位只参与展示。仅当来源明确声明 `latest` 的 `value` 输入及子查询条件时，才可使用同条记录的复合条件。来源负责字段发现、授权和查询执行。
+从 `@jetlinks-web-core/components` 导入 `objectCapabilitiesApi`、`loadObjectQueryFields` 和 `querySpecFields`。已有静态声明时直接用 `querySpecFields(spec)`。需要按当前权限发现字段、搜索动态候选或还原保存的条件时，传入同一个客户端和查询目标。
 
-`querySpecFields` 和目录检索通过 `conditionValueSearch` 生成数值字段，统一从快捷输入、数值编辑器和表达式读取十进制值。能安全转换的值仍使用数字，大整数和高精度小数以十进制字符串传递，范围和集合逐项沿用同一规则。
+```ts
+const api = objectCapabilitiesApi({ request })
+const fields = await loadObjectQueryFields(api, { objectType }, signal)
+// 将 fields 传给 ConditionFilter，使用 change 事件的 filter 发起查询。
+const page = await api.queryInstances(objectType, { ...filter, pageIndex: 0, pageSize: 20 }, signal)
+```
+
+身份查询的 `countInstances` 和 `streamInstances` 使用同一查询参数。流式接口按 JSON 接收数组。类型成员从 `api.typeQueries(objectType)` 选择，实例成员从 `api.instanceQueries({ type, id }, providerId)` 选择，两者都保留服务端的来源与绑定信息。
+
+```ts
+const source = { member: selected.member, arguments: args }
+const fields = await loadObjectQueryFields(api, { source, input }, signal)
+// input 来自命令输入的 id。合并到该输入，并保留其他参数。
+const rows = await api.queryMember({
+  member: source.member,
+  arguments: { ...args, [input]: { ...args[input], ...filter } },
+}, signal)
+```
+
+根声明省略 `input`，查询参数合入 `arguments` 根部。指定输入只读取该输入的 `expands.querySpec`。未声明返回 `undefined`，明确无字段返回 `[]`，请求失败向上抛出。切换查询、范围参数或语言时重新加载，取消旧请求。授权、参数绑定和动态来源选择由服务端负责。
+
+字段沿用声明中的列标识和操作符。无参操作符省略 `value`，具名参数保留对象结构，嵌套条件按操作符的子声明编辑。原生条件同时带自身比较和子组时，按 EZORM 的连接顺序保留两者。动态字段按页读取 `no-paging` 数组，精确引用和语义组仅用原列标识回显。普通手工字段、旧路由与原有目录接口继续可用。
+
+`v-model`、单独绑定 `where` 和组件的 `setTerms`、`setFilter`、`setWhere` 都使用当前编辑条件解析字段。首次回显不触发查询。加载期间以最新输入为准，只对未改动的条件按当前声明恢复类型。切换来源后，旧字段仅用于过渡显示。
+
+恢复或重新解析 `QuerySpec` 字段时，组件按当前操作符、参数形态、必填参数和子字段声明核对已保存的条件。字段未就绪或条件已失效时保留原条件，暂停查询和路由保存，直到重新解析成功、修正或删除条件。已声明但尚未填完的条件在重绑、重新挂载后仍可编辑。切换来源时，同一个条件的空草稿与无参操作不能互相转换。
+
+动态字段保存路由时，在 `change` 回调中读取组件实例的 `getRouteQuery()`。它用已解析字段和原始编辑值调用 `encodeConditionFilterQuery`，保留扩展无参操作符和未转义的文本，不重复加载字段。返回 `undefined` 时保留原路由，返回空字符串时可清除筛选。恢复时将 `decodeConditionFilterQuery(q, fields)` 的结果作为编辑条件传入。已有完整字段定义的页面仍可直接使用原编解码函数。
+
+原生 `QueryParamEntity/Term` 的叶条件可能包含空 `terms: []`。有列名且子条件为空时仍按叶条件回显。嵌套操作符的标签、摘要和提交使用相同的条件归一化规则，保留混合节点的自身比较、子组和连接顺序。仅回显不会改写宿主模型。
+
+`querySpecFields(spec)` 同时生成操作符标识列表 `termTypeOptions` 和编辑选项 `termOptions`。传入声明数组时默认取交集，沿用首份声明的顺序。字段值域、单位、操作数形态和命令参数须兼容，子查询递归取交集。具名参数按标识、值域和必填约束匹配。未声明参数形态的标准操作符沿用内置规则，未知单值操作符需要提供输入元数据。
+
+每个复合操作符从自己的 `value.expands.querySpec` 读取子条件。`latest` 继续向旧调用方提供字段级 `nestedTermType` 和 `nestedFields`，没有子声明时不可用。查询与新路由使用原字段 ID，读取历史短别名时优先匹配实际列名和显式别名。授权、字段发现和查询执行由来源负责。
+
+`querySpecFields` 和目录检索通过 `conditionValueSearch` 生成数值字段，统一从快捷输入、数值编辑器和表达式读取十进制值。属性的 `min`、`max` 描述量程，比较阈值不受单个来源量程限制。能安全转换的值仍使用数字，大整数和高精度小数以十进制字符串传递，范围和集合逐项沿用同一规则。
 
 多来源列表按来源独立执行条件时，可用 `querySpecFields(specs, 'union')` 展示各来源声明的字段并集。同一字段的类型、单位、操作符与参数形态仍须在声明它的来源间兼容。调用方须在不支持该字段的来源上将对应条件视为假，保留所在分组及与或关系。
 
@@ -14,9 +49,9 @@
 
 远程候选可携带标准字段 `field`，其 `dataIndex` 用作条件的稳定查询列；通过 `search.resolveFields(columns, { signal })` 批量恢复动态字段名称、类型与操作符。候选可显示图标、来源说明及示例，失效或解析失败的字段不能静默丢弃。操作符菜单采用平铺选项、含义图标和简短示例，数值示例沿用字段单位，展示文案随中、英、日文切换。
 
-已解析字段刷新时保留原标签和值编辑定义，避免查询回显短暂显示“字段已不可用”并改变条件宽度。请求期间在搜索按钮内显示加载状态，不额外挤占条件区域；返回后移除未返回的旧定义，失败沿用错误与重试入口。刷新中的旧定义只用于显示，不能绕过加载或失败状态提交查询。
+重新加载字段或切换查询范围时，旧定义只用于保留标签。即使增删其他条件，仍需当前范围确认动态字段后才能提交。解析失败时保留错误与重试入口，过期响应不生效。首次回显不自动查询。外部同步或编辑条件时若字段尚未就绪，解析成功后按最新有效条件提交一次。
 
-`search.type: 'duration'` 以非负整数毫秒保存，编辑时可选择天、小时、分钟、秒或毫秒。用户切换单位时保留输入数字，以新单位更新查询毫秒值，例如“1 小时”切到“天”变为“1 天”；范围两端同样保留数字。语言切换只更新单位标签，不改变数值。路由及外部毫秒值恢复时，仍按实际值选择可精确表示的显示单位。
+`search.type: 'duration'` 以非负整数毫秒保存，编辑时可选择天、小时、分钟、秒或毫秒。用户切换单位时保留输入数字，以新单位更新查询毫秒值，例如“1 小时”切到“天”变为“1 天”。范围两端使用同一单位，集合中每项可独立选择单位，提交非空毫秒数组。语言切换只更新单位标签，不改变数值。路由及外部毫秒值恢复时，仍按实际值选择可精确表示的显示单位。
 
 数值字段复用 `search.componentProps.addonAfter` 的字符串后缀，在条件值、范围、集合回显及提示中显示单位；编辑器和回显使用同一声明。自定义 `formatValuePreview` 继续优先，查询与分享只保存原始数值。
 
@@ -272,14 +307,14 @@ const fields = [
 | `fields` | `ConditionFieldSchema[]` | 推荐使用的独立字段 schema |
 | `columns` | `SearchItem[]` | 兼容旧搜索体系的字段配置，内部会自动适配到 `fields` |
 | `modelValue` | `TermsItem[]` | `QueryParamEntity.terms` 结构 |
-| `where` | `string` | 线性 `where` 表达式，非空时优先用于反显 |
+| `where` | `string` | 首次传入或外部改写的非空表达式优先用于回显。双向绑定时组件自身输出不覆盖后续的 `terms` 更新 |
 | `placeholder` | `string` | 空状态提示 |
 | `disabled` | `boolean` | 禁用状态 |
 
 ## 事件
 
-- `update:modelValue`：输出 `terms`
-- `update:where`：输出 `where`
+- `update:modelValue` 同步原始编辑草稿。字段加载或解析失败期间仍同步用户对结构化条件的修改。由 `where` 临时解析出的值待字段类型确认后再回传。
+- `update:where` 等字段解析完成后再输出，与本次查询使用相同的值转换。含比较符的文本和数字、布尔外观的字符串会加引号，回显按字段声明恢复时长、布尔和枚举的原始值。仅在全部条件可以用线性表达式描述时输出完整的 `where`。有结构化对象或无法表达的复合操作符时返回空字符串，保存、恢复与执行仍使用完整的 `terms`。
 - `change`：输出 `{ terms, filter, where }`。其中 `terms` 与 `filter.terms` 已完成字段映射、值转换及 `like` / `nlike` 的通配符转义，可直接作为接口请求条件；调用方只能追加业务固定条件，不能再次传入 `buildQueryFilter`，否则 `%a%` 会被重复转义为 `%\\%a\\%%`。
 - `search`：兼容旧 `Search` 回调，输出 `{ terms: [{ terms }] }`；用于只替换组件标签并保留既有 `@search` 处理函数
 
@@ -297,7 +332,15 @@ const fields = [
 
 #### 查询触发策略
 
-快捷添加、日期/枚举选择、删除和外部条件同步立即查询；连续输入等待 260ms。确认动作取消待执行的输入任务并提交最新完整条件，同一轮更新合并为一次查询，相同有效条件不重复自动请求；手动搜索允许刷新。默认编辑模型在初始化时回传，供调用方追加条件时保留默认时间范围。
+字段就绪后，快捷添加、日期/枚举选择、删除和外部条件同步立即查询，连续输入等待 260ms。确认动作取消待执行的输入任务并提交最新完整条件，同一轮更新合并为一次查询，相同有效条件不重复自动请求。手动搜索允许刷新。默认编辑模型在初始化时回传，供调用方追加条件时保留默认时间范围。
+
+范围要求两个完整端点，集合要求非空且每一项都有有效值。范围切换到集合时只保留已填写的端点，未完成的条件不进入查询或路由。
+
+恢复旧路由时，集合中的 `null` 占位会被移除，例如 `[32, null]` 恢复为 `[32]`。动态字段和复合操作符的子条件在声明就绪后按同一规则处理。保留 `0`、`false` 和文本集合中的显式空字符串，空字符串显示为 `""`。查询和路由共用有效条件，路由仍保存原始编辑值并沿用原格式。
+
+复合条件确认、查询和路由保存使用同一棵有效条件树。未填写的比较、半填的范围或空集合不影响同组已填写的条件。面板确认保留原始值，文本通配符只在生成查询时转义。已失效的字段或操作符不能当作空草稿丢弃。
+
+旧版复合条件若仅剩集合的 `null` 占位，组件保留异常条件并暂停提交。解码时已能确认的无效外层集合仍抛出 `TypeError`，调用方应停止该次查询，避免扩大筛选范围。
 
 内部 `ConditionFilterSubmitOptions.source` 区分 `input` / `commit`，不进入查询参数；公共 `change/search` 参数保持原结构。行内文本在 Enter/失焦时确认，中文输入法 Enter 不提交中间草稿；数值面板连续修改防抖，Enter/关闭面板立即确认。远程选项关键词保持独立防抖。实现入口为 `ConditionFilter.vue` 和 `ConditionEditorPanel.vue`，回归入口为 `tests/conditionFilterScheduling.test.mjs`。
 
@@ -317,6 +360,7 @@ const fields = [
 - `getTerms()`
 - `getFilter()`
 - `getWhere()`
+- `getRouteQuery()`
 - `setTerms(terms)`
 - `setFilter({ terms })`
 - `setWhere(where)`

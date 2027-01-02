@@ -6,12 +6,11 @@ import type {
   ConditionFilterSubmitOptions
 } from './types'
 import { cloneTerms, isSameTerms } from './utils'
-import { hasTermValue } from './termValue'
 
 interface Submission {
-  fieldSchemasLoading: Readonly<Ref<boolean>>
-  fieldSchemasError: Readonly<Ref<unknown>>
+  fieldsBlocked: Readonly<Ref<boolean>>
   termsModel: Ref<ConditionFilterTerm[]>
+  hasTermValue: (term: ConditionFilterTerm) => boolean
   payload: Readonly<Ref<ConditionFilterChangePayload>>
   emit: {
     (event: 'change', value: ConditionFilterChangePayload): void
@@ -21,23 +20,23 @@ interface Submission {
 
 /** 首次回填后再记录快照。兼容旧 search 分组与 change 查询的提交时机。 */
 export function useConditionSubmission({
-  fieldSchemasLoading,
-  fieldSchemasError,
+  fieldsBlocked,
   termsModel,
+  hasTermValue,
   payload,
   emit
 }: Submission) {
   const autoSearchDelay = 260
   let autoSearchTimer: number | undefined
   let autoSearchSource: ConditionFilterSubmitOptions['source']
-  let lastSearchTerms: ConditionFilterTerm[] = []
+  let lastSearchTerms: ConditionFilterTerm[] | undefined
   // 同一轮更新中确认动作优先于连续输入，最终只提交一次完整条件。
   const markSearchSource = (source: ConditionFilterSubmitOptions['source'] = 'commit') => {
     if (autoSearchSource !== 'commit') autoSearchSource = source
   }
 
   const emitSearch = () => {
-    if (fieldSchemasLoading.value || fieldSchemasError.value) return
+    if (fieldsBlocked.value) return
     if (autoSearchTimer) {
       window.clearTimeout(autoSearchTimer)
       autoSearchTimer = undefined
@@ -64,7 +63,7 @@ export function useConditionSubmission({
   }
 
   const triggerAutoSearch = () => {
-    if (!isSameTerms(payload.value.terms, lastSearchTerms)) emitSearch()
+    if (!lastSearchTerms || !isSameTerms(payload.value.terms, lastSearchTerms)) emitSearch()
   }
 
   const flushAutoSearch = () => {
@@ -90,7 +89,7 @@ export function useConditionSubmission({
       autoSearchTimer = undefined
     }
 
-    if (isSameTerms(payload.value.terms, lastSearchTerms)) return
+    if (lastSearchTerms && isSameTerms(payload.value.terms, lastSearchTerms)) return
     // 未完成的值不触发路由回填，避免切换无值条件时丢失当前编辑器。
     if (termsModel.value.some((term) => term.column && term.termType && !hasTermValue(term))) return
 
@@ -107,14 +106,26 @@ export function useConditionSubmission({
 
   // 未填值的条件仅保留编辑上下文，实际查询条件变化时才触发自动搜索。
   function startWatching() {
-    lastSearchTerms = cloneTerms(payload.value.terms, { stripKey: true })
+    // 首次回显尚未完成时，部分查询结果不能作为用户编辑后的判重基准。
+    if (!fieldsBlocked.value) lastSearchTerms = cloneTerms(payload.value.terms, { stripKey: true })
+    let pending = false
     watch(
-      () => payload.value.terms,
-      (terms, previousTerms) => {
+      [() => payload.value.terms, fieldsBlocked],
+      ([terms, blocked], [previousTerms, wasBlocked]) => {
         const source = autoSearchSource
         autoSearchSource = undefined
+        if (blocked) {
+          pending ||= Boolean(source || autoSearchTimer)
+          return
+        }
+        // 仅恢复字段定义时更新初始快照；期间发生过编辑则按最新模型补交一次。
+        if (wasBlocked && !pending && !source) {
+          lastSearchTerms = cloneTerms(terms, { stripKey: true })
+          return
+        }
+        pending = false
         // 清空后关闭面板时，空草稿和删除后的查询形态相同。以最近实际提交的条件判重。
-        if (source === 'commit' || !isSameTerms(terms, previousTerms)) {
+        if (wasBlocked || source === 'commit' || !isSameTerms(terms, previousTerms)) {
           scheduleAutoSearch(source)
         }
       },

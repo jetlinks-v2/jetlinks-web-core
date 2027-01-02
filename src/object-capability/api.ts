@@ -6,21 +6,51 @@ import type { ObjectBindingCondition, ObjectProviderModel, ObjectReference, Obje
 import type { ObjectCandidate, RelationObjectType, RelationObjectPage } from '../types/relation'
 import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
 import type { BusinessTypeDefinition } from './businessTypes'
+import type { ObjectCatalogEntry, ObjectCatalogField } from '../api/relation-objects'
+import type { ObjectFunctionMetadata, ObjectQueryMember, ObjectQuerySource, ObjectQueryTarget, QuerySpec } from './types'
 
 /** All calls retain the host's request identity, locale and deployment context. */
-export function objectCapabilitiesApi(context: CapabilityContext) {
+export function objectCapabilitiesApi(context: CapabilityContext = {}) {
   const http = getDataCapabilityRequest(context)
   const part = encodeURIComponent
   async function read<T>(operation: Promise<unknown>): Promise<T> {
-    const response = await operation as { status: number; result: T; message?: string; code?: string }
-    if (response.status !== 200) throw Object.assign(new Error(response.message || String(response.status)),
+    const response = await operation as { status: number; success?: boolean; result: T; message?: string; code?: string }
+    if (response.status !== 200 || response.success === false) throw Object.assign(new Error(response.message || String(response.status)),
       { status: response.status, code: response.code })
     return response.result
   }
   const root = (object: ObjectReference) => `/relation/objects/${part(object.type)}/${part(object.id)}`
+  const catalog = '/relation/objects/catalog'
+  const instances = (type: string) => `${catalog}/${part(type)}/instances`
+  const options = (signal?: AbortSignal) => ({ signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision })
   const queryObjects = (type: string, query: Record<string, unknown>, signal?: AbortSignal) => read<RelationObjectPage>(http.post('/relation/objects/_query', { type, query }, { signal, hiddenError: true }))
   return {
     queryObjects,
+    describeObjects: (type: string, signal?: AbortSignal) =>
+      read<QuerySpec>(http.get(`${instances(type)}/_describe`, undefined, options(signal))),
+    queryInstances: (type: string, query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<RelationObjectPage>(http.post(`${instances(type)}/_query`, query, options(signal))),
+    countInstances: (type: string, query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<number>(http.post(`${instances(type)}/_count`, query, options(signal))),
+    streamInstances: (type: string, query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<RelationObjectPage['data']>(http.post(`${instances(type)}/_stream`, query, options(signal))),
+    typeQueries: async (type: string, signal?: AbortSignal): Promise<ObjectQueryMember[]> => {
+      const models = await read<ObjectProviderModel[]>(http.get(`${catalog}/${part(type)}/type-queries`, undefined, options(signal)))
+      return models.flatMap(({ providerId, metadata }) => (metadata.functions ?? []).map(fn => ({
+        member: { objectType: type, providerId, kind: 'query' as const, memberId: fn.id },
+        metadata: fn,
+      })))
+    },
+    instanceQueries: (object: ObjectReference, providerId?: string, signal?: AbortSignal) =>
+      read<ObjectQueryMember[]>(http.get(`${instances(object.type)}/${part(object.id)}/queries`, { providerId }, options(signal))),
+    describeQuery: (source: ObjectQuerySource, signal?: AbortSignal) =>
+      read<ObjectFunctionMetadata>(http.post(`${catalog}/queries/_describe`, source, options(signal))),
+    queryMember: <T = unknown>(source: ObjectQuerySource, signal?: AbortSignal) =>
+      read<T[]>(http.post(`${catalog}/queries/_query`, source, options(signal))),
+    queryFields: (target: ObjectQueryTarget, query: Record<string, unknown>, signal?: AbortSignal) =>
+      read<ObjectCatalogEntry[]>(http.post(`${catalog}/queries/fields/_query/no-paging`, { ...target, query }, options(signal))),
+    resolveQueryFields: (target: ObjectQueryTarget, columns: string[], signal?: AbortSignal) =>
+      read<ObjectCatalogField[]>(http.post(`${catalog}/queries/fields/_describe`, { ...target, columns }, options(signal))),
     businessTypes: (query: Record<string, unknown>, signal?: AbortSignal) =>
       read<BusinessTypeDefinition[]>(http.post('/relation/object-types/_query', query, { signal, hiddenError: true })),
     businessTypeDeclarations: (signal?: AbortSignal) =>

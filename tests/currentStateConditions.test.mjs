@@ -7,6 +7,7 @@ import { transformSync } from 'esbuild'
 import * as vue from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { createI18n } from 'vue-i18n'
+import { createComponentRenderer, walk } from './helpers/componentRuntime.mjs'
 
 const root = resolve(import.meta.dirname, '../src/components/ConditionFilter')
 const require = createRequire(import.meta.url)
@@ -22,21 +23,24 @@ const dependencies = {
   '@jetlinks-web-core/locales': { __esModule: true, default: { global: { t, te, locale } } },
 }
 const cache = new Map()
-const load = filename => {
-  if (cache.has(filename)) return cache.get(filename).exports
-  const module = { exports: {} }; cache.set(filename, module)
+const load = (filename, render = false) => {
+  const key = render ? filename + '?render' : filename
+  if (cache.has(key)) return cache.get(key).exports
+  const module = { exports: {} }; cache.set(key, module)
   const isSfc = filename.endsWith('.vue')
   const source = readFileSync(filename, 'utf8')
-  const code = transformSync(isSfc ? compileScript(parse(source, { filename }).descriptor, { id: 'current-state-test' }).content : source,
+  const code = transformSync(isSfc ? compileScript(parse(source, { filename }).descriptor, {
+    id: 'current-state-test', inlineTemplate: render,
+  }).content : source,
     { loader: 'ts', format: 'cjs' }).code
   const imports = id => {
     if (Object.hasOwn(dependencies, id)) return dependencies[id]
-    if (id.endsWith('.vue')) return {}
+    if (id.endsWith('.vue')) return render && id.endsWith('/ConditionDurationValueEditor.vue') ? load(resolve(dirname(filename), id), true) : {}
     if (id.startsWith('.')) return load(resolve(dirname(filename), `${id}.ts`))
     return require(id)
   }
   new Function('require', 'module', 'exports', ...Object.keys(vue), code)(imports, module, module.exports, ...Object.values(vue))
-  if (isSfc) module.exports.default.render = () => null
+  if (isSfc && !render) module.exports.default.render = () => null
   return module.exports
 }
 const duration = load(resolve(root, 'duration.ts'))
@@ -46,11 +50,12 @@ const renderer = vue.createRenderer({
   createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
   insert() {}, remove() {}, setText() {}, setElementText() {}, patchProp() {}, parentNode: () => null, nextSibling: () => null,
 })
-const mount = (filename, props) => {
+const mount = (filename, props, provides = {}) => {
   const previousWindow = globalThis.window, previousDocument = globalThis.document
   globalThis.window = { btoa, atob, setTimeout: () => 1, clearTimeout() {}, localStorage: { getItem: () => null, setItem() {} } }
   globalThis.document = { activeElement: null }
   const app = renderer.createApp(load(resolve(root, filename)).default, props)
+  for (const [key, value] of Object.entries(provides)) app.provide(key, value)
   app.mount({})
   return { state: app._instance.setupState.editor ? vue.proxyRefs(app._instance.setupState.editor) : app._instance.setupState, api: app._instance.exposed,
     stop: () => { app.unmount(); globalThis.window = previousWindow; globalThis.document = previousDocument } }
@@ -63,6 +68,54 @@ const scalarFields = [
 const field = { dataIndex: 'semantic.state', title: '设备状态', search: {
   type: 'select', routeAlias: 'semantic.state', nestedTermType: 'latest', nestedFields: scalarFields, termOptions: ['eq', { value: 'latest', label: '最新事实' }],
 } }
+
+test('declared no-value operators keep the connector without a wire placeholder, including before field restoration', () => {
+  const operators = ['isnull', 'notnull', 'empty', 'nempty', 'exists', 'missing', 'hasSample']
+  const column = 'semantic.source'
+  const fields = [{ dataIndex: column, search: {
+    type: 'string', routeAlias: column, operands: Object.fromEntries(operators.map(id => [id, 'none'])),
+  } }]
+  const input = operators.map((termType, index) => ({ column, termType, ...(index && { type: 'or' }) }))
+  const legacy = input.map(term => ({ ...term, value: 1 }))
+  const q = query.encodeConditionFilterQuery(legacy, fields)
+  for (const schemas of [[], fields]) {
+    const restored = query.decodeConditionFilterQuery(q, schemas)
+    assert.deepEqual(query.buildQueryFilter(restored, fields).terms, input)
+    assert.equal(query.encodeConditionFilterQuery(restored, fields), q)
+  }
+  const where = query.buildWhereExpression(input, fields)
+  assert.deepEqual(query.buildOutputTerms(query.parseWhereExpression(where, fields), fields), input)
+  const old = query.decodeConditionFilterQuery('v3.[["a",12],["a","missing",1]]')
+  assert.deepEqual(query.buildOutputTerms(old, [{ dataIndex: 'a', search: { type: 'string' } }]), [
+    { column: 'a', termType: 'isnull', value: 1 }, { column: 'a', termType: 'missing', value: 1, type: 'or' },
+  ])
+})
+
+test('an extension with the same id can declare a value on another field', () => {
+  const fields = [{ dataIndex: 'a', search: { type: 'number', routeAlias: 'a', operands: { exists: 'single' } } }]
+  const input = [{ column: 'a', termType: 'exists', value: 1 }, { column: 'a', termType: 'exists', value: 0, type: 'or' }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(input, fields))
+  assert.deepEqual(query.buildOutputTerms(restored, fields), input)
+})
+
+test('a comparison with child terms keeps the EZORM sibling order and connection on both sides', () => {
+  const fields = [{ dataIndex: 'code', search: { type: 'string', operands: { empty: 'none' } } }]
+  const a = { column: 'code', termType: 'eq', value: 'A' }
+  const b = { column: 'code', termType: 'eq', value: 'B', type: 'or' }
+  const children = [{ column: 'flag', termType: 'eq', value: false }, { column: 'code', termType: 'empty', type: 'or' }]
+  const last = { column: 'amount', termType: 'eq', value: 0, type: 'and' }
+  const input = [a, { ...b, terms: children }, last]
+  const expected = [a, b, { type: 'or', terms: children }, last]
+  assert.deepEqual(query.cloneTerms(input), expected)
+  assert.equal(query.isSameTerms(input, expected), true)
+  assert.equal(query.isSameTerms(input, [a, { ...b, value: 'C', terms: children }, last]), false)
+  assert.deepEqual(query.buildOutputTerms(input, fields), expected)
+  const route = query.encodeConditionFilterQuery(input, fields)
+  assert.deepEqual(query.buildOutputTerms(query.decodeConditionFilterQuery(route, fields), fields), expected)
+  assert.deepEqual(query.buildOutputTerms([{ ...b, terms: [a] }], fields),
+    [{ column: 'code', termType: 'eq', value: 'B' }, { type: 'or', terms: [a] }])
+  assert.deepEqual(input[1].terms, children)
+})
 
 test('QuerySpec restricts controls to common column ids and supported operator shapes', () => {
   const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
@@ -298,6 +351,367 @@ test('duration unit changes keep input amounts and update query milliseconds for
     assert.equal(rangeEvents.at(-1), undefined)
   } finally { range.stop() }
   await vue.nextTick()
+})
+
+test('QuerySpec restores historical hashed aliases and keeps exact list members on re-save', () => {
+  const fields = load(resolve(root, 'querySpec.ts')).querySpecFields({
+    properties: [{ id: 'reading', valueType: { type: 'double' }, operators: ['in'] }],
+    operands: { in: 'list' },
+  })
+  for (const [old, value] of [
+    // bea402c0 generated vkP9 for reading.
+    ['v3.W1sidmtQOSIsOCxbMzJdXV0', [32]],
+    ['v3.[["vkP9",8,["5.0000000000000001",null]]]', ['5.0000000000000001']],
+  ]) {
+    const expected = [{ column: 'reading', termType: 'in', value }]
+    const restored = query.decodeConditionFilterQuery(old, fields)
+    assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+    const saved = query.encodeConditionFilterQuery(restored, fields)
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+  }
+})
+
+test('an old range-to-list link keeps both filters through restore, submit and re-save', async () => {
+  // 2.21 (77ce01fb) mounted with state=online, metric>32, then switched to btw and in without an upper bound.
+  const old = 'v3.W1sic3RhdGUiLDAsIm9ubGluZSJdLFsibWV0cmljIiw4LFszMixudWxsXV1d'
+  const fields = [
+    { dataIndex: 'state', title: 'State', search: { type: 'string', routeAlias: 'state' } },
+    { dataIndex: 'metric', title: 'Metric', search: { type: 'number', routeAlias: 'metric' } },
+  ]
+  const expected = [{ column: 'state', termType: 'eq', value: 'online' },
+    { column: 'metric', termType: 'in', value: [32], type: 'and' }]
+  const restored = query.decodeConditionFilterQuery(old, fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  const changes = []
+  const h = mount('ConditionFilter.vue', { fields, modelValue: restored, onChange: change => changes.push(change.filter.terms) })
+  try {
+    await vue.nextTick()
+    assert.equal(changes.length, 0)
+    h.state.triggerSearch()
+    assert.deepEqual(changes, [expected])
+    const saved = h.api.getRouteQuery()
+    assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+  } finally { h.stop() }
+})
+
+test('old nested route recovery waits for the actual field declaration before handling child lists', async () => {
+  // 77ce01fb confirmed the same incomplete range in a child editor and saved the outer filter.
+  const old = 'v3.W1sic2VtYW50aWMuYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImxhdGVzdCIsW3siY29sdW1uIjoidmFsdWUiLCJ0ZXJtVHlwZSI6ImluIiwidmFsdWUiOlszMixudWxsXX1dXV0'
+  const column = 'semantic.' + 'a'.repeat(64)
+  const fields = [{ ...field, dataIndex: column, search: { ...field.search, routeAlias: column,
+    nestedFields: [{ dataIndex: 'value', title: 'Value', search: { type: 'number' } }] } }]
+  const expected = [{ column, termType: 'latest', value: [{ column: 'value', termType: 'in', value: [32] }] }]
+  const restored = query.decodeConditionFilterQuery(old)
+  const before = structuredClone(restored)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  assert.deepEqual(restored, before)
+  const h = mount('ConditionFilter.vue', { fields: [], modelValue: restored, resolveFields: async () => fields })
+  try {
+    await vue.nextTick()
+    await vue.nextTick()
+    assert.deepEqual(h.api.getFilter().terms, expected)
+    const saved = h.api.getRouteQuery()
+    assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+  } finally { h.stop() }
+})
+
+test('v1, grouped v2 and v3 text lists preserve an explicit empty string, even before discovery', () => {
+  // Encoded by bf264a49 (v1/v2) and 77ce01fb (v3) from x in ("ON", "").
+  const fields = [{ dataIndex: 'x', title: 'State', search: { type: 'string', routeAlias: 'x' } }]
+  const leaf = { column: 'x', termType: 'in', value: ['ON', ''] }
+  for (const [old, expected] of [
+    ['v1.eyJ0IjpbWyJ4IiwiaW4iLFsiT04iLCIiXV1dfQ', [leaf]],
+    ['v2.eyJ0IjpbeyJnIjpbWyJ4IiwiaW4iLFsiT04iLCIiXV1dfV19', [{ terms: [leaf] }]],
+    ['v3.W1sieCIsOCxbIk9OIiwiIl1dXQ', [leaf]],
+  ]) {
+    const restored = query.decodeConditionFilterQuery(old)
+    assert.deepEqual(query.buildQueryFilter(restored).terms, expected)
+    const saved = query.encodeConditionFilterQuery(restored, fields)
+    const again = query.decodeConditionFilterQuery(saved, fields)
+    assert.deepEqual(query.buildQueryFilter(again, fields).terms, expected)
+    assert.equal(query.encodeConditionFilterQuery(again, fields), saved)
+  }
+  const h = mount('ConditionFilter.vue', { fields, modelValue: query.decodeConditionFilterQuery('v3.W1sieCIsOCxbIk9OIiwiIl1dXQ') })
+  try {
+    assert.equal(h.state.getValueLabel(h.state.termsModel[0]), 'ON、""')
+    assert.equal(h.api.getWhere(), 'x in (ON, "")')
+  } finally { h.stop() }
+})
+
+test('route recovery respects declared list shapes, aliases, groups and unrelated values', () => {
+  const fields = [{ dataIndex: 'reading', search: { type: 'number', routeAlias: 'm', operands: { anyOf: 'list' } } }]
+  const old = 'v3.[["x",0,"A"],{"t":1,"g":[["m","anyOf",[0,null,2]],["flag",9,[null,false],1]]},["obj","custom",[0,null]]]'
+  const expected = [
+    { column: 'x', termType: 'eq', value: 'A' },
+    { type: 'or', terms: [
+      { column: 'reading', termType: 'anyOf', value: [0, 2] },
+      { column: 'flag', termType: 'nin', value: [false], type: 'or' },
+    ] },
+    { column: 'obj', termType: 'custom', value: [0, null], type: 'and' },
+  ]
+  const restored = query.decodeConditionFilterQuery(old, fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  assert.equal(query.encodeConditionFilterQuery(restored, fields), query.encodeConditionFilterQuery(expected, fields))
+  assert.deepEqual(query.decodeConditionFilterQuery('v3.[["m","btw",[0,null]]]', fields)[0].value, [0, null])
+  assert.throws(() => query.decodeConditionFilterQuery('v3.[["x",0,"A"],["m","anyOf",[null]]]', fields), TypeError)
+  const legacy = query.decodeLegacySearchQuery('reading:in:0|', fields)
+  assert.deepEqual(query.buildQueryFilter(legacy, fields).terms, [{ column: 'reading', termType: 'in', value: [0] }])
+})
+
+test('an old nested list with no filled endpoints keeps the other child when fields arrive late', async () => {
+  // bea402c0 switched an empty numeric editor from gt to btw to in alongside timestamp > 1000.
+  const old = 'v3.W1sibSIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJpbiIsInZhbHVlIjpbbnVsbCxudWxsXSwidHlwZSI6ImFuZCJ9XV1d'
+  const fields = [{ dataIndex: 'm', search: { type: 'number', routeAlias: 'm', nestedTermType: 'latest',
+    nestedFields: [{ dataIndex: 'value', search: { type: 'number' } }, { dataIndex: 'timestamp', search: { type: 'date' } }] } }]
+  const expected = [{ column: 'm', termType: 'latest', value: [{ column: 'timestamp', termType: 'gt', value: 1000 }] }]
+  const restored = query.decodeConditionFilterQuery(old)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(old, fields), fields).terms, expected)
+  const h = mount('ConditionFilter.vue', { fields: [], modelValue: restored, resolveFields: async () => fields })
+  try {
+    await vue.nextTick()
+    await vue.nextTick()
+    assert.deepEqual(h.api.getFilter().terms, expected)
+    const saved = h.api.getRouteQuery()
+    assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+    h.api.setTerms([{ column: 'm', termType: 'latest', value: [{ column: 'value', termType: 'in', value: [null, null] }] }])
+    await vue.nextTick()
+    assert.equal(h.state.fieldSchemasError, true)
+    assert.equal(h.api.getRouteQuery(), undefined)
+  } finally { h.stop() }
+})
+
+const temperatureFields = () => {
+  const inner = { properties: [
+    { id: 'timestamp', valueType: { type: 'date' }, operators: ['gt'] },
+    { id: 'value', valueType: { type: 'double' }, operators: ['gt', 'btw', 'in'] },
+    { id: 'note', valueType: { type: 'string' }, operators: ['like'] },
+  ], operands: { gt: 'single', btw: 'range', in: 'list', like: 'single' } }
+  const latest = { id: 'latest', inputs: [{ id: 'value', valueType: { type: 'array' }, expands: { querySpec: inner } }] }
+  return load(resolve(root, 'querySpec.ts')).querySpecFields({ properties: [
+    { id: 'temperature', valueType: { type: 'double' }, operators: ['latest'], operatorMetadata: [latest] },
+  ] })
+}
+const latestTemperature = (...value) => ({ column: 'temperature', termType: 'latest', value })
+const timestamp = { column: 'timestamp', termType: 'gt', value: 1000 }
+
+test('old QuerySpec nested drafts keep the effective sibling through search, save and remount', async () => {
+  // bea402c0 saved timestamp > 1000 alongside an unfilled gt, a half-filled btw or an empty in.
+  const fields = temperatureFields()
+  const expected = [latestTemperature(timestamp)]
+  for (const old of [
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJndCIsInR5cGUiOiJhbmQifV1dXQ',
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJidHciLCJ2YWx1ZSI6WzMyLG51bGxdLCJ0eXBlIjoiYW5kIn1dXV0',
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJpbiIsInZhbHVlIjpbXSwidHlwZSI6ImFuZCJ9XV1d',
+  ]) {
+    let route = old
+    for (let round = 0; round < 2; round++) {
+      const changes = []
+      const h = mount('ConditionFilter.vue', { fields, modelValue: query.decodeConditionFilterQuery(route, fields),
+        onChange: change => changes.push(change.filter.terms) })
+      try {
+        await vue.nextTick()
+        h.state.triggerSearch()
+        assert.deepEqual(changes, [expected])
+        route = h.api.getRouteQuery()
+        assert.equal(route, query.encodeConditionFilterQuery(expected, fields))
+      } finally { h.stop() }
+    }
+  }
+})
+
+test('nested panel confirms raw effective children without committing a new empty field', async () => {
+  const fields = temperatureFields()
+  const note = { column: 'note', termType: 'like', value: 'north%' }
+  const changes = []
+  const outer = mount('ConditionFilter.vue', { fields, modelValue: [latestTemperature(note)],
+    onChange: change => changes.push(change.filter.terms) })
+  const term = outer.state.termsModel[0]
+  const applied = []
+  const panel = mount('ConditionEditorPanel.vue', { column: term.column, term,
+    onApply(value, options) {
+      applied.push(value.value)
+      outer.state.onApplyPanelValue(term.key, value, options)
+    },
+  }, { columnsMapKey: { temperature: fields[0] }, useColumnItemOptionsKey: {} })
+  const inner = mount('ConditionFilter.vue', { fields: fields[0].search.nestedFields, modelValue: panel.state.draftValue,
+    'onUpdate:modelValue': panel.state.setDraftValue })
+  try {
+    await inner.state.onSelectField('value')
+    await vue.nextTick()
+    assert.equal(panel.state.canApply, true)
+    panel.state.onSubmit({ close: true, source: 'commit' })
+    await vue.nextTick()
+    assert.deepEqual(applied, [[note]])
+    outer.state.triggerSearch()
+    const expected = [latestTemperature({ ...note, value: '%north\\%%' })]
+    assert.deepEqual(changes, [expected])
+    const saved = query.decodeConditionFilterQuery(outer.api.getRouteQuery(), fields)
+    assert.deepEqual(saved[0].value, [note])
+    assert.deepEqual(query.buildQueryFilter(saved, fields).terms, expected)
+  } finally { inner.stop(); panel.stop(); outer.stop() }
+})
+
+test('a retired nested field or operator cannot be discarded as a draft beside a valid sibling', async () => {
+  const fields = temperatureFields()
+  for (const child of [
+    { column: 'retired', termType: 'gt', value: 0 }, { column: 'value', termType: 'retired', value: 0 },
+    { column: 'retired', termType: 'in', value: [null, null] },
+  ]) {
+    const changes = []
+    const input = [latestTemperature(timestamp, { ...child, type: 'and' })]
+    const h = mount('ConditionFilter.vue', { fields, modelValue: input, onChange: change => changes.push(change) })
+    try {
+      await vue.nextTick()
+      h.state.triggerSearch()
+      assert.equal(h.state.fieldSchemasError, true)
+      assert.deepEqual(h.state.termsModel[0].value, input[0].value)
+      assert.equal(h.api.getRouteQuery(), undefined)
+      assert.deepEqual(changes, [])
+    } finally { h.stop() }
+  }
+})
+
+test('old extended lists are restored once the declaration arrives, before submission and re-save', async () => {
+  // bea402c0 saved a legacy isBtw extension after gt 0 → btw → anyOf.
+  const old = 'v3.W1sic3RhdHVzIiwiYW55T2YiLFswLG51bGxdXV0'
+  const expected = [{ column: 'status', termType: 'anyOf', value: [0] }]
+  for (const declaration of [{ isBtw: ['anyOf'] }, { operands: { anyOf: 'list' } }]) {
+    const fields = [{ dataIndex: 'status', search: { type: 'number', routeAlias: 'status',
+      termTypeOptions: ['anyOf'], ...declaration } }]
+    const restored = query.decodeConditionFilterQuery(old)
+    const ready = query.restoreConditionTerms(restored, fields)
+    assert.deepEqual(query.buildQueryFilter(ready, fields).terms, expected)
+    const changes = []
+    const h = mount('ConditionFilter.vue', { fields: [], modelValue: restored, resolveFields: async () => fields,
+      onChange: change => changes.push(change.filter.terms) })
+    try {
+      await vue.nextTick()
+      await vue.nextTick()
+      assert.deepEqual(changes, [])
+      h.state.triggerSearch()
+      assert.deepEqual(changes, [expected])
+      const saved = h.api.getRouteQuery()
+      assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+      assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+      assert.deepEqual(restored[0].value, [0, null])
+    } finally { h.stop() }
+  }
+})
+
+test('unfilled nested drafts are not restored as historical lists', () => {
+  const completed = { column: 'duration', termType: 'gte', value: 30 }
+  const invalid = { column: 'value', termType: 'in', value: [null, null] }
+  assert.deepEqual(query.restoreConditionTerms([invalid], scalarFields)[0].value, invalid.value)
+  assert.deepEqual(query.restoreConditionTerms([{ terms: [] }], scalarFields), [])
+  assert.deepEqual(query.normalizeInputTerms([{ column: field.dataIndex, termType: 'latest', value: [invalid] }], [field])[0].value, [invalid])
+  const mixed = [{ ...completed, terms: [{ column: 'value', termType: 'eq', value: false }] }, { terms: [] }]
+  const native = [{ column: field.dataIndex, termType: 'latest', value: [...mixed, invalid] }]
+  assert.deepEqual(query.restoreConditionTerms(native, [field])[0].value, mixed)
+  for (const value of [[], [32, undefined]]) {
+    const draft = { column: 'value', termType: 'in', value }
+    const input = [{ column: field.dataIndex, termType: 'latest', value: [completed, draft] }]
+    assert.deepEqual(query.buildQueryFilter([{ ...input[0], value: [draft] }], [field]).terms, [])
+    assert.equal(query.encodeConditionFilterQuery([{ ...input[0], value: [draft] }], [field]), '')
+    for (const children of [[completed, draft], [draft, { ...completed, type: 'or' }]]) {
+      const terms = [{ ...input[0], value: children }]
+      const expected = [{ ...input[0], value: [completed] }]
+      assert.deepEqual(query.buildQueryFilter(terms, [field]).terms, expected)
+      const saved = query.encodeConditionFilterQuery(terms, [field])
+      const restored = query.decodeConditionFilterQuery(saved, [field])
+      assert.deepEqual(restored[0].value, [completed])
+      assert.deepEqual(query.buildQueryFilter(restored, [field]).terms, expected)
+    }
+  }
+})
+
+test('range placeholders stay out of collections and incomplete operands never reach the route or query', () => {
+  const { convertValue } = load(resolve(root, 'termEditing.ts'))
+  const [field] = load(resolve(root, 'querySpec.ts')).querySpecFields({
+    properties: [{ id: 'reading', valueType: { type: 'int' }, operators: ['span', 'anyOf'] }],
+    operands: { span: 'range', anyOf: 'list' },
+  })
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [0, undefined]), [0])
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [undefined, 2]), [2])
+  assert.deepEqual(convertValue(field, 'span', 'anyOf', [0, 2]), [0, 2])
+  for (const [termType, value] of [
+    ['span', [0]], ['span', [0, 1, 2]], ['span', [0, undefined]],
+    ['anyOf', []], ['anyOf', [0, null]], ['anyOf', [0, '']], ['anyOf', [0, Infinity]],
+  ]) {
+    const terms = [{ column: field.dataIndex, termType, value }]
+    assert.deepEqual(query.buildQueryFilter(terms, [field]).terms, [])
+    assert.equal(query.encodeConditionFilterQuery(terms, [field]), '')
+  }
+  const legacy = { dataIndex: 'flag', search: { type: 'select', isBtw: ['anyOf'] } }
+  const terms = [{ column: 'flag', termType: 'anyOf', value: [false, 0] }]
+  const restored = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, [legacy]), [legacy])
+  assert.deepEqual(query.buildQueryFilter(restored, [legacy]).terms, terms)
+})
+
+test('duration lists reuse scalar editors and round-trip each value in milliseconds', async () => {
+  const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const fields = querySpecFields({
+    properties: [{ id: 'elapsed', valueType: { type: 'long', unit: 'milliseconds', min: 0 },
+      operators: ['in', 'nin', 'gt', 'btw', 'anyOf'] }],
+    operands: { in: 'list', nin: 'list', gt: 'single', btw: 'range', anyOf: 'list' },
+  })
+  const component = load(resolve(root, '../Search/Filter/ValueItem.vue'), true).default
+  const props = vue.reactive({ column: 'elapsed', termType: 'in', value: [] })
+  const { renderer, root: view } = createComponentRenderer()
+  const app = renderer.createApp({ setup() {
+    vue.provide('columnsMapKey', { elapsed: fields[0] })
+    vue.provide('useColumnItemOptionsKey', {})
+    return () => vue.h(component, { ...props, showAction: false, 'onUpdate:value': value => { props.value = value } })
+  } })
+  for (const tag of ['a-input-number', 'a-select', 'a-input', 'a-button', 'AIcon']) {
+    app.component(tag, attrs => vue.h(tag, attrs))
+  }
+  app.mount(view)
+  const controls = tag => walk(view, node => node.type === tag).map(node => node.props)
+  const roundTrip = expected => {
+    assert.deepEqual(props.value, expected)
+    const terms = [{ ...props }]
+    const decoded = query.decodeConditionFilterQuery(query.encodeConditionFilterQuery(terms, fields), fields)
+    assert.deepEqual(query.buildQueryFilter(decoded, fields).terms, terms)
+  }
+  try {
+    controls('a-input-number')[0].onChange(2)
+    await vue.nextTick()
+    roundTrip([7200000])
+    controls('a-button').find(button => button.type === 'link').onClick()
+    await vue.nextTick()
+    controls('a-select')[1].onChange(60000)
+    controls('a-input-number')[1].onChange(3)
+    await vue.nextTick()
+    roundTrip([7200000, 180000])
+
+    props.termType = 'nin'; props.value = [0, 60000, 123]
+    await vue.nextTick()
+    assert.deepEqual(controls('a-input-number').map(input => input.value), [0, 1, 123])
+    assert.deepEqual(controls('a-select').map(input => input.value), [3600000, 60000, 1])
+    controls('a-input-number')[1].onChange(5)
+    await vue.nextTick()
+    roundTrip([0, 300000, 123])
+    controls('a-button')[1].onClick()
+    await vue.nextTick()
+    roundTrip([0, 123])
+
+    props.termType = 'anyOf'
+    await vue.nextTick()
+    assert.equal(controls('a-select').length, 2)
+    props.termType = 'btw'
+    await vue.nextTick()
+    assert.equal(controls('a-select').length, 1)
+    assert.equal(controls('a-input-number').length, 2)
+    props.termType = 'gt'; props.value = 3600000
+    await vue.nextTick()
+    controls('a-input-number')[0].onChange(4)
+    await vue.nextTick()
+    roundTrip(14400000)
+  } finally { app.unmount() }
 })
 
 test('unit changes survive parent updates while external durations still restore their own units', async () => {

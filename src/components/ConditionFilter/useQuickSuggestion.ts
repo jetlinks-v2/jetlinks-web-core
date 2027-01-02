@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import type { ConditionFilterField, ConditionFieldQuickSuggestion } from './types'
 import type { useConditionLookups } from './useConditionLookups'
 import { convertValue, getTermTypeOptions, getRecommendedTermType, getTermTypeReadableText } from './termEditing'
-import { isConditionFieldArrayTermType } from './schema'
+import { getConditionValueField, isConditionFieldArrayTermType, isConditionFieldNullaryTermType } from './schema'
 import { getConditionMatchRank, ConditionMatchRank } from './matching'
 
 type FieldQuickSuggestion = ConditionFieldQuickSuggestion & { field?: ConditionFilterField }
@@ -184,6 +184,7 @@ export function useQuickSuggestion({
 
     const fallbackTermType = search.defaultTermType || optionValues[0] || 'eq'
     const recommendedTermType = getRecommendedTermType(column) || fallbackTermType
+    if (isConditionFieldNullaryTermType(search, recommendedTermType) || getConditionValueField(search, recommendedTermType)) return
     const fieldText = getFieldSearchText(column)
     const keywordLower = keyword.toLowerCase()
     const keywordMatchedByField = fieldText.includes(keywordLower)
