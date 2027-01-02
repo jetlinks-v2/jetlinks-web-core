@@ -50,11 +50,12 @@ const renderer = vue.createRenderer({
   createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
   insert() {}, remove() {}, setText() {}, setElementText() {}, patchProp() {}, parentNode: () => null, nextSibling: () => null,
 })
-const mount = (filename, props) => {
+const mount = (filename, props, provides = {}) => {
   const previousWindow = globalThis.window, previousDocument = globalThis.document
   globalThis.window = { btoa, atob, setTimeout: () => 1, clearTimeout() {}, localStorage: { getItem: () => null, setItem() {} } }
   globalThis.document = { activeElement: null }
   const app = renderer.createApp(load(resolve(root, filename)).default, props)
+  for (const [key, value] of Object.entries(provides)) app.provide(key, value)
   app.mount({})
   return { state: app._instance.setupState.editor ? vue.proxyRefs(app._instance.setupState.editor) : app._instance.setupState, api: app._instance.exposed,
     stop: () => { app.unmount(); globalThis.window = previousWindow; globalThis.document = previousDocument } }
@@ -481,6 +482,97 @@ test('an old nested list with no filled endpoints keeps the other child when fie
     assert.equal(h.state.fieldSchemasError, true)
     assert.equal(h.api.getRouteQuery(), undefined)
   } finally { h.stop() }
+})
+
+const temperatureFields = () => {
+  const inner = { properties: [
+    { id: 'timestamp', valueType: { type: 'date' }, operators: ['gt'] },
+    { id: 'value', valueType: { type: 'double' }, operators: ['gt', 'btw', 'in'] },
+    { id: 'note', valueType: { type: 'string' }, operators: ['like'] },
+  ], operands: { gt: 'single', btw: 'range', in: 'list', like: 'single' } }
+  const latest = { id: 'latest', inputs: [{ id: 'value', valueType: { type: 'array' }, expands: { querySpec: inner } }] }
+  return load(resolve(root, 'querySpec.ts')).querySpecFields({ properties: [
+    { id: 'temperature', valueType: { type: 'double' }, operators: ['latest'], operatorMetadata: [latest] },
+  ] })
+}
+const latestTemperature = (...value) => ({ column: 'temperature', termType: 'latest', value })
+const timestamp = { column: 'timestamp', termType: 'gt', value: 1000 }
+
+test('old QuerySpec nested drafts keep the effective sibling through search, save and remount', async () => {
+  // bea402c0 saved timestamp > 1000 alongside an unfilled gt, a half-filled btw or an empty in.
+  const fields = temperatureFields()
+  const expected = [latestTemperature(timestamp)]
+  for (const old of [
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJndCIsInR5cGUiOiJhbmQifV1dXQ',
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJidHciLCJ2YWx1ZSI6WzMyLG51bGxdLCJ0eXBlIjoiYW5kIn1dXV0',
+    'v3.W1siQ1NrQiIsImxhdGVzdCIsW3siY29sdW1uIjoidGltZXN0YW1wIiwidGVybVR5cGUiOiJndCIsInZhbHVlIjoxMDAwfSx7ImNvbHVtbiI6InZhbHVlIiwidGVybVR5cGUiOiJpbiIsInZhbHVlIjpbXSwidHlwZSI6ImFuZCJ9XV1d',
+  ]) {
+    let route = old
+    for (let round = 0; round < 2; round++) {
+      const changes = []
+      const h = mount('ConditionFilter.vue', { fields, modelValue: query.decodeConditionFilterQuery(route, fields),
+        onChange: change => changes.push(change.filter.terms) })
+      try {
+        await vue.nextTick()
+        h.state.triggerSearch()
+        assert.deepEqual(changes, [expected])
+        route = h.api.getRouteQuery()
+        assert.equal(route, query.encodeConditionFilterQuery(expected, fields))
+      } finally { h.stop() }
+    }
+  }
+})
+
+test('nested panel confirms raw effective children without committing a new empty field', async () => {
+  const fields = temperatureFields()
+  const note = { column: 'note', termType: 'like', value: 'north%' }
+  const changes = []
+  const outer = mount('ConditionFilter.vue', { fields, modelValue: [latestTemperature(note)],
+    onChange: change => changes.push(change.filter.terms) })
+  const term = outer.state.termsModel[0]
+  const applied = []
+  const panel = mount('ConditionEditorPanel.vue', { column: term.column, term,
+    onApply(value, options) {
+      applied.push(value.value)
+      outer.state.onApplyPanelValue(term.key, value, options)
+    },
+  }, { columnsMapKey: { temperature: fields[0] }, useColumnItemOptionsKey: {} })
+  const inner = mount('ConditionFilter.vue', { fields: fields[0].search.nestedFields, modelValue: panel.state.draftValue,
+    'onUpdate:modelValue': panel.state.setDraftValue })
+  try {
+    await inner.state.onSelectField('value')
+    await vue.nextTick()
+    assert.equal(panel.state.canApply, true)
+    panel.state.onSubmit({ close: true, source: 'commit' })
+    await vue.nextTick()
+    assert.deepEqual(applied, [[note]])
+    outer.state.triggerSearch()
+    const expected = [latestTemperature({ ...note, value: '%north\\%%' })]
+    assert.deepEqual(changes, [expected])
+    const saved = query.decodeConditionFilterQuery(outer.api.getRouteQuery(), fields)
+    assert.deepEqual(saved[0].value, [note])
+    assert.deepEqual(query.buildQueryFilter(saved, fields).terms, expected)
+  } finally { inner.stop(); panel.stop(); outer.stop() }
+})
+
+test('a retired nested field or operator cannot be discarded as a draft beside a valid sibling', async () => {
+  const fields = temperatureFields()
+  for (const child of [
+    { column: 'retired', termType: 'gt', value: 0 }, { column: 'value', termType: 'retired', value: 0 },
+    { column: 'retired', termType: 'in', value: [null, null] },
+  ]) {
+    const changes = []
+    const input = [latestTemperature(timestamp, { ...child, type: 'and' })]
+    const h = mount('ConditionFilter.vue', { fields, modelValue: input, onChange: change => changes.push(change) })
+    try {
+      await vue.nextTick()
+      h.state.triggerSearch()
+      assert.equal(h.state.fieldSchemasError, true)
+      assert.deepEqual(h.state.termsModel[0].value, input[0].value)
+      assert.equal(h.api.getRouteQuery(), undefined)
+      assert.deepEqual(changes, [])
+    } finally { h.stop() }
+  }
 })
 
 test('old extended lists are restored once the declaration arrives, before submission and re-save', async () => {

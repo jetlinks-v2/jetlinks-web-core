@@ -7,7 +7,7 @@ import {
   isConditionFieldNullaryTermType,
   isConditionFieldRangeTermType,
 } from './schema'
-import { hasTermValue, isConditionGroup, legacyNullaryOperators } from './termValue'
+import { hasTermValue, isConditionGroup, legacyNullaryOperators, matchesConditionSchema } from './termValue'
 import { findOptionPathByValue } from './option-display'
 
 export { isConditionGroup }
@@ -484,7 +484,7 @@ export const isSameTerms = (source: ConditionTerm[] = [], target: ConditionTerm[
 const restoreListValues = (
   terms: ConditionTerm[], columns: ConditionFieldSchema[], source: 'input' | 'route' | 'nested',
 ): ConditionTerm[] => {
-  const { resolveField, hasValue } = getColumnsMeta(columns)
+  const { resolveField, hasValue, columnsMap } = getColumnsMeta(columns)
   const restore = (term: ConditionTerm): ConditionTerm[] => {
     const next = term.terms ? { ...term, terms: term.terms.flatMap(restore) } : term
     if (!Array.isArray(term.value)) return [next]
@@ -495,7 +495,8 @@ const restoreListValues = (
     // 旧版复合条件会随有效的子条件一并存下未填写的空集合。
     if (hasValue(restored)) return [restored]
     if (source === 'route') throw new TypeError(`Invalid query list: ${term.column}`)
-    return source === 'nested' && !restored.value.length ? [] : [next]
+    // 只有仍符合声明的子项才可能是旧版空草稿，失效项必须保留。
+    return source === 'nested' && !restored.value.length && matchesConditionSchema(restored, columnsMap) ? [] : [next]
   }
   const restored = terms.flatMap(restore)
   // 无有效同级条件时保留原项，由组件提示无法回显，不能当作用户清空。
@@ -1045,6 +1046,13 @@ const projectTerms = (terms: ConditionTerm[], columns: ConditionFieldSchema[], r
 
 export const buildOutputTerms = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) =>
   projectTerms(terms, columns, false)
+
+/** 复合条件确认前先核对整棵树，再按路由相同的规则保留有效原值。 */
+export const projectConditionDraft = (terms: ConditionTerm[], columns: ConditionFieldSchema[]) => {
+  const { columnsMap } = getColumnsMeta(columns)
+  if (!terms.every(term => matchesConditionSchema(term, columnsMap))) return undefined
+  return cloneTerms(projectTerms(terms, columns, true), { stripKey: true })
+}
 
 export const buildQueryFilter = (terms: ConditionTerm[] = [], columns: ConditionFieldSchema[] = []) => {
   return {

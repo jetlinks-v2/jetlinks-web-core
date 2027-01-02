@@ -34,9 +34,13 @@ export function isCompleteInputValue(value: unknown, input?: ConditionTermOption
   return fields.some(filled) && fields.every(field => !fieldRequirement(field).required || filled(field))
 }
 
-/** 回填时只核对声明允许的操作和参数形态，手工字段仍沿用原有约定。 */
-export function matchesConditionSchema(term: ConditionFilterTerm, fields: Record<string, ConditionFilterField>): boolean {
-  if (isConditionGroup(term) && !term.terms.every(child => matchesConditionSchema(child, fields))) return false
+/** 核对声明与参数形态。尚未填完的草稿由有效条件投影排除。 */
+export function matchesConditionSchema(
+  term: ConditionFilterTerm,
+  fields: Record<string, ConditionFilterField>,
+  matchesEmpty?: (term: ConditionFilterTerm, nullary: boolean) => boolean
+): boolean {
+  if (isConditionGroup(term) && !term.terms.every(child => matchesConditionSchema(child, fields, matchesEmpty))) return false
   const { column, termType, value } = term
   if (!column) return isConditionGroup(term)
   const search = fields[column]?.search
@@ -45,15 +49,17 @@ export function matchesConditionSchema(term: ConditionFilterTerm, fields: Record
   if (shape === 'list' && Array.isArray(value) && value.includes(null)) return false
   const declared = search.operands && search.termTypeOptions
   if (declared && !declared.includes(termType)) return false
+  if (value === undefined) return matchesEmpty?.(term, shape === 'none') ?? true
   const nested = getNestedConditionFields(search, termType)
   if (nested?.length && (declared || Array.isArray(value))) {
     const children = Object.fromEntries(nested.map(field => [field.dataIndex, field]))
-    return Array.isArray(value) && value.length > 0 && value.every(child =>
-      child && matchesConditionSchema(child, children))
+    return Array.isArray(value) && value.every(child =>
+      child && matchesConditionSchema(child, children, matchesEmpty))
   }
   if (!declared) return true
   if (shape === 'none') return value == null || (value === 1 && legacyNullaryOperators.has(termType))
-  if (shape === 'range' || shape === 'list') return Array.isArray(value) && hasTermValue(term, () => fields[column])
+  if (shape === 'range') return Array.isArray(value) && value.length === 2
+  if (shape === 'list') return Array.isArray(value)
   return isCompleteInputValue(value, getConditionValueField(search, termType))
 }
 

@@ -8,7 +8,7 @@ import { useColumnItemOptions, useColumnsMap } from '../Search/Filter/hooks/useS
 import type { ConditionFilterSubmitOptions, ConditionFilterTerm } from './types'
 import { getConditionValueField, isConditionFieldArrayTermType, isConditionFieldRangeTermType, getNestedConditionFields } from './schema'
 import { isCompleteArrayValue, isCompleteInputValue, isNilValue } from './termValue'
-import { buildQueryFilter, cloneTerms } from './utils'
+import { cloneTerms, projectConditionDraft } from './utils'
 import { isSetTermType } from '../Search/Filter/setting'
 
 const props = defineProps({
@@ -100,8 +100,11 @@ const initDraft = () => {
   }
 }
 
+const nestedValue = computed(() => nestedFields.value && Array.isArray(draftValue.value)
+  ? projectConditionDraft(draftValue.value, nestedFields.value) : undefined)
+
 const canApply = computed(() => {
-  if (isNestedMode.value) return Array.isArray(draftValue.value) && buildQueryFilter(draftValue.value, nestedFields.value).terms.length > 0
+  if (isNestedMode.value) return !!nestedValue.value?.length
   if (!termType.value) {
     return false
   }
@@ -149,7 +152,7 @@ const onSubmit = (options?: ConditionFilterSubmitOptions) => {
     {
       column: props.column,
       termType: termType.value,
-      value: cloneValue(draftValue.value),
+      value: isNestedMode.value ? nestedValue.value : cloneValue(draftValue.value),
     },
     options,
   )
