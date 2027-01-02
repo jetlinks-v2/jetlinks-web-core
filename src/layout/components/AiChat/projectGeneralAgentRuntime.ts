@@ -1,4 +1,4 @@
-import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, type RouteLocationNormalizedLoaded, type Router } from 'vue-router'
 import i18n from '@jetlinks-web-core/locales'
 import {
   createGeneralAgentRuntime,
@@ -12,7 +12,7 @@ import {
 } from './generalAgentRuntime'
 import { createGeneralAgentExtensionLoaderTool } from './generalAgentExtensionLoader'
 import { createProjectGeneralAgentSessionClientId } from './useProjectGeneralAgentDeployment'
-import { normalizeProjectRuntimePath } from '@jetlinks-web-core/utils/project-runtime'
+import { getProjectCodeFromLocation, getProjectIdFromLocation, normalizeProjectRuntimePath } from '@jetlinks-web-core/utils/project-runtime'
 import { getProjectStorage } from '@jetlinks-web-core/utils/project-storage'
 import { HOME_AGENT_SUBJECT_TYPE } from './homeAgentContracts'
 
@@ -66,30 +66,56 @@ const findProjectMenu = (menus: ProjectMenu[], value: string): ProjectMenu | und
 }
 
 const createProjectContextAdapter = (
-  menus: ProjectGeneralAgentRuntimeOptions['menus'],
-  router: Router,
-): GeneralAgentContextAdapter => ({
-  getMenus: () => typeof menus === 'function' ? menus() : menus,
-  navigateToMenu: (value, options) => {
-    const menu = findProjectMenu(typeof menus === 'function' ? menus() : menus, value)
-    const path = normalizeText(menu?.path || menu?.url)
-    if (!path) return false
-    void router.push({
-      path: normalizeProjectRuntimePath(path),
-      query: options?.query || {},
-    }).catch(() => undefined)
-    return true
-  },
-  navigateToRoute: (routeName, options) => {
-    if (!router.hasRoute(routeName)) return false
-    void router.push({
-      name: routeName,
-      params: options?.params || {},
-      query: options?.query || {},
-    }).catch(() => undefined)
-    return true
-  },
-})
+  { menus, route, router, projectId }: ProjectGeneralAgentRuntimeOptions,
+): GeneralAgentContextAdapter => {
+  const scope = normalizeText(projectId)
+  const conflicts = (id: unknown) => id !== undefined && id !== scope
+  const inProject = (location: Pick<RouteLocationNormalizedLoaded, 'params' | 'query'>) => {
+    const code = getProjectCodeFromLocation()
+    if ((code && code !== scope) || conflicts(location.params?.projectId) || conflicts(location.query?.projectId)) return false
+    return (code || location.params?.projectId || location.query?.projectId || (scope ? getProjectIdFromLocation() : '')) === scope
+  }
+  return {
+    getMenus: () => typeof menus === 'function' ? menus() : menus,
+    openApprovedMenu: async ({ path }, options) => {
+      if (!path || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path) || !inProject(route) || !inProject(router.currentRoute.value)) return false
+      if (conflicts(options.params?.projectId) || conflicts(options.query?.projectId)) return false
+      // 旧项目路径归一化后不再携带项目，需要先校验。
+      if (conflicts(path.match(/^\/?project\/([^/?#]+)/)?.[1])) return false
+      const entry = router.resolve(normalizeProjectRuntimePath(path))
+      if (!entry.matched.length || conflicts(entry.params.projectId) || conflicts(entry.query.projectId)) return false
+      const query = { ...entry.query, ...options.query }
+      if (scope && !entry.params.projectId && !getProjectCodeFromLocation() && route.query?.projectId === scope) {
+        query.projectId = scope
+      }
+      const target = router.resolve({ path: entry.path, hash: entry.hash, query })
+      if (!inProject(target)) return false
+      const failure = await router.push(target.fullPath)
+      if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return false
+      const current = router.currentRoute.value
+      return !(failure?.to ?? current).redirectedFrom && current.fullPath === target.fullPath && inProject(current)
+    },
+    navigateToMenu: (value, options) => {
+      const menu = findProjectMenu(typeof menus === 'function' ? menus() : menus, value)
+      const path = normalizeText(menu?.path || menu?.url)
+      if (!path) return false
+      void router.push({
+        path: normalizeProjectRuntimePath(path),
+        query: options?.query || {},
+      }).catch(() => undefined)
+      return true
+    },
+    navigateToRoute: (routeName, options) => {
+      if (!router.hasRoute(routeName)) return false
+      void router.push({
+        name: routeName,
+        params: options?.params || {},
+        query: options?.query || {},
+      }).catch(() => undefined)
+      return true
+    },
+  }
+}
 
 const hasProjectMenu = (context: GeneralAgentContext, anchors: string[]) => (
   anchors.some(anchor => !!context.findMenu(anchor))
@@ -153,7 +179,7 @@ export const createProjectGeneralAgentRuntime = (
   const runtime = createGeneralAgentRuntime({
     capabilityDiscovery: options.capabilityDiscovery,
     currentView: () => String(options.route.name || options.route.path || ''),
-    contextAdapter: createProjectContextAdapter(options.menus, options.router),
+    contextAdapter: createProjectContextAdapter(options),
     subjectType: systemContext ? HOME_AGENT_SUBJECT_TYPE : PROJECT_GENERAL_AGENT_SUBJECT_TYPE,
     subjectId: systemContext ? PROJECT_GENERAL_AGENT_CLIENT_ID : projectId,
     subjectName: systemContext

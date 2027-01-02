@@ -239,7 +239,7 @@ export const resolveAiAgentConversationHandoffKey = (target: AiAgentHandoffTarge
       return existing;
     }
     const next = createHandoffId();
-    sessionStorage.setItem(storageKey, next);
+    if (next) sessionStorage.setItem(storageKey, next);
     return next;
   } catch {
     return createHandoffId();
@@ -282,13 +282,15 @@ export const saveAiAgentHandoff = (payload: AiAgentHandoffPayload) => {
   const key = buildAiAgentHandoffKey(target);
   const storage = getStorage();
   if (!key || !storage) return false;
+  const id = createHandoffId();
+  if (!id) return false;
 
   const now = Date.now();
   try {
     cleanupAiAgentHandoffs();
     writeHandoffPointer(normalizedPayload, handoffKey);
     storage.setItem(key, JSON.stringify({
-      id: createHandoffId(),
+      id,
       target: Object.fromEntries(
         Object.entries(target).filter(([, value]) => !!value),
       ),

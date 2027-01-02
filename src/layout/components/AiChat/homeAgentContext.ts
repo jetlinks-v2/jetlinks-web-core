@@ -19,6 +19,7 @@ import { homeAgentCapabilityRegistry } from './homeAgentRegistry'
 import {
   isPlainRecord,
   normalizeKeyword,
+  normalizeRouteKey,
   normalizeText,
   readHomeAgentProviderContribution,
   resolveMaybeArray,
@@ -53,13 +54,15 @@ const flattenVisibleMenus = (
     const code = resolveMenuCode(menu)
     const title = resolveMenuTitle(menu)
     const routeName = resolveMenuRouteName(menu)
+    // 部分项目菜单仅提供 url，外部地址和 URL 参数不进入能力目录。
+    const localUrl = normalizeText(menu?.url)
     const entry: HomeAgentMenuEntry | undefined = code && title
       ? {
         code,
         name: code,
         title,
         routeName,
-        path: normalizeText(menu?.path) || undefined,
+        path: normalizeText(menu?.path) || (localUrl && !/^(?:[a-z][\w+.-]*:|\/\/)|[?#]/i.test(localUrl) ? localUrl : undefined),
         breadcrumb: [...parents.map(item => item.title), title],
         keywords: uniqueStrings([
           code,
@@ -181,12 +184,18 @@ const findMenuFromStore = (value: string) => {
 const createFindMenu = (menus: HomeAgentMenuEntry[]) => (value: string) => {
   const normalized = normalizeKeyword(value)
   if (!normalized) return undefined
-  return menus.find(menu => (
+  const path = normalized.includes('/') ? normalizeRouteKey(normalized) : undefined
+  const exact = menus.find(menu => (
     normalizeKeyword(menu.code) === normalized
     || normalizeKeyword(menu.routeName) === normalized
-    || normalizeKeyword(menu.path) === normalized
-    || normalizeKeyword(menu.title) === normalized
+    || (path === undefined && (
+      normalizeKeyword(menu.path) === normalized || normalizeKeyword(menu.title) === normalized
+    ))
   ))
+  if (exact || !path) return exact
+  // Match the activation path only when it identifies one currently visible destination.
+  const matches = menus.filter(menu => normalizeRouteKey(menu.path) === path)
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 const normalizeNavigationOptions = (
@@ -203,17 +212,26 @@ const pushMenuTarget = (routeName: string | undefined, path: string | undefined,
   return false
 }
 
-/** The conversation confirms a menu from its earlier snapshot. Only this action needs a fresh target and arrival. */
+const recheckVisibleMenu = (
+  value: string,
+  original: HomeAgentMenuEntry | undefined,
+  contextAdapter?: HomeAgentContextAdapter,
+) => {
+  if (!original) return undefined
+  const menu = createFindMenu(collectHomeAgentVisibleMenus({ contextAdapter }))(value)
+  return menu && menu.code === original.code && menu.routeName === original.routeName && menu.path === original.path
+    ? menu : undefined
+}
+
 export const openApprovedHomeAgentMenu = async (
   value: string,
   approved: HomeAgentMenuEntry,
   navigation: HomeAgentNavigationOptions,
   contextAdapter?: HomeAgentContextAdapter,
 ) => {
-  const menu = createFindMenu(collectHomeAgentVisibleMenus({ contextAdapter }))(value)
-  if (!menu || menu.code !== approved.code || menu.routeName !== approved.routeName || menu.path !== approved.path) {
-    return false
-  }
+  const menu = recheckVisibleMenu(value, approved, contextAdapter)
+  if (!menu) return false
+  if (contextAdapter?.openApprovedMenu) return contextAdapter.openApprovedMenu(menu, navigation)
   if (contextAdapter?.navigateToMenu) return contextAdapter.navigateToMenu(value, navigation)
 
   const failure = await pushMenuTarget(menu.routeName, menu.path, navigation)
@@ -269,6 +287,7 @@ export const createHomeAgentAssembly = (
     menus,
     capabilities: [],
     findMenu,
+    findCurrentMenu: value => recheckVisibleMenu(value, findMenu(value), options.contextAdapter),
     navigateToMenu: createMenuNavigator(findMenu, options),
     navigateToRoute: createRouteNavigator(options),
   }

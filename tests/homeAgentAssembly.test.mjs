@@ -14,6 +14,7 @@ const device = resolve(root, 'modules/device-manager-ui')
 const rule = resolve(root, 'modules/rule-engine-manager-ui')
 const require = createRequire(import.meta.url)
 globalThis.window ??= new EventTarget()
+window.location ??= { pathname: '/test-project/' }
 globalThis.CustomEvent ??= class extends Event {}
 const storage = new Map()
 globalThis.localStorage ??= {
@@ -96,6 +97,23 @@ const load = filename => {
 const ai = name => load(resolve(core, `layout/components/AiChat/${name}.ts`))
 const providers = Object.fromEntries(['Domain', 'DashBoard', 'Instance', 'Product'].map(name => [name, load(resolve(device, `views/device/${name}/homeAgentProvider.ts`)).default]))
 const menu = (code, path) => ({ code, routeName: code, name: code, title: code, path, breadcrumb: [], keywords: [] })
+
+test('provider paths resolve only a unique visible menu and never a path-like title', () => {
+  const anchor = 'flow-analysis/people/trends'
+  const visible = menu('custom-report', '/' + anchor)
+  const lookup = (menus, value = anchor) => ai('homeAgentContext').createHomeAgentContext({
+    contextAdapter: { getMenus: () => menus },
+  }).findMenu(value)?.code
+  assert.equal(lookup([visible]), visible.code)
+  assert.equal(lookup([visible], '#/' + anchor + '/'), visible.code)
+  assert.equal(lookup([visible, menu('second', anchor + '/')]), undefined)
+  assert.equal(lookup([visible, menu(anchor, '/other')]), anchor)
+  assert.equal(lookup([visible, { ...menu('other', '/other'), routeName: anchor }]), 'other')
+  assert.equal(lookup([{ ...menu('other', '/other'), title: anchor }]), undefined)
+  assert.equal(lookup([]), undefined)
+  assert.equal(lookup([menu('other', '/reports')], 'reports'), undefined)
+  assert.equal(lookup([{ ...visible, title: 'Reports' }], 'Reports'), visible.code)
+})
 
 test('approved menu navigation rechecks the visible destination and waits for the router receipt', async t => {
   const { createRouter, createMemoryHistory } = require('vue-router')
@@ -434,7 +452,7 @@ test('device-only accounts keep device statistics without product queries or ove
   calls = []
   respond = () => [{ state: 'offline', total: 2 }, { state: 'online', total: 1 }]
   const result = await invoke(tools.find(tool => tool.id === 'device_dashboard_get_device_stats'), ctx)
-  assert.deepEqual(result.summary.device, { total: 3, online: 1, offline: 2, disabled: 0, onlineRate: 33.33 })
+  assert.deepEqual(result.summary.device, { total: 3, online: 1, nonOnline: 2, offline: 2, disabled: 0, onlineRate: 33.33 })
   assert.deepEqual(calls.map(call => [call.method, call.url]), [['post', '/device/instance/_aggregation']])
   assert.deepEqual(calls[0].data.groupBy, [{ column: 'state' }])
   assert.deepEqual(calls[0].data.columns, [{ column: 'id', alias: 'total', aggregation: 'COUNT' }])
