@@ -225,6 +225,26 @@ test('top-level pages with no children or only hidden details remain direct rows
   assert.equal(nav.topbarContext.value.title, '数据概览')
 })
 
+test('same-title groups expose distinct areas without renaming the pinned workbench', t => {
+  const menus = sampleMenus()
+  const parent = menus.find(item => item.name === 'space-management')
+  const dashboard = { path: '/monitor', name: 'monitor', meta: { title: parent.meta.title },
+    children: [{ path: '/monitor/board', name: 'board', meta: { title: '监控看板' } }] }
+  const direct = { path: '/project-workbench', name: 'workbench-group', meta: { title: parent.meta.title },
+    children: [{ path: '/project-workbench/pages', name: 'workbench-pages', meta: { title: '内部页签' } }] }
+  const { nav } = setupNav(t, { menus: [...menus, dashboard, direct] })
+  const group = key => nav.siderGroups.value.find(item => item.key === key)
+  assert.equal(group(parent.path).label, parent.meta.title)
+  assert.equal(group(parent.path).areas[0].entryPath, '/resources/space/situation')
+  assert.equal(group('/monitor').kind, 'group')
+  assert.equal(group('/monitor').label, parent.meta.title)
+  assert.equal(group('/monitor').areas[0].label, '监控看板')
+  assert.equal(group('/monitor').areas[0].entryPath, '/monitor/board')
+  assert.equal(group(direct.path).kind, 'single')
+  assert.equal(group(direct.path).label, parent.meta.title)
+  assert.equal(group(direct.path).entryPath, '/project-workbench/pages')
+})
+
 test('accordion enforces single-open mutex and preserves manual collapse within same group', async (t) => {
   const { nav, route, pushes } = setupNav(t, { path: '/resources/devices/list' })
 

@@ -99,7 +99,7 @@ test('preferences are bounded and storage, serialization or absent identity neve
   assert.doesNotThrow(() => f.memory(object, m, circular).remember({ text: 'x' }))
 })
 
-function mountParameters(t, fields, initial = {}, asPanel = false, store) {
+function mountParameters(t, fields, initial = {}, { asPanel = false, store, inlineArrays = false } = {}) {
   const f = fixture(store), { load, stubs } = f
   const UI = vue.defineComponent({ inheritAttrs: false, setup: (_props, { attrs, slots }) => () => vue.h('button', attrs, slots.default?.()) })
   const Input = vue.defineComponent({ props: ['value'], emits: ['update:value'], setup: (props, { attrs, emit }) => () => vue.h('input', { ...attrs, 'data-field': attrs['aria-label'], value: props.value, onInput: value => emit('update:value', value) }) })
@@ -115,8 +115,8 @@ function mountParameters(t, fields, initial = {}, asPanel = false, store) {
     stubs['./' + name + '.vue'] = module
     stubs['../Form/' + name + '.vue'] = module
   }
-  stubs['./ObjectInputValue.vue'] = { __esModule: true, default: { props: ['field', 'modelValue'], emits: ['update:modelValue'],
-    setup: (props, { emit }) => () => vue.h('input', { 'data-field': props.field.id, value: props.modelValue, onInput: value => emit('update:modelValue', value) }) } }
+  stubs['./ObjectInputValue.vue'] = { __esModule: true, default: { props: { field: Object, modelValue: null, preserveNumber: Boolean }, emits: ['update:modelValue'],
+    setup: (props, { emit }) => () => vue.h('input', { 'data-field': props.field.id, value: props.modelValue, preserveNumber: props.preserveNumber, onInput: value => emit('update:modelValue', value) }) } }
   stubs['./ObjectMemberValue.vue'] = { __esModule: true, default: { props: ['value'], setup: props => () => vue.h('span', String(props.value ?? '')) } }
   const Parameters = load('components/ObjectOverview/ObjectParameters.vue').default
   stubs['./ObjectParameters.vue'] = { __esModule: true, default: Parameters }
@@ -132,7 +132,8 @@ function mountParameters(t, fields, initial = {}, asPanel = false, store) {
   const action = member(fields)
   const app = renderer.createApp({ render: () => vue.h(Component, asPanel
     ? { member: action, object, binding, runtime: () => runtime, onClose: () => events.push('close') }
-    : { ref: value => { api = value }, fields, modelValue: model.value, 'onUpdate:modelValue': value => { model.value = value } }) })
+    : { ref: value => { api = value }, fields, inlineArrays, modelValue: model.value, 'onUpdate:modelValue': value => { model.value = value } }) })
+  app.component('AIcon', Shell)
   app.component('a-button', UI); app.component('a-alert', { props: ['message'], setup: props => () => vue.h('p', props.message) })
   let mounted = true
   const unmount = () => { if (mounted) { app.unmount(); mounted = false } }
@@ -178,6 +179,87 @@ test('real inline parameters use shared metadata validation before accepting unc
   assert.equal(h.api().accept().pressure, 0.3, 'external values replace the previous accepted draft')
 })
 
+test('accept preserves untouched parameter types and only applies actual editor changes', async t => {
+  const fields = [
+    { id: 'enabled', valueType: { type: 'boolean', trueValue: 'true', falseValue: 'false' } },
+    { id: 'levels', valueType: { type: 'array', elementType: { type: 'enum', elements: [{ value: '0' }, { value: '1' }] } } },
+    property('counter', 'long'), property('index', 'int'),
+  ]
+  const initial = { enabled: false, levels: [0, 1], counter: 0, index: 0 }
+  const h = mountParameters(t, fields, initial)
+  const original = h.model.value
+  assert.deepEqual(h.api().accept(), initial)
+  await flush()
+  assert.equal(h.model.value, original, 'no model update for an unchanged confirmation')
+  await h.edit('index', 3)
+  assert.deepEqual(h.api().accept(), { ...initial, index: 3 })
+  await flush()
+  assert.deepEqual(h.model.value, { ...initial, index: 3 })
+  await h.edit('enabled')
+  h.all(node => node.type === 'choices')[0].props.onChange('0'); await flush()
+  assert.deepEqual(h.api().accept(), { ...initial, enabled: 'true', index: 3 })
+})
+
+test('inline array inputs preserve typed single values and reject an unfilled required list', async t => {
+  const list = (id, type) => ({ id, valueType: { type: 'array', elementType: { type } }, expands: { required: true } })
+  const fields = [list('channels', 'int'), list('codes', 'string'), list('flags', 'boolean')]
+  const initial = { channels: [11], codes: ['00000003'], flags: [false] }
+  const h = mountParameters(t, fields, initial, { inlineArrays: true })
+  assert.deepEqual(fields.map(({ id }) => h.input(id).props.value), [11, '00000003', false])
+  assert.deepEqual(h.api().accept(), initial)
+  h.input('channels').props.onInput(0); await flush()
+  h.input('codes').props.onInput('00000004'); await flush()
+  assert.deepEqual(h.api().accept(), { channels: [0], codes: ['00000004'], flags: [false] })
+
+  const empty = mountParameters(t, [fields[0]], { channels: [] }, { inlineArrays: true })
+  assert.equal(empty.api().accept(), undefined)
+  assert.deepEqual(empty.model.value.channels, [])
+  empty.input('channels').props.onInput(0); await flush()
+  assert.deepEqual(empty.api().accept(), { channels: [0] })
+})
+
+test('inline numeric arrays reject invalid entries without clamping, rounding or losing precision', async t => {
+  const list = (id, elementType, expands) => ({ id, valueType: { type: 'array', elementType }, expands })
+  const integers = mountParameters(t, [list('index', { type: 'int' }, { numericRepresentation: 'decimal' })],
+    { index: ['0'] }, { inlineArrays: true })
+  assert.deepEqual(integers.api().accept(), { index: ['0'] })
+  integers.input('index').props.onInput('1.25'); await flush()
+  assert.equal(integers.api().accept(), undefined)
+  const fields = [list('channels', { type: 'int', min: 1, max: 4 }), list('offset', { type: 'double', scale: 2 }),
+    list('counter', { type: 'long' }), list('exact', { type: 'double' }, { numericRepresentation: 'decimal' })]
+  const h = mountParameters(t, fields, { channels: [2, 9], offset: [0], counter: ['1'], exact: ['0'] }, { inlineArrays: true })
+  assert.equal(h.input('channels').props.preserveNumber, true)
+  assert.equal(h.api().accept(), undefined)
+  h.all(n => n.type === 'button' && n.props['aria-label']?.startsWith('removeRow'))[0].props.onClick()
+  await flush()
+  assert.deepEqual(h.model.value.channels, [9])
+  assert.equal(h.api().accept(), undefined)
+  for (const [key, invalid, valid] of [
+    ['channels', ['0', '9', '1.25', '2a', '1.0000000000000001'], '3'],
+    ['offset', ['1.001', '1e-3'], '0.75'],
+    ['counter', ['9.5', '9223372036854775808', 9007199254740992], '9223372036854775807'],
+    ['exact', ['1a'], '0.1234567890123456789'],
+  ]) {
+    for (const value of invalid) {
+      h.input(key).props.onInput(value); await flush()
+      assert.equal(h.api().accept(), undefined, key + ' ' + value)
+    }
+    h.input(key).props.onInput(valid); await flush()
+    assert.ok(h.api().accept())
+  }
+  assert.deepEqual(h.api().accept(), { channels: [3], offset: [0.75], counter: ['9223372036854775807'], exact: ['0.1234567890123456789'] })
+})
+
+test('accept keeps defaults, omitted fields and explicit clears distinct', async t => {
+  const h = mountParameters(t, [property('index', 'int'), property('note')], { index: 1 })
+  assert.deepEqual(h.api().accept(), { index: 1 })
+  await flush()
+  await h.edit('index', '')
+  assert.deepEqual(h.api().accept(), { index: null })
+  await flush()
+  assert.deepEqual(h.api().accept(), { index: null })
+})
+
 test('standard choices and custom structures keep boolean wire values, dates and precise numbers', async t => {
   const fields = [{ id: 'enabled', valueType: { type: 'boolean', trueValue: 1, falseValue: 0 } },
     { id: 'rows', valueType: { type: 'array', elementType: { type: 'object', properties: [property('count', 'int')] } } },
@@ -208,7 +290,7 @@ test('the model adapter retains enum translations for the standard form editor',
 
 test('real panel remembers only confirmation, reopens as editable input, and resets without dispatching', async t => {
   const fields = [property('pressure', 'double', { required: true, minimum: 0, maximum: 1 })]
-  const h = mountParameters(t, fields, {}, true)
+  const h = mountParameters(t, fields, {}, { asPanel: true })
   h.button('reviewOperation').props.onClick(); await flush()
   assert.equal(h.requests.length, 0, 'invalid input cannot prepare')
   await h.edit('pressure', 0.4)
@@ -223,7 +305,7 @@ test('real panel remembers only confirmation, reopens as editable input, and res
   assert.ok(h.button('adjustParameters'), 'failed dispatch can return to editing')
   assert.deepEqual(h.memory(object, member(fields), binding).read(), { pressure: 0.4 })
   h.unmount()
-  const g = mountParameters(t, fields, {}, true, h.store)
+  const g = mountParameters(t, fields, {}, { asPanel: true, store: h.store })
   assert.match(textContent(g.root), /restoredParameters/)
   assert.match(textContent(g.root), /0.4/)
   assert.equal(g.requests.length, 0); assert.equal(g.dispatches(), 0)
@@ -234,7 +316,7 @@ test('real panel remembers only confirmation, reopens as editable input, and res
 })
 
 test('rejected confirmation and closing an edited panel never write input preferences', async t => {
-  const h = mountParameters(t, [property('pressure', 'double')], {}, true)
+  const h = mountParameters(t, [property('pressure', 'double')], {}, { asPanel: true })
   await h.edit('pressure', 0.5); h.button('reviewOperation').props.onClick(); await flush()
   h.failConfirm(); h.button('confirmOperation').props.onClick(); await flush()
   assert.equal(h.dispatches(), 0); assert.equal(h.scope.writes, 0)

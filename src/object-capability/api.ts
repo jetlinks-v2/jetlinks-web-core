@@ -2,7 +2,7 @@ import { getDataCapabilityRequest } from '../data-capability/request'
 import { parseJsonResponseWithPrecision } from '../utils/json'
 import type { CapabilityContext } from '../data-capability/types'
 import type { ObjectSpec } from '../types/relation'
-import type { ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
+import type { ObjectBindingCondition, ObjectProviderModel, ObjectReference, ObjectAssociationEndpoint, ObjectAssociationPage } from './types'
 import type { ObjectCandidate, RelationObjectType, RelationObjectPage } from '../types/relation'
 import type { ObjectUsageType, ObjectUsageMember, ObjectUsagePage, ObjectUsageScope } from './usages'
 import type { BusinessTypeDefinition } from './businessTypes'
@@ -12,8 +12,9 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
   const http = getDataCapabilityRequest(context)
   const part = encodeURIComponent
   async function read<T>(operation: Promise<unknown>): Promise<T> {
-    const response = await operation as { status: number; result: T; message?: string }
-    if (response.status !== 200) throw new Error(response.message || String(response.status))
+    const response = await operation as { status: number; result: T; message?: string; code?: string }
+    if (response.status !== 200) throw Object.assign(new Error(response.message || String(response.status)),
+      { status: response.status, code: response.code })
     return response.result
   }
   const root = (object: ObjectReference) => `/relation/objects/${part(object.type)}/${part(object.id)}`
@@ -54,9 +55,15 @@ export function objectCapabilitiesApi(context: CapabilityContext) {
     properties: (object: ObjectReference, providerId: string, keys: string[], signal?: AbortSignal) =>
       read<Array<{ property: string; value: unknown; providerId: string }>>(http.post(`${root(object)}/properties/_query`, { keys },
       { params: { providerId }, signal, hiddenError: true, transformResponse: parseJsonResponseWithPrecision })),
-    command: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>, query: boolean, signal?: AbortSignal) =>
+    command: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>,
+      query: boolean, signal?: AbortSignal, options?: { preservePrecision?: boolean }) =>
       read<unknown[]>(http.post(`${root(object)}/commands/${part(command)}${query ? '/_query' : ''}`, input,
-        { params: { providerId }, signal, hiddenError: true })),
+        { params: { providerId }, signal, hiddenError: true,
+          ...(query && options?.preservePrecision && { transformResponse: parseJsonResponseWithPrecision }) })),
+    commandIfCurrent: (object: ObjectReference, providerId: string, command: string, input: Record<string, unknown>,
+      { bindingId, bindingRevision }: ObjectBindingCondition, signal?: AbortSignal) =>
+      read<unknown[]>(http.post(`${root(object)}/commands/${part(command)}/_if-current`, input,
+        { params: { providerId, bindingId, bindingRevision }, signal, hiddenError: true })),
     resolve: (spec: ObjectSpec, signal?: AbortSignal, limit?: number) => read<{ objects: ObjectReference[]; limited: boolean }>(
       http.post('/relation/objects/_resolve', spec, { signal, hiddenError: true, ...(limit === undefined ? {} : { params: { limit } }) })),
   }

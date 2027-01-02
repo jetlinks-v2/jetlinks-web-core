@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, toRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, toRef, useSlots, watch } from 'vue'
 import { isEqual } from 'lodash-es'
 import { useI18n } from 'vue-i18n'
 import ObjectParameters from './ObjectParameters.vue'
@@ -15,9 +15,12 @@ import { useObjectPresentationContext } from '../../object-capability/useObjectP
 const props = defineProps<ObjectOperationViewProps & { lockCloseWhileBusy?: boolean }>()
 const context = useObjectPresentationContext(() => ({ ...props.context, ...(props.object ? { object: props.object } : {}), member: props.member }))
 const disabled = computed(() => context.value.preview || context.value.readonly || context.value.active === false)
-const emit = defineEmits<{ operation: [event: OperationEvent]; close: [] }>()
+const emit = defineEmits<{ operation: [event: OperationEvent]; close: []; busy: [value: boolean] }>()
 const { t } = useI18n({ useScope: 'local', messages: objectOverviewMessages })
-const { input, prepared, resolvedInput, impacts, busy, failed, failure, warning, warningMessage, result, completed, prepare, execute, revise, reset } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
+const { input, prepared, resolvedInput, impacts, busy, failed, failure, failureKind, warning, warningMessage, result, completed, prepare, execute, revise, reset } = useObjectOperation(toRef(props, 'binding'), () => props.runtime(), event => emit('operation', event))
+const slots = useSlots()
+const outcome = computed(() => !!slots.outcome && (completed.value || failed.value || warning.value))
+watch(busy, value => emit('busy', value), { flush: 'sync' })
 const parameters = ref<InstanceType<typeof ObjectParameters>>()
 const metadata = computed(() => props.member.metadata as ObjectFunctionMetadata)
 const fields = computed(() => metadata.value.inputs || [])
@@ -79,16 +82,21 @@ onMounted(() => { if (!editableFields.value.length && !disabled.value) void prep
       <p v-if="!resolvedInput && fields.length !== editableFields.length" class="object-operation__description">{{ t('boundParameters', { count: fields.length - editableFields.length }) }}</p>
       <p v-else-if="busy && !prepared" class="object-operation__description" role="status">{{ t('preparing') }}</p>
       <p v-if="prepared && !busy" class="object-operation__review">{{ t('operationReview') }}</p>
-      <a-alert v-if="failed" :message="failure || t('actionFailed')" type="error" show-icon />
-      <a-alert v-if="warning" :message="warningMessage || t('actionWarning')" type="warning" show-icon />
-      <p v-else-if="completed" class="object-operation__feedback" role="status">{{ t('operationEnded') }}</p>
-      <div v-if="result !== undefined" class="object-operation__result"><h4>{{ t('operationResult') }}</h4><ObjectMemberValue :value="result" :member="member" :object="object" default-expanded /></div>
+      <slot v-if="outcome" name="outcome" v-bind="{ completed, failed, failureKind, warning }" />
+      <template v-else-if="!slots.outcome">
+        <a-alert v-if="failed" :message="failureKind === 'rejected' ? t('deviceRejected') : failure || t('actionFailed')" type="error" show-icon />
+        <a-alert v-if="warning" :message="warningMessage || t('actionWarning')" type="warning" show-icon />
+        <p v-else-if="completed" class="object-operation__feedback" role="status">{{ t('operationEnded') }}</p>
+        <div v-if="result !== undefined" class="object-operation__result"><h4>{{ t('operationResult') }}</h4><ObjectMemberValue :value="result" :member="member" :object="object" default-expanded /></div>
+      </template>
     </div>
     <footer class="object-operation__actions">
-      <a-button type="text" :disabled="lockCloseWhileBusy && blocking" @click="emit('close')">{{ t('closeOperation') }}</a-button>
-      <a-button v-if="editableFields.length && (prepared && !busy || completed || result !== undefined || failed && resolvedInput)" type="text" :disabled="busy" @click="revise">{{ t('adjustParameters') }}</a-button>
-      <a-button v-if="!prepared" type="primary" :loading="busy" :disabled="disabled" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
-      <a-button v-else type="primary" :loading="busy" :disabled="disabled" @click="confirm">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>
+      <a-button type="text" :disabled="(lockCloseWhileBusy && blocking) || (!!slots.outcome && busy)" @click="emit('close')">{{ t('closeOperation') }}</a-button>
+      <template v-if="!outcome">
+        <a-button v-if="editableFields.length && (prepared && !busy || completed || result !== undefined || failed && resolvedInput)" type="text" :disabled="busy" @click="revise">{{ t('adjustParameters') }}</a-button>
+        <a-button v-if="!prepared" type="primary" :loading="busy" :disabled="disabled" @click="review">{{ t('reviewOperation', { name: member.name || member.ref.id }) }}</a-button>
+        <a-button v-else type="primary" :loading="busy" :disabled="disabled" @click="confirm">{{ t('confirmOperation', { name: member.name || member.ref.id }) }}</a-button>
+      </template>
     </footer>
   </section>
 </template>

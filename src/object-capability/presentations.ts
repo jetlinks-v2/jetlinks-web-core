@@ -33,6 +33,7 @@ export function objectPresentationRegistry(entries: ObjectPresentation[], busine
       values: objectValuePresentations(typeId, entries, businessTypeId),
       sections: objectSectionPresentations(typeId, entries, businessTypeId),
       links: objectLinkPresentations(typeId, entries, businessTypeId),
+      directorySearchById: owners.some(entry => entry.directorySearchById),
       directorySubtitle: unique(entry => entry.directorySubtitle ? [entry.directorySubtitle] : [], 'directorySubtitle'),
       directory: unique(entry => entry.directory ? [entry.directory] : [], 'directory'),
       detail: unique(entry => entry.detail ? [entry.detail] : [], 'detail'),

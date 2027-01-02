@@ -2,6 +2,7 @@ import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
 import type { Subscription } from 'rxjs'
 import type { DataCapabilityRuntime, PersistedOperationBinding, PreparedOperation, OperationEvent } from '../data-capability/types'
 import { isValueBinding } from '../data-capability/utils'
+import { objectAccessFailure, type ObjectAccessFailureKind } from './accessError'
 
 /** Provider freezes the target; editing again always requires fresh preparation. */
 export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBinding | undefined>>, runtime: () => DataCapabilityRuntime | undefined, onEvent?: (event: OperationEvent) => void) {
@@ -12,7 +13,15 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
   const warning = shallowRef(false), warningMessage = shallowRef('')
   let generation = 0, subscription: Subscription | undefined
   const message = (error: unknown) => error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message : ''
-  function clear() { prepared.value = undefined; resolvedInput.value = undefined; failed.value = false; failure.value = ''; result.value = undefined; completed.value = false; warning.value = false; warningMessage.value = '' }
+  const failureKind = shallowRef<ObjectAccessFailureKind>()
+  function fail(error?: unknown) {
+    failed.value = true
+    failure.value = message(error)
+    failureKind.value = objectAccessFailure(error).kind
+    prepared.value = undefined
+    busy.value = false
+  }
+  function clear() { prepared.value = undefined; resolvedInput.value = undefined; failed.value = false; failure.value = ''; failureKind.value = undefined; result.value = undefined; completed.value = false; warning.value = false; warningMessage.value = '' }
   function reset() {
     generation++; subscription?.unsubscribe(); subscription = undefined; clear(); impacts.value = []; busy.value = false
     input.value = Object.fromEntries(Object.entries(binding.value?.input || {}).flatMap(([key, value]) =>
@@ -24,7 +33,7 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
     clear()
     impacts.value = []
     const session = runtime()
-    if (!binding.value || !session) { failed.value = true; return }
+    if (!binding.value || !session) { fail(); return }
     const current = generation
     busy.value = true
     try {
@@ -32,7 +41,7 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
         isValueBinding(value) ? { kind: 'literal', value } : value]))
       const value = await session.prepareOperation({ ...binding.value, input: { ...binding.value.input, ...values } })
       if (current === generation) { prepared.value = value; resolvedInput.value = value.request.input; impacts.value = value.impacts || [] }
-    } catch (error) { if (current === generation) { failed.value = true; failure.value = message(error) } }
+    } catch (error) { if (current === generation) fail(error) }
     finally { if (current === generation) busy.value = false }
   }
   function execute() {
@@ -50,17 +59,17 @@ export function useObjectOperation(binding: Readonly<Ref<PersistedOperationBindi
           if (event.type === 'completed') completed.value = true
           onEvent?.(event)
         },
-        error(error) { if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined } },
+        error(error) { if (current === generation) fail(error) },
         complete() { if (current === generation) { busy.value = false; prepared.value = undefined } },
       })
       return true
     } catch (error) {
-      if (current === generation) { failed.value = true; failure.value = message(error); busy.value = false; prepared.value = undefined }
+      if (current === generation) fail(error)
       return false
     }
   }
   watch(() => JSON.stringify(binding.value), reset, { immediate: true })
   watch(input, () => { if (prepared.value && !busy.value) revise() }, { deep: true, flush: 'sync' })
   onBeforeUnmount(reset)
-  return { input, prepared, resolvedInput, impacts, busy, failed, failure, warning, warningMessage, result, completed, prepare, execute, revise, reset }
+  return { input, prepared, resolvedInput, impacts, busy, failed, failure, failureKind, warning, warningMessage, result, completed, prepare, execute, revise, reset }
 }

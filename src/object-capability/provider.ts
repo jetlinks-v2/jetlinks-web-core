@@ -1,11 +1,11 @@
-import { concatMap, defer } from 'rxjs'
+import { concat, concatMap, defer, of, throwError } from 'rxjs'
 import type { CapabilityContext, DataCapabilityProvider, DataSourceDefinition, DataSourceRequest, RuntimeContext, OperationDefinition, PreparedOperation } from '../data-capability/types'
 import type { VariableObjectSpec } from '../types/relation'
-import { getByPath } from '../data-capability/utils'
+import { createCapabilityError, getByPath } from '../data-capability/utils'
 import { objectCapabilitiesApi } from './api'
 import { objectDataAccess } from './dataAccess'
-import { objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
-import type { ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
+import { isDeviceFunctionReply, objectCapabilityId, objectFieldsSchema, objectMembers, parseObjectCapabilityId, sameObjectMember } from './metadata'
+import type { ObjectBindingCondition, ObjectCapabilityValue, ObjectFunctionMetadata, ObjectMember, ObjectReference } from './types'
 import type { AggregationQueryParam } from '../types/aggregation'
 import { createUuid } from '../utils/uuid'
 
@@ -14,7 +14,7 @@ const actionPolicy: OperationDefinition['policy'] = {
   risk: 'medium', confirmation: 'always', idempotency: 'none', cancellation: 'before-dispatch',
   retry: 'never', concurrency: 'drop-while-running',
 }
-interface ObjectBindingConfig { object?: VariableObjectSpec }
+interface ObjectBindingConfig { object?: VariableObjectSpec; expectedBinding?: ObjectBindingCondition }
 
 export async function resolveObjectTargets(config: unknown, context: CapabilityContext, signal?: AbortSignal) {
   const spec = (config as ObjectBindingConfig | undefined)?.object
@@ -89,7 +89,7 @@ function source(member: ObjectMember): DataSourceDefinition {
             } : { from: request.query?.from, to: request.query?.to, pageIndex: request.query?.pageIndex,
               pageSize: request.query?.pageSize, property: actual.ref.id }
             const value = mode
-              ? await api.command(object, actual.ref.providerId, command!, { query }, true, request.signal)
+              ? await api.command(object, actual.ref.providerId, command!, { query }, true, request.signal, { preservePrecision: mode === 'history' })
               : member.ref.kind === 'property'
               ? (await api.properties(object, member.ref.providerId, [member.ref.id], request.signal))[0]?.value
               : await api.command(object, member.ref.providerId, member.ref.id, request.query || {}, true, request.signal)
@@ -113,27 +113,49 @@ function source(member: ObjectMember): DataSourceDefinition {
 
 function operation(member: ObjectMember): OperationDefinition {
   const id = objectCapabilityId(member.ref)
+  const { inputs, output } = member.metadata as ObjectFunctionMetadata
   return {
     id, kind: 'operation', version: 1, name: member.name, description: member.description,
-    owner, action: 'invoke', inputSchema: objectFieldsSchema((member.metadata as ObjectFunctionMetadata).inputs, 'input'),
+    owner, action: 'invoke', inputSchema: objectFieldsSchema(inputs, 'input'),
     outputSchema: { type: 'array', items: member.schema }, policy: actionPolicy,
     facets: { objectMember: member.ref },
     create: config => ({
       async prepare(request, context): Promise<PreparedOperation> {
+        const spec = config as ObjectBindingConfig | undefined
+        const guarded = spec && Object.hasOwn(spec, 'expectedBinding')
+        const expectedBinding = spec?.expectedBinding && { ...spec.expectedBinding }
         const result = await resolveObjectTargets(config, context, request.signal)
         if (result.limited || result.objects.length !== 1) throw new Error('请选择一个对象后执行')
         const object = result.objects[0]
         if (object.type !== member.ref.type) throw new Error('所选操作不适用于当前对象')
-        return { id: createUuid(), capabilityId: id, request: { ...request, config: { target: object } },
+        if (guarded && (!expectedBinding ||
+          expectedBinding.objectType !== object.type || expectedBinding.objectId !== object.id ||
+          typeof expectedBinding.bindingId !== 'string' || !expectedBinding.bindingId.trim() ||
+          !Number.isSafeInteger(expectedBinding.bindingRevision) || expectedBinding.bindingRevision <= 0)) {
+          throw Object.assign(new Error('映射已变更，请刷新后重新确认'), { code: 'error.ontology.binding_conflict' })
+        }
+        return { id: createUuid(), capabilityId: id, request: { ...request, config: { target: object, ...(expectedBinding && { expectedBinding }) } },
           policy: actionPolicy, summary: member.name, impacts: [object] }
       },
       execute(prepared, context) {
-        const object = (prepared.request.config as { target: ObjectReference }).target
-        return defer(() => objectCapabilitiesApi(context).command(object, member.ref.providerId, member.ref.id,
-          prepared.request.input || {}, false, context.signal)).pipe(
-            // 单次命令以成功响应为完成依据。异常和取消不会产生完成事件。
-            concatMap(result => [{ type: 'result' as const, result }, { type: 'completed' as const }])
-          )
+        const { target, expectedBinding } = prepared.request.config as { target: ObjectReference; expectedBinding?: ObjectBindingCondition }
+        return defer(() => {
+          const api = objectCapabilitiesApi(context)
+          const { providerId, id } = member.ref
+          const input = prepared.request.input || {}
+          return expectedBinding ? api.commandIfCurrent(target, providerId, id, input, expectedBinding, context.signal)
+            : api.command(target, providerId, id, input, false, context.signal)
+        }).pipe(
+          concatMap(result => {
+            const receipt = { type: 'result' as const, result }
+            // 先保留原始回执。明确失败时终止操作，业务输出 false 仍是正常结果。
+            if (isDeviceFunctionReply(output) && Array.isArray(result) && result.some(reply => getByPath(reply, ['success']) === false)) {
+              return concat(of(receipt), throwError(() =>
+                createCapabilityError('operation.device_rejected', 'Device reported failure', { capabilityId: id, retryable: false })))
+            }
+            return [receipt, { type: 'completed' as const }]
+          })
+        )
       },
     }),
   }

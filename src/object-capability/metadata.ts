@@ -1,5 +1,11 @@
 import type { CapabilitySchema } from '../data-capability/types'
-import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectPropertyMetadata, ObjectProviderModel, ObjectValueType } from './types'
+import type { ObjectActionReference, ObjectFunctionMetadata, ObjectMember, ObjectMemberRef, ObjectModel, ObjectPropertyMetadata, ObjectProviderModel, ObjectValueType } from './types'
+
+// 对应 ObjectTypeBinding.businessTypeKey，模型编辑和读数定位共用同一来源标识。
+export const businessTypePrefix = 'business-type:'
+export function businessTypeProvider(businessTypeId: string, metadata: ObjectModel): ObjectProviderModel {
+  return { providerId: businessTypePrefix + businessTypeId, name: businessTypeId, metadata, identity: false }
+}
 
 /** 原始物模型可来自 JSON 或已解析的对象。保留成员扩展和声明顺序。 */
 export function normalizeThingModelMetadata(value: unknown) {
@@ -31,6 +37,17 @@ export function mappingMemberKind(kind: string) {
     case 'event': case 'deviceEvent': return 'event'
     case 'action': case 'deviceFunction': return 'action'
   }
+}
+
+// 对齐 DeviceFunctionMetadata.isReply，业务 output 可选，普通对象中的 success 没有回执语义。
+const deviceReplyFields = {
+  messageId: 'string', deviceId: 'string', functionId: 'string', timestamp: 'long',
+  success: 'boolean', code: 'string', message: 'string',
+}
+
+export function isDeviceFunctionReply(output?: ObjectValueType) {
+  return output?.type === 'object' && Object.entries(deviceReplyFields).every(([id, type]) =>
+    output.properties?.some(field => field.id === id && field.valueType.type === type))
 }
 
 export function fieldRequirement(field: ObjectPropertyMetadata) {
@@ -95,6 +112,7 @@ export function objectMembers(type: string, providers: ObjectProviderModel[]): O
       metadata, sourceSemanticTypes: provider.metadata.expands?.semanticTypes, schema: objectValueSchema(metadata.valueType),
     })),
     ...(provider.metadata.functions || []).flatMap(metadata => {
+      if (String(metadata.expands?.batchOnly).toLowerCase() === 'true') return []
       const kind = instanceFunctionKind(metadata)
       return !kind ? [] : [{
         ref: { type, providerId: provider.providerId, kind, id: metadata.id },

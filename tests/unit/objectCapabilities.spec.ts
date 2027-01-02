@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { lastValueFrom, toArray } from 'rxjs'
+import { lastValueFrom, tap, toArray } from 'rxjs'
 import { DefaultDataCapabilityRegistry } from '../../src/data-capability/internal/provider-registry'
 import { CapabilitySchemaValidator } from '../../src/data-capability/validation'
 import { createObjectCapabilityProvider } from '../../src/object-capability/provider'
+import { objectAccessFailure } from '../../src/object-capability/accessError'
 import { objectMembers, objectCapabilityId, objectValueSchema } from '../../src/object-capability/metadata'
 import { currentObjectSelection, objectDashboardHeight, objectDefaultDashboard } from '../../src/object-capability/dashboard'
 import type { DataCapabilityRequest, PersistedDataBinding, PersistedOperationBinding } from '../../src/data-capability/types'
@@ -28,6 +29,8 @@ assert.equal(objectDashboardHeight({ canvas: { gridLayout: { rowHeight: 20, marg
 
 const reads: Array<{ caller: string; url: string; data?: unknown; config?: any }> = []
 let writes = 0, target = 'A', multiple = false
+let commandResult: unknown[] = [true]
+let current = { bindingId: 'first', bindingRevision: 4 }
 function request(caller: string, result = models): DataCapabilityRequest {
   return {
     async get(url: string) { reads.push({ caller, url }); return { status: 200, result } },
@@ -35,7 +38,13 @@ function request(caller: string, result = models): DataCapabilityRequest {
       reads.push({ caller, url, data, config })
       if (url.endsWith('_resolve')) return { status: 200, result: { objects: multiple ? [{ type: 'sample', id: 'A' }, { type: 'sample', id: 'B' }] : [{ type: 'sample', id: target }], limited: false } }
       if (url.endsWith('properties/_query')) return { status: 200, result: [{ property: 'state', value: caller, providerId: 'monitor' }] }
-      writes++; return { status: 200, result: [true] }
+      if (url.endsWith('/_if-current')) {
+        const { bindingId, bindingRevision } = (config as { params: typeof current }).params
+        if (bindingId !== current.bindingId || bindingRevision !== current.bindingRevision) {
+          return { status: 409, code: 'error.ontology.binding_conflict' }
+        }
+      }
+      writes++; return { status: 200, result: commandResult }
     },
   } as DataCapabilityRequest
 }
@@ -91,5 +100,78 @@ assert.ok(events.some(event => event.type === 'result'))
 multiple = true
 await assert.rejects(first.prepareOperation({ ...action, input: {} }), error => /请选择一个对象/.test((error as Error).message))
 assert.equal(writes, 1, 'multi-target actions are never dispatched implicitly')
+multiple = false
+target = 'A'
+const providerId = 'business-type:actuator'
+const fields = Object.entries({
+  success: 'boolean', code: 'string', message: 'string', functionId: 'string',
+  deviceId: 'string', messageId: 'string', timestamp: 'long',
+}).map(([id, type]) => ({ id, valueType: { type } }))
+models.push({ providerId, name: 'Actuator', identity: false, metadata: {
+  functions: [models[0].metadata.functions![0], { id: 'reset', name: 'Reset', expands: { functionKind: 'action' } },
+    { id: 'run', expands: { functionKind: 'action' }, output: { type: 'object', properties: fields } },
+    { id: 'ordinary', expands: { functionKind: 'action' }, output: { type: 'object', properties: fields.slice(0, 3) } }],
+} })
+const mapped = (expectedBinding: unknown, command = 'reset') => {
+  const member = objectMembers('sample', models).find(item => item.ref.providerId === providerId && item.ref.id === command)!
+  const { object, binding } = currentObjectSelection(member)
+  const { operation } = binding as PersistedOperationBinding
+  return { version: 1 as const, input: {}, operation: { ...operation, config: { object, expectedBinding } } }
+}
+const subject = { objectType: 'sample', objectId: 'A' }
+const commands = () => reads.filter(read => read.url.includes('/commands/'))
+for (const input of [{ value: 0 }, {}]) {
+  const expected = { ...subject, ...current }
+  const old = { ...current }
+  const command = 'value' in input ? 'apply' : 'reset'
+  const request = await first.prepareOperation({ ...mapped(expected, command), input })
+  const confirmed = first.confirmOperation(request.id, { method: 'ui' })
+  const before = commands().length
+  // Simulate replacement after confirmation, including delete and recreate at the same revision.
+  current = 'value' in input ? { ...current, bindingRevision: 5 } : { ...current, bindingId: 'second' }
+  Object.assign(expected, current)
+  await assert.rejects(lastValueFrom(first.executeOperation(confirmed).events$.pipe(toArray())),
+    error => objectAccessFailure(error).kind === 'conflict')
+  const sent = commands().slice(before)
+  assert.equal(sent.length, 1, 'never retry or fall back to an unguarded command')
+  assert.equal(sent[0].url, `/relation/objects/sample/A/commands/${command}/_if-current`)
+  assert.deepEqual(sent[0].config.params, { providerId, ...old })
+  assert.deepEqual(sent[0].data, input, 'guard is not an input parameter')
+  assert.equal(writes, 1, 'neither old nor new source was invoked')
+}
+for (const invalid of [{ objectId: 'B' }, { objectType: 'alternative' }, { bindingId: '' }, { bindingRevision: 0 },
+  { bindingRevision: undefined }, { bindingRevision: 1.2 }]) {
+  await assert.rejects(first.prepareOperation(mapped({ ...subject, ...current, ...invalid })),
+    error => objectAccessFailure(error).kind === 'conflict')
+}
+await assert.rejects(first.prepareOperation(mapped(undefined)), error => objectAccessFailure(error).kind === 'conflict')
+assert.equal(commands().length, 3)
+const refreshed = await first.prepareOperation(mapped({ ...subject, ...current }))
+const accepted = first.confirmOperation(refreshed.id, { method: 'ui' })
+const completed = await lastValueFrom(first.executeOperation(accepted).events$.pipe(toArray()))
+assert.deepEqual(completed.find(event => event.type === 'result')?.result, [true])
+assert.equal(writes, 2, 'a fresh confirmation for the new binding executes exactly once')
+assert.equal(commands().length, 4)
+const rejected = { deviceId: 'D1', functionId: 'run', success: false, code: 'busy' }
+const returned = { deviceId: 'D1', functionId: 'run', success: true, output: false }
+for (const [command, replies, fail] of [
+  ['run', [rejected], true], ['run', [returned, rejected], true],
+  ['run', [returned], false], ['ordinary', [rejected], false],
+] as const) {
+  commandResult = [...replies]
+  const before: number = writes
+  const request = await first.prepareOperation(mapped({ ...subject, ...current }, command))
+  const execution = first.executeOperation(first.confirmOperation(request.id, { method: 'ui' }))
+  const received: unknown[] = []
+  const done = lastValueFrom(execution.events$.pipe(tap(event => received.push(event))))
+  if (fail) {
+    await assert.rejects(done, error => {
+      assert.deepEqual(objectAccessFailure(error), { kind: 'rejected', retryable: false })
+      return true
+    })
+  } else await done
+  assert.deepEqual(received, [{ type: 'result', result: replies }, ...(fail ? [] : [{ type: 'completed' }])])
+  assert.equal(writes, before + 1)
+}
 await first.dispose(); await second.dispose()
 console.log('objectCapabilities: source identity, original value types, caller isolation, saved bindings and confirmed target snapshots passed')

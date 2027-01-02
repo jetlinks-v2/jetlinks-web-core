@@ -65,10 +65,15 @@ export function fieldRole(metadata?: ObjectPropertyMetadata | ObjectFunctionMeta
   const role = metadata?.expands?.semanticRole
   return role === 'value' ? 'result' : typeof role === 'string' ? role : undefined
 }
+/** Only for plotting and comparison. Keep the original reading for display. */
+export function numericReading(value: unknown): number | undefined {
+  const number = typeof value === 'string' && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value) ? Number(value) : value
+  return typeof number === 'number' && Number.isFinite(number) ? number : undefined
+}
 export function presentationAttention(value: unknown, metadata?: ObjectPropertyMetadata | ObjectFunctionMetadata) {
   const level = fieldPresentation(metadata).attention
   if (level !== 'info' && level !== 'warning' && level !== 'error') return
-  const number = typeof value === 'number' ? value : typeof value === 'string' && numericValueTypes.includes(memberValueType(metadata)?.type || '') && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value) ? Number(value) : undefined
+  const number = typeof value === 'number' || numericValueTypes.includes(memberValueType(metadata)?.type || '') ? numericReading(value) : undefined
   return value === true || (number !== undefined && number > 0) ? level : undefined
 }
 export interface ObjectValueField { id: string; metadata?: ObjectPropertyMetadata; value: unknown }
