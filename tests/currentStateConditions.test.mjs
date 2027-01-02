@@ -168,6 +168,23 @@ test('QuerySpec remaps only a unique equivalent field supporting the existing co
   assert.deepEqual(rebindQueryTerms(input, fields(field('all'), field('other')), after), input)
 })
 
+test('QuerySpec alignment and rebind compare the declared value domain, not translated labels', () => {
+  const { rebindQueryTerms, querySpecFields } = load(resolve(root, 'querySpec.ts'))
+  const spec = (id, valueType) => ({ operands: { eq: 'single' }, properties: [
+    { id, expands: { querySemanticKey: 'declared' }, valueType, operators: ['eq'] }
+  ] })
+  const values = (...codes) => ({ type: 'enum', elements: codes.map(value => ({ value, text: String(value) })) })
+  const current = spec('A', values(0, 1))
+  const terms = [{ column: 'A', termType: 'eq', value: 0 }]
+  for (const [domain, compatible] of [[values('1', '0'), true], [values(0, 2), false], [{ type: 'boolean' }, false]]) {
+    assert.equal(querySpecFields([current, spec('A', domain)]).length, compatible ? 1 : 0)
+    const next = rebindQueryTerms(terms, querySpecFields(current), querySpecFields(spec('B', domain)))
+    assert.equal(next[0].column, compatible ? 'B' : 'A')
+  }
+  assert.equal(querySpecFields([spec('A', { type: 'boolean', trueValue: 'Y' }), spec('A', { type: 'boolean', trueValue: 'N' })]).length, 0)
+  assert.equal(querySpecFields([spec('A', { type: 'float' }), spec('A', { type: 'double' })]).length, 1)
+})
+
 test('QuerySpec latest requires a declared nested value input on all sources', () => {
   const { querySpecFields } = load(resolve(root, 'querySpec.ts'))
   const inner = { properties: [
