@@ -114,13 +114,15 @@ const onInputChange = (e) => {
   myValue.value = e.target.value
 }
 
-const onNumberChange = (e) => {
-  myValue.value = e
+const numberValue = (value) => typeof value === 'string' ? columnItem.value?.search?.parseNumber?.(value) ?? value : value
+
+const onNumberChange = (value) => {
+  myValue.value = numberValue(value)
 }
 
 const onRangeNumberChange = (value, index) => {
   const values = Array.isArray(myValue.value) ? [...myValue.value] : [undefined, undefined]
-  values[index] = value
+  values[index] = numberValue(value)
   myValue.value = values
 }
 
@@ -193,7 +195,7 @@ watch(myValue, (val) => {
     </div>
     <a-input-number
       v-else-if="type === 'number'"
-      v-model:value="myValue"
+      :value="myValue"
       style="width:100%"
       v-bind="columnItem.search.componentProps"
       @change="onNumberChange"

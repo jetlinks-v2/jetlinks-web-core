@@ -10,12 +10,16 @@ import type {
 } from '../../src/data-capability'
 import type { ObjectQuerySource, ObjectQueryTarget } from '../../src/object-capability/types'
 import { objectCapabilitiesApi } from '../../src/object-capability/api'
-import { loadObjectQueryFields } from '../../src/components/ConditionFilter/querySpec'
+import { conditionValueSearch, loadObjectQueryFields, querySpecFields, rebindQueryTerms, type QuerySpec } from '../../src/components/ConditionFilter/querySpec'
 
 function queryTargets(source: ObjectQuerySource) {
   const api = objectCapabilitiesApi()
   const target: ObjectQueryTarget = { source, input: 'criteria' }
   void loadObjectQueryFields(api, target)
+  const spec: QuerySpec = { properties: [], fieldSources: [] }
+  const fields = querySpecFields([spec, spec], 'union')
+  rebindQueryTerms([], fields, querySpecFields(spec))
+  conditionValueSearch({ type: 'double' }, 'zh', { trueText: '是', falseText: '否' })
   void loadObjectQueryFields(api, { objectType: 'example' })
   // @ts-expect-error 身份查询和成员查询不能混用
   void api.queryFields({ objectType: 'example', source }, {})

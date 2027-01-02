@@ -41,7 +41,7 @@ export const getNestedConditionFields = (search: ConditionFieldSchema['search'],
   termOption(search, termType)?.nestedFields ?? (termType && termType === search?.nestedTermType ? search.nestedFields : undefined)
 
 /** 优先使用字段声明。旧 Search 仍可通过 isBtw 扩展数组值操作符。 */
-const conditionOperand = (search: ConditionFieldSchema['search'], termType?: string) => {
+export const conditionOperand = (search: ConditionFieldSchema['search'], termType?: string) => {
   const declared = termType && search?.operands?.[termType]
   if (declared) return declared
   if (isNullaryTermType(termType)) return 'none'

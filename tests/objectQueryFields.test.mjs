@@ -7,7 +7,7 @@ const load = createDashboardLoader({
   '@jetlinks-web/utils': { randomString: () => 'uid' }
 })
 const { objectCapabilitiesApi } = load('object-capability/api.ts')
-const { querySpecFields, loadObjectQueryFields } = load('components/ConditionFilter/querySpec.ts')
+const { querySpecFields, loadObjectQueryFields, rebindQueryTerms } = load('components/ConditionFilter/querySpec.ts')
 const { getNestedConditionFields } = load('components/ConditionFilter/schema.ts')
 const { buildQueryFilter, encodeConditionFilterQuery, decodeConditionFilterQuery, buildWhereExpression, parseWhereExpression } =
   load('components/ConditionFilter/utils.ts')
@@ -19,6 +19,86 @@ const dynamic = { properties: [], fieldSources: [{ commandId: 'privateToServer' 
 const member = { kind: 'query', objectType: 'group', providerId: 'source', memberId: 'read' }
 const target = { source: { member, arguments: { scope: 0 } }, input: 'criteria' }
 const signal = new AbortController().signal
+
+test('multiple sources share one set of usable operations and compatible input declarations', () => {
+  const source = { properties: [{
+    ...property('reading', 'double', ['gt', 'anyOf', 'present', 'match', 'within']),
+    expands: { querySemanticKey: 'site.reading' },
+    operatorMetadata: [
+      { id: 'present', inputs: [] },
+      { id: 'match', inputs: [{ id: 'limit', valueType: { type: 'int', unit: 'm' } }] },
+      { id: 'within', inputs: [{ id: 'value', valueType: { type: 'array' }, expands: { querySpec: range } }] },
+    ],
+  }], operands: { anyOf: 'list' } }
+  const other = structuredClone(source)
+  const metadata = other.properties[0].operatorMetadata
+  metadata[1].inputs[0].name = 'Translated'
+  const [field] = querySpecFields([source, other])
+  const { search } = field
+  assert.deepEqual(search.termTypeOptions, source.properties[0].operators)
+  assert.deepEqual(search.termOptions.map(option => option.value ?? option), search.termTypeOptions)
+  assert.deepEqual(search.operands, { gt: 'single', anyOf: 'list', present: 'none', match: 'single', within: 'single' })
+  assert.equal(search.termOptions[3].valueField.valueType.properties[0].id, 'limit')
+  assert.equal(getNestedConditionFields(search, 'within')[0].dataIndex, 'time')
+  const { convertValue } = load('components/ConditionFilter/termEditing.ts')
+  assert.equal(convertValue(field, 'gt', 'within', 32), undefined)
+  const terms = [{ column: 'reading', termType: 'anyOf', value: [0, '9007199254740993'] },
+    { column: 'reading', termType: 'present', type: 'or' }]
+  const restored = decodeConditionFilterQuery(encodeConditionFilterQuery(terms, [field]), [field])
+  assert.deepEqual(buildQueryFilter(restored, [field]).terms, terms)
+
+  other.operands.anyOf = 'range'
+  metadata[0].inputs = [{ id: 'value', valueType: { type: 'string' } }]
+  metadata[1].inputs[0].expands = { required: true }
+  metadata[2].inputs[0].expands.querySpec.properties[0].operators = ['eq']
+  for (const mode of ['intersection', 'union']) {
+    const [common] = querySpecFields([source, other], mode)
+    assert.deepEqual(common.search.termTypeOptions, ['gt'])
+    assert.deepEqual(common.search.termOptions, ['gt'])
+    assert.deepEqual(common.search.operands, { gt: 'single' })
+  }
+  metadata[1].inputs[0].expands = {}
+  metadata[1].inputs[0].valueType.unit = 's'
+  assert.deepEqual(querySpecFields([source, other])[0].search.termTypeOptions, ['gt'])
+  other.properties[0].id = 'scoped'
+  const nested = { column: 'reading', termType: 'within', value: [{ column: 'time', termType: 'btw', value: [1, 2] }] }
+  const [unchanged, subquery, rebound] = rebindQueryTerms([terms[0], nested,
+    { column: 'reading', termType: 'gt', value: 32 }], [field], querySpecFields(other))
+  assert.deepEqual(unchanged, terms[0])
+  assert.deepEqual(subquery, nested)
+  assert.equal(rebound.column, 'scoped')
+})
+
+test('a declared legacy nested operator needs matching subqueries and coexists with other nested inputs', () => {
+  const nested = { id: 'value', valueType: { type: 'array' }, expands: { querySpec: range } }
+  const spec = { properties: [{ ...property('x', 'double', ['latest', 'within']),
+    operatorMetadata: [{ id: 'latest', inputs: [nested] }, { id: 'within', inputs: [nested] }] }] }
+  const [field] = querySpecFields(spec)
+  assert.equal(field.search.nestedTermType, 'latest')
+  assert.equal(field.search.nestedFields, getNestedConditionFields(field.search, 'latest'))
+  assert.equal(getNestedConditionFields(field.search, 'within')[0].dataIndex, 'time')
+  const { convertValue } = load('components/ConditionFilter/termEditing.ts')
+  assert.equal(convertValue(field, 'gt', 'within', 32), undefined)
+  for (const inputs of [[], [{ id: 'value', valueType: { type: 'string' } }]]) {
+    const other = structuredClone(spec)
+    other.properties[0].operatorMetadata[0].inputs = inputs
+    for (const input of [other, [other, structuredClone(other)], [spec, other]]) {
+      assert.deepEqual(querySpecFields(input)[0].search.termTypeOptions, ['within'])
+    }
+  }
+})
+
+test('explicit route aliases and column names take precedence over historical short aliases', () => {
+  const generated = querySpecFields({ properties: [property('reading', 'double', ['in'])] })
+  for (const id of ['vkP9', 'explicit']) {
+    const manual = { dataIndex: id, search: { type: 'number', routeAlias: 'vkP9' } }
+    for (const fields of [[...generated, manual], [manual, ...generated]]) {
+      assert.equal(decodeConditionFilterQuery('v3.W1sidmtQOSIsOCxbMzJdXV0', fields)[0].column, id)
+      const q = encodeConditionFilterQuery([{ column: 'reading', termType: 'in', value: [32] }], fields)
+      assert.equal(decodeConditionFilterQuery(q)[0].column, 'reading')
+    }
+  }
+})
 
 test('QuerySpec limits operators, preserves identifiers, translated choices, units and false values', () => {
   const fields = querySpecFields({

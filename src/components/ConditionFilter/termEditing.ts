@@ -82,7 +82,7 @@ export const convertValue = (
 ) => {
   // 操作符独立声明的输入不能沿用其他操作符的值。旧字段级嵌套配置保留下方的标量转换。
   const independentInput = (type?: string) => getConditionValueField(column?.search, type) ||
-    (!column?.search?.nestedFields && isNestedConditionTerm(column?.search, type))
+    (column?.search?.nestedTermType !== type && isNestedConditionTerm(column?.search, type))
   if (oldTermType !== newTermType && (independentInput(oldTermType) || independentInput(newTermType))) {
     return buildInitialValue(newTermType, undefined, column)
   }

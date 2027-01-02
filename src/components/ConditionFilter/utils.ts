@@ -417,7 +417,7 @@ const parseScalarValue = (token: Token | undefined, column: ConditionFieldSchema
 
   if (['number', 'duration', 'date', 'time', 'timeRange', 'rangePicker'].includes(search?.type || '')
     && numberLiteral.test(rawValue)) {
-    return Number(rawValue)
+    return search?.parseNumber?.(rawValue) ?? Number(rawValue)
   }
 
   return rawValue
@@ -766,7 +766,13 @@ const decodeRouteTerms = (value: unknown, columns: ConditionFieldSchema[]) => {
     const terms = Array.isArray(payload?.t) ? payload.t : Array.isArray(payload) ? payload : []
 
     if (version === 'v3') {
-      const { aliasToColumn } = getRouteFieldAliasMeta(columns)
+      const { aliasToColumn, columnToAlias } = getRouteFieldAliasMeta(columns)
+      // 原列名及显式别名优先。改用原列名保存的字段仍可读取旧版短别名。
+      for (const [column, alias] of columnToAlias) {
+        if (alias !== column) continue
+        const previous = createRouteFieldAlias(column)
+        if (!aliasToColumn.has(previous)) aliasToColumn.set(previous, column)
+      }
 
       const decodeNodes = (items: any[] = []): ConditionTerm[] => {
         return items
@@ -868,14 +874,7 @@ const parseLegacyScalarValue = (column: string | undefined, value: string | unde
     return value
   }
 
-  const searchType = column ? columnsMap[column]?.search?.type : undefined
-  if (!/^-?\d+(\.\d+)?$/.test(value)) {
-    return value
-  }
-
-  return ['number', 'date', 'time', 'timeRange', 'rangePicker'].includes(searchType || '')
-    ? Number(value)
-    : value
+  return parseScalarValue({ value }, column ? columnsMap[column] : undefined)
 }
 
 const parseLegacyArrayValue = (

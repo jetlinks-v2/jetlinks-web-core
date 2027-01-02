@@ -268,7 +268,7 @@ export function useQuickSuggestion({
       return {
         score: 600,
         termType,
-        value: convertValue(column, undefined, termType, Number(keyword)),
+        value: convertValue(column, undefined, termType, search.parseNumber?.(keyword) ?? Number(keyword)),
         description: buildQuickSuggestionDescription(column, termType, keyword)
       }
     }
