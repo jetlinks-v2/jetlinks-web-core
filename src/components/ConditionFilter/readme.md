@@ -324,6 +324,8 @@ const fields = [
 
 范围要求两个完整端点，集合要求非空且每一项都有有效值。范围切换到集合时只保留已填写的端点，未完成的条件不进入查询或路由。
 
+恢复旧路由时，集合中的 `null` 占位会被移除，例如 `[32, null]` 恢复为 `[32]`。动态字段的子条件在声明就绪后按同一规则处理。保留 `0`、`false` 和文本集合中的显式空字符串，空字符串显示为 `""`。再次保存沿用原有路由格式。若移除占位后没有有效成员，恢复会抛出 `TypeError`，调用方应停止该次查询，避免扩大筛选范围。
+
 内部 `ConditionFilterSubmitOptions.source` 区分 `input` / `commit`，不进入查询参数；公共 `change/search` 参数保持原结构。行内文本在 Enter/失焦时确认，中文输入法 Enter 不提交中间草稿；数值面板连续修改防抖，Enter/关闭面板立即确认。远程选项关键词保持独立防抖。实现入口为 `ConditionFilter.vue` 和 `ConditionEditorPanel.vue`，回归入口为 `tests/conditionFilterScheduling.test.mjs`。
 
 ### 字段切换的选项值

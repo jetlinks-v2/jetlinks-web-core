@@ -211,6 +211,105 @@ test('duration unit changes keep input amounts and update query milliseconds for
   await vue.nextTick()
 })
 
+test('an old range-to-list link keeps both filters through restore, submit and re-save', async () => {
+  // 2.21 (77ce01fb) mounted with state=online, metric>32, then switched to btw and in without an upper bound.
+  const old = 'v3.W1sic3RhdGUiLDAsIm9ubGluZSJdLFsibWV0cmljIiw4LFszMixudWxsXV1d'
+  const fields = [
+    { dataIndex: 'state', title: 'State', search: { type: 'string', routeAlias: 'state' } },
+    { dataIndex: 'metric', title: 'Metric', search: { type: 'number', routeAlias: 'metric' } },
+  ]
+  const expected = [{ column: 'state', termType: 'eq', value: 'online' },
+    { column: 'metric', termType: 'in', value: [32], type: 'and' }]
+  const restored = query.decodeConditionFilterQuery(old, fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  const changes = []
+  const h = mount('ConditionFilter.vue', { fields, modelValue: restored, onChange: change => changes.push(change.filter.terms) })
+  try {
+    await vue.nextTick()
+    assert.equal(changes.length, 0)
+    h.state.triggerSearch()
+    assert.deepEqual(changes, [expected])
+    const saved = h.api.getRouteQuery()
+    assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+  } finally { h.stop() }
+})
+
+test('old nested route recovery waits for the actual field declaration before handling child lists', async () => {
+  // 77ce01fb confirmed the same incomplete range in a child editor and saved the outer filter.
+  const old = 'v3.W1sic2VtYW50aWMuYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImxhdGVzdCIsW3siY29sdW1uIjoidmFsdWUiLCJ0ZXJtVHlwZSI6ImluIiwidmFsdWUiOlszMixudWxsXX1dXV0'
+  const column = 'semantic.' + 'a'.repeat(64)
+  const fields = [{ ...field, dataIndex: column, search: { ...field.search, routeAlias: column,
+    nestedFields: [{ dataIndex: 'value', title: 'Value', search: { type: 'number' } }] } }]
+  const expected = [{ column, termType: 'latest', value: [{ column: 'value', termType: 'in', value: [32] }] }]
+  const restored = query.decodeConditionFilterQuery(old)
+  const before = structuredClone(restored)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  assert.deepEqual(restored, before)
+  const h = mount('ConditionFilter.vue', { fields: [], modelValue: restored, resolveFields: async () => fields })
+  try {
+    await vue.nextTick()
+    await vue.nextTick()
+    assert.deepEqual(h.api.getFilter().terms, expected)
+    const saved = h.api.getRouteQuery()
+    assert.equal(saved, query.encodeConditionFilterQuery(expected, fields))
+    assert.deepEqual(query.buildQueryFilter(query.decodeConditionFilterQuery(saved, fields), fields).terms, expected)
+  } finally { h.stop() }
+})
+
+test('v1, grouped v2 and v3 text lists preserve an explicit empty string, even before discovery', () => {
+  // Encoded by bf264a49 (v1/v2) and 77ce01fb (v3) from x in ("ON", "").
+  const fields = [{ dataIndex: 'x', title: 'State', search: { type: 'string', routeAlias: 'x' } }]
+  const leaf = { column: 'x', termType: 'in', value: ['ON', ''] }
+  for (const [old, expected] of [
+    ['v1.eyJ0IjpbWyJ4IiwiaW4iLFsiT04iLCIiXV1dfQ', [leaf]],
+    ['v2.eyJ0IjpbeyJnIjpbWyJ4IiwiaW4iLFsiT04iLCIiXV1dfV19', [{ terms: [leaf] }]],
+    ['v3.W1sieCIsOCxbIk9OIiwiIl1dXQ', [leaf]],
+  ]) {
+    const restored = query.decodeConditionFilterQuery(old)
+    assert.deepEqual(query.buildQueryFilter(restored).terms, expected)
+    const saved = query.encodeConditionFilterQuery(restored, fields)
+    const again = query.decodeConditionFilterQuery(saved, fields)
+    assert.deepEqual(query.buildQueryFilter(again, fields).terms, expected)
+    assert.equal(query.encodeConditionFilterQuery(again, fields), saved)
+  }
+  const h = mount('ConditionFilter.vue', { fields, modelValue: query.decodeConditionFilterQuery('v3.W1sieCIsOCxbIk9OIiwiIl1dXQ') })
+  try {
+    assert.equal(h.state.getValueLabel(h.state.termsModel[0]), 'ON、""')
+    assert.equal(h.api.getWhere(), 'x in (ON, "")')
+  } finally { h.stop() }
+})
+
+test('route recovery respects declared list shapes, aliases, groups and unrelated values', () => {
+  const fields = [{ dataIndex: 'reading', search: { type: 'number', routeAlias: 'm', operands: { anyOf: 'list' } } }]
+  const old = 'v3.[["x",0,"A"],{"t":1,"g":[["m","anyOf",[0,null,2]],["flag",9,[null,false],1]]},["obj","custom",[0,null]]]'
+  const expected = [
+    { column: 'x', termType: 'eq', value: 'A' },
+    { type: 'or', terms: [
+      { column: 'reading', termType: 'anyOf', value: [0, 2] },
+      { column: 'flag', termType: 'nin', value: [false], type: 'or' },
+    ] },
+    { column: 'obj', termType: 'custom', value: [0, null], type: 'and' },
+  ]
+  const restored = query.decodeConditionFilterQuery(old, fields)
+  assert.deepEqual(query.buildQueryFilter(restored, fields).terms, expected)
+  assert.equal(query.encodeConditionFilterQuery(restored, fields), query.encodeConditionFilterQuery(expected, fields))
+  assert.deepEqual(query.decodeConditionFilterQuery('v3.[["m","btw",[0,null]]]', fields)[0].value, [0, null])
+  assert.throws(() => query.decodeConditionFilterQuery('v3.[["x",0,"A"],["m","anyOf",[null]]]', fields), TypeError)
+  const legacy = query.decodeLegacySearchQuery('reading:in:0|', fields)
+  assert.deepEqual(query.buildQueryFilter(legacy, fields).terms, [{ column: 'reading', termType: 'in', value: [0] }])
+})
+
+test('unfilled nested drafts are not restored as historical lists', () => {
+  const completed = { column: 'duration', termType: 'gte', value: 30 }
+  for (const value of [[], [32, undefined]]) {
+    const draft = { column: 'value', termType: 'in', value }
+    const input = [{ column: field.dataIndex, termType: 'latest', value: [completed, draft] }]
+    assert.deepEqual(query.buildQueryFilter(input, [field]).terms, [{ ...input[0], value: [completed] }])
+    assert.deepEqual(query.buildQueryFilter([{ ...input[0], value: [draft] }], [field]).terms, [])
+  }
+})
+
 test('range placeholders stay out of collections and incomplete operands never reach the route or query', () => {
   const { convertValue } = load(resolve(root, 'termEditing.ts'))
   const [field] = load(resolve(root, 'querySpec.ts')).querySpecFields({

@@ -98,6 +98,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
   }
 
   const formatScalarValue = (column: ConditionFilterField | undefined, value: any, term?: ConditionFilterTerm) => {
+    if (value === '' && Array.isArray(term?.value)) return '""'
     if (isNilValue(value)) {
       return ''
     }
@@ -164,7 +165,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
         }
       }
 
-      const values = term.value.filter((item) => !isNilValue(item)).map((item) => formatScalarValue(column, item, term))
+      const values = term.value.filter((item) => item != null).map((item) => formatScalarValue(column, item, term))
       return isConditionFieldRangeTermType(column?.search, term.termType) ? values.join(' ~ ') : values.join('、')
     }
 
@@ -189,7 +190,7 @@ export function useConditionLabels({ columnsMap, getOptionLabel, termsModel, val
 
     if (Array.isArray(displayTerm.value)) {
       const values = displayTerm.value
-        .filter((item) => !isNilValue(item))
+        .filter((item) => item != null)
         .map((item) =>
           ['date', 'time', 'timeRange', 'rangePicker'].includes(column?.search?.type || '')
             ? formatDateTooltipValue(column, item)

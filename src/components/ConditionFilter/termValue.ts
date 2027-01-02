@@ -8,9 +8,10 @@ export const isNilValue = (value: unknown) => {
   return value === undefined || value === null || value === ''
 }
 
-export const isCompleteArrayValue = (value: unknown, range: boolean) =>
+export const isCompleteArrayValue = (value: unknown, range: boolean, allowEmptyString = false) =>
   Array.isArray(value) && (range ? value.length === 2 : value.length > 0) &&
-  value.every(item => !isNilValue(item) && (typeof item !== 'number' || Number.isFinite(item)))
+  value.every(item => (allowEmptyString && item === '') ||
+    (!isNilValue(item) && (typeof item !== 'number' || Number.isFinite(item))))
 
 export const hasTermValue = (
   item?: ConditionFilterTerm,
@@ -31,7 +32,9 @@ export const hasTermValue = (
 
   if (Array.isArray(item.value)) {
     if (isConditionFieldArrayTermType(search, item.termType)) {
-      return isCompleteArrayValue(item.value, isConditionFieldRangeTermType(search, item.termType))
+      const range = isConditionFieldRangeTermType(search, item.termType)
+      // 已保存的文本集合可明确包含空串。编辑器仍需区分尚未填写的输入框。
+      return isCompleteArrayValue(item.value, range, !range && (!search || search.type === 'string'))
     }
 
     return item.value.some((val) => !isNilValue(val))
